@@ -337,3 +337,18 @@ test("customer quotation mobile share uses selected PDF bytes and invalidates af
   assert.equal(await share.isEnabled(),false);
  }finally{await context.close()}
 });
+
+test('two-page PDF geometry is independent of the surrounding workspace font',async()=>{
+ const {context,page}=await open({width:1280,height:960});
+ try{
+  await page.addStyleTag({content:'.qcp-shell{font-family:monospace}'});
+  const bytes=await page.pdf({format:'A4',printBackground:true});
+  const {PDFDocument}=await import('pdf-lib');
+  const pdf=await PDFDocument.load(bytes);
+  assert.equal(pdf.getPageCount(),2,'a wider inherited workspace font must not add a terms page');
+  for(const p of pdf.getPages()){
+   assert.ok(Math.abs(p.getWidth()-595.28)<1.1);
+   assert.ok(Math.abs(p.getHeight()-841.89)<1.1);
+  }
+ }finally{await context.close()}
+});
