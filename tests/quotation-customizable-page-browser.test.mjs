@@ -343,7 +343,7 @@ test('two-page PDF geometry is independent of the surrounding workspace font',as
  try{
   await page.addStyleTag({content:'.qcp-shell{font-family:monospace}'});
   const bytes=await page.pdf({format:'A4',printBackground:true});
-  const {PDFDocument}=await import('pdf-lib');
+  const {PDFDocument}=createRequire(join(process.env.QUOTATION_PDF_ENGINE_ROOT||root,'quotation-pdf-test.cjs'))('pdf-lib');
   const pdf=await PDFDocument.load(bytes);
   assert.equal(pdf.getPageCount(),2,'a wider inherited workspace font must not add a terms page');
   for(const p of pdf.getPages()){
