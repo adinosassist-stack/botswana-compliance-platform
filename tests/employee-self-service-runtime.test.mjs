@@ -445,3 +445,59 @@ test("direct staff daily reports create and correct canonical records with branc
  await f.manager(IDS.tenantA,"/api/employee-self-service/employees/"+IDS.employeeA+"/revoke","POST",{});
  assert.equal((await submit(input)).res.status,401);
 });
+
+test("manager panel serializes invitations, tasks and conflicting review actions",async()=>{
+ const {runInNewContext}=await import("node:vm");
+ class Node {
+  constructor(tag){this.tagName=tag;this.children=[];this.listeners={};this.style={};this.disabled=false;this.hidden=false;this.value="";this.textContent=""}
+  append(...children){this.children.push(...children);if(this.tagName==="select"&&!this.value&&children[0])this.value=children[0].value}
+  replaceChildren(...children){this.children=children}
+  setAttribute(){}
+  addEventListener(name,handler){this.listeners[name]=handler}
+  fire(name){return this.listeners[name]?.({preventDefault(){},currentTarget:this})}
+  reset(){}
+ }
+ const doc={createElement:tag=>new Node(tag),querySelector:()=>null,head:new Node("head")};
+ const host=new Node("div");host.ownerDocument=doc;
+ const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}};
+ const invitation=deferred(),assignment=deferred(),review=deferred(),calls=[];
+ const items=[{id:"task-a",employee_name:"Alice",title:"Daily delivery",status:"submitted"}];
+ let listError=false;
+ const client={async request(path,options){
+  if(!options){
+   if(path==="/api/employees")return {items:[{id:"alice",full_name:"Alice"},{id:"bob",full_name:"Bob"}]};
+   if(listError)throw Error("list unavailable");
+   return {items};
+  }
+  calls.push({path,body:JSON.parse(options.body)});
+  if(path.endsWith("/invitations"))return invitation.promise;
+  if(path.endsWith("/review"))return review.promise;
+  if(path.endsWith("/revoke"))return {};
+  if(path.endsWith("/tasks"))return assignment.promise;
+  throw Error(path);
+ }};
+ const source=readFileSync(new URL("../public/js/employee-self-service-manager.js",import.meta.url),"utf8")
+  .replace(/^import .*?;\n/,"").replace("export async function","async function");
+ const mount=runInNewContext(source+"\nmountStaffManager",{mountEmployeeCashManager:async()=>{},confirm:()=>true});
+ assert.equal(await mount(host,{client}),true);
+ const walk=node=>[node,...node.children.flatMap(walk)];
+ const find=(root,tag,label)=>walk(root).find(node=>node.tagName===tag&&(label===undefined||node.textContent===label));
+ const [inviteForm,taskForm]=walk(host).filter(node=>node.tagName==="form");
+ const employee=find(inviteForm,"select"),email=find(inviteForm,"input");email.value="alice@example.invalid";
+ const link=walk(inviteForm).find(node=>node.tagName==="input"&&node.readOnly);
+ const revoke=find(inviteForm,"button","Revoke employee access");
+ const invite=inviteForm.fire("submit");await inviteForm.fire("submit");await revoke.fire("click");
+ assert.equal(calls.length,1);assert.equal(employee.disabled,true);assert.equal(revoke.disabled,true);
+ invitation.resolve({link:"https://example.invalid/staff/#invite=synthetic"});await invite;
+ assert.equal(link.hidden,false);assert.equal(employee.disabled,false);
+ employee.value="bob";employee.fire("change");assert.equal(link.value,"");assert.equal(link.hidden,true);
+ const taskTitle=find(taskForm,"input");taskTitle.value="Delivery";
+ const assign=taskForm.fire("submit");await taskForm.fire("submit");assert.equal(calls.length,2);assert.equal(taskTitle.disabled,true);
+ assignment.resolve({});await assign;assert.equal(taskTitle.disabled,false);
+ const approve=find(host,"button","Approve completed work"),returnButton=find(host,"button","Return for changes");
+ const approvePending=approve.fire("click");await returnButton.fire("click");
+ assert.equal(calls.length,3);assert.equal(approve.disabled,true);assert.equal(returnButton.disabled,true);
+ listError=true;review.resolve({});await approvePending;
+ assert.equal(approve.disabled,true);assert.equal(returnButton.disabled,true);
+ assert.ok(walk(host).some(node=>node.textContent.includes("Review saved, but task list refresh failed")));
+});
