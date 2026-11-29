@@ -1,5 +1,5 @@
-import {validRegistrationLegalAcceptance,registrationLegalAcceptanceValues,REGISTRATION_LEGAL_INSERT_D1} from "../../shared/registration-legal-acceptance.js";
 import {BOTSWANA_FOUNDATION_PACK_V1,BOTSWANA_FOUNDATION_PACK_V1_HASH} from "./regulatory-pack-registry.js";
+import {validRegistrationLegalAcceptance,registrationLegalAcceptanceValues,REGISTRATION_LEGAL_INSERT_D1} from "../../shared/registration-legal-acceptance.js";
 import {hasFounderAiEntitlement} from "./founder-ai-entitlement.js";
 import {createManagerLocationAdminHttp} from './manager-invitations-location-admin-http.js';
 import {createManagerOwnerDirectoryHttp} from './manager-invitations-owner-directory.js';

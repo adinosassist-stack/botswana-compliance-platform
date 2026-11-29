@@ -1,5 +1,5 @@
-import {validRegistrationLegalAcceptance,REGISTRATION_LEGAL_VERSION,registrationLegalAcceptanceValues,REGISTRATION_LEGAL_INSERT_PG} from "../shared/registration-legal-acceptance.js";
 import "dotenv/config";
+import {validRegistrationLegalAcceptance,REGISTRATION_LEGAL_VERSION,registrationLegalAcceptanceValues,REGISTRATION_LEGAL_INSERT_PG} from "../shared/registration-legal-acceptance.js";
 import express from "express";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
