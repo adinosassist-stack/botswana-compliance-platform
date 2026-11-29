@@ -43,17 +43,21 @@ export async function mountStaffManager(host,{client}={}){
   catch{inviteLink.focus();inviteLink.select();status.textContent="Copy the selected invitation link."}
  });
  inviteLink.hidden=true;copy.hidden=true;inviteForm.append(inviteLink,copy);
+ const clearInvitation=()=>{inviteLink.value="";inviteLink.hidden=true;copy.hidden=true};
+ inviteEmployee.addEventListener("change",clearInvitation);email.addEventListener("input",clearInvitation);
+ let inviteBusy=false;
+ const lockControls=controls=>{const prior=controls.map(control=>control.disabled);controls.forEach(control=>{control.disabled=true});return ()=>controls.forEach((control,index)=>{control.disabled=prior[index]})};
  const revokeAccess=make(doc,"button","Revoke employee access","thebe-staff-secondary");
  revokeAccess.type="button";
  revokeAccess.addEventListener("click",async()=>{
-  if(!inviteEmployee.value||!globalThis.confirm("Revoke this employee's login sessions and unused invitations?"))return;
-  revokeAccess.disabled=true;status.textContent="";
+  if(inviteBusy||!inviteEmployee.value||!globalThis.confirm("Revoke this employee's login sessions and unused invitations?"))return;
+  inviteBusy=true;const unlock=lockControls([inviteEmployee,email,inviteButton,revokeAccess,copy]);const employeeId=inviteEmployee.value;clearInvitation();status.textContent="";
   try{
-   await client.request("/api/employee-self-service/employees/"+encodeURIComponent(inviteEmployee.value)+"/revoke",{method:"POST",body:"{}"});
+   await client.request("/api/employee-self-service/employees/"+encodeURIComponent(employeeId)+"/revoke",{method:"POST",body:"{}"});
    inviteLink.value="";inviteLink.hidden=true;copy.hidden=true;
    status.textContent="Employee portal access revoked and active sessions closed.";
   }catch(error){status.textContent=errorText(error)}
-  finally{revokeAccess.disabled=false}
+  finally{inviteBusy=false;unlock()}
  });
  inviteForm.append(revokeAccess);
  const taskForm=make(doc,"form");taskForm.append(make(doc,"h4","2. Assign work"));
@@ -66,8 +70,11 @@ export async function mountStaffManager(host,{client}={}){
  forms.append(inviteForm,taskForm);section.append(forms,status);
  const reviewHeading=make(doc,"h4","Assigned tasks");reviewHeading.style.marginTop="20px";section.append(reviewHeading);
  const list=make(doc,"div");section.append(list);
+ let refreshSequence=0;
  const refresh=async()=>{
+  const sequence=++refreshSequence;
   const data=await client.request("/api/employee-self-service/tasks");
+  if(sequence!==refreshSequence)return;
   const items=Array.isArray(data?.items)?data.items:[];
   list.replaceChildren();
   if(!items.length){list.append(make(doc,"p","No employee tasks yet."));return}
@@ -82,14 +89,17 @@ export async function mountStaffManager(host,{client}={}){
     const note=make(doc,"textarea");note.maxLength=500;note.rows=2;note.placeholder="Review note (required when returning)";
     row.append(note);
     const buttons=make(doc,"div",null,"thebe-staff-manager__actions");
+    let reviewing=false;const reviewControls=[note];
     for(const [action,label] of [["approve","Approve completed work"],["return","Return for changes"]]){
      const button=make(doc,"button",label,action==="return"?"thebe-staff-secondary":null);button.type="button";
      button.addEventListener("click",async()=>{
-      button.disabled=true;status.textContent="";
+      if(reviewing)return;
+      reviewing=true;const unlock=lockControls(reviewControls);status.textContent="";let saved=false;
       try{await client.request("/api/employee-self-service/tasks/"+encodeURIComponent(item.id)+"/review",{method:"POST",body:JSON.stringify({decision:action,note:note.value})});
-          status.textContent=action==="approve"?"Work approved.":"Task returned for further work.";await refresh()}
-      catch(error){status.textContent=errorText(error);button.disabled=false;}
-     });buttons.append(button);
+          saved=true;status.textContent=action==="approve"?"Work approved.":"Task returned for further work.";await refresh()}
+      catch(error){status.textContent=saved?"Review saved, but task list refresh failed. Reopen the panel to see the latest status.":errorText(error)}
+      finally{if(!saved){reviewing=false;unlock()}}
+     });reviewControls.push(button);buttons.append(button);
     }
     row.append(buttons);
    }
@@ -97,22 +107,26 @@ export async function mountStaffManager(host,{client}={}){
   }
  };
  inviteForm.addEventListener("submit",async event=>{
-  event.preventDefault();inviteButton.disabled=true;status.textContent="";
+  event.preventDefault();if(inviteBusy||!inviteEmployee.value)return;
+  inviteBusy=true;const unlock=lockControls([inviteEmployee,email,inviteButton,revokeAccess,copy]);clearInvitation();status.textContent="";
   try{
    const res=await client.request("/api/employee-self-service/invitations",{method:"POST",body:JSON.stringify({employeeId:inviteEmployee.value,email:email.value.trim()})});
-   inviteLink.value=String(res.link||"");inviteLink.hidden=false;copy.hidden=false;
+   if(!res?.link){status.textContent="No invitation link was returned. Check access before trying again.";return}
+   inviteLink.value=String(res.link);inviteLink.hidden=false;copy.hidden=false;
    status.textContent="Private invitation created; it expires after 48 hours. Share only with the named employee.";
   }catch(error){status.textContent=errorText(error)}
-  finally{inviteButton.disabled=false}
+  finally{inviteBusy=false;unlock()}
  });
+ let assigning=false;
  taskForm.addEventListener("submit",async event=>{
-  event.preventDefault();assignButton.disabled=true;status.textContent="";
+  event.preventDefault();if(assigning||!taskEmployee.value)return;
+  assigning=true;const unlock=lockControls([taskEmployee,title,detail,due,assignButton]);status.textContent="";let saved=false;
   try{await client.request("/api/employee-self-service/tasks",{method:"POST",body:JSON.stringify({employeeId:taskEmployee.value,title:title.value.trim(),detail:detail.value,dueDate:due.value||null})});
-      taskForm.reset();status.textContent="Task assigned.";await refresh()}
-  catch(error){status.textContent=errorText(error)}
-  finally{assignButton.disabled=false}
+      saved=true;taskForm.reset();status.textContent="Task assigned.";await refresh()}
+  catch(error){status.textContent=saved?"Task assigned, but task list refresh failed. Reopen the panel to see it.":errorText(error)}
+  finally{assigning=false;unlock()}
  });
- if(!roster.length){inviteButton.disabled=true;assignButton.disabled=true;status.textContent="Add an active employee before issuing access or assigning work."}
+ if(!roster.length){inviteButton.disabled=true;revokeAccess.disabled=true;assignButton.disabled=true;status.textContent="Add an active employee before issuing access or assigning work."}
  const cashHost=make(doc,"div");section.append(cashHost);
  host.replaceChildren(section);
  await refresh().catch(error=>{status.textContent=errorText(error)});
