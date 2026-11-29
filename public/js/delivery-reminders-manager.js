@@ -248,16 +248,18 @@ function positionBell(button,x,y){
   const maxY=Math.max(minY,top+height-h-(mobileBell()?104:8));
   let px=Math.max(minX,Math.min(x,maxX));
   let py=Math.max(minY,Math.min(y,maxY));
-  const ai=byId("thebeAiDockPill");
-  if(ai&&!ai.hidden&&ai.getClientRects().length){
-   const a=ai.getBoundingClientRect(),gap=12;
-   const overlaps=(nx,ny)=>nx<a.right+gap&&nx+w>a.left-gap&&ny<a.bottom+gap&&ny+h>a.top-gap;
-   if(overlaps(px,py)){
-    const options=[{x:a.left-w-gap,y:py},{x:a.right+gap,y:py},{x:px,y:a.top-h-gap},{x:px,y:a.bottom+gap}]
-     .filter(p=>p.x>=minX&&p.x<=maxX&&p.y>=minY&&p.y<=maxY&&!overlaps(p.x,p.y))
-     .sort((a,b)=>Math.hypot(a.x-px,a.y-py)-Math.hypot(b.x-px,b.y-py));
-    if(options[0]){px=options[0].x;py=options[0].y}
-   }
+  const obstacles=["thebeAiDockPill","thebeAiDock"].map(byId)
+   .filter(node=>node&&!node.hidden&&node.getClientRects().length&&getComputedStyle(node).visibility!=="hidden")
+   .map(node=>node.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0);
+  const gap=12;
+  const overlaps=(x,y)=>obstacles.some(a=>x<a.right+gap&&x+w>a.left-gap&&y<a.bottom+gap&&y+h>a.top-gap);
+  if(overlaps(px,py)){
+   const xs=[px,minX,maxX],ys=[py,minY,maxY];
+   for(const a of obstacles){xs.push(a.left-w-gap,a.right+gap);ys.push(a.top-h-gap,a.bottom+gap)}
+   const options=xs.flatMap(x=>ys.map(y=>({x,y})))
+    .filter(p=>p.x>=minX&&p.x<=maxX&&p.y>=minY&&p.y<=maxY&&!overlaps(p.x,p.y))
+    .sort((a,b)=>Math.hypot(a.x-px,a.y-py)-Math.hypot(b.x-px,b.y-py));
+   if(options[0]){px=options[0].x;py=options[0].y}
   }
   button.style.setProperty("left",px+"px","important");
   button.style.setProperty("top",py+"px","important");
@@ -281,7 +283,7 @@ function enableBellDrag(button){
   const sync=()=>{
     syncReminderViewport();
     if(button.hidden)return;
-    if(!mobileBell()&&!saved){clearBellCoordinates(button);return}
+    if(!saved)clearBellCoordinates(button);
     const rect=button.getBoundingClientRect();
     const origin=saved||{x:rect.left,y:rect.top};
     positionBell(button,origin.x,origin.y);
@@ -343,6 +345,12 @@ function enableBellDrag(button){
       r.top+(event.key==="ArrowUp"?-24:event.key==="ArrowDown"?24:0)));
     syncReminderViewport();
   });
+  let pending=false;
+  const scheduleSync=()=>{if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;sync()})}};
+  const observer=new MutationObserver(records=>{
+   if(records.some(r=>r.target===document.body||r.target.id==="thebeAiDock"||r.target.id==="thebeAiDockPill"||Array.from(r.addedNodes).some(n=>n.nodeType===1&&(n.id==="thebeAiDock"||n.id==="thebeAiDockPill"))))scheduleSync();
+  });
+  observer.observe(document.body,{attributes:true,attributeFilter:["class","style","hidden"],childList:true,subtree:true});
   syncBellLayout=sync;
   if(!button.hidden)sync();
 }
@@ -474,7 +482,7 @@ async function load(){
     const newDue=items.filter(x=>!readReminders.has(reminderKey(x))&&!seen.has([x.locationId,x.employeeId,x.jobType,x.jobReference,today].join("|")));
     for(const x of newDue)seen.add([x.locationId,x.employeeId,x.jobType,x.jobReference,today].join("|"));
     render(items);
-    if(newDue.length && !window.matchMedia("(max-width: 1000px)").matches)setPopupOpen(true);
+    // New reminders update the unread count without interrupting the workspace.
   }catch{
     // Only the currently scoped request can clear or change current UI.
     if(epoch===loadEpoch)clearRemindersAfterReadFailure();
