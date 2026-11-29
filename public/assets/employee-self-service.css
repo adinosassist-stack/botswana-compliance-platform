@@ -63,3 +63,29 @@
 .thebe-staff-page select{max-width:100%;width:100%;padding:11px 12px;border:1px solid #bac7d8;border-radius:10px;background:#fff;color:#111827;font:inherit}
 .thebe-staff-page select:focus-visible{outline:3px solid #89b5fd;outline-offset:2px}
 .thebe-staff-task,.thebe-staff-reports,#staffProfile{min-width:0;overflow-wrap:anywhere}
+
+/* Workflow dashboard: Thebe charcoal and blue, with compact mobile-first navigation. */
+.thebe-staff-workflow-nav{display:flex;gap:7px;overflow-x:auto;padding:7px;margin:18px 0 20px;border:1px solid var(--staff-line);border-radius:13px;background:#fff;scrollbar-width:thin}
+.thebe-staff-workflow-nav button{flex:0 0 auto;min-height:38px;padding:8px 13px;border:0;border-radius:9px;background:transparent;color:var(--staff-grey);font-size:13px}
+.thebe-staff-workflow-nav button[aria-current="page"]{background:#202522;color:#fff}
+.thebe-staff-workflow-nav button:focus-visible,.thebe-staff-workflow-card:focus-visible{outline:2px solid #202522;outline-offset:2px}
+.thebe-staff-workflow-intro{margin:8px 0 12px}
+.thebe-staff-workflow-intro h2{font-size:18px}
+.thebe-staff-workflow-intro p{margin:5px 0;color:var(--staff-grey);font-size:13px}
+.thebe-staff-workflow-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0 22px}
+.thebe-staff-workflow-card{display:flex;align-items:center;gap:11px;min-width:0;text-align:left;padding:14px;background:#fff!important;color:var(--staff-ink)!important;border:1px solid var(--staff-line)!important;border-radius:13px!important;box-shadow:none;transition:border-color .15s,transform .15s}
+.thebe-staff-workflow-card:hover{border-color:#9ebce8!important;transform:translateY(-1px)}
+.thebe-staff-workflow-card>span:nth-child(2){display:grid;gap:3px;min-width:0}
+.thebe-staff-workflow-card strong{font-size:13px}
+.thebe-staff-workflow-card small{font-size:11px;line-height:1.4;color:var(--staff-grey)}
+.thebe-staff-workflow-icon{flex:none;width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:#edf4ff;color:var(--staff-blue);font-weight:750}
+.thebe-staff-workflow-arrow{margin-left:auto;color:var(--staff-grey);font-size:19px}
+.thebe-staff-profile{font-size:12px;margin:0 0 14px}
+.thebe-staff-work-panel{margin-top:22px;padding:18px;border:1px solid var(--staff-line);border-radius:16px;background:#fff}
+.thebe-staff-work-panel[hidden],.thebe-staff-workflow-nav [hidden],.thebe-staff-workflow-card[hidden]{display:none!important}
+.thebe-staff-work-panel .thebe-staff-reports{margin-top:0}
+.thebe-staff-work-panel .thebe-staff-reports>h2{margin-bottom:8px}
+.thebe-staff-work-panel .thebe-staff-cash{margin-top:0}
+#staffScheduleStatus{font-size:12px}
+.thebe-staff-page button:focus-visible,.thebe-staff-page input:focus-visible,.thebe-staff-page textarea:focus-visible,.thebe-staff-page select:focus-visible{outline:2px solid #202522;outline-offset:2px}
+@media(max-width:760px){.thebe-staff-workflow-grid{grid-template-columns:1fr}.thebe-staff-workflow-nav{margin:14px 0 16px}.thebe-staff-workflow-card{padding:12px}.thebe-staff-work-panel{padding:13px}}
