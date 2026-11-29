@@ -20,10 +20,10 @@ THEBE_STAFF_PORTAL_ENABLED = "true"
 THEBE_EMPLOYEE_CASH_ENABLED = "true"
 # Corporate asset storage and rollout require separate qualification.
 THEBE_CORPORATE_ASSETS_ENABLED = "false"
-# General AI remains disabled until staging/provider qualification and reviewed rollout.
-THEBE_GENERAL_AI_ENABLED = "false"
-THEBE_GENERAL_AI_RESEARCH_ENABLED = "false"
-# Inert cost profile. Both feature switches remain off pending qualification.
+# Preserve the independently approved Release 685 General AI activation.
+THEBE_GENERAL_AI_ENABLED = "true"
+THEBE_GENERAL_AI_RESEARCH_ENABLED = "true"
+# Shared chat/research cap; voice is excluded.
 THEBE_GENERAL_AI_SHARED_BUDGET_ENABLED = "true"
 THEBE_GENERAL_AI_MONTHLY_BUDGET_MICRO_USD = "10000000"
 THEBE_GENERAL_AI_MODEL = "gpt-4.1-mini-2025-04-14"

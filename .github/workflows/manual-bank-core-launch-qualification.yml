@@ -2,6 +2,7 @@ name: Manual-bank core launch offline qualification
 on:
   pull_request:
     paths:
+      - 'scripts/production-general-ai-profile.mjs'
       - '.github/workflows/manual-bank-core-launch-qualification.yml'
       - 'cloudflare/src/platform-subscription-controls.js'
       - 'cloudflare/src/worker.js'

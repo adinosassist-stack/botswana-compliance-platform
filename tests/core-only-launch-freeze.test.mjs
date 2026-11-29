@@ -12,7 +12,7 @@ test('core-only production template and Worker are fail closed',()=>{
   assert.deepEqual(qualifyCoreOnly(),{scope:'core_only',popIngestionEnabled:false,advancedAiExportsEnabled:false});
 });
 test('production template cannot turn on POP or advanced exports',()=>{
-  for(const name of ['POP_UPLOAD_STAGING_ENABLED','THEBE_AI_EXPORTS_ENABLED','THEBE_GENERAL_AI_ENABLED']){
+  for(const name of ['POP_UPLOAD_STAGING_ENABLED','THEBE_AI_EXPORTS_ENABLED']){
     const changed=config.replace(name+' = "false"',name+' = "true"');
     assert.notEqual(changed,config);
     assert.throws(()=>verifyCoreOnlyFreeze({config:changed,worker,exportSpec}),/must be explicitly false/);
@@ -44,7 +44,7 @@ test('production freeze rejects contradictory env-scope overrides and duplicate 
   for(const [name,value] of [
     ['POP_UPLOAD_STAGING_ENABLED','false'],
     ['THEBE_AI_EXPORTS_ENABLED','false'],
-    ['THEBE_GENERAL_AI_ENABLED','false'],
+    ['THEBE_GENERAL_AI_ENABLED','true'],
     ['APP_ENV','production']
   ]){
     const declaration=name+' = "'+value+'"';
@@ -54,4 +54,30 @@ test('production freeze rejects contradictory env-scope overrides and duplicate 
       assert.throws(()=>verifyCoreOnlyFreeze({config:changed,worker,exportSpec}),/exactly one global assignment/,name);
     }
   }
+});
+
+
+test('production refuses drift from the exact approved AI cost profile',()=>{
+ for(const [name,value] of [ ['THEBE_GENERAL_AI_ENABLED','false'], ['THEBE_GENERAL_AI_RESEARCH_ENABLED','false'], ['THEBE_GENERAL_AI_SHARED_BUDGET_ENABLED','false'], ['THEBE_GENERAL_AI_MONTHLY_BUDGET_MICRO_USD','20000000'], ['THEBE_GENERAL_AI_MODEL','unreviewed-model'], ['THEBE_GENERAL_AI_RESEARCH_PROVIDER','brave'] ]){
+  const changed=config.replace(new RegExp('^'+name+' = "[^"\\n]*"','m'),name+' = "'+value+'"');
+  assert.notEqual(changed,config);
+  assert.throws(()=>verifyCoreOnlyFreeze({config:changed,worker,exportSpec}),/approved capped profile/);
+ }
+ for(const fragment of ['namespace_id = "78212735"','limit = 6','period = 60']){
+  const marker=config.indexOf('name = "GENERAL_AI_RATE_LIMITER"');
+  const changed=config.slice(0,marker)+config.slice(marker).replace(fragment,fragment.replace(/78212735|60|6/, '999'));
+  assert.throws(()=>verifyCoreOnlyFreeze({config:changed,worker,exportSpec}),/limiter_mismatch/);
+ }
+ for(const name of ['THEBE_GENERAL_AI_RESEARCH_ENABLED','THEBE_GENERAL_AI_SHARED_BUDGET_ENABLED','THEBE_GENERAL_AI_MONTHLY_BUDGET_MICRO_USD','THEBE_GENERAL_AI_MODEL','THEBE_GENERAL_AI_RESEARCH_PROVIDER']){
+  assert.throws(()=>verifyCoreOnlyFreeze({config:config+'\n[env.production.vars]\n'+name+' = "true"\n',worker,exportSpec}),/exactly one global assignment/);
+ }
+});
+
+test('production rejects missing, duplicate and environment-specific AI limiters',()=>{
+ const marker=config.indexOf('# Dedicated General AI request throttle');
+ assert.ok(marker>0);
+ const limiter=config.slice(marker);
+ for(const changed of [config.slice(0,marker),config+'\n'+limiter,config+'\n[[env.production.ratelimits]]\nname = "GENERAL_AI_RATE_LIMITER"\nnamespace_id = "78212735"\n[env.production.ratelimits.simple]\nlimit = 60\nperiod = 60\n']){
+  assert.throws(()=>verifyCoreOnlyFreeze({config:changed,worker,exportSpec}),/limiter_mismatch|environment rate-limit overrides/);
+ }
 });
