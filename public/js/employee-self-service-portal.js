@@ -6,7 +6,7 @@ const byId=id=>document.getElementById(id);
 // the main workspace retains its normal production-canonical policy.
 const STAFF_PATH=/^\/public\/employee\/(?:accept|login|logout|me|reports|tasks(?:\/[a-f0-9-]{32,36}\/progress)?|cash(?:\/(?:expenses|counts))?)$/i;
 const client=globalThis.BW?.api?.createClient?.({timeoutMs:30000,retries:0});
-let staffCsrf="",sessionVersion=0,reportEdit=null,reportToday="";
+let staffCsrf="",sessionVersion=0,reportEdit=null,reportToday="",reportSubmission=null;
 const reportFields={workSummary:"staffReportWork",wins:"staffReportWins",blockers:"staffReportBlockers",incidents:"staffReportIncidents",nextPlan:"staffReportPlan"};
 const api=async(path,{method="GET",body=null,csrf=false}={})=>{
  if(!STAFF_PATH.test(String(path||"")))throw Error("Unsupported employee service route.");
@@ -77,13 +77,18 @@ async function refreshTasks(){
   byId("staffTasksStatus").textContent=items.length?"": "No work has been assigned yet.";
  }catch(error){byId("staffTasksStatus").textContent=failure(error)}
 }
+function releaseReportSubmission(){
+ if(!reportSubmission)return;
+ for(const [control,disabled] of reportSubmission.controls)control.disabled=disabled;
+ reportSubmission=null;
+}
 function resetReportForm(){
  byId("staffReportForm").reset();reportEdit=null;byId("staffReportDate").value=reportToday;
  byId("staffReportFormHeading").textContent="Submit daily work report";byId("staffReportResult").textContent="";
 }
 function editStaffReport(item){
  const form=byId("staffReportForm"),location=byId("staffReportLocation");
- if(form.hidden||![...location.options].some(x=>x.value===item.location_id))return;
+ if(reportSubmission||form.hidden||![...location.options].some(x=>x.value===item.location_id))return;
  reportEdit={locationId:item.location_id,reportDate:item.report_date,revision:Number(item.revision_count||0)};
  location.value=item.location_id;byId("staffReportDate").value=item.report_date;
  for(const [id,value] of [["staffReportWork",item.work_summary],["staffReportWins",item.wins],["staffReportBlockers",item.blockers],["staffReportIncidents",item.incidents],["staffReportPlan",item.next_plan]])byId(id).value=value||"";
@@ -144,17 +149,18 @@ document.addEventListener("DOMContentLoaded",()=>{
  byId("staffReportReset").addEventListener("click",resetReportForm);
  for(const id of ["staffReportLocation","staffReportDate"])byId(id).addEventListener("change",()=>{if(reportEdit){const branch=byId("staffReportLocation").value,date=byId("staffReportDate").value;resetReportForm();byId("staffReportLocation").value=branch;byId("staffReportDate").value=date}});
  reportForm.addEventListener("submit",async event=>{
-  event.preventDefault();if(reportForm.hidden)return;
+  event.preventDefault();if(reportForm.hidden||reportSubmission)return;
   const version=sessionVersion,locationId=byId("staffReportLocation").value,reportDate=byId("staffReportDate").value,result=byId("staffReportResult");
   const expectedRevision=reportEdit?.locationId===locationId&&reportEdit?.reportDate===reportDate?reportEdit.revision:null;
   const body={locationId,reportDate,expectedRevision,needsAttention:byId("staffReportAttention").checked};
   for(const [field,id] of Object.entries(reportFields))body[field]=byId(id).value;
-  setBusy(reportForm,true);result.textContent="Saving report…";
+  const submission={controls:[...reportForm.querySelectorAll("input,select,textarea,button")].map(control=>[control,control.disabled])};
+  reportSubmission=submission;for(const [control] of submission.controls)control.disabled=true;result.textContent="Saving report…";
   try{await api("/public/employee/reports",{method:"POST",csrf:true,body});if(version!==sessionVersion)return;resetReportForm();await refreshReports();if(version===sessionVersion)result.textContent="Report saved."}
   catch(error){if(version===sessionVersion)result.textContent=failure(error)+" Your draft has been retained. Refresh and select the existing report to correct a conflicting revision."}
-  finally{setBusy(reportForm,false)}
+  finally{if(reportSubmission===submission)releaseReportSubmission()}
  });
- byId("staffRefreshReports").addEventListener("click",async event=>{event.currentTarget.disabled=true;try{await refreshReports()}finally{byId("staffRefreshReports").disabled=false}});
+ byId("staffRefreshReports").addEventListener("click",async event=>{if(reportSubmission)return;event.currentTarget.disabled=true;try{await refreshReports()}finally{byId("staffRefreshReports").disabled=false}});
  const form=byId("staffInviteForm");
  form.addEventListener("submit",async event=>{
   event.preventDefault();message("");
@@ -188,7 +194,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   const button=byId("staffSignOut");button.disabled=true;message("");
   try{
    await api("/public/employee/logout",{method:"POST",csrf:true});
-   sessionVersion++;staffCsrf="";reportToday="";resetReportForm();byId("staffReportLocation").replaceChildren();byId("staffReportForm").hidden=true;byId("staffTasksList").replaceChildren();byId("staffReportsList").replaceChildren();byId("staffDeliveryReminders").replaceChildren();byId("staffCash").replaceChildren();byId("staffProfile").textContent="";panel("staffLogin");message("Signed out.");
+   sessionVersion++;releaseReportSubmission();staffCsrf="";reportToday="";resetReportForm();byId("staffReportLocation").replaceChildren();byId("staffReportForm").hidden=true;byId("staffTasksList").replaceChildren();byId("staffReportsList").replaceChildren();byId("staffDeliveryReminders").replaceChildren();byId("staffCash").replaceChildren();byId("staffProfile").textContent="";panel("staffLogin");message("Signed out.");
   }catch(error){message("Sign-out could not be confirmed. Your session may still be active; please retry.")}
   finally{button.disabled=false}
  });
