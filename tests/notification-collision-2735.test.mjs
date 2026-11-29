@@ -48,3 +48,16 @@ test('desktop notification panel yields instead of covering a full-screen Dock',
  context.syncReminderViewport();
  assert.equal(closed,1);
 });
+
+test('desktop positioning measures after releasing the legacy bottom anchor',()=>{
+ const styles=new Map();
+ let measured=false;
+ const panel={hidden:false,style:{setProperty:(k,v)=>styles.set(k,v),removeProperty:k=>styles.delete(k)},dataset:{},setAttribute(){},getBoundingClientRect(){assert.equal(styles.get('bottom'),'auto');measured=true;return {width:440,height:359}}};
+ const bell={getBoundingClientRect:()=>({left:1131,right:1266,top:315,bottom:359})};
+ const context={window:{innerWidth:1280,innerHeight:375},document:{body:{classList:{contains:()=>false,toggle(){}}}},byId:id=>id==='thebeDeliveryManagerPopup'?panel:id==='thebeDeliveryManagerBell'?bell:null,mobileBell:()=>false};
+ vm.createContext(context);
+ vm.runInContext(source.slice(source.indexOf('function syncReminderViewport('),source.indexOf('function clearBellCoordinates(')),context);
+ context.syncReminderViewport();
+ assert(measured);
+ assert(parseFloat(styles.get('left'))+440<=1131,'Position uses the final panel height to clear the bell');
+});

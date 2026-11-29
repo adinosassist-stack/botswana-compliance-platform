@@ -233,6 +233,8 @@ function syncReminderViewport(){
  // Keep desktop popover near the bell without covering the expanded Dock.
  for(const prop of ["left","right","top","bottom"])panel.style.removeProperty(prop);
  if(!panel.hidden&&!mobileBell()){
+  // Release the legacy bottom anchor before measuring the final panel height.
+  panel.style.setProperty("bottom","auto","important");
   const bell=byId("thebeDeliveryManagerBell")?.getBoundingClientRect();
   const dock=byId("thebeAiDock");
   const obstacle=dock&&!dock.hidden&&dock.getClientRects().length?dock.getBoundingClientRect():null;
