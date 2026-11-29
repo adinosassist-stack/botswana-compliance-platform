@@ -426,3 +426,9 @@ body.thebe-voice-active .thebe-delivery-manager-popup{
  .thebe-delivery-filters{margin:0 10px}
  .thebe-delivery-group{margin-top:6px}
 }
+
+/* #2735: desktop anchoring must retain a bounded scroller on short screens. */
+@media(min-width:1001px){
+ .thebe-delivery-manager-popup{max-height:min(580px,calc(var(--thebe-vv-height,100dvh) - 16px))!important;min-height:0!important;overflow:hidden!important}
+ .thebe-delivery-sheet-list{min-height:0;overflow-y:auto}
+}

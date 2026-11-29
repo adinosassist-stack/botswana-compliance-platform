@@ -1652,9 +1652,9 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     lastAdvisorTrust=trust.key;
     const references=Array.isArray(result?.references)?result.references:[];
     const actions=Array.isArray(result?.actions)?result.actions:[];
-    const summary=el("div","thebe-ai-run-summary");
+    const summary=el("details","thebe-ai-run-summary");
     summary.dataset.trust=trust.key;
-    const head=el("div","thebe-ai-run-head");
+    const head=el("summary","thebe-ai-run-head");
     head.append(el("span","thebe-ai-run-status",trust.label),el("small","",trust.detail));
     const grid=el("div","thebe-ai-run-grid");
     const evidence=references.length
@@ -1733,12 +1733,15 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       responseBox.append(copyAnswer);
     }
     const actions=Array.isArray(result?.actions)?result.actions.slice(0,3):[];
+    const suggestions=actions.length?el("details","thebe-ai-suggestions"):null;
+    if(suggestions)suggestions.append(el("summary","",`Suggested next steps (${actions.length})`));
     for(const action of actions){
       const card=el("div","thebe-ai-action");
       card.append(el("b","",clean(action?.title||"Suggested follow-up",180)));
       if(action?.reason)card.append(el("span","",clean(action.reason,320)));
-      responseBox.append(card);
+      suggestions.append(card);
     }
+    if(suggestions)responseBox.append(suggestions);
     const caveats=Array.isArray(result?.caveats)?result.caveats.slice(0,2):[];
     if(caveats.length)responseBox.append(el("div","thebe-ai-boundary",caveats.map(item=>clean(item,220)).filter(Boolean).join(" · ")));
     const tools=el("div","thebe-ai-response-tools");

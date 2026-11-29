@@ -155,6 +155,7 @@ try {
       assert(energy>0.7,"Synthetic audio event reaches Aura orb "+label);
       await dock.locator(".thebe-ai-minimize").click();
       assert(await pill.isVisible(),"Minimising Aura returns to independent pill "+label);
+      await bell.waitFor({state:"visible"});
       assert(await bell.isVisible(),"Minimising Aura returns the bell "+label);
       assert.deepEqual(errors,[],"No combined UI browser errors "+label);
     }finally{await page.close();}
