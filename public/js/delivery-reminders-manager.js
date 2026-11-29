@@ -203,9 +203,9 @@ function setPopupOpen(open,focusChange=false){
   panel.hidden=!open;
   syncReminderViewport();
   const toggle=byId("thebeDeliveryManagerBell");
-  if(toggle)toggle.setAttribute("aria-expanded",String(open));
+  if(toggle)toggle.setAttribute("aria-expanded",String(!panel.hidden));
   if(focusChange){
-    const target=open?panel.querySelector(".thebe-delivery-dismiss"):toggle;
+    const target=!panel.hidden?panel.querySelector(".thebe-delivery-dismiss"):toggle;
     if(target&&!target.hidden)target.focus({preventScroll:true});
   }
 }
@@ -221,7 +221,8 @@ function syncReminderViewport(){
  const left=vv?.offsetLeft||0,top=vv?.offsetTop||0;
  const width=vv?.width||window.innerWidth,height=vv?.height||window.innerHeight;
  const sheetOpen=!panel.hidden&&mobileBell();
- document.body.classList.toggle("thebe-delivery-sheet-open",sheetOpen);
+ if(document.body.classList.contains("thebe-delivery-sheet-open")!==sheetOpen)
+  document.body.classList.toggle("thebe-delivery-sheet-open",sheetOpen);
  panel.setAttribute("aria-modal",String(sheetOpen));
  panel.dataset.compactViewport=String(height<420);
  panel.style.setProperty("--thebe-vv-height",height+"px");
@@ -229,6 +230,34 @@ function syncReminderViewport(){
  panel.style.setProperty("--thebe-vv-bottom",Math.max(0,window.innerHeight-top-height)+"px");
  panel.style.setProperty("--thebe-vv-left",left+"px");
  panel.style.setProperty("--thebe-vv-right",Math.max(0,window.innerWidth-left-width)+"px");
+ // Keep desktop popover near the bell without covering the expanded Dock.
+ for(const prop of ["left","right","top","bottom"])panel.style.removeProperty(prop);
+ if(!panel.hidden&&!mobileBell()){
+  // Release the legacy bottom anchor before measuring the final panel height.
+  panel.style.setProperty("bottom","auto","important");
+  const bell=byId("thebeDeliveryManagerBell")?.getBoundingClientRect();
+  const dock=byId("thebeAiDock");
+  const obstacle=dock&&!dock.hidden&&dock.getClientRects().length?dock.getBoundingClientRect():null;
+  const p=panel.getBoundingClientRect(),gap=12;
+  if(bell&&p.width&&p.height){
+   const clamp=(v,min,max)=>Math.max(min,Math.min(v,Math.max(min,max)));
+   const xs=[bell.right-p.width,bell.left,bell.left-p.width-gap,bell.right+gap,left+8,left+width-p.width-8];
+   const ys=[bell.top-p.height-gap,bell.bottom+gap,top+8,top+height-p.height-8];
+   const candidates=xs.flatMap(x=>ys.map(y=>({x:clamp(x,left+8,left+width-p.width-8),y:clamp(y,top+8,top+height-p.height-8)})));
+   const intersects=(c,r)=>r&&c.x<r.right&&c.x+p.width>r.left&&c.y<r.bottom&&c.y+p.height>r.top;
+   const best=candidates.filter(c=>!intersects(c,bell)&&!intersects(c,obstacle)).sort((a,b)=>Math.hypot(a.x+p.width/2-bell.left,a.y+p.height/2-bell.top)-Math.hypot(b.x+p.width/2-bell.left,b.y+p.height/2-bell.top))[0];
+   if(best){
+    panel.style.setProperty("left",best.x+"px","important");
+    panel.style.setProperty("top",best.y+"px","important");
+    panel.style.setProperty("right","auto","important");
+    panel.style.setProperty("bottom","auto","important");
+   }else if(obstacle){
+    // Leave the active Dock usable when no separate popover can fit.
+    setPopupOpen(false,false);
+   }
+  }
+ }
+
  // The agreed mobile sheet is viewport-anchored and independent of where
  // the owner drags the bell. This prevents bell placement from shrinking
  // the readable notification area on short screens or at 200% zoom.
@@ -248,17 +277,21 @@ function positionBell(button,x,y){
   const maxY=Math.max(minY,top+height-h-(mobileBell()?104:8));
   let px=Math.max(minX,Math.min(x,maxX));
   let py=Math.max(minY,Math.min(y,maxY));
-  const ai=byId("thebeAiDockPill");
-  if(ai&&!ai.hidden&&ai.getClientRects().length){
-   const a=ai.getBoundingClientRect(),gap=12;
-   const overlaps=(nx,ny)=>nx<a.right+gap&&nx+w>a.left-gap&&ny<a.bottom+gap&&ny+h>a.top-gap;
-   if(overlaps(px,py)){
-    const options=[{x:a.left-w-gap,y:py},{x:a.right+gap,y:py},{x:px,y:a.top-h-gap},{x:px,y:a.bottom+gap}]
-     .filter(p=>p.x>=minX&&p.x<=maxX&&p.y>=minY&&p.y<=maxY&&!overlaps(p.x,p.y))
-     .sort((a,b)=>Math.hypot(a.x-px,a.y-py)-Math.hypot(b.x-px,b.y-py));
-    if(options[0]){px=options[0].x;py=options[0].y}
-   }
+  const obstacles=["thebeAiDockPill","thebeAiDock"].map(byId)
+   .filter(node=>node&&!node.hidden&&node.getClientRects().length&&window.getComputedStyle?.(node)?.visibility!=="hidden")
+   .map(node=>node.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0);
+  const gap=12;
+  const overlaps=(x,y)=>obstacles.some(a=>x<a.right+gap&&x+w>a.left-gap&&y<a.bottom+gap&&y+h>a.top-gap);
+  if(overlaps(px,py)){
+   const xs=[px,minX,maxX],ys=[py,minY,maxY];
+   for(const a of obstacles){xs.push(a.left-w-gap,a.right+gap);ys.push(a.top-h-gap,a.bottom+gap)}
+   const options=xs.flatMap(x=>ys.map(y=>({x,y})))
+    .filter(p=>p.x>=minX&&p.x<=maxX&&p.y>=minY&&p.y<=maxY&&!overlaps(p.x,p.y))
+    .sort((a,b)=>Math.hypot(a.x-px,a.y-py)-Math.hypot(b.x-px,b.y-py));
+   if(options[0]){px=options[0].x;py=options[0].y}
   }
+  // If every position is obstructed, yield until the Dock leaves room.
+  button.style.visibility=overlaps(px,py)?"hidden":"";
   button.style.setProperty("left",px+"px","important");
   button.style.setProperty("top",py+"px","important");
   button.style.setProperty("right","auto","important");
@@ -281,7 +314,16 @@ function enableBellDrag(button){
   const sync=()=>{
     syncReminderViewport();
     if(button.hidden)return;
-    if(!mobileBell()&&!saved){clearBellCoordinates(button);return}
+    const dock=byId("thebeAiDock");
+    const bounds=dock&&!dock.hidden&&dock.getClientRects().length?dock.getBoundingClientRect():null;
+    const vv=window.visualViewport;
+    const full=!!bounds&&bounds.width>=(vv?.width||window.innerWidth)-16&&bounds.height>=(vv?.height||window.innerHeight)-16;
+    button.style.visibility=full?"hidden":"";
+    if(full){
+      if(!popup().hidden)setPopupOpen(false,false);
+      return;
+    }
+    if(!saved)clearBellCoordinates(button);
     const rect=button.getBoundingClientRect();
     const origin=saved||{x:rect.left,y:rect.top};
     positionBell(button,origin.x,origin.y);
@@ -343,6 +385,12 @@ function enableBellDrag(button){
       r.top+(event.key==="ArrowUp"?-24:event.key==="ArrowDown"?24:0)));
     syncReminderViewport();
   });
+  let pending=false;
+  const scheduleSync=()=>{if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;sync()})}};
+  const observer=typeof MutationObserver==="function"?new MutationObserver(records=>{
+   if(records.some(r=>r.target===document.body||r.target.id==="thebeAiDock"||r.target.id==="thebeAiDockPill"||Array.from(r.addedNodes).some(n=>n.nodeType===1&&(n.id==="thebeAiDock"||n.id==="thebeAiDockPill"))))scheduleSync();
+  }):null;
+  observer?.observe(document.body,{attributes:true,attributeFilter:["class","style","hidden"],childList:true,subtree:true});
   syncBellLayout=sync;
   if(!button.hidden)sync();
 }
@@ -474,7 +522,7 @@ async function load(){
     const newDue=items.filter(x=>!readReminders.has(reminderKey(x))&&!seen.has([x.locationId,x.employeeId,x.jobType,x.jobReference,today].join("|")));
     for(const x of newDue)seen.add([x.locationId,x.employeeId,x.jobType,x.jobReference,today].join("|"));
     render(items);
-    if(newDue.length && !window.matchMedia("(max-width: 1000px)").matches)setPopupOpen(true);
+    // New reminders update the unread count without interrupting the workspace.
   }catch{
     // Only the currently scoped request can clear or change current UI.
     if(epoch===loadEpoch)clearRemindersAfterReadFailure();

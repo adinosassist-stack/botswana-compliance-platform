@@ -28,6 +28,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
+      - name: Install locked runtime test dependencies
+        if: matrix.suite == 'recovery'
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Offline qualification only
         env:
           SUITE: ${{ matrix.suite }}

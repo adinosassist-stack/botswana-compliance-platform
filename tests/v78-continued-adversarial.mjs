@@ -1,3 +1,4 @@
+import {REGISTRATION_LEGAL_VERSION} from "../shared/registration-legal-acceptance.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import worker from "../cloudflare/src/worker.js";
@@ -30,10 +31,10 @@ assert.equal(response.status,400);assert.equal((await response.json()).error,"in
 response=await worker.fetch(new Request("https://app.example/api/auth/password-reset/complete",{method:"POST",headers:{origin:"https://app.example","content-type":"application/json"},body:JSON.stringify({token:"token",password:"12345678901"})}),{DB:new ThrowingD1("DB should not be called"),PUBLIC_ORIGIN:"https://app.example"},{});
 assert.equal(response.status,400);assert.equal((await response.json()).error,"invalid_reset");
 
-response=await worker.fetch(new Request("https://app.example/api/auth/register",{method:"POST",headers:{origin:"https://app.example","content-type":"application/json"},body:JSON.stringify({email:"owner@example.com",password:"123456789012",companyName:"Acme"})}),{DB:new ThrowingD1(quotaWrite),PUBLIC_ORIGIN:"https://app.example",APP_ENV:"development"},{});
+response=await worker.fetch(new Request("https://app.example/api/auth/register",{method:"POST",headers:{origin:"https://app.example","content-type":"application/json"},body:JSON.stringify({email:"owner@example.com",password:"123456789012",companyName:"Acme",legalAcceptance:{version:REGISTRATION_LEGAL_VERSION,accepted:true}})}),{DB:new ThrowingD1(quotaWrite),PUBLIC_ORIGIN:"https://app.example",APP_ENV:"development"},{});
 assert.equal(response.status,503);let body=await response.json();assert.equal(body.error,"database_daily_limit_reached");assert.ok(Number(response.headers.get("retry-after"))>=60);
 
-response=await worker.fetch(new Request("https://app.example/api/auth/register",{method:"POST",headers:{origin:"https://app.example","content-type":"application/json"},body:JSON.stringify({email:"owner@example.com",password:"123456789012",companyName:"Acme"})}),{DB:new ThrowingD1("database provider internal secret=do-not-leak"),PUBLIC_ORIGIN:"https://app.example",APP_ENV:"development"},{});
+response=await worker.fetch(new Request("https://app.example/api/auth/register",{method:"POST",headers:{origin:"https://app.example","content-type":"application/json"},body:JSON.stringify({email:"owner@example.com",password:"123456789012",companyName:"Acme",legalAcceptance:{version:REGISTRATION_LEGAL_VERSION,accepted:true}})}),{DB:new ThrowingD1("database provider internal secret=do-not-leak"),PUBLIC_ORIGIN:"https://app.example",APP_ENV:"development"},{});
 assert.equal(response.status,500);const bounded=await response.text();assert.match(bounded,/request_failed/);assert.doesNotMatch(bounded,/do-not-leak|provider internal/i);
 
 const checks=[

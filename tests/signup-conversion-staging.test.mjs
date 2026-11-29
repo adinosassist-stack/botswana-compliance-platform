@@ -1,3 +1,5 @@
+import {readFileSync} from "node:fs";
+import {REGISTRATION_LEGAL_VERSION} from "../shared/registration-legal-acceptance.js";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
@@ -74,7 +76,7 @@ async function solve(challenge){
 test('real isolated schema permits only fixture signup, truthful conversion and fixture login',async()=>{
   const db=new DatabaseSync(':memory:');
   try{
-    installShadowTelemetrySchema(db);db.exec(signupStagingMarkerSql(inputs));
+    installShadowTelemetrySchema(db);db.exec(readFileSync(new URL("../cloudflare/migrations/20261129_registration_legal_acceptance.sql",import.meta.url),"utf8"));db.exec(signupStagingMarkerSql(inputs));
     const {DB}=sqliteTelemetryEnv(db);
     DB.batch=statements=>{db.exec('BEGIN IMMEDIATE');try{const rows=statements.map(s=>s.run());db.exec('COMMIT');return rows}catch(error){db.exec('ROLLBACK');throw error}};
     const env={...variables(),DB,SESSION_SECRET:'isolated-signup-test-session-secret-0123456789',AUDIT_INTEGRITY_SECRET:'isolated-signup-test-audit-secret-0123456789',PUBLIC_RATE_LIMITER:{limit:async()=>({success:true})}};
@@ -82,7 +84,7 @@ test('real isolated schema permits only fixture signup, truthful conversion and 
     const register=async(email,conversionId)=>{
       const challenge=await entry.fetch(req('/api/auth/registration-proof/challenge','POST'),env,{});
       assert.equal(challenge.status,200);
-      const request=req('/api/auth/register','POST',{email,password:'Synthetic-Signup-Regression!2026',companyName:'Isolated signup fixture',plan:'business',turnstileToken:await solve(await challenge.json())});
+      const request=req('/api/auth/register','POST',{email,password:'Synthetic-Signup-Regression!2026',companyName:'Isolated signup fixture',plan:'business',legalAcceptance:{version:REGISTRATION_LEGAL_VERSION,accepted:true},turnstileToken:await solve(await challenge.json())});
       request.headers.set('cookie','thebe_cv='+conversionId);
       return entry.fetch(request,env,{});
     };
