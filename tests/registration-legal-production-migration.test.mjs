@@ -38,7 +38,7 @@ function fixture(t){
    if(args[0]==='rev-parse')return args[1]==='HEAD'?current:parent;
    if(args[0]==='merge-base')return TARGET.integrationSource;
    if(args[0]==='diff')return [...OPERATION_FILES,'release/production.json'].join('\n');
-   if(args[0]==='show')return JSON.stringify({schema:1,release:'production',sequence:687,sourceSha:parent});
+   if(args[0]==='show')return JSON.stringify({schema:1,release:'production',sequence:688,sourceSha:parent});
    if(args[0]==='log')return current;
    throw Error('unexpected git');
   },
@@ -86,7 +86,7 @@ test('stale reviews, unrelated operations, expired seal and missing operational/
 test('manifest or unrelated runtime source drift is rejected',async t=>{
  for(const mutate of [
   f=>{const git=f.io.git;f.io.git=async args=>args[0]==='diff'?'cloudflare/src/worker.js':git(args)},
-  f=>{const git=f.io.git;f.io.git=async args=>args[0]==='show'?JSON.stringify({schema:1,release:'production',sequence:688,sourceSha:parent}):git(args)},
+  f=>{const git=f.io.git;f.io.git=async args=>args[0]==='show'?JSON.stringify({schema:1,release:'production',sequence:687,sourceSha:parent}):git(args)},
   f=>{const git=f.io.git;f.io.git=async args=>args[0]==='merge-base'?parent:git(args)}
  ]){const f=fixture(t);mutate(f);await assert.rejects(f.run(),/refused/);assert.equal(f.writes(),0);}
 });
@@ -123,4 +123,11 @@ test('workflow keeps credentials and writes behind owner-only protected producti
  assert.match(implementation,/'show',TARGET.source\+': '\+FILE.path|\['show',TARGET.source\+': '\+FILE.path|\['show',TARGET.source\+':'\+FILE.path/);
  assert.match(implementation,/'d1','execute','bw-compliance-os','--remote','--file'/);
  assert.doesNotMatch(implementation,/['"]deploy['"]|['"]DROP TABLE|['"]DELETE FROM|restore\(/i);
+});
+
+test('reviewed refresh of the same four operation files is accepted; renamed operation files refuse',async t=>{
+ const f=fixture(t);f.responses['/pulls/9001/files?per_page=100'].forEach(x=>x.status='modified');
+ assert.equal((await f.run()).verified,true);
+ const denied=fixture(t);denied.responses['/pulls/9001/files?per_page=100'][0].status='renamed';
+ await assert.rejects(denied.run(),/operation_scope/);assert.equal(denied.writes(),0);
 });
