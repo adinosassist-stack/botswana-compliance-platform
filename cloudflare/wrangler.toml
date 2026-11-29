@@ -23,6 +23,11 @@ THEBE_CORPORATE_ASSETS_ENABLED = "false"
 # General AI remains disabled until staging/provider qualification and reviewed rollout.
 THEBE_GENERAL_AI_ENABLED = "false"
 THEBE_GENERAL_AI_RESEARCH_ENABLED = "false"
+# Inert cost profile. Both feature switches remain off pending qualification.
+THEBE_GENERAL_AI_SHARED_BUDGET_ENABLED = "true"
+THEBE_GENERAL_AI_MONTHLY_BUDGET_MICRO_USD = "10000000"
+THEBE_GENERAL_AI_MODEL = "gpt-4.1-mini-2025-04-14"
+THEBE_GENERAL_AI_RESEARCH_PROVIDER = "openai"
 # Core-first freeze: no advanced AI exports or POP ingestion on production.
 THEBE_AI_EXPORTS_ENABLED = "false"
 POP_UPLOAD_STAGING_ENABLED = "false"
@@ -198,4 +203,13 @@ namespace_id = "78212150"
 
   [ratelimits.simple]
   limit = 30
+  period = 60
+
+# Dedicated General AI request throttle; shared D1 ledger enforces money globally.
+[[ratelimits]]
+name = "GENERAL_AI_RATE_LIMITER"
+namespace_id = "78212735"
+
+  [ratelimits.simple]
+  limit = 6
   period = 60

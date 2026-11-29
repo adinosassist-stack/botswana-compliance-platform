@@ -4,6 +4,7 @@ import {planGeneralAiRequest} from "./general-ai-research-policy.js";
 import {createGeneralAiModelProvider,createOpenAiResearchProvider} from "./general-ai-model-provider.js";
 import {createGeneralAiSearchProvider} from "./general-ai-search-provider.js";
 import {reserveAiBudget} from "./ai-budget-reservation.js";
+import {requiresGeneralAiSharedBudget,generalAiBudgetProfileReady,reserveGeneralAiSharedBudget} from "./general-ai-shared-budget.js";
 import {recordAiUsage} from "./ai-usage-journal.js";
 
 export const generalAiResultStatus=result=>result?.ok?200:result?.error==="authorization_required"||result?.error==="action_request_not_supported"?403:result?.error==="research_sources_unavailable"||result?.error==="model_unavailable"?503:400;
@@ -74,6 +75,15 @@ export async function handleGeneralAiRoute({request,path,env,auth}={}){
         tenantId:String(auth.tenant_id),period,requestId:budgetRequestId,amountMicroUsd:amount
       });
     }catch{return reply({error:"ai_budget_denied"},429)}
+  }
+  const sharedBudget=requiresGeneralAiSharedBudget(env,allowedOrigin);
+  if(sharedBudget&&!generalAiBudgetProfileReady(env))return reply({error:"ai_shared_budget_unavailable"},503);
+  if(sharedBudget){
+    try{
+      await reserveGeneralAiSharedBudget(env.DB,{
+        requestId:crypto.randomUUID(),kind:planned.researchRequested?"research":"chat"
+      });
+    }catch{return reply({error:"ai_shared_budget_denied",notice:"The shared monthly AI budget is unavailable or exhausted."},429)}
   }
   const search=researchEnabled&&researchProvider==="brave"?createGeneralAiSearchProvider({apiKey:env.BRAVE_SEARCH_API_KEY}):undefined;
   try{
