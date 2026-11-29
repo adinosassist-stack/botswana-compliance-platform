@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'shared/registration-legal-acceptance.js'
+      - 'scripts/verify-registration-legal-schema.mjs'
+      - '.github/workflows/deploy-production.yml'
       - 'cloudflare/src/worker.js'
       - 'cloudflare/schema.sql'
       - 'cloudflare/migrations/20261129_registration_legal_acceptance.sql'
@@ -18,6 +20,7 @@ on:
       - 'scripts/production-synthetic-lifecycle.mjs'
       - 'scripts/production-password-recovery-smoke.mjs'
       - 'tests/registration-legal-acceptance*.test.mjs'
+      - 'tests/registration-legal-schema-predeploy.test.mjs'
       - '.github/workflows/registration-legal-acceptance.yml'
 permissions:
   contents: read
@@ -52,7 +55,7 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Qualify actual Worker/D1 and Node/Postgres registration transactions
-        run: node --test tests/registration-legal-acceptance.test.mjs tests/registration-legal-acceptance-postgres.test.mjs
+        run: node --test tests/registration-legal-acceptance.test.mjs tests/registration-legal-acceptance-postgres.test.mjs tests/registration-legal-schema-predeploy.test.mjs
       - name: Preserve registration input, timing and browser onboarding contracts
         run: |
           node tests/v78-12149-auth-input-runtime.mjs
