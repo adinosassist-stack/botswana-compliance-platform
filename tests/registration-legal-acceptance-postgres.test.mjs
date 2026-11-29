@@ -23,6 +23,7 @@ test('Node registration validates and atomically retains consent on real Postgre
  create table memberships(tenant_id uuid references tenants(id) on delete cascade,user_id uuid references users(id) on delete cascade,role text,primary key(tenant_id,user_id));
  create table app_state(tenant_id uuid primary key references tenants(id) on delete cascade,state jsonb);
  create table subscriptions(tenant_id uuid primary key references tenants(id) on delete cascade,status text,trial_ends_at timestamptz,plan text);
+ create table external_identities(provider text,provider_user_id text,user_id uuid references users(id),email text,primary key(provider,provider_user_id));
  create table registration_audit(tenant_id uuid,event_data jsonb);
  `);
  const migration=readFileSync(new URL('../db/migrations/033_registration_legal_acceptance.sql',import.meta.url),'utf8');
