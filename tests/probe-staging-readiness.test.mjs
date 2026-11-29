@@ -6,7 +6,7 @@ test('read-only staging probe never exposes rows or SQL',async()=>{
  const db={prepare(sql){queries.push(sql);return {first:async()=>({ok:1})}}};
  const result=await probeStagingReadiness(db);
  assert.equal(result.ok,true);
- assert.equal(result.steps.length,17);
+ assert.equal(result.steps.length,19);
  assert.ok(queries.every(q=>/^SELECT /i.test(q)));
  assert.doesNotMatch(JSON.stringify(result),/SELECT|processing_token|session_generation/);
 });
@@ -36,12 +36,19 @@ test('isolated staging probes track every production core schema readiness state
  const marker='env.DB.prepare("';
  const probes=gate.split(marker).slice(1).map(part=>part.split('")',1)[0]);
  assert.ok(probes.every(sql=>sql.startsWith('SELECT ')&&!sql.includes('"')),'production probes must be literal SELECT statements');
- assert.equal(probes.length,16,'production schema probe count changed; review isolated staging parity');
+ assert.equal(probes.length,18,'production schema probe count changed; review isolated staging parity');
  const queries=[];
  const db={prepare(sql){queries.push(sql);return {first:async()=>({ok:1})}}};
  const report=await probeStagingReadiness(db);
  assert.equal(report.ok,true);
- assert.equal(queries.length,17);
+ assert.equal(queries.length,19);
  assert.equal(queries[0],'SELECT 1 AS ok');
  assert.deepEqual(queries.slice(1),probes,'isolated staging must match the exact ordered production D1 schema checks');
+});
+
+
+test('missing legal acceptance immutability trigger fails closed',async()=>{
+ const db={prepare(sql){return {first:async()=>sql.includes("name='registration_legal_acceptances_no_update'")?null:{ok:1}}}};
+ const result=await probeStagingReadiness(db);
+ assert.equal(result.ok,false);assert.equal(result.steps.at(-1).name,'legal_acceptance_trigger');
 });
