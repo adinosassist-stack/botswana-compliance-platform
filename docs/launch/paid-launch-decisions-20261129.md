@@ -1,8 +1,20 @@
 # Paid-launch decisions — 29 November 2026
 
-**DRAFT FOR OWNER AND LEGAL REVIEW. NOT APPROVED FOR PUBLICATION.**
+**OWNER BUSINESS DECISIONS RECORDED; FINAL LEGAL/COPY REVIEW PENDING. NOT APPROVED FOR PUBLICATION.**
 
 Source baseline: `5e23e8f3ecf84aeb7195d0a4ee5d6ed636b30615`, Release 686. Related #2413, #1874, #2735. This packet supersedes conflicting identity proposals in the 14 November draft; it does not replace signed agreements or assert legal acceptance.
+
+## Owner decisions recorded — 29 November 2026
+
+The owner replied **“go”** to the explicit request to confirm these three business policies:
+
+1. Use **WhatsApp +267 74 583 606** for billing and privacy escalation.
+2. Ordinary cancellation retains access until the end of the paid period.
+3. Refund requests receive individual review, preserving applicable rights.
+
+These three decisions are confirmed for preparation of final copy. They do not establish independent channel reachability, designate a particular private handler, approve every proposed clause/category below, supply legal sign-off, or authorise publication, a refund/payment transaction or a new deployment. Remaining operational details and privacy/legal particulars still need review.
+
+The owner also reported on 29 November that real subscription bank settlement, activation and persistent customer access were verified. Record this as **owner-reported acceptance**. The agent has not inspected the underlying redacted settlement/allocation/access record or independently verified exact-once behaviour for that real payment. Do not describe the owner report as an independently witnessed test, and do not restart the payment or move funds merely to refresh this packet.
 
 ## Established facts
 
@@ -11,7 +23,7 @@ Source baseline: `5e23e8f3ecf84aeb7195d0a4ee5d6ed636b30615`, Release 686. Relate
 - Public Terms/Privacy dates and registration consent versions remain **2026-10-14**. Do not bump them before the approved notice/version/consent rollout is prepared together.
 - Release 686 is live. Its immutable active version `0bd62548-9756-4368-a30c-b97ad8545dd7` confirms General AI/research enabled, OpenAI research provider, model gpt-4.1-mini-2025-04-14, shared US$10 UTC-month chat/research cap, and separate voice setting. This proves configuration, not actual provider answers, contractual retention, training, geography or voice-provider identity.
 - Cloudflare Worker/D1/R2 operate the application, workspace database and private object storage. No particular processing country, certification or contractual transfer safeguard is established by these bindings.
-- Manual bank payment acceptance is still unverified: no matching settled bank-credit evidence plus exact-once activation and persistent customer access has been recorded in #1874.
+- Subscription payment acceptance is owner-reported verified as of 29 November. Reconcile a suitably redacted, privately retained settlement/allocation/access record with #1874; the agent has not independently inspected it.
 
 ## Proposed customer wording for owner/legal review
 
@@ -29,17 +41,17 @@ Owner must confirm this number is controlled and monitored for all these functio
 
 Keep all five existing plan prices unchanged. Do not promise immediate activation, automatic bank-feed verification, automated checkout or payment approval based on an uploaded receipt.
 
-### Cancellation and renewal — proposed policy decision
+### Cancellation and renewal — ordinary cancellation principle owner-confirmed
 
 > You may request cancellation or non-renewal through support. We verify the request and confirm its effective date. For an ordinary cancellation, access continues until the end of the paid period, unless a lawful security, abuse or other suspension applies. Payment at this launch stage is manual; renewal requires a further payment and confirmed activation. Cancellation and account deletion are separate requests. We explain available export and deletion options, including any lawful retention or legal hold.
 
-Owner must approve end-of-paid-period access and confirm that operations can support it. This paragraph does not change entitlements or automatically cancel any account.
+The owner approved ordinary end-of-paid-period access. Confirm the remaining operational procedure before publication. This paragraph does not change entitlements or automatically cancel any account.
 
-### Refunds, mistakes and disputed service — proposed policy decision
+### Refunds, mistakes and disputed service — individual-review principle owner-confirmed
 
 > You may request review of duplicate or excess payments, a transfer made in error, an incorrect plan allocation, unused paid service or service not supplied as agreed. We investigate against verified bank records, billing records and the relevant service circumstances, and communicate the decision and any available remedy. An approved refund uses a documented process with proportionate identity and recipient verification. Nothing in this policy limits rights or remedies that cannot lawfully be excluded.
 
-This proposes review, not automatic eligibility, a blanket no-refund rule or a universal refund deadline. Owner/legal review must settle request handling, unused-period treatment, approval authority, refund method, accounting treatment and any applicable mandatory timelines before publication. No refund transfer is authorised by approval of this draft.
+The owner approved individual refund review while preserving applicable rights. Specific categories and process wording here remain subject to final review; this does not establish automatic eligibility, a blanket no-refund rule or a universal refund deadline. Owner/legal review must settle request handling, unused-period treatment, approval authority, refund method, accounting treatment and any applicable mandatory timelines before publication. No refund transfer is authorised by approval of this draft.
 
 ### Privacy and provider disclosure — proposed factual update
 
@@ -51,19 +63,19 @@ Review this wording against actual request payloads and supplier agreements befo
 
 | Item | Concrete decision/evidence needed |
 | --- | --- |
-| Public billing/privacy channel | Confirm WhatsApp +267 74 583 606 is controlled, monitored and authorised for support, cancellation/refunds and privacy escalation, or name the replacement business channel |
+| Public billing/privacy channel | Owner confirmed WhatsApp +267 74 583 606 for billing and privacy escalation. Verify reachability and remaining handling/escalation arrangements; no replacement channel requested |
 | Accountable handler | Designate the responsible operator/role privately; do not assume a deployment operator is the privacy or refund handler |
-| Cancellation | Approve or amend end-of-paid-period ordinary cancellation and manual renewal wording |
-| Refunds | Approve/amend the review categories above; confirm handling, authority, method, accounting and required deadlines |
+| Cancellation | End-of-paid-period ordinary cancellation approved; finalise procedure and legal wording, preserving manual renewal facts |
+| Refunds | Individual review preserving applicable rights approved; finalise categories, handling, authority, method, accounting and any required deadlines |
 | Registration/address particulars | Privately verify particulars of the approved business name and decide which are appropriate/required for public notices; no private certificates in public issues |
 | Providers/privacy | Verify agreements, controller/processor roles, actual feature payloads, voice/email providers, retention, training terms, transfers and data-request process |
 | Final legal review | Record review of the exact Terms, Privacy, DPA, subprocessor, AI-use and commercial text, version and effective date; technical thusico approval alone is not legal approval |
 | Consent rollout | Prepare coordinated public-document versions and registration/audit compatibility; no silent date bump |
-| Bank acceptance | Follow existing `docs/CORE_PAID_LAUNCH_ACCEPTANCE.md` and #1874 with an authorised real settled credit and redacted verification record |
+| Bank acceptance | Owner reports settlement/activation/persistent access verified. Reconcile existing evidence privately under `docs/CORE_PAID_LAUNCH_ACCEPTANCE.md` / #1874; do not assume a new transaction or retest is needed |
 
-## Owner decision reply
+## Historical suggested owner decision reply
 
-A useful owner reply is:
+The three decisions above have now been recorded; the following original template is retained for context and is not a request to approve them again:
 
 > I confirm [the existing WhatsApp number / replacement business channel] as the monitored public billing, cancellation/refund and privacy-escalation channel. I approve [or amend] the proposed ordinary cancellation and manual-renewal policy, and the proposed refund-review categories. [State the responsible role and remaining process decisions through the private review channel.] Prepare final versioned copy for legal review; do not publish or execute payments on this approval.
 
