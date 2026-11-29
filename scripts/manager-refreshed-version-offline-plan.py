@@ -15,10 +15,10 @@ HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("transport", HERE / "manager-standalone-inert-version-transport.py")
 transport = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(transport)
-ARTIFACT = 15326725750
-SOURCE = "dc5d0286caceefd551d77843d827e6a8d5cd3d4a"
-ARCHIVE = "a8f27ea8acb4d82de4f97c126c297472b32b52902f0dde0360bd9a140492b761"
-WORKER = "55ce7bf739050f7b327cace3bd09ff933a4cd101e9ba48ae426aa86a3504a1e7"
+ARTIFACT = 15327378582
+SOURCE = "ccda3f0c7ee22bf842d6eebd8d380b647d73ef15"
+ARCHIVE = "8b0478a436af79f2a4c0dc78ae367f66bd04cb9de353a6580f8a102ddab57b59"
+WORKER = "3165567ace84aaebfdd2f109104d61c736d4602898a0312a2b628c3feb91f6ac"
 MANIFEST = "f1980ab94b1d554675d41eaf4231f95a6023c992107c8e6d6251d6051776fbf9"
 ACCOUNT = "f585813fa376f7c71c7d4a79254168fa"
 DB = "1a2fc702-2592-491c-9f55-80e032a56dd8"
@@ -55,6 +55,8 @@ def verify_archive(path, target):
         need(set(m)==inventory and all(sha(values[name])==digest for name,digest in m.items()),"Package checksum mismatch")
     need(sha(values["bundle/worker.js"])==WORKER,"Worker digest mismatch")
     need(("source_checkout_sha="+SOURCE+"\n") in values["BUILD-REFERENCE.txt"].decode(),"Source receipt mismatch")
+    schema=checks(values["SCHEMA-REVIEW-SHA256SUMS"])
+    need(schema.get("cloudflare/migrations/20261129_registration_legal_acceptance.sql")=="ea6fa7561e42b2b1baf123409f599752ff72ae997f0b46916c85d166b7a10bcf" and schema.get("db/drafts/manager-daily-report-review.sql")=="ba1cece2806aa0b7b56d3a2333eaaecef8181cc1fea987169963107b4130f930","Required schema receipts differ")
     c=tomllib.loads(values["REVIEW-ONLY-CONFIG.toml"].decode())
     need(set(c)=={"name","account_id","main","compatibility_date","workers_dev","preview_urls","keep_vars","vars","d1_databases","assets"},"Unexpected configuration fields")
     need(c["name"]==transport.WORKER and c["account_id"]==ACCOUNT and c["main"]=="src/worker.js" and c["compatibility_date"]=="2026-09-03","Worker identity mismatch")
