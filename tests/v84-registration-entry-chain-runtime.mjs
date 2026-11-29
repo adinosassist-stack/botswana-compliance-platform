@@ -48,6 +48,7 @@ async function solve(token,difficulty){
 
 const sqlite=new DatabaseSync(":memory:");
 sqlite.exec(fs.readFileSync(new URL("../cloudflare/schema.sql",import.meta.url),"utf8"));
+sqlite.exec(fs.readFileSync(new URL("../cloudflare/migrations/20261129_registration_legal_acceptance.sql",import.meta.url),"utf8"));
 const DB=new TestD1(sqlite);
 const env={
   DB,

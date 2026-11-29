@@ -12,7 +12,7 @@ let mf,DB,seq=0;
 test.before(async()=>{
  mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:"export default {fetch(){return new Response('isolated')}}",compatibilityDate:'2026-09-03',d1Databases:{DB:'registration-consent-offline'}}));
  DB=await mf.getD1Database('DB');
- const statements=splitSqliteMigrationStatements(read('cloudflare/schema.sql'));
+ const statements=splitSqliteMigrationStatements(read('cloudflare/schema.sql')+'\n'+read('cloudflare/migrations/20261129_registration_legal_acceptance.sql')); 
  for(let i=0;i<statements.length;i+=30)await DB.batch(statements.slice(i,i+30).map(s=>DB.prepare(s)));
 });
 test.after(async()=>mf?.dispose());
