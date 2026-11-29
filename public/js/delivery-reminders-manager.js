@@ -306,6 +306,15 @@ function enableBellDrag(button){
   const sync=()=>{
     syncReminderViewport();
     if(button.hidden)return;
+    const dock=byId("thebeAiDock");
+    const bounds=dock&&!dock.hidden&&dock.getClientRects().length?dock.getBoundingClientRect():null;
+    const vv=window.visualViewport;
+    const full=!!bounds&&bounds.width>=(vv?.width||window.innerWidth)-16&&bounds.height>=(vv?.height||window.innerHeight)-16;
+    button.style.visibility=full?"hidden":"";
+    if(full){
+      if(!popup().hidden)setPopupOpen(false,false);
+      return;
+    }
     if(!saved)clearBellCoordinates(button);
     const rect=button.getBoundingClientRect();
     const origin=saved||{x:rect.left,y:rect.top};
