@@ -5,13 +5,14 @@ import {identifyActiveCoreDeployment,verifyLiveCoreOnlyBindings,
   readAndVerifyLiveCoreOnlyBindings,
   readAndVerifyLiveCoreOnlyBindingsWithRetry} from '../scripts/verify-live-core-only-bindings.mjs';
 
+import {GENERAL_AI_PROFILE} from '../scripts/production-general-ai-profile.mjs';
 const values={APP_ENV:'production',PAYMENT_PROVIDER:'none',
   POP_UPLOAD_STAGING_ENABLED:'false',THEBE_AI_EXPORTS_ENABLED:'false',
-  THEBE_GENERAL_AI_ENABLED:'false'};
+  ...GENERAL_AI_PROFILE};
 const deploymentId='11111111-1111-4111-8111-111111111111';
 const versionId='22222222-2222-4222-8222-222222222222';
 const otherDeployment='33333333-3333-4333-8333-333333333333';
-const bindings=()=>Object.entries(values).map(([name,text])=>({name,text,type:'plain_text'}));
+const bindings=()=>[...Object.entries(values).map(([name,text])=>({name,text,type:'plain_text'})),{name:'GENERAL_AI_RATE_LIMITER',type:'ratelimit',namespace_id:'78212735',simple:{limit:6,period:60}}];
 const version=(id=versionId)=>({success:true,result:{id,resources:{bindings:bindings()}}});
 const deployments=(id=deploymentId,versions=[{version_id:versionId,percentage:100}])=>({
   success:true,result:{deployments:[{id,created_on:'2026-11-11T09:00:00Z',
@@ -41,7 +42,7 @@ test('requires explicit flags in immutable version details, never script setting
       const payload=version(),entries=payload.result.resources.bindings;
       const i=entries.findIndex(x=>x.name===name);
       if(variant==='missing')entries.splice(i,1);
-      if(variant==='enabled')entries[i].text='true';
+      if(variant==='enabled')entries[i].text=values[name]==='true'?'false':'true';
       if(variant==='secret')entries[i].type='secret_text';
       if(variant==='duplicate')entries.push({...entries[i]});
       assert.throws(()=>verifyLiveCoreOnlyBindings(payload),/live_core_bindings_mismatch_/);
@@ -64,7 +65,7 @@ test('read-only immutable active version verification and race-safe second deplo
   assert.equal(result.activeVersionId,versionId);
   assert.equal(result.activeDeploymentId,deploymentId);
   assert.equal(result.evidence,'immutable_active_worker_version');
-  assert.equal(result.generalAiEnabled,false);
+  assert.equal(result.generalAiEnabled,true);
   assert.equal(urls.length,3);
   assert.match(urls[0],/\/deployments\?per_page=1&page=1$/);
   assert.match(urls[1],new RegExp('/versions/'+versionId+'$'));
@@ -144,7 +145,7 @@ test('postdeploy retries fail closed on persistent prohibited feature binding',a
   const fetchImpl=async url=>{
     if(url.includes('/deployments?'))return ok(deployments());
     const bad=version();
-    bad.result.resources.bindings.find(b=>b.name==='THEBE_GENERAL_AI_ENABLED').text='true';
+    bad.result.resources.bindings.find(b=>b.name==='THEBE_GENERAL_AI_ENABLED').text='false';
     return ok(bad);
   };
   await assert.rejects(readAndVerifyLiveCoreOnlyBindingsWithRetry({
@@ -152,4 +153,12 @@ test('postdeploy retries fail closed on persistent prohibited feature binding',a
     attempts:3,delayMs:0,sleep:async()=>{sleeps++}
   }),/live_core_bindings_mismatch_THEBE_GENERAL_AI_ENABLED/);
   assert.equal(sleeps,2);
+});
+
+
+test('immutable active version rejects missing, duplicate or relaxed AI limiter',()=>{
+ for(const alter of [b=>b.splice(b.findIndex(x=>x.name==='GENERAL_AI_RATE_LIMITER'),1), b=>b.push({...b.at(-1)}),b=>{b.at(-1).namespace_id='78212078'},b=>{b.at(-1).simple.limit=7},b=>{b.at(-1).simple.period=10},b=>{b.at(-1).type='plain_text'}]){
+  const payload=version();alter(payload.result.resources.bindings);
+  assert.throws(()=>verifyLiveCoreOnlyBindings(payload),/production_general_ai_limiter_mismatch/);
+ }
 });

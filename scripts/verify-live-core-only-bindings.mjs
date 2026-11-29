@@ -2,12 +2,14 @@
 // Do not use mutable script /settings as proof of the version serving traffic.
 import {pathToFileURL} from 'node:url';
 
+import {GENERAL_AI_PROFILE,verifyGeneralAiLimiter} from './production-general-ai-profile.mjs';
+
 const REQUIRED = Object.freeze({
   APP_ENV: 'production',
   PAYMENT_PROVIDER: 'none',
   POP_UPLOAD_STAGING_ENABLED: 'false',
   THEBE_AI_EXPORTS_ENABLED: 'false',
-  THEBE_GENERAL_AI_ENABLED: 'false',
+  ...GENERAL_AI_PROFILE,
 });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SCRIPT = 'bw-compliance-os';
@@ -38,8 +40,9 @@ export function verifyLiveCoreOnlyBindings(payload) {
     if (matches.length!==1 || matches[0]?.type!=='plain_text' ||
         matches[0]?.text!==expected) throw Error('live_core_bindings_mismatch_'+name);
   }
+  verifyGeneralAiLimiter(bindings);
   return {kind:'live_core_bindings_verified',production:true,popIngestionEnabled:false,
-    advancedAiExportsEnabled:false,generalAiEnabled:false,paymentProvider:'none'};
+    advancedAiExportsEnabled:false,generalAiEnabled:true,paymentProvider:'none'};
 }
 
 async function getMetadataJson(url,token,fetchImpl) {
