@@ -272,7 +272,7 @@ function positionBell(button,x,y){
   let px=Math.max(minX,Math.min(x,maxX));
   let py=Math.max(minY,Math.min(y,maxY));
   const obstacles=["thebeAiDockPill","thebeAiDock"].map(byId)
-   .filter(node=>node&&!node.hidden&&node.getClientRects().length&&getComputedStyle(node).visibility!=="hidden")
+   .filter(node=>node&&!node.hidden&&node.getClientRects().length&&window.getComputedStyle?.(node)?.visibility!=="hidden")
    .map(node=>node.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0);
   const gap=12;
   const overlaps=(x,y)=>obstacles.some(a=>x<a.right+gap&&x+w>a.left-gap&&y<a.bottom+gap&&y+h>a.top-gap);
@@ -379,10 +379,10 @@ function enableBellDrag(button){
   });
   let pending=false;
   const scheduleSync=()=>{if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;sync()})}};
-  const observer=new MutationObserver(records=>{
+  const observer=typeof MutationObserver==="function"?new MutationObserver(records=>{
    if(records.some(r=>r.target===document.body||r.target.id==="thebeAiDock"||r.target.id==="thebeAiDockPill"||Array.from(r.addedNodes).some(n=>n.nodeType===1&&(n.id==="thebeAiDock"||n.id==="thebeAiDockPill"))))scheduleSync();
-  });
-  observer.observe(document.body,{attributes:true,attributeFilter:["class","style","hidden"],childList:true,subtree:true});
+  }):null;
+  observer?.observe(document.body,{attributes:true,attributeFilter:["class","style","hidden"],childList:true,subtree:true});
   syncBellLayout=sync;
   if(!button.hidden)sync();
 }
