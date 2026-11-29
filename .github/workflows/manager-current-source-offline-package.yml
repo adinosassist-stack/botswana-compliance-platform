@@ -4,6 +4,9 @@ on:
     paths:
       - '.github/workflows/manager-current-source-offline-package.yml'
       - 'cloudflare/src/**'
+      - 'shared/**'
+      - 'cloudflare/migrations/**'
+      - 'package.json'
       - 'cloudflare/wrangler.manager-private-browser-staging.toml'
       - 'public/**'
       - 'db/drafts/manager-*.sql'
@@ -19,13 +22,21 @@ jobs:
     env:
       WRANGLER_SEND_METRICS: 'false'
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout protected base source (workflow changes are review-only)
+        uses: actions/checkout@v4
         with:
           persist-credentials: false
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify source provenance
+        env:
+          EXPECTED_SOURCE: ${{ github.event.pull_request.base.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
+          printf 'Protected source checkout: %s\n' "$EXPECTED_SOURCE"
       - name: Install locked compiler without lifecycle scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run manager identity, scoped reporting and access request regressions
@@ -70,9 +81,9 @@ jobs:
           find public -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > "$out/ASSETS-SHA256SUMS"
           test -s "$out/ASSETS-SHA256SUMS"
           tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner -cf "$out/public.tar" public
-          git ls-files -z 'db/drafts/manager-*.sql' | LC_ALL=C sort -z | xargs -0 -r sha256sum > "$out/SCHEMA-REVIEW-SHA256SUMS"
+          git ls-files -z 'db/drafts/manager-*.sql' 'cloudflare/migrations/20261129_registration_legal_acceptance.sql' | LC_ALL=C sort -z | xargs -0 -r sha256sum > "$out/SCHEMA-REVIEW-SHA256SUMS"
           test -s "$out/SCHEMA-REVIEW-SHA256SUMS"
-          printf 'source_checkout_sha=%s\nworkflow_sha=%s\nscope=offline-review-only-no-upload-no-deploy-no-schema-write\n' "$(git rev-parse HEAD)" "$GITHUB_SHA" > "$out/BUILD-REFERENCE.txt"
+          printf 'source_checkout_sha=%s\nworkflow_sha=%s\nscope=protected-base-source-offline-review-only-no-upload-no-deploy-no-schema-write\n' "$(git rev-parse HEAD)" "$GITHUB_SHA" > "$out/BUILD-REFERENCE.txt"
           (cd "$out"; find bundle -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > BUNDLE-SHA256SUMS; sha256sum public.tar ASSETS-SHA256SUMS SCHEMA-REVIEW-SHA256SUMS BUNDLE-SHA256SUMS REVIEW-ONLY-CONFIG.toml BUILD-REFERENCE.txt > ARTIFACT-SHA256SUMS; cat ARTIFACT-SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
