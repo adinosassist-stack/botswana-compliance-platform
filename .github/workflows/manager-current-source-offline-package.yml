@@ -1,0 +1,82 @@
+name: Manager Current Source — Offline Qualification Package
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/manager-current-source-offline-package.yml'
+      - 'cloudflare/src/**'
+      - 'cloudflare/wrangler.manager-private-browser-staging.toml'
+      - 'public/**'
+      - 'db/drafts/manager-*.sql'
+      - 'tests/manager-*.test.mjs'
+      - 'package-lock.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked compiler without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run manager identity, scoped reporting and access request regressions
+        run: node --test tests/manager-invitation*.test.mjs tests/manager-request-ui-runtime.test.mjs
+      - name: Compile isolated Worker and package current source — DRY RUN ONLY
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/manager-current-source"
+          mkdir -p "$out/bundle"
+          config=cloudflare/wrangler.manager-refresh-offline.tmp.toml
+          trap 'rm -f "$config"' EXIT
+          python3 - "$config" <<'PY'
+          import pathlib, sys, tomllib
+          original = pathlib.Path('cloudflare/wrangler.manager-private-browser-staging.toml').read_text()
+          c = tomllib.loads(original)
+          assert c['account_id'] == 'f585813fa376f7c71c7d4a79254168fa'
+          assert c['name'] == 'bw-manager-invitations-functional-private-staging'
+          assert c['main'] == 'src/worker.js'
+          assert c['workers_dev'] is False and c['preview_urls'] is False and c['keep_vars'] is False
+          assert set(c) == {'name','account_id','main','compatibility_date','workers_dev','preview_urls','keep_vars','vars','d1_databases','assets'}
+          assert c['d1_databases'] == [{'binding':'DB','database_name':'bw-manager-invitations-synthetic-staging','database_id':'1a2fc702-2592-491c-9f55-80e032a56dd8'}]
+          assert c['assets']['directory'] == '../public' and c['assets']['binding'] == 'ASSETS'
+          assert c['vars']['APP_ENV'] == 'staging' and c['vars']['REGISTRATION_MODE'] == 'hold' and c['vars']['PAYMENT_PROVIDER'] == 'none'
+          assert c['vars']['PUBLIC_ORIGIN'] == c['vars']['PUBLIC_APP_URL'] == 'https://manager-staging.thebedesk-test.win'
+          expected = {'APP_ENV','REGISTRATION_MODE','PAYMENT_PROVIDER','PUBLIC_ORIGIN','PUBLIC_APP_URL','MANAGER_INVITATIONS_PRIVATE_STAGING_ENABLED','MANAGER_INVITATIONS_SCHEMA_READY','MANAGER_INVITATIONS_ACCESS_READY','MANAGER_ACCESS_REQUESTS_ENABLED','MANAGER_ACCESS_PROVISIONING_ENABLED','EVIDENCE_UPLOADS_ENABLED','THEBE_GENERAL_AI_ENABLED','THEBE_AI_EXPORTS_ENABLED','POP_UPLOAD_STAGING_ENABLED'}
+          assert set(c['vars']) == expected
+          for k,v in c['vars'].items():
+              if k.endswith('_ENABLED') or k.endswith('_READY'):
+                  assert v in ('true','false')
+                  original = original.replace(f'{k} = "{v}"', f'{k} = "false"')
+          config = tomllib.loads(original)
+          assert all(v == 'false' for k,v in config['vars'].items() if k.endswith(('_ENABLED','_READY')))
+          pathlib.Path(sys.argv[1]).write_text(original)
+          PY
+          # No token, no Cloudflare API mutation; the configuration is fail-closed.
+          unset CLOUDFLARE_API_TOKEN CLOUDFLARE_API_KEY CLOUDFLARE_EMAIL CF_API_TOKEN CF_API_KEY CF_EMAIL
+          npx --no-install wrangler deploy --dry-run --config "$config" --outdir "$out/bundle"
+          test -s "$out/bundle/worker.js"
+          cp "$config" "$out/REVIEW-ONLY-CONFIG.toml"
+          if find public "$out/bundle" -type l -print -quit | grep -q .; then exit 1; fi
+          find public -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > "$out/ASSETS-SHA256SUMS"
+          test -s "$out/ASSETS-SHA256SUMS"
+          tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner -cf "$out/public.tar" public
+          git ls-files -z 'db/drafts/manager-*.sql' | LC_ALL=C sort -z | xargs -0 -r sha256sum > "$out/SCHEMA-REVIEW-SHA256SUMS"
+          test -s "$out/SCHEMA-REVIEW-SHA256SUMS"
+          printf 'source_checkout_sha=%s\nworkflow_sha=%s\nscope=offline-review-only-no-upload-no-deploy-no-schema-write\n' "$(git rev-parse HEAD)" "$GITHUB_SHA" > "$out/BUILD-REFERENCE.txt"
+          (cd "$out"; find bundle -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > BUNDLE-SHA256SUMS; sha256sum public.tar ASSETS-SHA256SUMS SCHEMA-REVIEW-SHA256SUMS BUNDLE-SHA256SUMS REVIEW-ONLY-CONFIG.toml BUILD-REFERENCE.txt > ARTIFACT-SHA256SUMS; cat ARTIFACT-SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manager-current-source-offline-package
+          path: ${{ runner.temp }}/manager-current-source/
+          if-no-files-found: error
+          retention-days: 14
