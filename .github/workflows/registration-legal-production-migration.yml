@@ -1,0 +1,91 @@
+name: Registration legal acceptance protected production migration
+run-name: Registration legal schema ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'qualification' }}
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/registration-legal-production-migration.yml'
+      - 'scripts/registration-legal-production-migration.mjs'
+      - 'tests/registration-legal-production-migration.test.mjs'
+      - 'docs/registration-legal-production-migration.md'
+      - 'cloudflare/migrations/20261129_registration_legal_acceptance.sql'
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact sealed independently reviewed current-main Release 687 SHA
+        required: true
+        type: string
+      approval_comment_id:
+        description: Thusico operational approval comment ID on launch tracker 2735
+        required: true
+        type: string
+      mode:
+        description: Inspect only or import the single reviewed consent schema file
+        required: true
+        default: inspect
+        type: choice
+        options: [inspect, migrate]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+  issues: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: node --check scripts/registration-legal-production-migration.mjs
+      - run: node --test tests/registration-legal-production-migration.test.mjs
+  migrate:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack'
+    needs: qualify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    concurrency:
+      group: thebe-desk-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Prepare official pinned whole-file migration transport
+        shell: bash
+        run: |
+          set -euo pipefail
+          WRANGLER_ROOT="$RUNNER_TEMP/registration-consent-wrangler"
+          npm install --prefix "$WRANGLER_ROOT" --ignore-scripts --no-audit --no-fund --no-save --package-lock=false --registry=https://registry.npmjs.org/ wrangler@4.135.0
+          printf 'WRANGLER_JS=%s\n' "$WRANGLER_ROOT/node_modules/wrangler/bin/wrangler.js" >> "$GITHUB_ENV"
+      - name: Execute only reviewed consent schema operation
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          APPROVAL_COMMENT_ID: ${{ inputs.approval_comment_id }}
+          MODE: ${{ inputs.mode }}
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
+          CI: 'true'
+        run: node scripts/registration-legal-production-migration.mjs
+      - name: Preserve redacted operation checkpoint
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: registration-legal-migration-${{ github.run_id }}
+          path: ${{ runner.temp }}/thebe-registration-consent-migration/report.json
+          if-no-files-found: ignore
+          retention-days: 30
