@@ -1,5 +1,6 @@
 """Dedicated manager review migration. No general SQL or production transport."""
 import argparse
+from datetime import datetime, timezone
 import hashlib
 import importlib.util
 import json
@@ -99,12 +100,14 @@ def run(args, env):
     tables={r["name"]:r["sql"] for r in query(BEFORE)}
     need(set(tables)=={"tenants","users","daily_employee_reports"} and all("id TEXT PRIMARY KEY" in x for x in tables.values()),"Base tables changed or target exists")
     need(not query(FK),"Existing foreign-key violation")
+    recovery_time=datetime.now(timezone.utc).isoformat(timespec="milliseconds")
     bookmark=request("GET",DB_PATH+"/time_travel/bookmark").get("bookmark")
     need(isinstance(bookmark,str) and len(bookmark)>=4,"Recovery bookmark missing")
     # Recovery reference remains private; an approved recovery action is separate.
     recovery=Path(env["RUNNER_TEMP"])/"manager-review-schema-recovery.json"
     recovery.write_text(json.dumps({"database":DB,"bookmark":bookmark,"migration_sha256":DIGEST,"source_sha":args.sha}))
     recovery.chmod(0o600)
+    print(json.dumps({"recovery_timestamp_utc":recovery_time,"bookmark_sha256":hashlib.sha256(bookmark.encode()).hexdigest(),"database":DB}),flush=True)
     need(gh_main(env["GH_TOKEN"])==args.sha,"Main changed after preflight")
     query(sql)  # Only authorized DDL; never retry after an ambiguous result.
     need({r["name"] for r in query(AFTER)} >= INDEXES | {TABLE},"Postflight schema incomplete")
