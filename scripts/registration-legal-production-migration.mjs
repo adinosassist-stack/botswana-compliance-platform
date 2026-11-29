@@ -6,9 +6,9 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-export const TARGET=Object.freeze({repo:'adinosassist-stack/botswana-compliance-platform',source:'ccda3f0c7ee22bf842d6eebd8d380b647d73ef15',sourcePr:2951,integrationSource:'f84d41a7cbabae6bcf848a0b2d1cbc15f040cd55',integrationPr:2949,
+export const TARGET=Object.freeze({repo:'adinosassist-stack/botswana-compliance-platform',source:'ccda3f0c7ee22bf842d6eebd8d380b647d73ef15',sourcePr:2951,integrationSource:'4a0cf9f469c3f448ce087e012a1d7896be6a67ce',integrationPr:2954,
  account:'ddd23cab31928a4bb3d4998df9b26d1d',database:'8e6ae3fe-e7bc-4e98-a310-ce5dd85a3dce',worker:'bw-compliance-os',
- baselineVersion:'0bd62548-9756-4368-a30c-b97ad8545dd7',baselineSource:'8bdeb7145e3559f3364208dfc603421248523d03',sequence:687});
+ baselineVersion:'0bd62548-9756-4368-a30c-b97ad8545dd7',baselineSource:'8bdeb7145e3559f3364208dfc603421248523d03',sequence:688});
 export const FILE=Object.freeze({path:'cloudflare/migrations/20261129_registration_legal_acceptance.sql',sha:'ea6fa7561e42b2b1baf123409f599752ff72ae997f0b46916c85d166b7a10bcf'});
 export const OPERATION_FILES=Object.freeze(['.github/workflows/registration-legal-production-migration.yml','scripts/registration-legal-production-migration.mjs','tests/registration-legal-production-migration.test.mjs','docs/registration-legal-production-migration.md']);
 export const SCHEMA_QUERY="SELECT type,name,sql FROM sqlite_master WHERE name IN ('registration_legal_acceptances','registration_legal_acceptances_no_update') ORDER BY type,name";
@@ -16,7 +16,7 @@ const hash=s=>createHash('sha256').update(s).digest('hex');
 const refuse=code=>{throw Error('registration_legal_migration_refused:'+code)};
 const canonical=rows=>rows.map(({type,name,sql})=>({type,name,sql:String(sql||'').replace(/\s+/g,'').toLowerCase()})).sort((a,b)=>a.name.localeCompare(b.name));
 export function expectedSchema(sql){const db=new DatabaseSync(':memory:');try{db.exec(sql);return db.prepare(SCHEMA_QUERY).all()}finally{db.close()}}
-export function approvalText(sha){return `I independently approve ONLY the registration legal acceptance schema migration for Release 687 at SHA ${sha}, using reviewed source ${TARGET.source}. Apply only ${FILE.path} (SHA256 ${FILE.sha}) to production D1 ${TARGET.database} in Cloudflare account ${TARGET.account}. Execution requires fresh recovery readiness, the qualified whole-file migration path, no schema or runtime drift, and exact post-migration verification. No Worker deployment, feature activation, backfill, payment, entitlement change, PostgreSQL operation or other production change is approved. Retain the consent schema and any evidence during rollback; do not drop tables or restore production automatically.`}
+export function approvalText(sha){return `I independently approve ONLY the registration legal acceptance schema migration for Release 688 at SHA ${sha}, using reviewed source ${TARGET.source}. Apply only ${FILE.path} (SHA256 ${FILE.sha}) to production D1 ${TARGET.database} in Cloudflare account ${TARGET.account}. Execution requires fresh recovery readiness, the qualified whole-file migration path, no schema or runtime drift, and exact post-migration verification. No Worker deployment, feature activation, backfill, payment, entitlement change, PostgreSQL operation or other production change is approved. Retain the consent schema and any evidence during rollback; do not drop tables or restore production automatically.`}
 export function validateInvocation(e){
  if(e.GITHUB_REPOSITORY!==TARGET.repo||e.GITHUB_EVENT_NAME!=='workflow_dispatch'||e.GITHUB_REF!=='refs/heads/main'||
  e.GITHUB_ACTOR!=='adinosassist-stack'||e.GITHUB_TRIGGERING_ACTOR!=='adinosassist-stack'||!/^\d+$/.test(e.GITHUB_RUN_ID||'')||
@@ -46,7 +46,7 @@ export async function verifyAuthority(e,io){
  const integrationPr=await reviewedPr(io,TARGET.integrationSource);if(integrationPr.number!==TARGET.integrationPr)refuse('integration_pr');
  const operationPr=await reviewedPr(io,parent),releasePr=await reviewedPr(io,e.EXPECTED_SHA);
  const operationFiles=await io.gh('/pulls/'+operationPr.number+'/files?per_page=100');
- if(operationFiles.length!==OPERATION_FILES.length||operationFiles.some(f=>!OPERATION_FILES.includes(f.filename)||f.status!=='added'))refuse('operation_scope');
+ if(operationFiles.length!==OPERATION_FILES.length||operationFiles.some(f=>!OPERATION_FILES.includes(f.filename)||!['added','modified'].includes(f.status)))refuse('operation_scope');
  const opRuns=(await io.gh('/actions/runs?head_sha='+operationPr.head.sha+'&per_page=100')).workflow_runs;
  if(!opRuns.some(r=>r.path==='.github/workflows/registration-legal-production-migration.yml'&&r.event==='pull_request'&&r.head_sha===operationPr.head.sha&&r.status==='completed'&&r.conclusion==='success'))refuse('operation_qualification');
  const runs=(await io.gh('/actions/runs?head_sha='+e.EXPECTED_SHA+'&per_page=100')).workflow_runs;

@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       expected_sha:
-        description: Exact sealed independently reviewed current-main Release 687 SHA
+        description: Exact sealed independently reviewed current-main Release 688 SHA
         required: true
         type: string
       approval_comment_id:
