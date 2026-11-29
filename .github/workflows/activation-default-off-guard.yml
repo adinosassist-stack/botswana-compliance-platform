@@ -2,6 +2,7 @@ name: Advanced-feature default-off safety guard
 on:
   pull_request:
     paths:
+      - 'scripts/production-general-ai-profile.mjs'
       - 'cloudflare/wrangler.toml'
       - 'cloudflare/wrangler.general-ai-staging.toml'
       - 'cloudflare/migrations/071_payment_pop_runtime_compat.sql'
@@ -11,6 +12,7 @@ on:
   push:
     branches: [main]
     paths:
+      - 'scripts/production-general-ai-profile.mjs'
       - 'cloudflare/wrangler.toml'
       - 'cloudflare/wrangler.general-ai-staging.toml'
       - 'cloudflare/migrations/071_payment_pop_runtime_compat.sql'

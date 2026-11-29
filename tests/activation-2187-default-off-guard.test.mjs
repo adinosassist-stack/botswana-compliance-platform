@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
+import {GENERAL_AI_PROFILE} from "../scripts/production-general-ai-profile.mjs";
 const production = readFileSync(new URL("../cloudflare/wrangler.toml", import.meta.url), "utf8");
 const generalStaging = readFileSync(new URL("../cloudflare/wrangler.general-ai-staging.toml", import.meta.url), "utf8");
 const exportSafety = readFileSync(new URL("../docs/ai-export-private-safety-consolidation-20261103.md", import.meta.url), "utf8");
@@ -13,10 +14,11 @@ function exactPlainTextFlag(source, name, expected) {
   assert.equal(matches[0][1], expected, name + " changed without activation qualification");
 }
 
-test("production AI, exports and POP activation remain explicitly disabled", () => {
-  for (const name of ["THEBE_GENERAL_AI_ENABLED", "THEBE_AI_EXPORTS_ENABLED", "POP_UPLOAD_STAGING_ENABLED"]) {
+test("production preserves qualified capped AI while exports and POP stay disabled", () => {
+  for (const name of ["THEBE_AI_EXPORTS_ENABLED", "POP_UPLOAD_STAGING_ENABLED"]) {
     exactPlainTextFlag(production, name, "false");
   }
+  for(const [name,value] of Object.entries(GENERAL_AI_PROFILE))exactPlainTextFlag(production,name,value);
   exactPlainTextFlag(production, "PAYMENT_PROVIDER", "none");
 });
 
