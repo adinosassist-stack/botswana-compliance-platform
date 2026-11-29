@@ -1,0 +1,86 @@
+name: General AI protected production migration
+run-name: General AI budget ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'qualification' }}
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/general-ai-production-migration.yml'
+      - 'scripts/general-ai-production-migration.mjs'
+      - 'tests/general-ai-production-migration.test.mjs'
+      - 'docs/general-ai-production-migration-runner.md'
+      - 'cloudflare/schema/general-ai-shared-budget*.sql'
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact independently reviewed current main operation SHA
+        required: true
+        type: string
+      mode:
+        description: Inspect only or apply the two approved Release 685 SQL files
+        required: true
+        default: inspect
+        type: choice
+        options: [inspect, migrate]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+  issues: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: node --test tests/general-ai-production-migration.test.mjs tests/general-ai-shared-budget.test.mjs
+  migrate:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack'
+    needs: qualify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    concurrency:
+      group: thebe-desk-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Prepare official pinned SQL-file migration transport
+        shell: bash
+        run: |
+          set -euo pipefail
+          WRANGLER_ROOT="$RUNNER_TEMP/general-ai-wrangler"
+          npm install --prefix "$WRANGLER_ROOT" --ignore-scripts --no-audit --no-fund --no-save --package-lock=false --registry=https://registry.npmjs.org/ wrangler@4.135.0
+          printf 'WRANGLER_JS=%s\n' "$WRANGLER_ROOT/node_modules/wrangler/bin/wrangler.js" >> "$GITHUB_ENV"
+      - name: Execute only reviewed Release 685 budget operation
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          MODE: ${{ inputs.mode }}
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
+          CI: 'true'
+        run: node scripts/general-ai-production-migration.mjs
+      - name: Preserve redacted migration checkpoint
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: general-ai-migration-${{ github.run_id }}
+          path: ${{ runner.temp }}/thebe-general-ai-migration/report.json
+          if-no-files-found: ignore
+          retention-days: 30
