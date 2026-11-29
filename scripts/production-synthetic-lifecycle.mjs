@@ -1,3 +1,4 @@
+import {REGISTRATION_LEGAL_VERSION} from "../shared/registration-legal-acceptance.js";
 import crypto from 'node:crypto';
 
 const CF_API='https://api.cloudflare.com/client/v4';
@@ -208,7 +209,7 @@ try{
   const proof=await solveProof(challengeToken,difficulty);
   mark('registration proof',`solved difficulty=${difficulty}`);
 
-  const registration=await publicJson('/api/auth/register',{body:{email,password,companyName,turnstileToken:JSON.stringify(proof)}});
+  const registration=await publicJson('/api/auth/register',{body:{email,password,companyName,turnstileToken:JSON.stringify(proof),legalAcceptance:{version:REGISTRATION_LEGAL_VERSION,accepted:true}}});
   assert(registration.response.status===202,`registration HTTP ${registration.response.status}: ${safe(registration.text)}`);
   assert(registration.json?.ok===true,'registration response missing ok=true');
   synthetic=await resolveSynthetic();

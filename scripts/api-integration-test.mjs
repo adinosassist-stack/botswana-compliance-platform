@@ -1,3 +1,4 @@
+import {REGISTRATION_LEGAL_VERSION} from "../shared/registration-legal-acceptance.js";
 const base=process.env.TEST_BASE_URL||'http://127.0.0.1:3100';
 const runMarker=`launch-isolation-${Date.now()}`;
 const tenantOneMarker=`${runMarker}-tenant-one-private`;
@@ -6,7 +7,7 @@ const email=`launch-test-${Date.now()}@example.com`;
 const password='LaunchCandidate-Strong-Password-123!';
 async function jsonFetch(path,opts={}){const r=await fetch(base+path,opts);let d={};try{d=await r.json()}catch{}return {r,d}}
 async function registerAndLogin({email,password,companyName}){
-  let {r:reg,d:registration}=await jsonFetch('/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,companyName})});
+  let {r:reg,d:registration}=await jsonFetch('/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,companyName,legalAcceptance:{version:REGISTRATION_LEGAL_VERSION,accepted:true}})});
   if(reg.status!==202)throw new Error(`register failed ${reg.status} ${JSON.stringify(registration)}`);
   if(reg.headers.get('set-cookie'))throw new Error('registration must not create an authenticated session');
   let {r:login,d:auth}=await jsonFetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password})});

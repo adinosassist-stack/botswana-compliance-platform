@@ -1,4 +1,5 @@
 import {BOTSWANA_FOUNDATION_PACK_V1,BOTSWANA_FOUNDATION_PACK_V1_HASH} from "./regulatory-pack-registry.js";
+import {validRegistrationLegalAcceptance,registrationLegalAcceptanceValues,REGISTRATION_LEGAL_INSERT_D1} from "../../shared/registration-legal-acceptance.js";
 import {hasFounderAiEntitlement} from "./founder-ai-entitlement.js";
 import {createManagerLocationAdminHttp} from './manager-invitations-location-admin-http.js';
 import {createManagerOwnerDirectoryHttp} from './manager-invitations-owner-directory.js';
@@ -5132,7 +5133,7 @@ const EXPECTED_SCHEMA_DELTA="046_v80_agentic_outcomes.sql";
 async function currentSchemaReady(env){
   try{await env.DB.prepare("SELECT id FROM agentic_runs LIMIT 1").first();await env.DB.prepare("SELECT id FROM agentic_outcomes LIMIT 1").first();await env.DB.prepare("SELECT id FROM business_memory_items LIMIT 1").first();await env.DB.prepare("SELECT id FROM business_memory_events LIMIT 1").first()}catch{return false}
   if(!env.DB)return false;
-  try{await env.DB.prepare("SELECT 1 ok FROM finance_lineage LIMIT 1").first();await env.DB.prepare("SELECT 1 ok FROM executive_control_replacement_governance LIMIT 1").first();await env.DB.prepare("SELECT 1 ok FROM auth_rate_limits LIMIT 1").first();await env.DB.prepare("SELECT processing_token,processing_started_at FROM deletion_requests LIMIT 1").first();await env.DB.prepare("SELECT payment_order_id,processing_token,processing_started_at,processing_attempts FROM payment_events LIMIT 1").first();await env.DB.prepare("SELECT 1 ok FROM deletion_tombstones LIMIT 1").first();await env.DB.prepare("SELECT 1 ok FROM platform_scheduled_runs LIMIT 1").first();await env.DB.prepare("SELECT 1 ok FROM api_idempotency LIMIT 1").first();await env.DB.prepare("SELECT session_generation FROM users LIMIT 1").first();await env.DB.prepare("SELECT session_generation,public_id FROM sessions LIMIT 1").first();const revisionTrigger=await env.DB.prepare("SELECT 1 ok FROM sqlite_master WHERE type='trigger' AND name='daily_employee_reports_revision_snapshot' LIMIT 1").first();const revisionIndex=await env.DB.prepare("SELECT 1 ok FROM sqlite_master WHERE type='index' AND name='daily_report_revisions_report_revision_uq' LIMIT 1").first();return !!revisionTrigger&&!!revisionIndex}catch{return false}
+  try{await env.DB.prepare("SELECT 1 ok FROM finance_lineage LIMIT 1").first();await env.DB.prepare("SELECT 1 ok FROM executive_control_replacement_governance LIMIT 1").first();await env.DB.prepare("SELECT 1 ok FROM auth_rate_limits LIMIT 1").first();await env.DB.prepare("SELECT processing_token,processing_started_at FROM deletion_requests LIMIT 1").first();await env.DB.prepare("SELECT payment_order_id,processing_token,processing_started_at,processing_attempts FROM payment_events LIMIT 1").first();await env.DB.prepare("SELECT 1 ok FROM deletion_tombstones LIMIT 1").first();await env.DB.prepare("SELECT 1 ok FROM platform_scheduled_runs LIMIT 1").first();await env.DB.prepare("SELECT 1 ok FROM api_idempotency LIMIT 1").first();await env.DB.prepare("SELECT session_generation FROM users LIMIT 1").first();await env.DB.prepare("SELECT session_generation,public_id FROM sessions LIMIT 1").first();const revisionTrigger=await env.DB.prepare("SELECT 1 ok FROM sqlite_master WHERE type='trigger' AND name='daily_employee_reports_revision_snapshot' LIMIT 1").first();const revisionIndex=await env.DB.prepare("SELECT 1 ok FROM sqlite_master WHERE type='index' AND name='daily_report_revisions_report_revision_uq' LIMIT 1").first();await env.DB.prepare("SELECT tenant_id,user_id,terms_version,privacy_version,terms_sha256,privacy_sha256,accepted,accepted_at FROM registration_legal_acceptances WHERE 0").first();const consentTrigger=await env.DB.prepare("SELECT 1 ok FROM sqlite_master WHERE type='trigger' AND name='registration_legal_acceptances_no_update' LIMIT 1").first();return !!revisionTrigger&&!!revisionIndex&&!!consentTrigger}catch{return false}
 }
 function deploymentReadiness(env){
   const provider=String(env.PAYMENT_PROVIDER||"dpo").toLowerCase();
@@ -5368,6 +5369,7 @@ export default {
       const globalLimit=await authSubjectRateLimit(env,"register-platform","platform",{limit:100,windowSeconds:3600});if(!globalLimit.ok)return rateLimitResponse(globalLimit);
       const body=await readJson(req,{maxBytes:16*1024});const email=String(body.email||"").trim().toLowerCase(),password=String(body.password||""),companyName=String(body.companyName||"").trim();
       if(!validEmail(email)||!validPasswordLength(password)||companyName.length<2||companyName.length>COMPANY_NAME_MAX_CHARS)return json({error:"invalid_registration"},400);
+      if(!validRegistrationLegalAcceptance(body.legalAcceptance))return json({error:"legal_acceptance_required"},400);
       const accountLimit=await authSubjectRateLimit(env,"register-account",email,{limit:5,windowSeconds:3600});if(!accountLimit.ok)return rateLimitResponse(accountLimit);
       if(!(await verifyTurnstileRegistration(req,env,body.turnstileToken)))return json({error:"human_verification_failed"},403);
       const generic={ok:true,message:"Registration received. Sign in with this email to continue if the account is ready."},registrationStartedAt=Date.now(),ph=await hashPassword(password);
@@ -5377,8 +5379,9 @@ export default {
         env.DB.prepare("INSERT INTO tenants(id,name) VALUES(?,?)").bind(tenantId,companyName),
         env.DB.prepare("INSERT INTO users(id,email,display_name,password_hash) VALUES(?,?,?,?)").bind(userId,email,email.split("@")[0],ph),
         env.DB.prepare("INSERT INTO memberships(tenant_id,user_id,role,status) VALUES(?,?,'owner','active')").bind(tenantId,userId),
-        env.DB.prepare("INSERT INTO subscriptions(tenant_id,plan,status,trial_ends_at) VALUES(?,?,'trialing',datetime('now','+14 days'))").bind(tenantId,SELF_SERVE_PLAN_IDS.has(String(body.plan||"").toLowerCase())?String(body.plan).toLowerCase():"business")
-      ]);noteRegistrationCreated(env);await registrationTimingFloor(registrationStartedAt);return json(generic,202)}catch(e){if(/unique|constraint/i.test(String(e?.message||e))){await registrationTimingFloor(registrationStartedAt);return json(generic,202)}throw e}
+        env.DB.prepare("INSERT INTO subscriptions(tenant_id,plan,status,trial_ends_at) VALUES(?,?,'trialing',datetime('now','+14 days'))").bind(tenantId,SELF_SERVE_PLAN_IDS.has(String(body.plan||"").toLowerCase())?String(body.plan).toLowerCase():"business"),
+        env.DB.prepare(REGISTRATION_LEGAL_INSERT_D1).bind(...registrationLegalAcceptanceValues(tenantId,userId))
+      ]);noteRegistrationCreated(env);await registrationTimingFloor(registrationStartedAt);return json(generic,202)}catch(e){if(/unique/i.test(String(e?.message||e))&&await env.DB.prepare("SELECT 1 ok FROM users WHERE email=? LIMIT 1").bind(email).first()){await registrationTimingFloor(registrationStartedAt);return json(generic,202)}throw e}
     }
     if(url.pathname==="/api/auth/login"&&req.method==="POST"){
       if(!requestOriginAllowed(req,env))return json({error:"origin_failed"},403);
@@ -5508,6 +5511,9 @@ export default {
             if(provider==="facebook")return json({error:"facebook_requires_explicit_link",message:"Sign in with your existing account, then link Facebook from Sign-in & Accounts."},409);
             user=existing;
           }else{
+            // Sign-in state carries no legal acceptance. New users must use the
+            // explicit registration form before social linking/sign-in.
+            if(!validRegistrationLegalAcceptance(state.legalAcceptance))return json({error:"legal_acceptance_required",message:"Create a workspace using the registration form, then link your social account."},403);
             const userId=id(),tenantId=id();
             try{
               await env.DB.batch([
@@ -5515,7 +5521,8 @@ export default {
                 env.DB.prepare("INSERT INTO tenants(id,name) VALUES(?,?)").bind(tenantId,`${profile.name||"My"} Workspace`),
                 env.DB.prepare("INSERT INTO memberships(tenant_id,user_id,role,status) VALUES(?,?,'owner','active')").bind(tenantId,userId),
                 env.DB.prepare("INSERT INTO subscriptions(tenant_id,plan,status,trial_ends_at) VALUES(?,'business','trialing',datetime('now','+14 days'))").bind(tenantId),
-                env.DB.prepare("INSERT INTO external_identities(provider,provider_user_id,user_id,email) VALUES(?,?,?,?)").bind(provider,profile.providerId,userId,profile.email)
+                env.DB.prepare("INSERT INTO external_identities(provider,provider_user_id,user_id,email) VALUES(?,?,?,?)").bind(provider,profile.providerId,userId,profile.email),
+                env.DB.prepare(REGISTRATION_LEGAL_INSERT_D1).bind(...registrationLegalAcceptanceValues(tenantId,userId))
               ]);
             }catch(e){
               const owner=await env.DB.prepare("SELECT user_id FROM external_identities WHERE provider=? AND provider_user_id=? LIMIT 1").bind(provider,profile.providerId).first();
