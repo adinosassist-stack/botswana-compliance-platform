@@ -6,7 +6,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
-export const TARGET=Object.freeze({repo:'adinosassist-stack/botswana-compliance-platform',source:'ccda3f0c7ee22bf842d6eebd8d380b647d73ef15',sourcePr:2951,
+export const TARGET=Object.freeze({repo:'adinosassist-stack/botswana-compliance-platform',source:'ccda3f0c7ee22bf842d6eebd8d380b647d73ef15',sourcePr:2951,integrationSource:'f84d41a7cbabae6bcf848a0b2d1cbc15f040cd55',integrationPr:2949,
  account:'ddd23cab31928a4bb3d4998df9b26d1d',database:'8e6ae3fe-e7bc-4e98-a310-ce5dd85a3dce',worker:'bw-compliance-os',
  baselineVersion:'0bd62548-9756-4368-a30c-b97ad8545dd7',baselineSource:'8bdeb7145e3559f3364208dfc603421248523d03',sequence:687});
 export const FILE=Object.freeze({path:'cloudflare/migrations/20261129_registration_legal_acceptance.sql',sha:'ea6fa7561e42b2b1baf123409f599752ff72ae997f0b46916c85d166b7a10bcf'});
@@ -34,8 +34,8 @@ async function reviewedPr(io,sha){
 export async function verifyAuthority(e,io){
  validateInvocation(e);
  if((await io.git(['rev-parse','HEAD'])).trim()!==e.EXPECTED_SHA)refuse('checkout');
- if((await io.git(['merge-base',TARGET.source,e.EXPECTED_SHA])).trim()!==TARGET.source)refuse('source_ancestry');
- const diff=(await io.git(['diff','--name-only',TARGET.source,e.EXPECTED_SHA])).trim().split('\n').filter(Boolean);
+ if((await io.git(['merge-base',TARGET.integrationSource,e.EXPECTED_SHA])).trim()!==TARGET.integrationSource)refuse('source_ancestry');
+ const diff=(await io.git(['diff','--name-only',TARGET.integrationSource,e.EXPECTED_SHA])).trim().split('\n').filter(Boolean);
  if(!diff.includes('release/production.json')||diff.some(p=>p!=='release/production.json'&&!OPERATION_FILES.includes(p)))refuse('unrelated_source_drift');
  const manifest=JSON.parse(await io.git(['show',e.EXPECTED_SHA+':release/production.json']));
  const parent=(await io.git(['rev-parse',e.EXPECTED_SHA+'^1'])).trim();
@@ -43,6 +43,7 @@ export async function verifyAuthority(e,io){
  (await io.git(['log','--first-parent','-1','--format=%H','--','release/production.json'])).trim()!==e.EXPECTED_SHA)refuse('release_manifest');
  if((await io.gh('/branches/main')).commit.sha!==e.EXPECTED_SHA)refuse('main_drift');
  const sourcePr=await reviewedPr(io,TARGET.source);if(sourcePr.number!==TARGET.sourcePr)refuse('source_pr');
+ const integrationPr=await reviewedPr(io,TARGET.integrationSource);if(integrationPr.number!==TARGET.integrationPr)refuse('integration_pr');
  const operationPr=await reviewedPr(io,parent),releasePr=await reviewedPr(io,e.EXPECTED_SHA);
  const operationFiles=await io.gh('/pulls/'+operationPr.number+'/files?per_page=100');
  if(operationFiles.length!==OPERATION_FILES.length||operationFiles.some(f=>!OPERATION_FILES.includes(f.filename)||f.status!=='added'))refuse('operation_scope');

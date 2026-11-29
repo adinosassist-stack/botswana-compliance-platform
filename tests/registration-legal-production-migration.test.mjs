@@ -14,6 +14,8 @@ function fixture(t){
  const passed=path=>({path,head_sha:current,status:'completed',conclusion:'success'});
  const responses={
   '/branches/main':{commit:{sha:current}},
+  ['/commits/'+TARGET.integrationSource+'/pulls?per_page=100']:[pr(TARGET.integrationPr,TARGET.integrationSource,sourceHead)],
+  ['/pulls/'+TARGET.integrationPr+'/reviews?per_page=100']:approved(sourceHead),
   ['/commits/'+TARGET.source+'/pulls?per_page=100']:[pr(TARGET.sourcePr,TARGET.source,sourceHead)],
   ['/commits/'+parent+'/pulls?per_page=100']:[pr(9001,parent,opHead)],
   ['/commits/'+current+'/pulls?per_page=100']:[pr(9002,current,releaseHead)],
@@ -34,7 +36,7 @@ function fixture(t){
   gh:async path=>{if(!(path in responses))throw Error('unexpected endpoint '+path);return structuredClone(responses[path])},
   git:async args=>{
    if(args[0]==='rev-parse')return args[1]==='HEAD'?current:parent;
-   if(args[0]==='merge-base')return TARGET.source;
+   if(args[0]==='merge-base')return TARGET.integrationSource;
    if(args[0]==='diff')return [...OPERATION_FILES,'release/production.json'].join('\n');
    if(args[0]==='show')return JSON.stringify({schema:1,release:'production',sequence:687,sourceSha:parent});
    if(args[0]==='log')return current;

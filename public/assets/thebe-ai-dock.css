@@ -2351,3 +2351,16 @@ html body.thebe-voice-active #thebeAiDock .thebe-ai-find-actions .thebe-ai-web-s
 #thebeAiDock .thebe-ai-dictation-status{flex:0 0 auto;align-self:center;max-width:90%;padding:4px 8px;color:#d5d7db;font-size:12px;overflow-wrap:anywhere}
 #thebeAiDock .thebe-ai-dictation-status[hidden]{display:none!important}
 #thebeAiDock .thebe-ai-dictate[aria-pressed="true"]{background:#45484e!important}
+
+/* #2735: keep the answer clear; evidence and suggestions expand on demand. */
+#thebeAiDock details.thebe-ai-run-summary,
+#thebeAiDock details.thebe-ai-suggestions{display:block;margin:8px 0;padding:0;border:0;border-radius:0;background:transparent;color:inherit;box-shadow:none}
+#thebeAiDock :is(.thebe-ai-run-summary,.thebe-ai-suggestions)>summary{display:list-item;min-height:44px;padding:12px 4px;cursor:pointer;font-size:13px;overflow-wrap:anywhere}
+#thebeAiDock .thebe-ai-run-head small{margin-left:8px;white-space:normal}
+#thebeAiDock .thebe-ai-run-status{border:0;background:transparent;color:inherit;padding:0}
+#thebeAiDock .thebe-ai-run-grid{grid-template-columns:1fr;gap:8px;padding:4px}
+#thebeAiDock .thebe-ai-run-cell{padding:0;border:0;background:transparent}
+#thebeAiDock .thebe-ai-suggestions .thebe-ai-action{padding:8px 4px;border:0;border-radius:0;background:transparent}
+#thebeAiDock .thebe-ai-suggestions .thebe-ai-action b{font-size:13px}
+#thebeAiDock .thebe-ai-suggestions .thebe-ai-action span{font-size:12px;color:#c0c8d3}
+#thebeAiDock :is(.thebe-ai-run-summary,.thebe-ai-suggestions)>summary:focus-visible{outline:2px solid #ddd;outline-offset:-2px}

@@ -35,7 +35,7 @@ test("quotation sidebar entry has fallback when Money Hub is absent and remains 
 
 test("mobile delivery reminder does not auto-open over workspace navigation",()=>{
  const js=read("../public/js/delivery-reminders-manager.js");
- assert.match(js,/if\(newDue\.length && !window\.matchMedia\("\(max-width: 1000px\)"\)\.matches\)setPopupOpen\(true\)/);
+ assert.doesNotMatch(js,/setPopupOpen\(true\)/);
  assert.match(js,/button\.addEventListener\("click",\(\)=>setPopupOpen\(popup\(\)\.hidden,true\)\)/);
 });
 

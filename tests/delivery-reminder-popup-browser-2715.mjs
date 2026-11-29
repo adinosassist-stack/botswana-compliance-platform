@@ -82,7 +82,7 @@ try{
     assert(await close.isVisible(),'Close remains visible after panel scroll '+label);
    }else{
     assert(g.hitBell,'Desktop bell remains clickable '+label);
-    assert(g.p.bottom+8<=g.b.top,'Tablet/desktop popup clears bell '+label);
+    assert(g.p.right<=g.b.left||g.p.left>=g.b.right||g.p.bottom<=g.b.top||g.p.top>=g.b.bottom,'Desktop popup clears the movable bell '+label);
    }
    for(const state of ['mobile-nav-open','thebe-voice-active','thebe-ai-mobile-open']){
     await page.evaluate(name=>document.body.classList.add(name),state);
