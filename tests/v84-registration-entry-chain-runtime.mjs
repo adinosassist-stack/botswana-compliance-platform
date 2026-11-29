@@ -1,3 +1,4 @@
+import {REGISTRATION_LEGAL_VERSION} from "../shared/registration-legal-acceptance.js";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {DatabaseSync} from "node:sqlite";
@@ -47,6 +48,7 @@ async function solve(token,difficulty){
 
 const sqlite=new DatabaseSync(":memory:");
 sqlite.exec(fs.readFileSync(new URL("../cloudflare/schema.sql",import.meta.url),"utf8"));
+sqlite.exec(fs.readFileSync(new URL("../cloudflare/migrations/20261129_registration_legal_acceptance.sql",import.meta.url),"utf8"));
 const DB=new TestD1(sqlite);
 const env={
   DB,
@@ -87,6 +89,7 @@ const registrationBody={
   password:"Sequence84-registration-regression!2026",
   companyName:"Sequence 84 Adversarial",
   plan:"business",
+  legalAcceptance:{version:REGISTRATION_LEGAL_VERSION,accepted:true},
   turnstileToken:proof
 };
 let conversionId="new-registration-1234567890";
@@ -131,8 +134,8 @@ registrationBody.email="rollback-registration@example.invalid";
 registrationBody.turnstileToken=await freshProof();
 conversionId="rollback-registration-1234567890";
 const rollbackResponse=await releaseEntry.fetch(registerRequest(),env,ctx);
-assert.equal(rollbackResponse.status,202);
-assert.deepEqual(await rollbackResponse.json(),registrationPayload,"constraint failures keep the enumeration-safe response");
+assert.equal(rollbackResponse.status,500,"a non-duplicate registration failure must not falsely report success");
+assert.notDeepEqual(await rollbackResponse.json(),registrationPayload);
 assert.equal(sqlite.prepare("SELECT count(*) n FROM users WHERE email=?").get(registrationBody.email).n,0,"account creation rolled back");
 assert.equal(sqlite.prepare("SELECT count(*) n FROM audit_events WHERE event_type='MARKETING_REGISTRATION_SUCCESS' AND entity_id=?").get(conversionId).n,0,"a rolled-back registration must never emit success");
 

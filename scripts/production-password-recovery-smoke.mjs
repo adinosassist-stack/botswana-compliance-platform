@@ -1,3 +1,4 @@
+import {REGISTRATION_LEGAL_VERSION} from "../shared/registration-legal-acceptance.js";
 import crypto from 'node:crypto';
 import {readSenderDomainStatus} from './production-email-sender-diagnostic.mjs';
 
@@ -206,7 +207,7 @@ try{
   assert(Number.isInteger(difficulty)&&difficulty>=8&&difficulty<=16,'registration proof difficulty outside expected range');
   const proof=await solveProof(challengeToken,difficulty);
 
-  const registration=await publicJson('/api/auth/register',{body:{email:TEST_EMAIL,password:initialPassword,companyName,turnstileToken:JSON.stringify(proof)}});
+  const registration=await publicJson('/api/auth/register',{body:{email:TEST_EMAIL,password:initialPassword,companyName,turnstileToken:JSON.stringify(proof),legalAcceptance:{version:REGISTRATION_LEGAL_VERSION,accepted:true}}});
   assert(registration.response.status===202,`registration HTTP ${registration.response.status}: ${safe(registration.text)}`);
   synthetic=await resolveSynthetic();assert(synthetic,'synthetic account was not persisted');
   mark('synthetic registration','unique owner workspace created through public production endpoint');

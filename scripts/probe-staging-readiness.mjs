@@ -24,5 +24,7 @@ export async function probeStagingReadiness(db,options={}){
  const steps=checks.map(([name,sql])=>({name,run:async()=>{await db.prepare(sql).first();return true;}}));
  steps.push({name:'revision_trigger',run:async()=>!!await db.prepare("SELECT 1 ok FROM sqlite_master WHERE type='trigger' AND name='daily_employee_reports_revision_snapshot' LIMIT 1").first()});
  steps.push({name:'revision_index',run:async()=>!!await db.prepare("SELECT 1 ok FROM sqlite_master WHERE type='index' AND name='daily_report_revisions_report_revision_uq' LIMIT 1").first()});
+ steps.push({name:'legal_acceptance',run:async()=>{await db.prepare("SELECT tenant_id,user_id,terms_version,privacy_version,terms_sha256,privacy_sha256,accepted,accepted_at FROM registration_legal_acceptances WHERE 0").first();return true;}});
+ steps.push({name:'legal_acceptance_trigger',run:async()=>!!await db.prepare("SELECT 1 ok FROM sqlite_master WHERE type='trigger' AND name='registration_legal_acceptances_no_update' LIMIT 1").first()});
  return measureReadinessSteps(steps,options);
 }

@@ -427,6 +427,9 @@ jobs:
           )"
           [[ "$live_main_sha" == "$TARGET_SHA" ]] || { echo "refusing stale deployment at secret-bearing mutation boundary: target=$TARGET_SHA current-main=$live_main_sha" >&2; exit 1; }
 
+          # Read-only gate: never upload enforcement before its approved schema exists.
+          node scripts/verify-registration-legal-schema.mjs
+
           node <<'NODE'
           const fs = require('node:fs');
           const coreNames = [
