@@ -15,6 +15,7 @@ on:
       - 'public/assets/employee-self-service.css'
       - 'tests/employee-cash.test.mjs'
       - 'tests/employee-cash-portal-history.test.mjs'
+      - 'tests/employee-report-submit.test.mjs'
       - 'cloudflare/src/worker.js'
       - 'cloudflare/config/route-security-policy.json'
       - '.github/workflows/employee-cash-ci.yml'
@@ -50,5 +51,5 @@ jobs:
           node --check public/js/employee-self-service-manager.js
       - name: Exercise isolated SQLite schema, access and authorization
         run: |
-          node --test tests/employee-cash.test.mjs tests/employee-cash-portal-history.test.mjs
+          node --test tests/employee-cash.test.mjs tests/employee-cash-portal-history.test.mjs tests/employee-report-submit.test.mjs
           node --test tests/employee-self-service-runtime.test.mjs tests/delivery-installation-reminders.test.mjs
