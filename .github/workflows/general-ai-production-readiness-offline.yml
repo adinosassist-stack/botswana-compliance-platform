@@ -2,6 +2,8 @@ name: General AI production readiness offline gate
 on:
   pull_request:
     paths:
+      - 'scripts/production-general-ai-profile.mjs'
+      - 'scripts/qualify-core-only-release.mjs'
       - '.github/workflows/general-ai-production-readiness-offline.yml'
       - '.github/workflows/general-ai-research-ci.yml'
       - '.github/workflows/general-ai-private-staging-qualification.yml'
@@ -36,15 +38,15 @@ jobs:
         run: python3 tests/general-ai-staging-sqlite-acceptance.py
       - name: Run complete General AI test family
         run: node --test tests/general-ai-*.test.mjs
-      - name: Verify production and staging remain disabled and private
+      - name: Verify approved capped production profile and disabled private staging
         run: |
           node --input-type=module <<'JS'
           import {readFileSync} from 'node:fs';
-          const production=readFileSync('cloudflare/wrangler.toml','utf8');
+          import {qualifyCoreOnly} from './scripts/qualify-core-only-release.mjs';
+          qualifyCoreOnly();
           const staging=readFileSync('cloudflare/wrangler.general-ai-staging.toml','utf8');
-          const productionRequired=['THEBE_GENERAL_AI_ENABLED = "false"','THEBE_GENERAL_AI_RESEARCH_ENABLED = "false"'];
           const stagingRequired=['name = "bw-general-ai-staging"','workers_dev = false','preview_urls = false','THEBE_GENERAL_AI_ENABLED = "false"','THEBE_GENERAL_AI_RESEARCH_ENABLED = "false"','database_id = "ff229eef-7724-49ae-9d68-d3a1db669b63"','namespace_id = "78212078"'];
-          for(const [source,required] of [[production,productionRequired],[staging,stagingRequired]]){
+          for(const [source,required] of [[staging,stagingRequired]]){
             for(const value of required)if(!source.includes(value))throw Error('general_ai_disabled_configuration_missing');
           }
           if(/^\s*(?:(?:route|routes|zone_id)\s*=|\[\[?routes\]\]?)/m.test(staging))throw Error('general_ai_staging_public_route_prohibited');
