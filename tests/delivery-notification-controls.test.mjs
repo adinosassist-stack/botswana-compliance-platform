@@ -9,7 +9,7 @@ const source=readFileSync(new URL('../public/js/delivery-reminders-manager.js',i
 function fixture({mobile=false,storage=new Map()}={}){
  let document;
  class Element{
-  constructor(tag){this.tagName=tag;this.children=[];this.attributes={};this.dataset={};this.listeners={};this.className='';this.hidden=false;this.disabled=false;this._text='';this.style={setProperty:(k,v)=>{this.style[k]=v},removeProperty:k=>{delete this.style[k]}};this.classList={toggle:()=>{}}}
+  constructor(tag){this.tagName=tag;this.children=[];this.attributes={};this.dataset={};this.listeners={};this.className='';this.hidden=false;this.disabled=false;this._text='';this.style={setProperty:(k,v)=>{this.style[k]=v},removeProperty:k=>{delete this.style[k]}};this.classList={contains:name=>this.className.split(' ').includes(name),toggle:(name,enabled)=>{const names=new Set(this.className.split(' ').filter(Boolean));if(enabled)names.add(name);else names.delete(name);this.className=[...names].join(' ')}}}
   append(...nodes){for(const node of nodes){node.parent=this;this.children.push(node)}}
   prepend(node){node.parent=this;this.children.unshift(node)}
   replaceChildren(...nodes){this.children=[];this._text='';this.append(...nodes)}

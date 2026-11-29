@@ -28,12 +28,14 @@ try{
  const refresh=()=>page.evaluate(()=>window.dispatchEvent(new Event('thebe:workspace-ready')));
  await page.goto('http://localhost/');await count(1);
  const panel=page.locator('#thebeDeliveryManagerPopup');
+ const bell=page.locator('#thebeDeliveryManagerBell');
+ assert(await panel.isHidden(),'Notifications wait for explicit opening');
+ await bell.click();
  const geometry=await panel.evaluate(el=>({width:el.getBoundingClientRect().width,padding:getComputedStyle(el).padding,height:el.getBoundingClientRect().height}));
  assert(geometry.width>=420,'Desktop panel must escape sidebar width: '+JSON.stringify(geometry));
  assert.equal(geometry.padding,'0px','Sidebar padding must not form a dark frame');
  // Real desktop pointer drag must move the pill without opening the panel.
  await panel.getByRole('button',{name:'Close reminders'}).click();
- const bell=page.locator('#thebeDeliveryManagerBell');
  const start=await bell.boundingBox();
  await page.mouse.move(start.x+start.width/2,start.y+start.height/2);
  await page.mouse.down();await page.mouse.move(220,120,{steps:6});await page.mouse.up();
@@ -43,6 +45,7 @@ try{
  await page.reload();await count(1);
  const restored=await bell.boundingBox();
  assert(Math.abs(restored.x-moved.x)<2&&Math.abs(restored.y-moved.y)<2,'Desktop drag position survives reload');
+ await bell.click();
  for(const width of [320,375,414,430,768]){
   await page.setViewportSize({width,height:800});
   const bounds=await panel.boundingBox();
@@ -75,6 +78,7 @@ try{
  // Blocked persistence must still allow reading, with honest session-only feedback.
  await page.evaluate(()=>{Storage.prototype.setItem=()=>{throw Error('storage blocked')};window.testJobDate='2026-11-29'});
  await refresh();await count(1);
+ if(await panel.isHidden())await bell.click();
  await panel.locator('.thebe-delivery-mark-read').click();await count(0);
  await page.waitForFunction(()=>document.getElementById('thebeDeliveryActionStatus')?.textContent.includes('could not be saved'));
  await context.close();

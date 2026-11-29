@@ -624,7 +624,7 @@ html body #thebeAiDockPill[data-surface="workspace"]:focus-visible{
   outline-offset:3px!important;
 }
 html body #thebeAiDock[data-surface="workspace"] .thebe-ai-compose:focus-within{
-  border-color:#f1b7be!important;
+  border-color:#777!important;outline:none!important;box-shadow:none!important;
 }
 @media (prefers-reduced-motion:reduce){
   html body #thebeAiDock[data-surface="workspace"] *,
@@ -650,4 +650,9 @@ html body #thebeAiDock[data-surface="workspace"] .thebe-ai-compose:focus-within{
     max-height:100dvh!important;
     border-radius:0!important;
   }
+}
+
+/* #2735: neutral composer focus; retain a visible keyboard focus indicator. */
+html body #thebeAiDock[data-surface="workspace"] .thebe-ai-compose :is(textarea,input,button):focus-visible{
+ outline:2px solid #d4d4d4!important;outline-offset:2px!important;box-shadow:none!important;
 }
