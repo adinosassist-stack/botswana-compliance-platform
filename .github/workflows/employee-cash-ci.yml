@@ -10,6 +10,8 @@ on:
       - 'public/js/employee-cash-portal.js'
       - 'public/js/employee-cash-manager.js'
       - 'public/js/employee-self-service-portal.js'
+      - 'public/js/staff-workflow-navigation.js'
+      - 'tests/employee-workflow-navigation.test.mjs'
       - 'public/js/employee-self-service-manager.js'
       - 'public/staff/index.html'
       - 'public/assets/employee-self-service.css'
@@ -48,8 +50,9 @@ jobs:
           node --check public/js/employee-cash-portal.js
           node --check public/js/employee-cash-manager.js
           node --check public/js/employee-self-service-portal.js
+          node --check public/js/staff-workflow-navigation.js
           node --check public/js/employee-self-service-manager.js
       - name: Exercise isolated SQLite schema, access and authorization
         run: |
           node --test tests/employee-cash.test.mjs tests/employee-cash-portal-history.test.mjs tests/employee-report-submit.test.mjs
-          node --test tests/employee-self-service-runtime.test.mjs tests/delivery-installation-reminders.test.mjs
+          node --test tests/employee-self-service-runtime.test.mjs tests/delivery-installation-reminders.test.mjs tests/employee-workflow-navigation.test.mjs

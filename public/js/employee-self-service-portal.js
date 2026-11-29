@@ -97,18 +97,20 @@ function editStaffReport(item){
  byId("staffReportWork").focus();
 }
 async function refreshReports(){
- const list=byId("staffReportsList"),status=byId("staffReportsStatus"),reminders=byId("staffDeliveryReminders");
- reminders.replaceChildren();
+ const list=byId("staffReportsList"),status=byId("staffReportsStatus"),reminders=byId("staffDeliveryReminders"),scheduleStatus=byId("staffScheduleStatus");
+ reminders.replaceChildren();if(scheduleStatus)scheduleStatus.textContent="Loading upcoming assignments…";
  list.replaceChildren();status.textContent="Loading your daily reports…";
  try{
   const response=await api("/public/employee/reports");
   const location=byId("staffReportLocation"),previous=location.value;reportToday=response.reportDate||"";const dates=byId("staffReportDate");dates.max=reportToday;const oldest=new Date(reportToday+"T00:00:00Z");oldest.setUTCDate(oldest.getUTCDate()-3);dates.min=oldest.toISOString().slice(0,10);if(!dates.value)dates.value=reportToday;
   location.replaceChildren();for(const branch of response.assignedLocations||[]){const option=element("option",null,branch.name);option.value=branch.id;location.append(option)}if([...location.options].some(x=>x.value===previous))location.value=previous;byId("staffReportForm").hidden=!location.options.length;
-  for(const item of response.deliveryReminders||[]){
+  const upcoming=response.deliveryReminders||[];
+  for(const item of upcoming){
    const card=element("article","thebe-staff-task"),when=item.daysUntil<0?"Overdue":item.daysUntil===0?"Due today":item.daysUntil===1?"Tomorrow":"In "+item.daysUntil+" days";
    card.append(element("h3",null,when+" · "+(item.jobType==="installation"?"Installation":"Delivery")),element("p",null,item.jobReference+" · "+item.scheduledDate+" · "+item.locationName),element("p",null,"Submit your employee report on the delivery or installation day."));
    reminders.append(card);
   }
+  if(scheduleStatus)scheduleStatus.textContent=upcoming.length?upcoming.length+" upcoming assignment"+(upcoming.length===1?"":"s")+".":"No upcoming delivery or installation reminders.";
   for(const item of response.items||[]){
    const card=element("article","thebe-staff-task");
    card.append(element("h3",null,item.report_date+" · "+item.location_name));
@@ -125,7 +127,7 @@ async function refreshReports(){
    list.append(card);
   }
   status.textContent=list.children.length?"Latest 30 reports.":"No daily reports yet. If no branch is assigned, contact your manager.";
- }catch{byId("staffReportForm").hidden=true;status.textContent="Your report history could not load. Try Refresh reports.";}
+ }catch{byId("staffReportForm").hidden=true;status.textContent="Your report history could not load. Try Refresh reports.";if(scheduleStatus)scheduleStatus.textContent="Schedule reminders could not load.";}
 }
 async function showDashboard(){
  const info=await api("/public/employee/me");staffCsrf=String(info.csrfToken||"");
@@ -133,8 +135,10 @@ async function showDashboard(){
  byId("staffWelcome").textContent="Hello, "+String(info.employee?.name||"employee");
  byId("staffCompany").textContent=String(info.companyName||"")+" · Personal employee workspace";
  byId("staffProfile").textContent=String(info.employee?.name||"")+" · "+String(info.employee?.email||"");
- panel("staffDashboard");await Promise.all([refreshTasks(),refreshReports()]);
- await globalThis.ThebeEmployeeCash?.mount?.({api});
+ panel("staffDashboard");globalThis.ThebeStaffWorkflowNavigation?.setActive?.("overview");
+ await Promise.all([refreshTasks(),refreshReports()]);
+ const cashAvailable=await globalThis.ThebeEmployeeCash?.mount?.({api});
+ globalThis.ThebeStaffWorkflowNavigation?.setCashAvailable?.(cashAvailable===true);
 }
 async function bootstrap(){
  const url=new URL(location.href);
