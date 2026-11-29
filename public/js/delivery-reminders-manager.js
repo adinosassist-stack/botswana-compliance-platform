@@ -224,6 +224,29 @@ function syncReminderViewport(){
  document.body.classList.toggle("thebe-delivery-sheet-open",sheetOpen);
  panel.setAttribute("aria-modal",String(sheetOpen));
  panel.dataset.compactViewport=String(height<420);
+ // Keep desktop popover near the bell without covering the expanded Dock.
+ for(const prop of ["left","right","top","bottom"])panel.style.removeProperty(prop);
+ if(!panel.hidden&&!mobileBell()){
+  const bell=byId("thebeDeliveryManagerBell")?.getBoundingClientRect();
+  const dock=byId("thebeAiDock");
+  const obstacle=dock&&!dock.hidden&&dock.getClientRects().length?dock.getBoundingClientRect():null;
+  const p=panel.getBoundingClientRect(),gap=12;
+  if(bell&&p.width&&p.height){
+   const clamp=(v,min,max)=>Math.max(min,Math.min(v,Math.max(min,max)));
+   const xs=[bell.right-p.width,bell.left,bell.left-p.width-gap,bell.right+gap,left+8,left+width-p.width-8];
+   const ys=[bell.top-p.height-gap,bell.bottom+gap,top+8,top+height-p.height-8];
+   const candidates=xs.flatMap(x=>ys.map(y=>({x:clamp(x,left+8,left+width-p.width-8),y:clamp(y,top+8,top+height-p.height-8)})));
+   const intersects=(c,r)=>r&&c.x<r.right&&c.x+p.width>r.left&&c.y<r.bottom&&c.y+p.height>r.top;
+   const best=candidates.filter(c=>!intersects(c,bell)&&!intersects(c,obstacle)).sort((a,b)=>Math.hypot(a.x+p.width/2-bell.left,a.y+p.height/2-bell.top)-Math.hypot(b.x+p.width/2-bell.left,b.y+p.height/2-bell.top))[0];
+   if(best){
+    panel.style.setProperty("left",best.x+"px","important");
+    panel.style.setProperty("top",best.y+"px","important");
+    panel.style.setProperty("right","auto","important");
+    panel.style.setProperty("bottom","auto","important");
+   }
+  }
+ }
+
  panel.style.setProperty("--thebe-vv-height",height+"px");
  panel.style.setProperty("--thebe-vv-top",top+"px");
  panel.style.setProperty("--thebe-vv-bottom",Math.max(0,window.innerHeight-top-height)+"px");
