@@ -1,5 +1,6 @@
 // This budget belongs to the whole installation, never to a user or tenant.
-// Conservative reservations are permanent, including provider failures/timeouts.
+// Uncertain provider charges retain their full reservation. Confirmed successful
+// usage may settle once, through a separately approved atomic SQL migration.
 export const GENERAL_AI_MONTHLY_MICRO_USD=10_000_000;
 export const GENERAL_AI_REQUEST_MICRO_USD=100_000;
 export const GENERAL_AI_BUDGET_MODEL="gpt-4.1-mini-2025-04-14";
@@ -22,4 +23,31 @@ export async function reserveGeneralAiSharedBudget(db,{requestId,kind}={}){
     (request_id,period,amount_micro_usd,kind) VALUES (?,strftime('%Y-%m','now'),?,?)`)
     .bind(requestId,GENERAL_AI_REQUEST_MICRO_USD,kind).run();
   if(result?.success!==true)throw Error("general_ai_budget_denied");
+}
+
+/**
+ * Confirmed token usage, priced conservatively in integer microdollars.
+ * No cache discount. Search includes its tool fee AND an additional 8k input
+ * block even if the provider's input count already includes search content.
+ * This is an upper estimate from usage, not a reconciled provider invoice.
+ */
+export function generalAiConfirmedCharge(usage,kind){
+  if(usage?.provider!=="openai"||usage.model!==GENERAL_AI_BUDGET_MODEL||usage.usageKnown!==true||
+     !Number.isSafeInteger(usage.inputTokens)||usage.inputTokens<1||usage.inputTokens>1047576||
+     !Number.isSafeInteger(usage.outputTokens)||usage.outputTokens<1||usage.outputTokens>1200||
+     !["chat","research"].includes(kind)||
+     (kind==="research"&&usage.searchCalls!==1)||
+     (kind==="chat"&&usage.searchCalls!==undefined&&usage.searchCalls!==0))return null;
+  const charge=Math.ceil((usage.inputTokens*4+usage.outputTokens*16)/10)+(kind==="research"?13200:0);
+  return charge<=GENERAL_AI_REQUEST_MICRO_USD?charge:null;
+}
+export async function settleGeneralAiSharedBudget(db,{requestId,kind,usage}={}){
+  const charge=generalAiConfirmedCharge(usage,kind);
+  if(charge===null)return {settled:false};
+  const result=await db.prepare(`INSERT INTO general_ai_global_settlement
+    (request_id,model,input_tokens,output_tokens,search_calls,charged_micro_usd)
+    VALUES (?,?,?,?,?,?)`).bind(requestId,GENERAL_AI_BUDGET_MODEL,usage.inputTokens,
+      usage.outputTokens,kind==="research"?1:0,charge).run();
+  if(result?.success!==true)throw Error("general_ai_settlement_unconfirmed");
+  return {settled:true,chargedMicroUsd:charge};
 }

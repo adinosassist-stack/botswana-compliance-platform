@@ -66,19 +66,20 @@ export function createOpenAiResearchProvider({apiKey,model,fetchImpl=globalThis.
     if(!response.ok)throw Error("research_provider_unavailable");
     const data=await readBoundedProviderJson(response);
     const usage=data?.usage;
+    const outputItems=Array.isArray(data?.output)?data.output:[];
     if(typeof onUsage==="function"){
       const valid=n=>Number.isSafeInteger(n)&&n>=0;
       const input=usage?.input_tokens,output=usage?.output_tokens;
       const cached=usage?.input_tokens_details?.cached_tokens;
       const usageKnown=valid(input)&&valid(output);
       await onUsage({provider:"openai",model,usageKnown,
+        searchCalls:outputItems.filter(item=>item?.type==="web_search_call").length,
         inputTokens:usageKnown?input:null,outputTokens:usageKnown?output:null,
         cachedInputTokens:usageKnown&&valid(cached)&&cached<=input?cached:null});
     }
-    const output=Array.isArray(data?.output)?data.output:[];
-    if(data.status!=="completed"||!output.some(item=>item?.type==="web_search_call"&&item.status==="completed"))
+    if(data.status!=="completed"||!outputItems.some(item=>item?.type==="web_search_call"&&item.status==="completed"))
       throw Error("research_provider_incomplete");
-    const parts=output.filter(item=>item?.type==="message"&&item.role==="assistant"&&item.status==="completed")
+    const parts=outputItems.filter(item=>item?.type==="message"&&item.role==="assistant"&&item.status==="completed")
       .flatMap(item=>Array.isArray(item.content)?item.content:[])
       .filter(part=>part?.type==="output_text"&&typeof part.text==="string"&&part.text.trim());
     const sources=parts.flatMap(part=>(Array.isArray(part.annotations)?part.annotations:[])
