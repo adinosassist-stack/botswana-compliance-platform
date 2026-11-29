@@ -203,9 +203,9 @@ function setPopupOpen(open,focusChange=false){
   panel.hidden=!open;
   syncReminderViewport();
   const toggle=byId("thebeDeliveryManagerBell");
-  if(toggle)toggle.setAttribute("aria-expanded",String(open));
+  if(toggle)toggle.setAttribute("aria-expanded",String(!panel.hidden));
   if(focusChange){
-    const target=open?panel.querySelector(".thebe-delivery-dismiss"):toggle;
+    const target=!panel.hidden?panel.querySelector(".thebe-delivery-dismiss"):toggle;
     if(target&&!target.hidden)target.focus({preventScroll:true});
   }
 }
@@ -221,9 +221,15 @@ function syncReminderViewport(){
  const left=vv?.offsetLeft||0,top=vv?.offsetTop||0;
  const width=vv?.width||window.innerWidth,height=vv?.height||window.innerHeight;
  const sheetOpen=!panel.hidden&&mobileBell();
- document.body.classList.toggle("thebe-delivery-sheet-open",sheetOpen);
+ if(document.body.classList.contains("thebe-delivery-sheet-open")!==sheetOpen)
+  document.body.classList.toggle("thebe-delivery-sheet-open",sheetOpen);
  panel.setAttribute("aria-modal",String(sheetOpen));
  panel.dataset.compactViewport=String(height<420);
+ panel.style.setProperty("--thebe-vv-height",height+"px");
+ panel.style.setProperty("--thebe-vv-top",top+"px");
+ panel.style.setProperty("--thebe-vv-bottom",Math.max(0,window.innerHeight-top-height)+"px");
+ panel.style.setProperty("--thebe-vv-left",left+"px");
+ panel.style.setProperty("--thebe-vv-right",Math.max(0,window.innerWidth-left-width)+"px");
  // Keep desktop popover near the bell without covering the expanded Dock.
  for(const prop of ["left","right","top","bottom"])panel.style.removeProperty(prop);
  if(!panel.hidden&&!mobileBell()){
@@ -243,15 +249,13 @@ function syncReminderViewport(){
     panel.style.setProperty("top",best.y+"px","important");
     panel.style.setProperty("right","auto","important");
     panel.style.setProperty("bottom","auto","important");
+   }else if(obstacle){
+    // Leave the active Dock usable when no separate popover can fit.
+    setPopupOpen(false,false);
    }
   }
  }
 
- panel.style.setProperty("--thebe-vv-height",height+"px");
- panel.style.setProperty("--thebe-vv-top",top+"px");
- panel.style.setProperty("--thebe-vv-bottom",Math.max(0,window.innerHeight-top-height)+"px");
- panel.style.setProperty("--thebe-vv-left",left+"px");
- panel.style.setProperty("--thebe-vv-right",Math.max(0,window.innerWidth-left-width)+"px");
  // The agreed mobile sheet is viewport-anchored and independent of where
  // the owner drags the bell. This prevents bell placement from shrinking
  // the readable notification area on short screens or at 200% zoom.
@@ -284,6 +288,8 @@ function positionBell(button,x,y){
     .sort((a,b)=>Math.hypot(a.x-px,a.y-py)-Math.hypot(b.x-px,b.y-py));
    if(options[0]){px=options[0].x;py=options[0].y}
   }
+  // If every position is obstructed, yield until the Dock leaves room.
+  button.style.visibility=overlaps(px,py)?"hidden":"";
   button.style.setProperty("left",px+"px","important");
   button.style.setProperty("top",py+"px","important");
   button.style.setProperty("right","auto","important");
