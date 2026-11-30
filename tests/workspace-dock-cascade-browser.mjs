@@ -63,15 +63,24 @@ try {
       assertDarkComposer(colors.composer);
       assert.equal(colors.text, 'rgb(237, 237, 237)');
       assert.equal(colors.quick, 'none', 'late styles must not resurrect preset suggestions');
-      await page.getByRole('textbox', {name: 'Ask Thebe', exact: true}).focus();
+      await page.getByRole('textbox', {name: 'Ask Thebe', exact: true}).click();
+      const pointerBoundary = await page.locator('.thebe-ai-compose').evaluate(el => {
+        const s=getComputedStyle(el), input=getComputedStyle(el.querySelector('textarea'));
+        return {border:parseFloat(s.borderWidth),outline:s.outlineStyle,shadow:s.boxShadow,
+          inputBorder:parseFloat(input.borderWidth),inputOutline:input.outlineStyle,inputShadow:input.boxShadow};
+      });
+      assert.deepEqual(pointerBoundary,{border:0,outline:'none',shadow:'none',inputBorder:0,inputOutline:'none',inputShadow:'none'},'Pointer input has no visible boundary');
+      await page.getByRole('button', {name: 'Minimise', exact: true}).focus();
+      await page.keyboard.press('Tab');
+      assert.equal(await page.getByRole('textbox', {name: 'Ask Thebe', exact: true}).evaluate(el=>el===document.activeElement),true);
       assertDarkComposer(await page.locator('.thebe-ai-compose').evaluate(el => getComputedStyle(el).backgroundColor));
       const focus = await page.locator('.thebe-ai-compose').evaluate(el => ({
         outer: getComputedStyle(el).outlineStyle,
         width: parseFloat(getComputedStyle(el).outlineWidth),
         inner: getComputedStyle(el.querySelector('textarea')).outlineStyle,
       }));
-      assert.equal(focus.outer, 'solid', 'Keyboard input focus remains visible on the composer');
-      assert(focus.width >= 2, 'Composer focus cue is at least 2px');
+      assert.equal(focus.outer, 'none', 'Keyboard focus must not add a composer rectangle');
+      assert.equal(await page.locator('.thebe-ai-compose').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(53, 53, 53)','Keyboard focus uses a charcoal surface cue');
       assert.equal(focus.inner, 'none', 'Textarea has no nested focus rectangle');
       for (const selector of ['.thebe-ai-compose', '.thebe-ai-compose textarea', '.thebe-ai-send']) {
         if (selector === '.thebe-ai-send') await page.locator(selector).focus();
@@ -84,7 +93,11 @@ try {
       }
     }
   }
-  console.log('PASS workspace charcoal cascade: production stylesheet order and runtime focus guard, six widths, expanded states, neutral boundaries, one visible input focus cue and hidden legacy suggestions');
+  await page.emulateMedia({forcedColors:'active'});
+  await page.getByRole('button', {name:'Minimise',exact:true}).focus();
+  await page.keyboard.press('Tab');
+  assert.equal(await page.locator('.thebe-ai-compose').evaluate(el=>getComputedStyle(el).outlineStyle),'solid','System high-contrast mode retains its focus indicator');
+  console.log('PASS seamless workspace composer: six widths, expanded states, pointer input without borders/rings, keyboard surface cue and forced-colors focus');
 } finally {
   await browser.close();
 }
