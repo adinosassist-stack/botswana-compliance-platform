@@ -9,6 +9,13 @@ function assertDarkComposer(color) {
   const match = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(color);
   assert.ok(match && match[1] === match[2] && match[2] === match[3] && Number(match[1]) >= 24 && Number(match[1]) <= 60, `composer must remain neutral charcoal, including focus: ${color}`);
 }
+function assertNeutralBoundary(styles, label) {
+  for (const [property, value] of Object.entries(styles)) {
+    for (const match of value.matchAll(/rgba?\((\d+), (\d+), (\d+)/g)) {
+      assert.ok(match[1] === match[2] && match[2] === match[3], `${label} ${property} must be neutral: ${value}`);
+    }
+  }
+}
 const require = createRequire(import.meta.url);
 const {chromium} = require(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES
   ? path.join(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES, 'playwright') : 'playwright-core');
@@ -23,6 +30,8 @@ fixture += `<body class="thebe-ai-dock-open"><section id="appShell"><main id="ma
 fixture = injectOwnerCommandCentreAssets(fixture);
 fixture = versionReleaseAssets(fixture, 'a'.repeat(40), {includeWorkspaceFixes: true});
 fixture = fixture.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '');
+// Keep the real late-injected focus guard in the stylesheet cascade.
+fixture = fixture.replace('</body>', '<script src="/js/workspace-focus-visible-v278.js"></script></body>');
 const executablePath = [process.env.CHROMIUM_EXECUTABLE_PATH, '/usr/bin/google-chrome', '/usr/bin/chromium'].filter(Boolean).find(p => fs.existsSync(p));
 const browser = await chromium.launch({headless: true, executablePath, args: ['--no-sandbox', '--disable-dev-shm-usage']});
 try {
@@ -31,12 +40,13 @@ try {
     const pathname = new URL(route.request().url()).pathname;
     if (pathname === '/') return route.fulfill({contentType: 'text/html', body: fixture});
     const file = 'public' + pathname;
-    return pathname.endsWith('.css') && fs.existsSync(file)
+    return /\.(css|js)$/.test(pathname) && fs.existsSync(file)
       ? route.fulfill({path: file}) : route.fulfill({status: 404, body: ''});
   });
-  for (const width of [320, 375, 414, 1440]) {
+  for (const width of [320, 375, 414, 430, 1280, 1440]) {
     await page.setViewportSize({width, height: 900});
     await page.goto('http://localhost/');
+    await page.waitForFunction(() => window.ThebeWorkspaceFocusVisibleGuard);
     for (const expanded of [false, true]) {
       await page.locator('#thebeAiDock').evaluate((el, expanded) => {
         if (expanded) el.dataset.expanded = 'true'; else delete el.dataset.expanded;
@@ -55,9 +65,26 @@ try {
       assert.equal(colors.quick, 'none', 'late styles must not resurrect preset suggestions');
       await page.getByRole('textbox', {name: 'Ask Thebe', exact: true}).focus();
       assertDarkComposer(await page.locator('.thebe-ai-compose').evaluate(el => getComputedStyle(el).backgroundColor));
+      const focus = await page.locator('.thebe-ai-compose').evaluate(el => ({
+        outer: getComputedStyle(el).outlineStyle,
+        width: parseFloat(getComputedStyle(el).outlineWidth),
+        inner: getComputedStyle(el.querySelector('textarea')).outlineStyle,
+      }));
+      assert.equal(focus.outer, 'solid', 'Keyboard input focus remains visible on the composer');
+      assert(focus.width >= 2, 'Composer focus cue is at least 2px');
+      assert.equal(focus.inner, 'none', 'Textarea has no nested focus rectangle');
+      for (const selector of ['.thebe-ai-compose', '.thebe-ai-compose textarea', '.thebe-ai-send']) {
+        if (selector === '.thebe-ai-send') await page.locator(selector).focus();
+        const styles = await page.locator(selector).evaluate(el => {
+          const s = getComputedStyle(el);
+          return {border: s.borderWidth === '0px' ? '' : s.borderColor,
+            outline: s.outlineStyle === 'none' ? '' : s.outlineColor, shadow: s.boxShadow};
+        });
+        assertNeutralBoundary(styles, `${selector}: width=${width}, expanded=${expanded}`);
+      }
     }
   }
-  console.log('PASS workspace charcoal cascade: production stylesheet order, four widths, expanded states, focus and hidden legacy suggestions');
+  console.log('PASS workspace charcoal cascade: production stylesheet order and runtime focus guard, six widths, expanded states, neutral boundaries, one visible input focus cue and hidden legacy suggestions');
 } finally {
   await browser.close();
 }

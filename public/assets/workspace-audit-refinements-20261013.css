@@ -47,14 +47,21 @@ html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] .thebe-ai-se
 html body #thebeAiDockPill[data-surface="workspace"]{background:#0b66d6!important;color:#fff!important;min-height:44px!important}
 html body #thebeAiDockPill[data-surface="workspace"]:not([hidden]){display:inline-flex!important}
 html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] .thebe-ai-minimize:not([hidden]){display:inline-flex!important}
-html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] :is(button,textarea):focus-visible,
+html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] :is(button,textarea):focus-visible{outline:2px solid #d4d4d4!important;outline-offset:2px!important;box-shadow:none!important}
 html body #appShell .owner-analysis-details>summary:focus-visible{outline:3px solid #0b66d6!important;outline-offset:3px!important}
 @media(max-width:620px){
   html body #appShell .owner-today-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
   html body #appShell .owner-today-card:last-child{grid-column:1/-1}
 }
 
-html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] .thebe-ai-compose:focus-within{border-color:#0b66d6!important}
+/* Keep one neutral composer cue; the input must not acquire a nested rectangle. */
+html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] .thebe-ai-compose:focus-within{border-color:#777!important;outline:none!important;box-shadow:none!important}
+html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] .thebe-ai-compose textarea:focus-visible{outline:none!important;box-shadow:none!important}
+html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] .thebe-ai-compose:has(textarea:focus-visible){outline:2px solid #d4d4d4!important;outline-offset:2px!important}
+@media(forced-colors:active){
+ html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] .thebe-ai-compose:has(textarea:focus-visible),
+ html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] button:focus-visible{outline-color:Highlight!important}
+}
 html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] .thebe-ai-send:not(:disabled):hover{background:#0955b7!important;color:#fff!important}
 
 /* Workspace clarity pass 2026-10-23: presentation only; preserve all actions. */
