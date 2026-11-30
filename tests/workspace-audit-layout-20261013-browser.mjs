@@ -52,7 +52,8 @@ try{
     await page.evaluate(()=>document.body.classList.add('thebe-ai-dock-open'));
     await page.locator('textarea').focus();
     const state=await page.evaluate(()=>({compose:getComputedStyle(document.querySelector('.thebe-ai-compose')).backgroundColor,focus:getComputedStyle(document.querySelector('textarea')).outlineColor,minimize:getComputedStyle(document.querySelector('.thebe-ai-minimize')).display,minimizeHeight:document.querySelector('.thebe-ai-minimize').getBoundingClientRect().height}));
-    assert.equal(state.compose,'rgb(36, 36, 36)','dock-open composer inherits the canonical charcoal surface');
+    assert.equal(state.compose,'rgb(53, 53, 53)','focused composer uses the seamless charcoal keyboard cue');
+    assert.deepEqual(await page.locator('.thebe-ai-compose').evaluate(el=>{const s=getComputedStyle(el);return {border:parseFloat(s.borderWidth),outline:s.outlineStyle,shadow:s.boxShadow}}),{border:0,outline:'none',shadow:'none'},'focused composer must not gain a visible boundary');
     assert.ok(['inline-flex','flex'].includes(state.minimize)&&state.minimizeHeight>0,'dock-open minimize action stays visible');
     await page.close();
   }
