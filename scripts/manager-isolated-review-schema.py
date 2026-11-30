@@ -31,6 +31,14 @@ FK = "PRAGMA foreign_key_check"
 COUNT = "SELECT COUNT(*) AS n FROM daily_report_manager_reviews"
 INDEXES = {"daily_report_manager_reviews_final_uq","daily_report_manager_reviews_tenant_report_idx"}
 
+STAGE = "startup"
+
+def checkpoint(stage):
+    global STAGE
+    STAGE = stage
+    # Fixed internal labels only: never credentials, request bodies or exceptions.
+    print(json.dumps({"schema_stage": stage}), flush=True)
+
 def need(ok, msg):
     if not ok:
         raise RuntimeError(msg)
@@ -68,15 +76,20 @@ def authorize(args, env):
     need(args.owner > 0 and args.reviewer > 0 and args.owner != args.reviewer, "Distinct approval comments required")
     expected={"GITHUB_ACTIONS":"true","GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_REPOSITORY":protected.REPO,"GITHUB_ACTOR":"adinosassist-stack","GITHUB_REF":"refs/heads/main","GITHUB_SHA":args.sha,"GITHUB_WORKFLOW_REF":protected.REPO+"/"+WORKFLOW+"@refs/heads/main"}
     need(all(env.get(k)==v for k,v in expected.items()),"Owner exact-main dispatch required")
+    checkpoint("authorization_current_main")
     need(args.authorization==ACTION and gh_main(env["GH_TOKEN"])==args.sha,"Authorization or current main differs")
     for cid,login in [(args.owner,"adinosassist-stack"),(args.reviewer,"thusico")]:
+        checkpoint("authorization_owner_comment" if login == "adinosassist-stack" else "authorization_reviewer_comment")
         c=protected._github_comment(env["GH_TOKEN"],cid)
         body=c.get("body","")
         need(c.get("user",{}).get("login")==login and body.splitlines()[0].strip()==ACTION and all(v in body for v in (args.sha,ACCOUNT,DB,DIGEST,STAMP,"RECOVERY_ACCEPTED")) and "REQUEST CHANGES" not in body.upper(),"Independent approval mismatch")
 
 def run(args, env):
+    checkpoint("authorization_identity")
     authorize(args,env)
+    checkpoint("migration_checksum")
     sql=migration()
+    checkpoint("credential_presence")
     token=env.get("MANAGER_REVIEW_SCHEMA_D1_TOKEN","")
     need(len(token)>=24,"Isolated D1 credential missing")
     def request(method,path,body=None):
@@ -93,14 +106,19 @@ def run(args, env):
         rows=request("POST",DB_PATH+"/query",{"sql":statement})
         need(isinstance(rows,list) and len(rows)>0 and all(r.get("success") is True for r in rows),"Query failure")
         return [row for result in rows for row in result.get("results",[])]
+    checkpoint("database_identity")
     db=request("GET",DB_PATH)
     need(db.get("uuid")==DB and db.get("name")==DB_NAME and db.get("read_replication",{}).get("mode")=="disabled","Isolated database identity differs")
+    checkpoint("worker_deployments")
     deps=request("GET",ROOT+"/workers/scripts/bw-manager-invitations-functional-private-staging/deployments")
     need(isinstance(deps,dict) and deps.get("deployments")==[],"Worker deployment exists or status uncertain")
+    checkpoint("base_schema")
     tables={r["name"]:r["sql"] for r in query(BEFORE)}
     need(set(tables)=={"tenants","users","daily_employee_reports"} and all("id TEXT PRIMARY KEY" in x for x in tables.values()),"Base tables changed or target exists")
+    checkpoint("existing_foreign_keys")
     need(not query(FK),"Existing foreign-key violation")
     recovery_time=datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+    checkpoint("recovery_bookmark")
     bookmark=request("GET",DB_PATH+"/time_travel/bookmark").get("bookmark")
     need(isinstance(bookmark,str) and len(bookmark)>=4,"Recovery bookmark missing")
     # Recovery reference remains private; an approved recovery action is separate.
@@ -108,9 +126,13 @@ def run(args, env):
     recovery.write_text(json.dumps({"database":DB,"bookmark":bookmark,"migration_sha256":DIGEST,"source_sha":args.sha}))
     recovery.chmod(0o600)
     print(json.dumps({"recovery_timestamp_utc":recovery_time,"bookmark_sha256":hashlib.sha256(bookmark.encode()).hexdigest(),"database":DB}),flush=True)
+    checkpoint("final_current_main")
     need(gh_main(env["GH_TOKEN"])==args.sha,"Main changed after preflight")
+    checkpoint("apply_additive_schema")
     query(sql)  # Only authorized DDL; never retry after an ambiguous result.
+    checkpoint("postflight_schema")
     need({r["name"] for r in query(AFTER)} >= INDEXES | {TABLE},"Postflight schema incomplete")
+    checkpoint("postflight_rows_and_foreign_keys")
     need(query(COUNT)==[{"n":0}] and not query(FK),"Postflight rows or foreign keys unexpected")
     print(json.dumps({"status":"ISOLATED_ADDITIVE_SCHEMA_APPLIED","database":DB,"migration_sha256":DIGEST,"source_sha":args.sha,"production_changed":False,"activation_changed":False}))
 
@@ -125,4 +147,4 @@ if __name__=="__main__":
     try:
         rehearsal() if a.offline else run(a,os.environ)
     except Exception:
-        raise SystemExit("DENIED or postflight uncertain; no automatic retry. Inspect isolated inventory and recovery evidence.") from None
+        raise SystemExit("DENIED or postflight uncertain at stage " + STAGE + "; no automatic retry. Inspect isolated inventory and recovery evidence.") from None
