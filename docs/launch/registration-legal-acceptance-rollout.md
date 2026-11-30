@@ -1,3 +1,13 @@
+# Approved 29 November notice revision — source preparation
+
+Thusico approved the wording in #2947 and specified 29 November 2026 as the effective date in the PR discussion. This follow-up removes the draft marker, sets the registration consent identifier to `2026-11-29`, and pins the exact final Terms/Privacy bytes with new SHA256 identifiers. All three registration clients and server-derived evidence move together. Exact-head review of this finalization, required CI and separate protected publication approval remain necessary. No legal compliance determination or completed provider/privacy particulars are inferred.
+
+The effective date identifies the approved notice revision; it does not claim publication or user acceptance occurred on that date. Actual acceptance timestamps remain database-generated. Existing consent rows are not updated, migrated, backfilled or relabelled. Existing account sign-in is unchanged; this change introduces no existing-account re-consent mechanism. New registration rejects old-version consent rather than recording it against the new content. A browser holding stale registration assets must reload before registering; no previous version is silently accepted.
+
+Deploy the finalized pages, clients and server evidence constants together through one sealed release. Do not upload pages independently. Retain prior release artifacts and immutable consent evidence. A rollback must restore the matching complete release; it must not rewrite evidence or claim prior users accepted these new notices. This source change needs no database migration. Existing schema, account deletion/retention behavior and OAuth creation boundary remain unchanged. Any later wording or date change requires refreshed hashes and new exact-head review.
+
+## Historical initial enforcement rollout record
+
 # Registration legal acceptance — implementation and rollout
 
 Source/test preparation only. No production SQL, deployment, legal version bump or new public wording is authorised here. Current published version remains 2026-10-14. This technical fix does not replace final legal approval tracked in #2413/#2948.
@@ -24,3 +34,4 @@ No local PostgreSQL service was available during initial preparation; the Postgr
 4. Apply and verify the approved runtime's evidence schema before deploying enforcement. The protected deployment workflow now runs a fixed read-only metadata SELECT and compares the table/immutability-trigger definitions to the reviewed migration before preparing the runtime secrets file or uploading the Worker; missing or drifted schema aborts before deployment. This check never imports SQL. The new code's readiness includes consent-table availability (and D1 immutability trigger); absent schema must not be represented as ready. Verify membership foreign keys, content fields and immutability in migration qualification.
 5. Prepare a new manifest-only release, seal BF-07 and obtain separate exact-SHA deployment authorisation and independent protected production approval. Preserve the budget ledger and other runtime settings. Rollback may restore prior code but must not drop retained consent evidence; enforcement rollback and any temporary registration restriction need explicit operational consideration.
 6. A future legal-document revision needs approved complete copy and content identifiers, coordinated clients/server, existing-account notice/acceptance policy and tests. Do not rewrite old records or silently change the current version.
+
