@@ -2,109 +2,63 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {runInNewContext} from 'node:vm';
-import {mountEmployeeProposalReviewQueue} from '../public/employee-proposal-review-panel.js';
 const runtime=readFileSync(new URL('../public/js/workspace-runtime-20261001b.js',import.meta.url),'utf8');
-const panel=readFileSync(new URL('../public/employee-workflow-panel.js',import.meta.url),'utf8');
-test('workflow panel remains separately loadable without modifying canonical workspace runtime',()=>{
- assert.match(panel,/mountEmployeeWorkflowBuilder/);
- assert.match(runtime,/async function renderPeopleOperationsHub\(\)/);
- assert.doesNotMatch(runtime,/employeeWorkflowPanel/);
-});
-test('People dashboard retains progressive employee loading',()=>{
- assert.match(runtime,/Promise\.allSettled\(\[apiJson\("\/api\/employees"\)/);
-});
-
 const loader=readFileSync(new URL('../public/js/employee-workflow-people-loader.js',import.meta.url),'utf8');
 const entry=readFileSync(new URL('../cloudflare/src/production-entry.js',import.meta.url),'utf8');
+const manager=readFileSync(new URL('../public/js/employee-self-service-manager.js',import.meta.url),'utf8');
+const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
-test('People review controls forward generation and decision requests through the authenticated client',async()=>{
- const elements=[];
- const doc={readyState:'complete',addEventListener(){},createElement(tag){
-  const node={tag,children:[],listeners:{},ownerDocument:doc,
-   setAttribute(){},append(...children){this.children.push(...children);},
-   replaceChildren(...children){this.children=children;},
-   addEventListener(name,listener){this.listeners[name]=listener;}};
-  elements.push(node);return node;
- }};
- const people={hidden:false,isConnected:true,hasAttribute(){return false;},getAttribute(){return null;},getClientRects(){return [1];},appendChild(){}};
- doc.getElementById=id=>id==='peopleops'?people:null;
- const requests=[];
- let proposals=[];
- const request=async(path,options)=>{
-  requests.push({path,options});
-  if(path==='/api/employee-workflows')return {ok:true,workflows:[]};
-  if(options?.method==='POST'){
-   const body=JSON.parse(options.body);
-   if(body.action==='generate')proposals=[{proposal_key:'p1',task_type:'onboarding_checklist',employee_id:'e1',due_date:'2026-10-21'}];
-   else proposals=[];
-   return {ok:true};
-  }
-  return {ok:true,proposals};
- };
- // Replace only the dynamic module boundary; execute the actual loader and review panel.
+function fixture({allowed=true,visible=true,onMount=()=>{}}={}){
+ const attached=[],imports=[],requests=[],events={};
+ const people={hidden:!visible,isConnected:true,hasAttribute(){return false;},getAttribute(){return null;},getClientRects(){return this.hidden?[]:[1];},appendChild(node){attached.push(node);}};
+ const client={async request(path){requests.push(path);throw Error('AI workflow API must not gate employee work');}};
+ const doc={readyState:'complete',addEventListener(name,fn){events[name]=fn;},getElementById:id=>id==='peopleops'?people:null,createElement(){return {ownerDocument:doc};}};
  runInNewContext(loader.replaceAll('import(', 'loadModule('),{
-  document:doc,window:{BW:{api:{createClient:()=>({request})}},addEventListener(){}},
+  document:doc,window:{BW:{api:{createClient:()=>client}},addEventListener(name,fn){events[name]=fn;}},
   performance,console,queueMicrotask,
-  loadModule:async path=>path==='/employee-proposal-review-panel.js'
-   ?{mountEmployeeProposalReviewQueue}:{mountEmployeeWorkflowBuilder(){}}
+  loadModule:async path=>{
+   imports.push(path);assert.equal(path,'/js/employee-self-service-manager.js');
+   return {async mountStaffManager(host,options){assert.equal(options.client,client);onMount(people);host.textContent='Employee work & approvals';return allowed;}};
+  }
  });
- const settle=()=>new Promise(resolve=>setImmediate(resolve));
- await settle();
- const click=async label=>{
-  const button=elements.findLast(node=>node.tag==='button'&&node.textContent===label);
-  assert.ok(button,`Missing ${label} button`);
-  button.listeners.click();await settle();
- };
- for(const label of ['Approve','Reject']){
-  await click('Generate review proposals');
-  assert.equal(requests.filter(r=>r.options?.method==='POST').at(-1)?.options.body,JSON.stringify({action:'generate'}));
-  await click(label);
-  const sent=requests.filter(r=>r.options?.method==='POST').at(-1);
-  assert.equal(sent.path,'/api/employee-workflow-reviews');
-  assert.deepEqual(JSON.parse(sent.options.body),{proposalKey:'p1',decision:label==='Approve'?'approved':'rejected'});
-  assert.equal(sent.options.credentials,'same-origin');
-  assert.equal(sent.options.headers['content-type'],'application/json');
- }
- assert.equal(requests.filter(r=>r.options?.method==='POST').length,4);
+ return {attached,imports,requests,events,people};
+}
+
+test('People mounts employee work & approvals without AI workflow permission or modules',async()=>{
+ const f=fixture();await settle();
+ assert.deepEqual(f.imports,['/js/employee-self-service-manager.js']);
+ assert.deepEqual(f.requests,[]);
+ assert.equal(f.attached.length,1);assert.equal(f.attached[0].id,'employee-self-service-manager');
+ assert.equal(f.attached[0].textContent,'Employee work & approvals');
+ f.events['thebe:workspace-view-change']();await settle();assert.equal(f.attached.length,1);
 });
-test('production entry injects isolated workflow loader and uses central API',()=>{
+test('disabled or unauthorized employee work stays hidden',async()=>{
+ const f=fixture({allowed:false});await settle();assert.equal(f.attached.length,0);
+ assert.match(manager,/initial=await client\.request\("\/api\/employee-self-service\/tasks"\)/);
+ assert.match(manager,/catch\{return false\}/);
+});
+test('hidden People does not load panels; navigation mounts work when visible',async()=>{
+ const f=fixture({visible:false});await settle();assert.equal(f.imports.length,0);
+ f.people.hidden=false;f.events['thebe:workspace-view-change']();await settle();assert.equal(f.attached.length,1);
+});
+test('navigation away during staff permission load cannot append a stale panel',async()=>{
+ const f=fixture({onMount(people){people.hidden=true;}});await settle();assert.equal(f.attached.length,0);
+});
+test('AI workflow builder and proposal review queue are removed from People loader',()=>{
+ assert.doesNotMatch(loader,/employee-workflow-panel|employee-proposal-review-panel|employee-ai-workflow|employee-ai-proposal|\/api\/employee-workflows/);
+ assert.match(manager,/Employee work & approvals/);
+});
+test('existing progressive loading and central API wiring remain',()=>{
+ assert.match(runtime,/Promise\.allSettled\(\[apiJson\("\/api\/employees"\)/);
  assert.ok(entry.includes('employee-workflow-people-loader.js'));
- assert.ok(loader.includes('BW?.api?.createClient'));
- assert.ok(!loader.includes('fetch('));
-});
-test('People workflow loader supports keyboard navigation and checks visibility',()=>{
- assert.ok(loader.includes('addEventListener("keydown"'));
- assert.ok(loader.includes('people.hidden||!people.getClientRects().length'));
-});
-
-test('People workflow loader caches explicit access denials only',()=>{
- assert.match(loader,/let accessDenied=false/);
- assert.match(loader,/loading\|\|mounted\|\|accessDenied/);
- assert.match(loader,/\[401,403\]\.includes\(Number\(error\?\.status\)\)/);
- assert.doesNotMatch(loader,/accessDenied=true;return;\}\s*finally/);
-});
-
-test('People workflow loader subscribes to the actual workspace navigation event',()=>{
+ assert.ok(loader.includes('BW?.api?.createClient'));assert.ok(!loader.includes('fetch('));
  assert.match(runtime,/dispatchEvent\?\.\(new CustomEvent\("thebe:workspace-view-change"/);
  assert.match(loader,/window\.addEventListener\("thebe:workspace-view-change",mountWhenReady\)/);
- assert.doesNotMatch(loader,/thebe:workspace-view-changed/);
+ assert.ok(loader.includes('addEventListener("keydown"'));
 });
-
-test('slow People workflow mounts are measured without changing startup or auth',()=>{
- assert.match(loader,/const startedAt=performance\.now\(\)/);
+test('slow staff mounts are measured without timers or startup changes',()=>{
  assert.match(loader,/const durationMs=Math\.round\(performance\.now\(\)-startedAt\)/);
- assert.match(loader,/if\(durationMs>=1500\)console\.warn\("employee_workflow_builder_slow_mount",\{durationMs\}\)/);
+ assert.match(loader,/if\(durationMs>=1500\)console\.warn\("employee_staff_manager_slow_mount",\{durationMs\}\)/);
  assert.match(loader,/finally\{\s*loading=false;/);
  assert.doesNotMatch(loader,/setTimeout\(mountWhenReady/);
-});
-
-test("People enhancement mounts isolated employee review queue without bypassing API client",()=>{
- const panel=readFileSync(new URL("../public/employee-proposal-review-panel.js",import.meta.url),"utf8");
- assert.match(loader,/import\("\/employee-proposal-review-panel\.js"\)/);
- assert.match(loader,/mountEmployeeProposalReviewQueue\(reviewHost/);
- assert.match(panel,/\/api\/employee-workflow-reviews/);
- assert.match(panel,/method:"POST"/);
- assert.match(panel,/\["approved","Approve"\]/);
- assert.match(panel,/\["rejected","Reject"\]/);
- assert.match(panel,/if\(!deciding&&!loading\)/);
 });
