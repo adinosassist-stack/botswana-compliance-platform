@@ -4,7 +4,9 @@ const status=document.querySelector('#status'),locations=document.querySelector(
 const totals=document.querySelector('#totals'),reports=document.querySelector('#reports');
 const branch=document.querySelector('#reportBranch'),day=document.querySelector('#reportDay'),mode=document.querySelector('#reportMode');
 const filterStatus=document.querySelector('#reportFilterStatus'),refresh=document.querySelector('#refreshReports');
-let sessionCsrf='',reviewEnabled=false;
+const reviewFeedback=document.querySelector('#reviewFeedback'),clearFilters=document.querySelector('#clearFilters');
+let sessionCsrf='',reviewEnabled=false,pendingDecision=false;
+const blockedReports=new Set();
 const api=window.BW?.api?.createClient?.({retries:0,getCsrfToken:()=>sessionCsrf});
 const show=(parent,value)=>{const li=document.createElement('li');li.textContent=value;parent.append(li)};
 const node=(tag,value)=>{const el=document.createElement(tag);el.textContent=String(value);return el};
@@ -33,13 +35,15 @@ function renderReports(){
     const actions=document.createElement('div'),feedback=node('p','');actions.className='report-actions';feedback.setAttribute('role','status');
     for(const [action,label] of [['acknowledge','Acknowledge'],['approve','Approve'],['return','Request correction']]){
      if(action==='acknowledge'&&state==='acknowledged')continue;
-     const button=node('button',label);button.type='button';
+     const button=node('button',label);button.type='button';button.disabled=pendingDecision||blockedReports.has(r.id);
      button.addEventListener('click',async()=>{
       if(!reviewEnabled||!sessionCsrf)return;
+      if(pendingDecision||blockedReports.has(r.id))return;
       if(action==='return'&&note.value.trim().length<5){feedback.textContent='Enter a correction reason (at least five characters).';note.focus();return}
-      const request=epoch;for(const b of actions.querySelectorAll('button'))b.disabled=true;
-      try{await api.request('/api/workspace/managers/my-reports',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({reportId:r.id,expectedRevision:Number(r.revision_count),action,note:note.value.trim()})});if(request===epoch)await load()}
-      catch{if(request===epoch){feedback.textContent='Decision not confirmed. Refresh to check the current report and your access before retrying.';}}
+      const request=epoch;pendingDecision=true;blockedReports.add(r.id);reviewFeedback.textContent='Saving manager decision…';refresh.disabled=true;renderReports();
+      try{await api.request('/api/workspace/managers/my-reports',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({reportId:r.id,expectedRevision:Number(r.revision_count),action,note:note.value.trim()})});if(request===epoch){pendingDecision=false;reviewFeedback.textContent=({acknowledge:'Report acknowledged.',approve:'Report approved.',return:'Correction requested.'})[action];await load()}}
+      catch{if(request===epoch){reviewFeedback.textContent='Decision not confirmed. Refresh to check the current report and your access before retrying.';}}
+      finally{pendingDecision=false;refresh.disabled=false;if(reviewEnabled)renderReports();}
      });actions.append(button);
     }
     card.append(actions,feedback);
@@ -50,6 +54,7 @@ function renderReports(){
  if(!filtered.length)show(reports,'No recent reports match these filters.');
 }
 async function load(){
+ if(pendingDecision)return;
  const request=++epoch,previousBranch=branch.value;clear();refresh.disabled=true;status.textContent='Checking manager access…';
  try{
   if(!api)throw new Error('api_unavailable');
@@ -59,6 +64,7 @@ async function load(){
   const [overview,reportData]=await Promise.all([api.request('/api/workspace/managers/my-dashboard'),api.request('/api/workspace/managers/my-reports')]);
   if(request!==epoch)return;
   if(overview?.scope!=='assigned_locations_only'||!Array.isArray(overview.locations)||!Array.isArray(reportData?.reports))throw new Error('invalid_response');
+  blockedReports.clear();
   reviewEnabled=reportData.reviewEnabled===true&&!!sessionCsrf;
   assigned=overview.locations;
   const ids=new Set(assigned.map(l=>String(l.id)));
@@ -75,5 +81,6 @@ async function load(){
  }finally{if(request===epoch)refresh.disabled=false}
 }
 for(const el of [branch,day,mode])el.addEventListener('change',renderReports);
+clearFilters.addEventListener('click',()=>{branch.value='';day.value='';mode.value='all';renderReports();});
 refresh.addEventListener('click',load);
 load();
