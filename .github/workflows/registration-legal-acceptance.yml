@@ -55,10 +55,11 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Qualify actual Worker/D1 and Node/Postgres registration transactions
-        run: node --test tests/registration-legal-acceptance.test.mjs tests/registration-legal-acceptance-postgres.test.mjs tests/registration-legal-schema-predeploy.test.mjs
+        run: node --test tests/registration-legal-acceptance-publication.test.mjs tests/registration-legal-acceptance.test.mjs tests/registration-legal-acceptance-postgres.test.mjs tests/registration-legal-schema-predeploy.test.mjs
       - name: Preserve registration input, timing and browser onboarding contracts
         run: |
           node tests/v78-12149-auth-input-runtime.mjs
           node tests/v78-12187-registration-timing-enumeration-runtime.mjs
           node tests/v78-12187-registration-timing-enumeration-hardening-adversarial.mjs
           node --test tests/customer-onboarding-auth-2781.test.mjs
+

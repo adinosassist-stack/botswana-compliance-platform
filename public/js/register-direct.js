@@ -57,7 +57,7 @@ form?.addEventListener("submit",async event=>{
  try{
   const proof=await solveProof();
   btn.textContent="Creating account…";
-  await api("/api/auth/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({companyName,email,password,turnstileToken:proof,legalAcceptance:{version:"2026-10-14",accepted:true}})});
+  await api("/api/auth/register",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({companyName,email,password,turnstileToken:proof,legalAcceptance:{version:"2026-11-29",accepted:true}})});
   // Creation has returned successfully; any subsequent failure must retry sign-in, never registration.
   signInCheckRequired=true;
   btn.textContent="Signing in…";

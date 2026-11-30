@@ -2,7 +2,7 @@
 "use strict";const resetFragment=String(location.hash||"");if(resetFragment.startsWith("#reset_token=")){history.replaceState(null,"",location.pathname+location.search);location.replace("/reset-password.html"+resetFragment);return}
 const $=id=>document.getElementById(id);
 const form=$("authForm"),heading=$("authHeading"),intro=$("authIntro"),loginTab=$("loginTab"),registerTab=$("registerTab"),companyField=$("companyNameField"),company=$("authCompany"),email=$("authEmail"),password=$("authPassword"),workspaceField=$("workspaceField"),workspace=$("authWorkspace"),submit=$("authSubmit"),status=$("authError"),holdNotice=$("registrationHoldNotice"),signedNotice=$("signedNotice"),google=$("googleAuthButton"),facebook=$("facebookAuthButton");
-const LEGAL_VERSION="2026-10-14";
+const LEGAL_VERSION="2026-11-29";
 let legalWrap=null,legalConsent=null;
 function ensureLegalUi(){
  if(!form)return;
@@ -158,3 +158,4 @@ const passwordToggle=$("authPasswordToggle");passwordToggle?.addEventListener("c
 loginTab?.addEventListener("click",()=>{if(busy)return;pendingRegistrationEntry=false;submit.disabled=false;setMode("login")});registerTab?.addEventListener("click",()=>{if(busy||pendingRegistrationEntry)return;setMode("register")});form?.addEventListener("submit",submitForm);google?.addEventListener("click",()=>oauth("google"));facebook?.addEventListener("click",()=>oauth("facebook"));
 (async()=>{await loadCapabilities();await detectExistingSession()})().catch(error=>setStatus(error?.message||"Authentication service is temporarily unavailable."));
 })();
+

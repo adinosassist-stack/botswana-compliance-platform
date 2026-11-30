@@ -181,7 +181,7 @@ test("successful registration retries authentication rather than recreating a wo
  const events=[];
  const context={
   registrationMode:"open",
-  LEGAL_VERSION:"2026-10-14",
+  LEGAL_VERSION:"2026-11-29",
   setStatus:message=>events.push("status:"+message),
   setMode:mode=>events.push("mode:"+mode),
   solveRegistrationProof:async()=>"synthetic-proof",
@@ -212,7 +212,7 @@ test("registration API failure does not claim the account exists",async()=>{
  const modes=[];
  const context={
   registrationMode:"open",
-  LEGAL_VERSION:"2026-10-14",
+  LEGAL_VERSION:"2026-11-29",
   setStatus:()=>{},
   setMode:mode=>modes.push(mode),
   solveRegistrationProof:async()=>"synthetic-proof",
@@ -229,7 +229,7 @@ test("new owner can choose an authorized workspace after registration",async()=>
  const calls=[];
  const context={
   registrationMode:"open",
-  LEGAL_VERSION:"2026-10-14",
+  LEGAL_VERSION:"2026-11-29",
   setStatus:()=>{},
   setMode:mode=>calls.push("mode:"+mode),
   solveRegistrationProof:async()=>"synthetic-proof",
@@ -259,7 +259,7 @@ test("unconfirmed registration result sends owner to sign in without another reg
  for(const code of codes){
   const modes=[],calls=[];
   const ctx={
-   registrationMode:"open",LEGAL_VERSION:"2026-10-14",
+   registrationMode:"open",LEGAL_VERSION:"2026-11-29",
    solveRegistrationProof:async()=>"synthetic-proof",
    setMode:mode=>modes.push(mode),
    setStatus:()=>{},
@@ -277,7 +277,7 @@ test("explicit registration validation failure remains correctable",async()=>{
  const end=source.indexOf("\nasync function loadCapabilities()",start);
  const modes=[];
  const context={
-  registrationMode:"open",LEGAL_VERSION:"2026-10-14",
+  registrationMode:"open",LEGAL_VERSION:"2026-11-29",
   solveRegistrationProof:async()=>"synthetic-proof",
   setMode:mode=>modes.push(mode),setStatus:()=>{},
   api:async()=>{throw Object.assign(new Error("Correct your company name"),{code:"invalid_registration"})}
@@ -395,5 +395,6 @@ test("direct registration requires explicit legal consent before network or proo
  assert.equal(focus,1);
  assert.equal(btn.disabled,false);
  assert.match(status.textContent,/Terms of Service/);
- assert.match(directRegistration,/legalAcceptance:\{version:"2026-10-14",accepted:true\}/);
+ assert.match(directRegistration,/legalAcceptance:\{version:"2026-11-29",accepted:true\}/);
 });
+
