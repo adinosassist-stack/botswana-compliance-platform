@@ -3,6 +3,23 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import {readFileSync} from "node:fs";
 const source=readFileSync(new URL("../public/js/staff-workflow-navigation.js",import.meta.url),"utf8");
+test("real staff workflow panels are siblings so hiding one cannot hide another",()=>{
+ const html=readFileSync(new URL("../public/staff/index.html",import.meta.url),"utf8");
+ const stack=[],parents=new Map();
+ for(const [tag] of html.matchAll(/<\/?section\b[^>]*>/gi)){
+  if(tag.startsWith("</")){assert.ok(stack.length,"unexpected section close");stack.pop();continue;}
+  const id=/\bid="([^"]+)"/.exec(tag)?.[1];
+  const panel=/\bdata-staff-panel="([^"]+)"/.exec(tag)?.[1];
+  if(panel){
+   assert.ok(!stack.some(item=>item.panel),`${panel} must not be hidden by another workflow panel`);
+   parents.set(panel,stack.at(-1)?.id);
+  }
+  stack.push({id,panel});
+ }
+ assert.equal(stack.length,0,"all sections must close explicitly");
+ assert.deepEqual([...parents.keys()].sort(),["cash","overview","reports","schedule"]);
+ for(const [panel,parent] of parents)assert.equal(parent,"staffDashboard",`${panel} belongs directly to the dashboard`);
+});
 function control(section,hidden=false){
  const listeners=new Map(),attributes={};
  return {dataset:{staffSection:section,staffPanel:section,staffQuick:section},hidden,attributes,
@@ -62,3 +79,4 @@ test("overview shortcuts open their matching workflow section",()=>{
  quick[1].click();
  assert.equal(panels[2].hidden,false);
 });
+
