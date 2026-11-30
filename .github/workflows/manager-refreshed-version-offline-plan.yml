@@ -1,0 +1,49 @@
+name: Manager Refreshed Version — Offline Upload Plan
+on:
+  pull_request:
+    paths:
+      - 'scripts/manager-refreshed-version-offline-plan.py'
+      - '.github/workflows/manager-refreshed-version-offline-plan.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify-plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read exact previously qualified artifact (GitHub only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --tlsv1.2 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H 'Accept: application/vnd.github+json' \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/15327378582/zip" \
+            --output "$RUNNER_TEMP/manager-reviewed.zip"
+      - name: Independently reverify exact bytes and generate review-only request plan
+        run: |
+          set -euo pipefail
+          python3 -m py_compile scripts/manager-refreshed-version-offline-plan.py
+          python3 scripts/manager-refreshed-version-offline-plan.py \
+            --artifact "$RUNNER_TEMP/manager-reviewed.zip" \
+            --prepare "$RUNNER_TEMP/manager-refreshed-prepared" \
+            > "$RUNNER_TEMP/manager-upload-plan.json"
+          cat "$RUNNER_TEMP/manager-upload-plan.json"
+          cp "$RUNNER_TEMP/manager-reviewed.zip" "$RUNNER_TEMP/manager-tampered.zip"
+          printf 'tampered' >> "$RUNNER_TEMP/manager-tampered.zip"
+          if python3 scripts/manager-refreshed-version-offline-plan.py --artifact "$RUNNER_TEMP/manager-tampered.zip" --prepare "$RUNNER_TEMP/manager-invalid"; then
+            echo 'Tampered archive unexpectedly accepted' >&2
+            exit 1
+          fi
+          test ! -e "$RUNNER_TEMP/manager-invalid"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: manager-refreshed-version-review-plan
+          path: ${{ runner.temp }}/manager-upload-plan.json
+          if-no-files-found: error
+          retention-days: 14

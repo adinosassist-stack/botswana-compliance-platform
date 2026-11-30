@@ -1,0 +1,60 @@
+name: Manager Isolated Review Schema — Protected
+on:
+  pull_request:
+    paths:
+      - 'scripts/manager-isolated-review-schema.py'
+      - 'db/drafts/manager-daily-report-review.sql'
+      - '.github/workflows/manager-isolated-review-schema.yml'
+  workflow_dispatch:
+    inputs:
+      authorization:
+        required: true
+        type: string
+        description: 'APPROVE_MANAGER_ISOLATED_REVIEW_SCHEMA_ONLY'
+      exact_main_sha:
+        required: true
+        type: string
+      owner_comment_id:
+        required: true
+        type: string
+      reviewer_comment_id:
+        required: true
+        type: string
+permissions:
+  contents: read
+  issues: read
+concurrency:
+  group: manager-isolated-review-schema-one-shot
+  cancel-in-progress: false
+jobs:
+  offline:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m py_compile scripts/manager-isolated-review-schema.py
+          python3 scripts/manager-isolated-review-schema.py --offline
+  protected-apply:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: manager-isolated-review-schema-protected
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Apply only reviewed additive SQL to isolated manager D1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANAGER_REVIEW_SCHEMA_D1_TOKEN: ${{ secrets.MANAGER_REVIEW_SCHEMA_D1_TOKEN }}
+          AUTH: ${{ inputs.authorization }}
+          SOURCE_SHA: ${{ inputs.exact_main_sha }}
+          OWNER_ID: ${{ inputs.owner_comment_id }}
+          REVIEWER_ID: ${{ inputs.reviewer_comment_id }}
+        run: |
+          set -euo pipefail
+          python3 scripts/manager-isolated-review-schema.py --authorization "$AUTH" --sha "$SOURCE_SHA" --owner "$OWNER_ID" --reviewer "$REVIEWER_ID"

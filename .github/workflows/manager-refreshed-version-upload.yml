@@ -1,0 +1,94 @@
+name: Manager Refreshed Version — Protected Upload Only
+on:
+  pull_request:
+    paths:
+      - 'scripts/manager-refreshed-version-upload.py'
+      - 'scripts/manager-refreshed-version-offline-plan.py'
+      - '.github/workflows/manager-refreshed-version-upload.yml'
+  workflow_dispatch:
+    inputs:
+      authorization:
+        required: true
+        type: string
+      exact_main_sha:
+        required: true
+        type: string
+      owner_comment_id:
+        required: true
+        type: string
+      reviewer_comment_id:
+        required: true
+        type: string
+permissions:
+  contents: read
+  issues: read
+  actions: read
+concurrency:
+  group: manager-refreshed-version-upload-one-shot
+  cancel-in-progress: false
+jobs:
+  offline:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m py_compile scripts/manager-refreshed-version-upload.py
+          python3 - <<'PY'
+          import importlib.util
+          s=importlib.util.spec_from_file_location('upload','scripts/manager-refreshed-version-upload.py')
+          m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+          c=m.Client('synthetic-test-value-not-a-real-token')
+          for method,path in [('POST',m.SCRIPT+'/deployments'),('POST',m.ROOT+'/d1/database/'+m.p.DB+'/query'),('POST',m.ROOT+'/workers/workers'),('DELETE',m.VERSIONS),('GET','/accounts/production'),('PUT',m.VERSIONS),('POST',m.VERSIONS)]:
+              try:c.request(method,path,body={} if method=='POST' else None)
+              except ValueError:continue
+              raise AssertionError('Forbidden path accepted')
+          assert len(m.WRITES)==3 and m.VERSIONS+'?deploy=false' in m.WRITES
+          print('Offline write-boundary denial checks passed')
+          PY
+  protected-upload:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: manager-refreshed-version-upload-protected
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify source remains current and acquire pinned artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTH: ${{ inputs.authorization }}
+          SHA: ${{ inputs.exact_main_sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_ACTOR" = adinosassist-stack
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_SHA" = "$SHA"
+          test "$AUTH" = APPROVE_MANAGER_REFRESHED_VERSION_ONLY
+          source=ccda3f0c7ee22bf842d6eebd8d380b647d73ef15
+          git merge-base --is-ancestor "$source" HEAD
+          git diff --exit-code "$source" HEAD -- cloudflare/src/ shared/ cloudflare/migrations/ cloudflare/wrangler.manager-private-browser-staging.toml public/ db/drafts/ package.json package-lock.json
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --tlsv1.2 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H 'Accept: application/vnd.github+json' \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/15327378582/zip" \
+            --output "$RUNNER_TEMP/manager-reviewed.zip"
+      - name: Upload approved isolated Worker version — no deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANAGER_REFRESHED_VERSION_TOKEN: ${{ secrets.MANAGER_REFRESHED_VERSION_TOKEN }}
+          AUTH: ${{ inputs.authorization }}
+          SHA: ${{ inputs.exact_main_sha }}
+          OWNER: ${{ inputs.owner_comment_id }}
+          REVIEWER: ${{ inputs.reviewer_comment_id }}
+        run: |
+          set -euo pipefail
+          python3 scripts/manager-refreshed-version-upload.py \
+            --artifact "$RUNNER_TEMP/manager-reviewed.zip" \
+            --prepare "$RUNNER_TEMP/manager-prepared" \
+            --authorization "$AUTH" --sha "$SHA" --owner "$OWNER" --reviewer "$REVIEWER"
