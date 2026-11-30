@@ -54,13 +54,15 @@ html body #appShell .owner-analysis-details>summary:focus-visible{outline:3px so
   html body #appShell .owner-today-card:last-child{grid-column:1/-1}
 }
 
-/* Keep one neutral composer cue; the input must not acquire a nested rectangle. */
-html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] .thebe-ai-compose:focus-within{border-color:#777!important;outline:none!important;box-shadow:none!important}
-html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] .thebe-ai-compose textarea:focus-visible{outline:none!important;box-shadow:none!important}
-html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] .thebe-ai-compose:has(textarea:focus-visible){outline:2px solid #d4d4d4!important;outline-offset:2px!important}
+/* Seamless composer: no border/ring on pointer or keyboard input. */
+html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] .thebe-ai-compose,
+html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] .thebe-ai-compose:focus-within,
+html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] .thebe-ai-compose textarea,
+html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] .thebe-ai-compose textarea:focus{border:0!important;outline:none!important;box-shadow:none!important}
+html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] .thebe-ai-compose:has(textarea:focus-visible){background:#353535!important;outline:none!important}
 @media(forced-colors:active){
  html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] .thebe-ai-compose:has(textarea:focus-visible),
- html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] button:focus-visible{outline-color:Highlight!important}
+ html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] button:focus-visible{outline:2px solid Highlight!important;outline-offset:2px!important}
 }
 html body.thebe-ai-dock-open #thebeAiDock[data-surface="workspace"] .thebe-ai-send:not(:disabled):hover{background:#0955b7!important;color:#fff!important}
 
