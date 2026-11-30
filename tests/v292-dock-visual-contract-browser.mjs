@@ -84,7 +84,8 @@ try{
   assert.equal(desktop.quickTotal,0,'workspace does not render preset questions');
   assert.equal(desktop.quickVisible,0,'workspace dock hides preset question shortcuts');
   assert.equal(desktop.quickRadius,null,'hidden shortcuts have no visible pill geometry');
-  assert.ok(['rgb(36, 36, 36)','rgb(37, 37, 37)'].includes(desktop.composeBackground),'composer retains charcoal contrast in resting and focused states');
+  assert.ok(['rgb(36, 36, 36)','rgb(37, 37, 37)','rgb(53, 53, 53)'].includes(desktop.composeBackground),'composer retains charcoal contrast, including its keyboard surface cue');
+  assert.deepEqual(await page.locator('.thebe-ai-compose').evaluate(el=>{const s=getComputedStyle(el);return {border:parseFloat(s.borderWidth),outline:s.outlineStyle}}),{border:0,outline:'none'},'composer boundary remains invisible');
   assert.equal(desktop.composeRadius,'24px','composer keeps GPT-style rounded geometry');
   assert.equal(desktop.composeShadow,'none','composer stays visually flat');
   assert(Math.round(desktop.sendWidth)>=44,'send control provides a 44px horizontal target');
@@ -131,7 +132,7 @@ try{
     };
   });
   assert.equal(mobile.dockBackground,'rgb(25, 25, 25)','mobile retains the charcoal workspace surface');
-  assert.ok(['rgb(36, 36, 36)','rgb(37, 37, 37)'].includes(mobile.composeBackground),'mobile keeps the same charcoal composer hierarchy');
+  assert.ok(['rgb(36, 36, 36)','rgb(37, 37, 37)','rgb(53, 53, 53)'].includes(mobile.composeBackground),'mobile keeps the same charcoal composer hierarchy and keyboard cue');
   assert(mobile.sendWidth>0&&mobile.sendHeight>0,'mobile retains a visible compact send action');
   assert(mobile.hiddenChrome,'mobile also keeps legacy dock chrome hidden');
   assert.deepEqual(errors,[],'V292 visual contract produces no browser errors');
