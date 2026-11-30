@@ -42,7 +42,7 @@ try{
     await page.waitForSelector('#thebeAiDock',{state:'attached'});
     if(workspace)await page.locator('#thebeAiDockPill').click();
     const dock=page.locator('#thebeAiDock'),input=page.locator('#thebeAiDockInput');
-    const audio=dock.locator('.thebe-ai-audio'),send=dock.locator('.thebe-ai-send'),plus=dock.locator('.thebe-ai-attach');
+    const audio=dock.locator('.thebe-ai-conversation-voice'),send=dock.locator('.thebe-ai-send'),plus=dock.locator('.thebe-ai-attach');
     await dock.waitFor({state:'visible'});
     if(!workspace)assert(await dock.locator('.thebe-ai-quick').isVisible(),'public shortcuts remain available');
     if(workspace){
@@ -94,14 +94,15 @@ try{
       }
     }
     await input.fill('');
-    assert(await audio.isVisible(),'idle voice is available');assert(await send.isHidden(),'idle send hidden');
+    assert.equal(await dock.locator('.thebe-ai-audio').count(),0,'duplicate composer microphone removed');assert(await audio.isVisible(),'idle voice is available');assert(await send.isHidden(),'idle send hidden');
     assert.equal(await plus.isVisible(),workspace,'files restricted to workspace');
     await input.fill('a');assert(await send.isVisible(),'one character offers send');assert(await audio.isHidden());
     await input.fill('');assert(await audio.isVisible(),'clearing restores voice');
     await page.evaluate(()=>{window.voiceStarts=[];window.ThebeLiveVoice={status:()=>({state:'idle'}),start:async options=>{window.voiceStarts.push(options)},stop:()=>{}}});
-    await audio.click();await page.locator('#thebeVoiceScreen').waitFor({state:'visible'});
-     const voiceStack=await page.evaluate(()=>({dialog:Number.parseInt(getComputedStyle(document.querySelector('#thebeVoiceScreen')).zIndex,10),dock:Number.parseInt(getComputedStyle(document.querySelector('#thebeAiDock')).zIndex,10)}));
-     assert(voiceStack.dialog>voiceStack.dock,'voice controls must stack above the immersive dock: '+JSON.stringify(voiceStack));
+    await audio.click();
+    const endVoice=dock.getByRole('button',{name:'End voice conversation'});
+    await endVoice.waitFor({state:'visible'});
+    assert(await page.locator('#thebeVoiceScreen').isHidden(),'healthy immersive mode hides the legacy controller');
     await page.waitForFunction(()=>window.voiceStarts.length===1);
     assert.equal(await page.evaluate(()=>voiceStarts[0].mode),workspace?'workspace':'marketing');
     await input.fill('I can continue typing during voice');
@@ -114,12 +115,9 @@ try{
     assert((await activity.innerText()).includes('Show my open invoices'),'user speech appears in dock');
     assert((await activity.innerText()).includes('Here are your outstanding invoices'),'assistant speech appears in dock');
     assert.equal(await input.inputValue(),'I can continue typing during voice','voice cannot overwrite typed draft');
-    assert(await page.locator('#thebeVoiceScreen').isVisible(),'voice remains active while typing');
+    assert(await endVoice.isVisible(),'voice remains active while typing');
     await input.fill('');
-    const voiceToggle=page.locator('.thebe-voice-float-toggle');
-    await voiceToggle.click();
-    assert.equal(await voiceToggle.getAttribute('aria-expanded'),'true','voice options announce expanded state');
-    await page.locator('.thebe-voice-exit').click();
+    await endVoice.click();
     assert.equal(await page.locator('#thebeVoiceScreen').evaluate(el=>el.open),false,'ending voice closes floating dialog');
     assert.equal(await page.evaluate(()=>document.body.classList.contains('thebe-voice-active')),false,'ending voice restores dock presentation');
     if(workspace){
@@ -161,6 +159,51 @@ try{
       resolveReview({mode:'ask',answer:'Sales total is P1200.',summary:'Sales total is P1200.',priorities:[],references:[{ref:'FILE-1',type:'user_attachment',label:'sales.txt'}],caveats:['User-supplied file']});
       await page.waitForFunction(()=>!window.ThebeAiDock.state().textBusy);
       assert(await dock.locator('.thebe-ai-attachments').isHidden(),'successful review clears files');assert(await audio.isVisible());
+      // Release 675 live defect: populated desktop -> maximize -> minimize ->
+      // mobile viewport. A fresh mobile load alone cannot qualify this path.
+      const launcher=page.locator('#thebeAiDockPill');
+      const launcherChat=launcher.getByRole('button',{name:'Open Thebe AI chat'});
+      await dock.locator('.thebe-ai-expand').click();
+      await page.waitForFunction(()=>document.querySelector('#thebeAiDock').dataset.expanded==='true');
+      assert((await dock.innerText()).includes('Sales total is P1200.'),'maximizing preserves populated answer');
+      await dock.locator('.thebe-ai-minimize').click();
+      await dock.waitFor({state:'hidden'});
+      await launcherChat.waitFor({state:'visible'});
+      for(const [width,height] of [[375,812],[414,896],[320,700]]){
+        await page.setViewportSize({width,height});
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        await launcherChat.waitFor({state:'visible'});
+        // Notification reading sheet intentionally owns the foreground. The
+        // live repro passed once it was closed; never override modal isolation.
+        // This fixture does not mount the notifications controller. Test its
+        // documented CSS boundary explicitly, then restore the ordinary state.
+        if(width===375){
+          await page.evaluate(()=>document.body.classList.add('thebe-delivery-sheet-open'));
+          assert.equal(await launcher.evaluate(el=>getComputedStyle(el).pointerEvents),'none','notification sheet owns the launcher touch lane');
+          await page.evaluate(()=>document.body.classList.remove('thebe-delivery-sheet-open'));
+          await launcherChat.waitFor({state:'visible'});
+        }
+        // Wait for viewport/cascade transitions without bypassing pointer hit testing.
+        await page.waitForFunction(()=>{const el=document.querySelector('#thebeAiDockPill .thebe-ai-pill-open');if(!el)return false;const r=el.getBoundingClientRect();const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return !!hit&&el.contains(hit)},null,{timeout:2500}).catch(()=>{});
+        const geometry=await launcherChat.evaluate(el=>{
+          const r=el.getBoundingClientRect();
+          const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+          const describe=node=>node?{tag:node.tagName,id:node.id,classes:typeof node.className==='string'?node.className:'',zIndex:getComputedStyle(node).zIndex,pointerEvents:getComputedStyle(node).pointerEvents,visibility:getComputedStyle(node).visibility}:null;
+          const pill=el.closest('#thebeAiDockPill');
+          return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:innerWidth,height:innerHeight,hit:!!hit&&el.contains(hit),target:describe(hit),button:describe(el),pill:describe(pill),bodyClasses:document.body.className,stack:document.elementsFromPoint(r.left+r.width/2,r.top+r.height/2).slice(0,8).map(describe)};
+        });
+        assert(geometry.left>=-1&&geometry.right<=width+1&&geometry.top>=-1&&geometry.bottom<=height+1&&geometry.hit,'minimized launcher must be reachable after desktop-to-mobile transition: '+JSON.stringify(geometry));
+        await launcherChat.click();
+        await dock.waitFor({state:'visible'});
+        assert((await dock.innerText()).includes('Sales total is P1200.'),'reopening preserves the populated answer');
+        await input.waitFor({state:'visible'});
+        await dock.locator('.thebe-ai-minimize').click();
+        await dock.waitFor({state:'hidden'});
+      }
+      await page.setViewportSize({width:1440,height:960});
+      await launcherChat.click();
+      await dock.waitFor({state:'visible'});
+
       await dock.locator('input[type=file]').setInputFiles(file);
       await page.evaluate(()=>{document.querySelector('#appShell').style.display='none';document.querySelector('#appShell').style.visibility='hidden';document.querySelector('#marketingGate').style.display='block';document.querySelector('#marketingGate').classList.remove('hidden')});
       await page.waitForFunction(()=>!window.ThebeAiDock.state().workspaceVisible);

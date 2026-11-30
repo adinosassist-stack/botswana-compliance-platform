@@ -121,8 +121,13 @@
       const source=context.createMediaStreamSource(stream);
       source.connect(analyser);
       const samples=new Uint8Array(analyser.fftSize);
+      const spectrum=new Uint8Array(analyser.frequencyBinCount);
       const meter={context,analyser,source,raf:0,channel};
-      const frame=()=>{
+      let lastFrame=-Infinity;
+      const frame=now=>{
+        meter.raf=requestAnimationFrame(frame);
+        if(now-lastFrame<32||document.hidden)return;
+        lastFrame=now;
         analyser.getByteTimeDomainData(samples);
         let sum=0;
         for(let i=0;i<samples.length;i++){
@@ -131,8 +136,15 @@
         }
         const rms=Math.sqrt(sum/samples.length);
         const level=Math.max(0,Math.min(1,rms*5.5));
-        emit("thebe-live-audio-level",{channel,level});
-        meter.raf=requestAnimationFrame(frame);
+        analyser.getByteFrequencyData(spectrum);
+        let energy=0,weighted=0;
+        for(let i=1;i<spectrum.length;i++){
+          const band=spectrum[i]*spectrum[i];
+          energy+=band;
+          weighted+=i*band;
+        }
+        const brightness=energy ? Math.min(1,weighted/energy*context.sampleRate/analyser.fftSize/4000) : 0;
+        emit("thebe-live-audio-level",{channel,level,brightness});
       };
       audioMeters.push(meter);
       meter.raf=requestAnimationFrame(frame);
@@ -344,21 +356,22 @@
     sessionMode=String(options?.mode||"workspace")==="marketing"?"marketing":"workspace";
     const requestApi=api;
     const statusPath=sessionMode==="marketing"?"/api/agentic/live/marketing/status":"/api/agentic/live/status";
-    const status=await requestApi(statusPath);
-    if(cancelled())return {state:"idle",cancelled:true};
-    if(status?.sessionCreationAllowed!==true){
-      const gate=text(status?.gateCode,120);
-      if(status?.runtimeKillSwitch)throw new Error("Thebe live voice is paused by the runtime safety switch.");
-      if(gate==="tenant_session_rate_limited"||gate==="user_session_rate_limited"||gate==="marketing_session_rate_limited")throw new Error("Thebe voice session limit has been reached temporarily.");
-      if(gate==="live_failure_circuit_open")throw new Error("Thebe voice is temporarily paused after repeated provider failures.");
-      throw new Error(sessionMode==="marketing"?"The public Thebe voice sample is not available right now.":"Thebe live voice is not enabled for this workspace.");
-    }
-
+    // Reserve the start before awaiting the gate so repeated taps cannot race.
     setState("connecting");
-    inputTranscript="";outputTranscript="";sessionId=null;transcriptRevision=0;lastError=null;
-    const minimum=sessionMode==="marketing"?30:60;
-    maxSessionSeconds=Math.max(minimum,Math.min(1800,Number(status?.maxSessionSeconds||(sessionMode==="marketing"?60:600))));
     try{
+      const status=await requestApi(statusPath);
+      if(cancelled())return {state:"idle",cancelled:true};
+      if(status?.sessionCreationAllowed!==true){
+        const gate=text(status?.gateCode,120);
+        if(status?.runtimeKillSwitch)throw new Error("Thebe live voice is paused by the runtime safety switch.");
+        if(gate==="tenant_session_rate_limited"||gate==="user_session_rate_limited"||gate==="marketing_session_rate_limited")throw new Error("Thebe voice session limit has been reached temporarily.");
+        if(gate==="live_failure_circuit_open")throw new Error("Thebe voice is temporarily paused after repeated provider failures.");
+        throw new Error(sessionMode==="marketing"?"The public Thebe voice sample is not available right now.":"Thebe live voice is not enabled for this workspace.");
+      }
+
+      inputTranscript="";outputTranscript="";sessionId=null;transcriptRevision=0;lastError=null;
+      const minimum=sessionMode==="marketing"?30:60;
+      maxSessionSeconds=Math.max(minimum,Math.min(1800,Number(status?.maxSessionSeconds||(sessionMode==="marketing"?60:600))));
       const acquired=await navigator.mediaDevices.getUserMedia({audio:true});
       if(cancelled()){acquired.getTracks().forEach(track=>track.stop());return {state:"idle",cancelled:true}}
       media=acquired;
@@ -572,10 +585,12 @@
   const STORE_KEY="thebe_ai_dock_collapsed_v5";
   const MAX_QUESTION=1000;
   const MOBILE_DOCK_MAX=1023;
-  let dock=null,pill=null,pillLabel=null,orb=null,voiceLabel=null,voiceSub=null,transcriptBox=null,responseBox=null,scrollRegion=null,input=null,sendButton=null,attentionButton=null,quick=null,foot=null,mascot=null,missionRail=null,missionLabel=null,missionMeta=null,missionAction=null,contextBar=null,contextLabel=null,modeRail=null,clearButton=null,latestResponseButton=null;
-  let audioButton=null,attachButton=null,fileInput=null,attachmentTray=null,pendingFiles=[];
+  let dock=null,pill=null,pillOpen=null,pillLabel=null,pillSync=()=>{},orb=null,voiceLabel=null,voiceSub=null,transcriptBox=null,responseBox=null,scrollRegion=null,input=null,sendButton=null,attentionButton=null,quick=null,foot=null,mascot=null,missionRail=null,missionLabel=null,missionMeta=null,missionAction=null,contextBar=null,contextLabel=null,modeRail=null,clearButton=null,latestResponseButton=null;
+  let audioButton=null,dictationStatus=null,dictationSession=null;
+  let conversationVoiceButton=null,attachButton=null,fileInput=null,attachmentTray=null,pendingFiles=[];
+  let conversationHistory=null,immersiveGreeting=null,immersiveMute=null;
   let voiceScreen=null,voiceScreenStatus=null,voiceScreenOrb=null,voiceScreenTranscript=null,voiceReturnFocus=null;
-  let textBusy=false,voiceInput="",voiceOutput="",voicePhase="idle",mascotState="idle",mascotContext="general",mascotFocus="ambient",ownerCommandState=null,persistentObjectiveState=null,collapsed=false,assistantMode="ask",lastAnswer="",lastGoal="",lastAdvisorTrust="neutral",autoFollowResponse=true,responseScrollLock=false,textRunId=0,textAbortController=null;
+  let textBusy=false,savedThreadBusy=false,voiceInput="",voiceOutput="",voicePhase="idle",mascotState="idle",mascotContext="general",mascotFocus="ambient",ownerCommandState=null,persistentObjectiveState=null,collapsed=false,assistantMode="ask",lastAnswer="",lastGoal="",lastAdvisorTrust="neutral",autoFollowResponse=true,responseScrollLock=false,textRunId=0,textAbortController=null;
 
   const api=(url,options={})=>{
     if(typeof global.apiJson!=="function")throw new Error("The secure Thebe API transport is not available.");
@@ -658,6 +673,12 @@
   }
   function recoverDockPresentation(){
     if(!dock||dock.hidden)return;
+    // The immersive surface has its own responsive geometry. A stale compact
+    // recovery pass must never replace it with an inline, !important panel.
+    const compactStylesReady=Boolean(getComputedStyle(document.documentElement).getPropertyValue("--thebe-dock-bg").trim());
+    if(compactStylesReady&&(dock.dataset.expanded==="true"||document.body.classList.contains("thebe-voice-active"))&&dock.dataset.cssRecovery!=="1"&&dock.dataset.geometryRecovery!=="20261003-emergency-dock-geometry-v269"){
+      releaseDockRecoveryStyles();dock.dataset.cssRecovery="0";return;
+    }
     if(getComputedStyle(dock).getPropertyValue("--thebe-spatial-dock").trim()==="1"){releaseDockRecoveryStyles();dock.dataset.cssRecovery="0";return}
     const head=dock.querySelector(".thebe-ai-dock-head");
     const scroll=dock.querySelector(".thebe-ai-dock-scroll");
@@ -786,8 +807,152 @@
     if(quick){quick.hidden=true;quick.replaceChildren()}
     if(options.focus!==false)input?.focus({preventScroll:true});
   }
+  // Conversation find stays local to this live document; no query or text is stored.
+  let syncConversationFind=()=>{},resetConversationFind=()=>{};
+  // In-memory conversation only: never persist text across tenants or sessions.
+  const TEXT_HISTORY_LIMIT=24;
+  // Only successful, attachment-free ordinary chat pairs are eligible for model context.
+  const advisorConversation=[];
+  function advisorPriorTurns(){return advisorConversation.slice(-6).map(turn=>({role:turn.role,content:turn.content}));}
+  function retainAdvisorPair(question,answer){
+    advisorConversation.push({role:"user",content:clean(question,400)},{role:"assistant",content:clean(answer,400)});
+    if(advisorConversation.length>6)advisorConversation.splice(0,advisorConversation.length-6);
+  }
+  // Saved messages are untrusted prior dialogue, never action authority.
+  // Restore complete recent text exchanges only; ignore an unmatched page edge.
+  function restoreSavedAdvisorContext(items){
+    advisorConversation.splice(0);
+    const chronological=Array.isArray(items)?items.slice(0,50).reverse():[];
+    let question="";
+    for(const item of chronological){
+      if(item?.role==="user"&&item.source_kind==="typed"){
+        question=typeof item.content_redacted==="string"?clean(item.content_redacted,400):"";
+      }else if(item?.role==="assistant"&&item.source_kind==="assistant"){
+        const answer=typeof item.content_redacted==="string"?clean(item.content_redacted,400):"";
+        if(question&&answer)retainAdvisorPair(question,answer);
+        question="";
+      }else question="";
+    }
+  }
+  // Small visible icons keep full 44px keyboard/touch targets and explicit names.
+  const appendControlIcon=(button,paths)=>{
+    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    svg.setAttribute("viewBox","0 0 24 24");svg.setAttribute("aria-hidden","true");
+    svg.setAttribute("width","20");svg.setAttribute("height","20");
+    for(const d of paths){
+      const path=document.createElementNS(svg.namespaceURI,"path");
+      for(const [key,value] of Object.entries({d,fill:"none",stroke:"currentColor","stroke-width":"1.8","stroke-linecap":"round","stroke-linejoin":"round"}))path.setAttribute(key,value);
+      svg.append(path);
+    }
+    button.append(svg);button.title=button.getAttribute("aria-label");
+  };
+  let readAloudUtterance=null;
+  let readAloudReset=null;
+  function stopReadAloud(){
+    if(!readAloudUtterance)return;
+    readAloudUtterance=null;
+    readAloudReset?.();readAloudReset=null;
+    try{global.speechSynthesis?.cancel()}catch{}
+  }
+  function appendMessageTools(host,answer){
+    if(!host||!answer)return;
+    const value=cleanMultiline(answer,3200);
+    const scope=currentWorkspaceScope();
+    const current=()=>scope===currentWorkspaceScope()&&!dock?.hidden;
+    const tools=el("div","thebe-ai-message-tools");
+    const status=el("span","thebe-ai-message-tool-status");
+    status.setAttribute("role","status");
+    const button=(label,paths)=>{
+      const control=el("button","thebe-ai-message-tool");
+      control.type="button";control.setAttribute("aria-label",label);
+      appendControlIcon(control,paths);tools.append(control);return control;
+    };
+    if(global.speechSynthesis&&global.SpeechSynthesisUtterance){
+      const read=button("Read this answer aloud",["M11 5 6 9H3v6h3l5 4V5Z","M15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"]);
+      let utterance=null;
+      const reset=()=>{read.setAttribute("aria-pressed","false");read.setAttribute("aria-label","Read this answer aloud");read.title="Read this answer aloud"};
+      reset();
+      read.addEventListener("click",()=>{
+        if(!current())return;
+        if(utterance&&readAloudUtterance===utterance){stopReadAloud();reset();return}
+        stopReadAloud();
+        const speech=new global.SpeechSynthesisUtterance(value);
+        utterance=speech;speech.lang=document.documentElement.lang||"en";
+        speech.onend=()=>{if(readAloudUtterance!==speech)return;readAloudUtterance=null;readAloudReset=null;reset()};
+        speech.onerror=()=>{if(readAloudUtterance!==speech)return;readAloudUtterance=null;readAloudReset=null;reset();if(current())status.textContent="Read aloud stopped. You can retry or copy the answer."};
+        try{
+          readAloudUtterance=speech;readAloudReset=reset;
+          global.speechSynthesis.speak(speech);
+          read.setAttribute("aria-pressed","true");read.setAttribute("aria-label","Stop reading this answer");read.title="Stop reading this answer";
+        }catch{readAloudUtterance=null;readAloudReset=null;reset();status.textContent="Read aloud is unavailable. You can copy the answer."}
+      });
+    }
+    if(typeof global.navigator?.share==="function"){
+      const share=button("Share this answer",["M12 16V3m-4 4 4-4 4 4","M5 12v8h14v-8"]);
+      share.addEventListener("click",async()=>{
+        if(!current()||share.disabled)return;
+        share.disabled=true;status.textContent="";
+        try{await global.navigator.share({title:"Thebe answer",text:value})}
+        catch(error){if(error?.name!=="AbortError"&&current())status.textContent="Sharing is unavailable. You can copy the answer."}
+        finally{share.disabled=false}
+      });
+    }
+    if(tools.children.length){tools.append(status);host.append(tools)}
+  }
+  function appendConversationTurn(role,content){
+    if(!conversationHistory)return;
+    const value=cleanMultiline(content,3200);
+    if(!value)return;
+    const turn=el("article","thebe-aura-turn");
+    turn.dataset.role=role==="user"?"user":"assistant";
+    turn.append(el("span","thebe-aura-turn-label",role==="user"?"You":"Thebe"),el("p","thebe-aura-turn-content",value));
+    if(role==="user"){
+      const edit=el("button","thebe-aura-edit-prompt");
+      edit.type="button";
+      edit.setAttribute("aria-label","Edit and resend this message as a new prompt");
+      appendControlIcon(edit,["M12 20h9","M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z"]);
+      edit.addEventListener("click",()=>{
+        if(!input||textBusy||savedThreadBusy||input.value.trim()||pendingFiles.length)return;
+        input.value=value.slice(0,MAX_QUESTION);
+        syncComposerHeight();syncComposerState();input.focus({preventScroll:true});
+      });
+      turn.append(edit);
+    }else if(role==="assistant"){
+      const copy=el("button","thebe-ai-open-full","Copy answer");
+      copy.type="button";copy.setAttribute("aria-label","Copy this Thebe answer");
+      copy.addEventListener("click",async()=>{
+        try{
+          if(!global.navigator?.clipboard?.writeText)throw new Error("clipboard_unavailable");
+          await global.navigator.clipboard.writeText(value);
+          copy.textContent="Copied";copy.setAttribute("aria-label","Thebe answer copied");
+        }catch{
+          copy.textContent="Copy unavailable";copy.setAttribute("aria-label","Copy unavailable; use text selection");
+        }
+      });
+      turn.append(copy);
+      appendMessageTools(turn,value);
+    }
+    conversationHistory.append(turn);
+    while(conversationHistory.children.length>TEXT_HISTORY_LIMIT)conversationHistory.firstElementChild?.remove();
+    syncConversationFind();
+    return turn;
+  }
+  function archiveCurrentAnswer(){
+    if(!lastAnswer)return;
+    const turn=appendConversationTurn("assistant",lastAnswer);
+    const sources=responseBox?.querySelector(".thebe-ai-web-sources");
+    if(turn&&sources)turn.append(sources);
+    lastAnswer="";
+  }
   function clearConversation(){
+    stopDictation();
+    stopReadAloud();
     if(!dock)return;
+    openedSavedThread=null;
+    conversationHistory?.replaceChildren();
+    advisorConversation.splice(0);
+    resetConversationFind();
+    voiceCompletedTurns.splice(0);syncVoiceChatActivity();
     textAbortController?.abort("conversation-cleared");
     textAbortController=null;
     textRunId+=1;
@@ -930,7 +1095,8 @@
     const q=clean(question,MAX_QUESTION);
     const context=activeContext();
     const prefix=`Current Thebe Desk screen: ${context.title} (${context.id}). `;
-    return (prefix+q).slice(0,MAX_QUESTION);
+    // Never sacrifice the user's actual question to optional screen metadata.
+    return prefix.length+q.length<=MAX_QUESTION?prefix+q:q;
   }
   function openView(id){
     const button=[...document.querySelectorAll("[data-view]")].find(item=>item.dataset.view===id);
@@ -938,12 +1104,12 @@
     if(typeof global.showView==="function")return global.showView(id)!==false;
     return false;
   }
-  function setCollapsed(next){
+  function setCollapsed(next,openFocus=input){
     const mobile=mobileDockMode();
     collapsed=(mobile||surfaceMode()==="workspace")?Boolean(next):false;
     safeSessionSet(STORE_KEY,collapsed?"1":"0");
     syncVisibility();
-    if(collapsed)pill?.focus();else input?.focus({preventScroll:true});
+    if(collapsed)pillOpen?.focus();else openFocus?.focus({preventScroll:true});
   }
   function clearRoutineWorkspaceInlineGeometry(){
     if(!dock)return;
@@ -952,7 +1118,10 @@
     const orbButton=dock.querySelector(".thebe-ai-orb-button");
     const voiceCard=dock.querySelector(".thebe-ai-voice-card");
     for(const property of dockProperties)dock.style.removeProperty(property);
-    for(const property of pillProperties)pill?.style.removeProperty(property);
+    for(const property of pillProperties){
+      if(mobileDockMode()&&pill?.dataset.dragPosition==="true"&&["left","right","bottom"].includes(property))continue;
+      pill?.style.removeProperty(property);
+    }
     voiceCard?.style.removeProperty("grid-template-columns");
     for(const property of ["width","min-width","max-width","height","min-height"])orbButton?.style.removeProperty(property);
   }
@@ -970,25 +1139,75 @@
     dock.style.setProperty("--thebe-workspace-left",left);
     pill?.style.setProperty("--thebe-workspace-left",left);
   }
-  let lastDockMobileMode=null;
+  let lastDockMobileMode=null, lastWorkspaceScope=null;
+  function workspaceUser(){
+    // The authenticated workspace runtime declares top-level 'let currentUser',
+    // which is a global lexical binding, not necessarily window.currentUser.
+    // Read that owner-validated identity first; keep a window fallback for
+    // independently loaded/public shells and the existing browser fixtures.
+    let user=null;
+    try{
+      if(typeof currentUser!=="undefined"&&currentUser&&typeof currentUser==="object")
+        user=currentUser;
+    }catch{}
+    return user||global.currentUser||{};
+  }
+  function currentWorkspaceScope(){
+    const user=workspaceUser();
+    // UI-only scope: never send/store this key. No cross-tenant reuse of chat.
+    const part=value=>String(value??"").trim().slice(0,160);
+    return JSON.stringify([
+      part(user.id),part(user.tenantId),part(commandCentreRole()),
+      part(document.getElementById("companySelect")?.value)
+    ]);
+  }
   function syncVisibility(){
     if(!dock||!pill)return;
+    const saved=dock.querySelector(".thebe-ai-saved-threads");
+    if(saved)saved.hidden=!savedThreadsAvailable();
+    const research=dock.querySelector(".thebe-ai-web-search");
+    if(research){research.hidden=!webResearchAvailable();research.disabled=textBusy||pendingFiles.length>0||savedThreadBusy;}
     const mobile=mobileDockMode();
     // A desktop rail must become a mobile launcher instead of covering the workspace.
     // Explicitly opened mobile conversations stay open when the mobile viewport changes.
-    if(mobile&&lastDockMobileMode===false){collapsed=true;safeSessionSet(STORE_KEY,"1")}
+    if(mobile&&lastDockMobileMode===false&&!document.body.classList.contains("thebe-voice-active")){
+      // Crossing from desktop to mobile must not inherit a maximized rail.
+      // A fresh mobile open starts compact; the user can expand again.
+      collapsed=true;safeSessionSet(STORE_KEY,"1");
+      if(dock.dataset.expanded==="true"){
+        dock.dataset.expanded="false";
+        const expandButton=dock.querySelector(".thebe-ai-expand");
+        expandButton?.setAttribute("aria-pressed","false");
+        expandButton?.setAttribute("aria-label","Expand Thebe panel");
+        if(expandButton)expandButton.title="Expand Thebe";
+      }
+    }
     lastDockMobileMode=mobile;
     const surface=surfaceMode(),visible=surface!=="hidden",workspace=surface==="workspace",yielded=dockShouldYield(),isCollapsed=effectiveCollapsed();
     dock.hidden=!visible||isCollapsed;
     dock.style.setProperty("display",visible&&!isCollapsed?"flex":"none","important");
-    pill.setAttribute("aria-expanded",String(visible&&!isCollapsed));
+    pillOpen?.setAttribute("aria-expanded",String(visible&&!isCollapsed));
     document.body.classList.toggle("thebe-ai-expanded",visible&&!mobile&&dock.dataset.expanded==="true");
     pill.hidden=!visible||!isCollapsed||yielded;
     pill.style.setProperty("display",visible&&isCollapsed&&!yielded?"inline-flex":"none","important");
+    if(mobile&&visible&&isCollapsed&&!yielded)global.requestAnimationFrame?.(pillSync);
     document.body.classList.toggle("thebe-ai-mobile-open",mobile&&visible&&!isCollapsed);
     dock.dataset.surface=surface;
     pill.dataset.surface=surface;
-    if(!workspace&&(dock.dataset.workspaceVisible==="1"||pendingFiles.length)){clearConversation()}
+    // Prevent in-memory chat, draft, search and live voice from crossing
+    // a signed-in identity or selected company boundary in a single SPA tab.
+    if(workspace){
+      const scope=currentWorkspaceScope();
+      if(lastWorkspaceScope!==null&&lastWorkspaceScope!==scope){
+        closeVoiceScreen(true);
+        resetSavedThreadDirectory();
+        clearConversation();
+      }
+      lastWorkspaceScope=scope;
+    }else{
+      lastWorkspaceScope=null;
+      if(dock.dataset.workspaceVisible==="1"||pendingFiles.length){resetSavedThreadDirectory();clearConversation()}
+    }
     syncComposerState();
     syncWorkspaceVisualInvariants();
     dock.dataset.workspaceVisible=workspace?"1":"0";
@@ -997,16 +1216,22 @@
     if(visible&&!isCollapsed)global.requestAnimationFrame?.(recoverDockPresentation);
     if(attentionButton)syncAttention();
     const minimize=dock.querySelector(".thebe-ai-minimize");
-    if(minimize)minimize.hidden=!mobile&&!workspace;
+    if(minimize)minimize.hidden=!mobile&&!workspace&&dock.dataset.expanded!=="true";
     const presence=dock.querySelector(".thebe-ai-presence");
     if(presence){
       presence.replaceChildren(el("span","thebe-ai-presence-dot"),document.createTextNode(workspace?"Your business assistant":"Public assistant · try Thebe"));
+    }
+    if(immersiveGreeting){
+      const user=workspace?workspaceUser():{};
+      const profileName=clean(user.firstName||user.displayName||user.name,100);
+      const firstName=profileName.includes("@")?"":clean(profileName.split(/\s+/)[0],32);
+      immersiveGreeting.textContent=firstName?"Hello "+firstName:"Hello";
     }
     if(voicePhase==="idle"&&dock.dataset.conversation!=="true"){
       if(workspace)setPhase("idle","Talk to Thebe","What would you like to get done?");
       else if(surface==="public")setPhase("idle","Talk to Thebe","Ask about Thebe Desk or tap the particles to sample voice");
     }
-    if(input)input.placeholder=workspace?modeCopy[assistantMode].placeholder:"Ask about Thebe Desk…";
+    if(input)input.placeholder=(dock?.dataset.expanded==="true"||document.body.classList.contains("thebe-voice-active"))?(mobile?"Ask…":"Ask anything…"):workspace?modeCopy[assistantMode].placeholder:"Ask about Thebe Desk…";
     const planMode=modeRail?.querySelector('[data-thebe-mode="goal_plan"]');
     if(planMode)planMode.hidden=!workspace||!["owner","manager"].includes(commandCentreRole());
     syncContextBar();
@@ -1015,8 +1240,11 @@
     if(foot)foot.textContent=workspace
       ?"Advisory by default · governed actions still require the existing approval controls."
       :"Public sample · no workspace data · voice sample limited to 60 seconds.";
-    document.body.classList.toggle("thebe-ai-dock-open",workspace&&!isCollapsed);
+    syncWorkspaceDockReservation(workspace&&!isCollapsed);
     document.body.classList.toggle("thebe-ai-dock-yield",workspace&&yielded);
+  }
+  function syncWorkspaceDockReservation(open){
+    document.body.classList.toggle("thebe-ai-dock-open",open&&dock.dataset.expanded!=="true");
   }
   function recoverVisibility(){
     if(!dock||!pill)return;
@@ -1025,7 +1253,7 @@
     if(surface!=="hidden"&&!isCollapsed){
       dock.hidden=false;
       pill.hidden=true;
-      document.body.classList.toggle("thebe-ai-dock-open",surface==="workspace");
+      syncWorkspaceDockReservation(surface==="workspace");
     }
   }
   function setMascotState(state){
@@ -1096,6 +1324,8 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     document.head.append(style);
   }
   function openVoiceScreen(){
+    stopDictation();
+    stopReadAloud();
     mountFloatingVoiceStyles();
     if(!voiceScreen){
       voiceScreen=el("dialog","thebe-voice-screen");voiceScreen.id="thebeVoiceScreen";
@@ -1132,6 +1362,9 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       document.body.append(voiceScreen);
     }
     if(!voiceScreen.open){
+      // The full-screen conversation must remain visible when voice begins from
+      // a collapsed mobile pill, without making a second orb cover the screen.
+      if(dock?.hidden&&surfaceMode()!=="hidden")setCollapsed(false);
       voiceReturnFocus=document.activeElement;
       voiceScreen.querySelector('.thebe-voice-context').textContent=shellVisible()?"Same Thebe AI · current workspace context":"Thebe Desk · public voice sample · no workspace data";
       const miniControls=voiceScreen.querySelector("#thebeVoiceMiniControls");
@@ -1142,22 +1375,34 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       voiceScreen.show();
       // Keep the underlying dock immersive for the entire voice session.
       document.body.classList.add("thebe-voice-active");
+      if(input)input.placeholder="Ask anything…";
       // Keep the composer editable while the voice session remains live.
       // Do not move focus outside the visible voice controls.
-      voiceScreen.querySelector(".thebe-voice-float-toggle")?.focus({preventScroll:true});
+      (immersiveMute||voiceScreen.querySelector(".thebe-voice-float-toggle"))?.focus({preventScroll:true});
     }
   }
   function closeVoiceScreen(stopSession=false){
-    const restoreFocus=Boolean(voiceScreen?.open && voiceScreen.contains(document.activeElement));
+    const focused=document.activeElement;
+    const restoreFocus=Boolean(voiceScreen?.open &&
+      (voiceScreen.contains(focused)||focused===immersiveMute||focused?.classList.contains("thebe-aura-end")));
     if(stopSession)global.ThebeLiveVoice?.stop?.();
     if(voiceScreen?.open)voiceScreen.close();
     document.body.classList.remove("thebe-voice-active");
+    if(input)input.placeholder=dock?.dataset.expanded==="true"?"Ask anything…":shellVisible()?modeCopy[assistantMode].placeholder:"Ask about Thebe Desk…";
+    if(immersiveMute){
+      immersiveMute.setAttribute("aria-pressed","false");
+      immersiveMute.setAttribute("aria-label","Mute microphone");
+      immersiveMute.dataset.muted="false";
+      immersiveMute.title="Mute microphone";
+    }
     // Do not steal composer focus during redundant cleanup or when the user
     // deliberately switched from voice controls back to the editable chat.
     if(restoreFocus && voiceReturnFocus?.isConnected)voiceReturnFocus.focus({preventScroll:true});
   }
   function setPhase(phase,label,sub){
+    const previousPhase=voicePhase;
     voicePhase=phase||"idle";
+    if(previousPhase!==voicePhase)updateOrbAudio(0,0);
     if(voiceScreenOrb)voiceScreenOrb.dataset.phase=voicePhase;
     syncVoiceChatActivity();
     if(voiceScreenStatus)voiceScreenStatus.textContent=label||"Talk to Thebe";
@@ -1191,6 +1436,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     const last=voiceCompletedTurns[voiceCompletedTurns.length-1];
     if(last?.role===role&&last.content===content)return;
     voiceCompletedTurns.push({role,content});
+    if(dock)dock.dataset.conversation="true";
     if(voiceCompletedTurns.length>VOICE_TURN_LIMIT)voiceCompletedTurns.splice(0,voiceCompletedTurns.length-VOICE_TURN_LIMIT);
     syncVoiceChatActivity();
   }
@@ -1199,17 +1445,19 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(!voiceChatActivity)return;
     const active=["connecting","ready","listening","thinking","speaking"].includes(voicePhase);
     voiceChatActivity.hidden=!active&&!voiceInput&&!voiceOutput&&!voiceCompletedTurns.length;
-    if(voiceChatActivity.hidden)return;
+    if(voiceChatActivity.hidden){voiceChatActivity.replaceChildren();syncConversationFind();return;}
     voiceChatActivity.replaceChildren();
-    const heading=el("div","thebe-ai-voice-activity-heading","Voice conversation · "+(voicePhase==="listening"?"Listening":voicePhase==="thinking"?"Thinking":voicePhase==="speaking"?"Speaking":voicePhase==="connecting"?"Connecting":"Connected"));
+    const heading=el("div","thebe-ai-voice-activity-heading","Voice conversation · "+(voicePhase==="listening"?"Listening":voicePhase==="thinking"?"Thinking":voicePhase==="speaking"?"Speaking":voicePhase==="connecting"?"Connecting":voicePhase==="idle"?"Ended":"Connected"));
     voiceChatActivity.append(heading);
     for(const turn of voiceCompletedTurns){
       const line=el("div","thebe-ai-live-line");
-      line.append(el("b","",turn.role==="user"?"You":"Thebe"),document.createTextNode(turn.content));
+      line.dataset.retainedVoice="true";
+      line.append(el("b","",turn.role==="user"?"You":"Thebe"),el("span","thebe-ai-retained-voice-content",turn.content));
       voiceChatActivity.append(line);
     }
     if(voiceInput){const line=el("div","thebe-ai-live-line");line.append(el("b","","You"),document.createTextNode(clean(voiceInput,600)));voiceChatActivity.append(line)}
     if(voiceOutput){const line=el("div","thebe-ai-live-line");line.append(el("b","","Thebe"),document.createTextNode(clean(voiceOutput,600)));voiceChatActivity.append(line)}
+    syncConversationFind();
   }
   function renderVoiceTranscript(){
     const user=clean(voiceInput,360),assistant=clean(voiceOutput,360);
@@ -1265,6 +1513,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     return true;
   }
   function surfaceLatestResponse(){
+    syncConversationFind();
     if(autoFollowResponse){scrollResponseIntoView();return}
     syncLatestResponseButton();
   }
@@ -1309,23 +1558,71 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       reader.readAsDataURL(file);
     });
   }
+  function stopDictation(){
+    const session=dictationSession;dictationSession=null;
+    try{session?.recognition.abort()}catch{}
+    if(audioButton){audioButton.setAttribute("aria-pressed","false");audioButton.setAttribute("aria-label","Dictate a message")}
+    if(dictationStatus){dictationStatus.textContent="";dictationStatus.hidden=true}
+  }
+  function startDictation(){
+    if(dictationSession){stopDictation();return}
+    const Recognition=global.SpeechRecognition||global.webkitSpeechRecognition;
+    if(!Recognition||!input||textBusy||savedThreadBusy)return;
+    if(["connecting","connected","closing"].includes(global.ThebeLiveVoice?.status?.().state)){
+      dictationStatus.textContent="End live voice before dictating a message.";dictationStatus.hidden=false;return;
+    }
+    stopReadAloud();
+    const recognition=new Recognition();
+    const session={recognition,scope:currentWorkspaceScope(),baseDraft:input.value,lastDraft:input.value};
+    dictationSession=session;
+    recognition.continuous=false;recognition.interimResults=true;
+    recognition.lang=document.documentElement.lang||"en";
+    const current=()=>dictationSession===session&&session.scope===currentWorkspaceScope();
+    recognition.onresult=event=>{
+      if(!current())return;
+      if(textBusy||savedThreadBusy||input.value!==session.lastDraft){stopDictation();return}
+      const words=Array.from(event.results||[],result=>String(result?.[0]?.transcript||"")).join(" ");
+      session.lastDraft=cleanMultiline([session.baseDraft,words].filter(Boolean).join(" "),MAX_QUESTION);
+      input.value=session.lastDraft;syncComposerHeight();syncComposerState();
+    };
+    recognition.onend=()=>{
+      if(!current())return;
+      dictationSession=null;audioButton.setAttribute("aria-pressed","false");audioButton.setAttribute("aria-label","Dictate a message");
+      dictationStatus.textContent="Review the draft before sending.";dictationStatus.hidden=false;
+    };
+    recognition.onerror=event=>{
+      if(!current())return;
+      stopDictation();
+      dictationStatus.textContent=event?.error==="not-allowed"?"Allow microphone access in your browser, then try again.":"Dictation could not finish. Your draft is still editable.";
+      dictationStatus.hidden=false;
+    };
+    try{
+      recognition.start();audioButton.setAttribute("aria-pressed","true");audioButton.setAttribute("aria-label","Stop dictation");
+      dictationStatus.textContent="Listening. Your words will appear in the draft.";dictationStatus.hidden=false;
+    }catch{stopDictation();dictationStatus.textContent="Dictation is unavailable. You can type your message.";dictationStatus.hidden=false}
+  }
   function syncComposerState(){
     if(!sendButton)return;
+    const research=dock?.querySelector(".thebe-ai-web-search");
+    if(research){research.hidden=!webResearchAvailable();research.disabled=textBusy||pendingFiles.length>0||savedThreadBusy;}
     const draft=clean(input?.value||"",MAX_QUESTION).length>0||pendingFiles.length>0;
     sendButton.hidden=!draft&&!textBusy;
-    sendButton.disabled=textBusy||!draft;
+    sendButton.disabled=textBusy||!draft||savedThreadBusy;
+    if(input)input.readOnly=savedThreadBusy;
+    if(audioButton)audioButton.disabled=textBusy||savedThreadBusy;
     sendButton.setAttribute("aria-disabled",String(sendButton.disabled));
-    if(audioButton){audioButton.hidden=draft||textBusy;audioButton.disabled=textBusy}
-    if(attachButton){attachButton.hidden=!shellVisible();attachButton.disabled=textBusy}
-    attachmentTray?.querySelectorAll("button").forEach(button=>{button.disabled=textBusy});
+    if(conversationVoiceButton){conversationVoiceButton.hidden=draft||textBusy;conversationVoiceButton.disabled=textBusy||savedThreadBusy}
+    if(attachButton){attachButton.hidden=!shellVisible();attachButton.disabled=textBusy||savedThreadBusy}
+    attachmentTray?.querySelectorAll("button").forEach(button=>{button.disabled=textBusy||savedThreadBusy});
   }
   function syncBusyControls(){
     if(dock)dock.dataset.busy=String(textBusy);
-    quick?.querySelectorAll("button").forEach(button=>{button.disabled=textBusy});
-    modeRail?.querySelectorAll("button").forEach(button=>{button.disabled=textBusy});
+    quick?.querySelectorAll("button").forEach(button=>{button.disabled=textBusy||savedThreadBusy});
+    modeRail?.querySelectorAll("button").forEach(button=>{button.disabled=textBusy||savedThreadBusy});
     const contextAction=contextBar?.querySelector(".thebe-ai-context-action");
-    if(contextAction)contextAction.disabled=textBusy;
+    if(contextAction)contextAction.disabled=textBusy||savedThreadBusy;
     if(clearButton){
+      clearButton.disabled=savedThreadBusy;
       clearButton.title=textBusy?"Cancel request and clear conversation":"Clear conversation";
       clearButton.setAttribute("aria-label",textBusy?"Cancel current Thebe request and clear conversation":"Clear Thebe conversation");
     }
@@ -1355,9 +1652,9 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     lastAdvisorTrust=trust.key;
     const references=Array.isArray(result?.references)?result.references:[];
     const actions=Array.isArray(result?.actions)?result.actions:[];
-    const summary=el("div","thebe-ai-run-summary");
+    const summary=el("details","thebe-ai-run-summary");
     summary.dataset.trust=trust.key;
-    const head=el("div","thebe-ai-run-head");
+    const head=el("summary","thebe-ai-run-head");
     head.append(el("span","thebe-ai-run-status",trust.label),el("small","",trust.detail));
     const grid=el("div","thebe-ai-run-grid");
     const evidence=references.length
@@ -1404,15 +1701,16 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     }
     return result;
   }
-  function renderResult(result){
+  function renderResult(result,presentation="workspace"){
     setMascotFocus("response");
     setMascotState("success");
     if(!responseBox)return;
     responseBox.dataset.state="ready";
     responseBox.setAttribute("aria-busy","false");
     responseBox.replaceChildren();
-    responseBox.append(el("div","thebe-ai-response-title",result?.generationMode==="workers_ai"?"Grounded workspace response":"Thebe workspace response"));
-    appendAdvisorRunSummary(result);
+    const workspaceResponse=presentation!=="general";
+    responseBox.append(el("div","thebe-ai-response-title",!workspaceResponse?"Thebe":result?.generationMode==="workers_ai"?"Grounded workspace response":"Thebe workspace response"));
+    if(workspaceResponse)appendAdvisorRunSummary(result);
     lastAnswer=cleanMultiline(result?.answer||"No grounded answer was returned.",3200);
     responseBox.append(responseAnswer(lastAnswer));
     // Capture the rendered answer; later responses must not change this button's content.
@@ -1435,36 +1733,30 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       responseBox.append(copyAnswer);
     }
     const actions=Array.isArray(result?.actions)?result.actions.slice(0,3):[];
+    const suggestions=actions.length?el("details","thebe-ai-suggestions"):null;
+    if(suggestions)suggestions.append(el("summary","",`Suggested next steps (${actions.length})`));
     for(const action of actions){
       const card=el("div","thebe-ai-action");
       card.append(el("b","",clean(action?.title||"Suggested follow-up",180)));
       if(action?.reason)card.append(el("span","",clean(action.reason,320)));
-      responseBox.append(card);
+      suggestions.append(card);
     }
+    if(suggestions)responseBox.append(suggestions);
     const caveats=Array.isArray(result?.caveats)?result.caveats.slice(0,2):[];
     if(caveats.length)responseBox.append(el("div","thebe-ai-boundary",caveats.map(item=>clean(item,220)).filter(Boolean).join(" · ")));
     const tools=el("div","thebe-ai-response-tools");
     const follow=el("button","thebe-ai-follow-up","Ask follow-up");
     follow.type="button";
     follow.addEventListener("click",()=>input?.focus({preventScroll:true}));
-    const copy=el("button","thebe-ai-copy","Copy answer");
-    copy.type="button";
-    copy.addEventListener("click",async()=>{
-      if(!lastAnswer)return;
-      try{
-        await navigator.clipboard.writeText(lastAnswer);
-        copy.textContent="Copied";
-        setTimeout(()=>{copy.textContent="Copy answer"},1200);
-      }catch{
-        copy.textContent="Copy unavailable";
-        setTimeout(()=>{copy.textContent="Copy answer"},1500);
-      }
-    });
-    const open=el("button","thebe-ai-open-full","Open workspace AI");
-    open.type="button";
-    open.addEventListener("click",()=>{openView("automationhub");if(mobileDockMode())setCollapsed(true)});
-    tools.append(follow,copy,open);
+    tools.append(follow);
+    if(workspaceResponse){
+      const open=el("button","thebe-ai-open-full","Open workspace AI");
+      open.type="button";
+      open.addEventListener("click",()=>{openView("automationhub");if(mobileDockMode())setCollapsed(true)});
+      tools.append(open);
+    }
     responseBox.append(tools);
+    appendMessageTools(responseBox,lastAnswer);
     surfaceLatestResponse();
   }
   function renderGoalPlan(plan){
@@ -1553,7 +1845,10 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     return "Ask me about Thebe Desk features, Botswana compliance workflows, Thebe AI, Employer Shield, tenders, evidence, financial intelligence or pricing. You can also tap the black-and-white particles to sample Thebe voice for up to one minute.";
   }
   function renderMarketingAnswer(question){
-    responseMessage(marketingAnswer(question));
+    const answer=marketingAnswer(question);
+    responseMessage(answer);
+    lastAnswer=answer;
+    syncConversationFind();
     if(!responseBox)return;
     const actions=el("div","thebe-ai-public-actions");
     const voice=el("button","thebe-ai-public-voice","Try voice");
@@ -1612,10 +1907,242 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     for(const suggestion of suggestions)quick.append(quickButton(...suggestion));
   }
 
+  let savedThreadEpoch=0, openedSavedThread=null;
+  function resetSavedThreadDirectory(){
+    savedThreadEpoch++;
+    openedSavedThread=null;
+    const section=dock?.querySelector(".thebe-ai-saved-threads");
+    if(!section)return;
+    section.open=false;
+    section.querySelector("select")?.replaceChildren();
+    section.querySelectorAll("input").forEach(field=>{field.value=""});
+    const status=section.querySelector('[role="status"]');
+    if(status)status.textContent="";
+  }
+  function savedThreadsAvailable(){
+    const user=workspaceUser();
+    return shellVisible()&&Boolean(user.id&&user.tenantId)
+      &&document.querySelector('meta[name="thebe-conversation-staging-enabled"]')?.content==="true";
+  }
+  const SAVED_THREADS_PATH="/api/conversation-staging/threads";
+  async function saveCompletedTextExchange({scope,runId,signal,question,answer}){
+    const current=()=>savedThreadsAvailable()&&scope===currentWorkspaceScope()&&runId===textRunId&&!signal.aborted;
+    if(!current())return;
+    const saveStatus=el("p","thebe-ai-save-status");
+    saveStatus.setAttribute("role","status");
+    saveStatus.textContent="Saving chat…";
+    responseBox?.append(saveStatus);
+    try{
+      let id=openedSavedThread;
+      if(!id){
+        const thread=await api(SAVED_THREADS_PATH,{method:"POST",signal,timeoutMs:8000,idempotencyKey:""});
+        if(!current())return;
+        if(thread?.ok!==true||typeof thread.id!=="string"||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(thread.id))throw new Error("thread_create_failed");
+        id=openedSavedThread=thread.id;
+      }
+      const idempotencyKey=global.crypto.randomUUID();
+      const saved=await api(SAVED_THREADS_PATH+"/"+encodeURIComponent(id)+"/messages",{
+        method:"POST",signal,timeoutMs:8000,idempotencyKey,
+        headers:{"content-type":"application/json","x-thebe-conversation-exchange":"1"},
+        body:JSON.stringify({exchange:{question,answer,idempotencyKey}})
+      });
+      if(saved?.ok!==true)throw new Error("exchange_save_failed");
+      if(current())saveStatus.textContent="Chat saved.";
+    }catch{
+      if(current())saveStatus.textContent="Could not confirm the chat was saved. Your answer is still visible.";
+    }
+  }
+  function mountSavedThreads(){
+    const section=el("details","thebe-ai-saved-threads");
+    section.hidden=!savedThreadsAvailable();
+    const summary=el("summary","","Saved chats");
+    const search=el("input");
+    search.type="search";
+    search.maxLength=120;
+    search.placeholder="Search chat titles";
+    search.setAttribute("aria-label","Search saved chat titles");
+    const list=el("select");
+    list.setAttribute("aria-label","Saved chat");
+    const title=el("input");
+    title.setAttribute("aria-label","New chat title");
+    title.maxLength=120;
+    const status=el("p");
+    status.setAttribute("role","status");
+    const actions=["Search","Open","Rename","Delete","New chat"].map(label=>{
+      const button=el("button","thebe-ai-open-full",label);
+      button.type="button";
+      return button;
+    });
+    const [searchButton,open,rename,remove,newChat]=actions;
+    section.append(summary,search,searchButton,list,title,open,rename,remove,newChat,status);
+    const path=SAVED_THREADS_PATH;
+    let listingScope=null;
+    const stillCurrent=(scope,epoch)=>savedThreadsAvailable()&&scope===currentWorkspaceScope()&&epoch===savedThreadEpoch;
+    async function load(scope,epoch){
+      const query=search.value.trim();
+      const data=await api(query?path+"?"+new URLSearchParams({q:query}):path);
+      if(!stillCurrent(scope,epoch))return;
+      if(data?.ok!==true||!Array.isArray(data.items))throw new Error("invalid_directory");
+      list.replaceChildren();
+      for(const item of data.items){
+        if(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(item?.id))continue;
+        const option=el("option","",clean(item.title,120)||"Untitled chat");
+        option.value=item.id;
+        list.append(option);
+      }
+      listingScope=scope;
+      status.textContent=!list.options.length?(query?"No matching chat titles.":"No saved chats."):
+        data.truncated?"Showing the first 50 chats. Search to narrow the list.":"";
+    }
+    const run=async operation=>{
+      if(savedThreadBusy||textBusy||!savedThreadsAvailable())return;
+      const scope=currentWorkspaceScope();
+      if(listingScope!==null&&scope!==listingScope){
+        list.replaceChildren();
+        search.value="";
+        title.value="";
+      }
+      const epoch=savedThreadEpoch;
+      savedThreadBusy=true;
+      [...actions,search,list,title].forEach(control=>{control.disabled=true});
+      syncBusyControls();
+      status.textContent="Loading saved chats…";
+      try{await operation(scope,epoch)}
+      catch{if(stillCurrent(scope,epoch))status.textContent="Could not update saved chats. Try again."}
+      finally{
+        savedThreadBusy=false;
+        [...actions,search,list,title].forEach(control=>{control.disabled=false});
+        syncBusyControls();
+      }
+    };
+    section.addEventListener("toggle",()=>{if(section.open)void run(load)});
+    searchButton.addEventListener("click",()=>void run(load));
+    search.addEventListener("keydown",event=>{
+      if(event.key!=="Enter"||event.isComposing)return;
+      event.preventDefault();
+      void run(load);
+    });
+    const mayReplaceDraft=()=>!input?.value.trim()&&!pendingFiles.length||global.confirm("Discard the unsent draft and attachments?");
+    newChat.addEventListener("click",()=>void run(async (scope,epoch)=>{
+      if(!mayReplaceDraft()){status.textContent="New chat cancelled.";return}
+      if(!stillCurrent(scope,epoch))return;
+      clearConversation();
+      status.textContent="New chat started.";
+    }));
+    open.addEventListener("click",()=>void run(async (scope,epoch)=>{
+      const id=list.value;
+      if(!id){status.textContent="Choose a saved chat.";return}
+      if(!mayReplaceDraft()){status.textContent="Opening chat cancelled.";return}
+      const runId=textRunId;
+      const data=await api(path+"/"+encodeURIComponent(id)+"/messages");
+      if(!stillCurrent(scope,epoch)||runId!==textRunId||textBusy)return;
+      if(data?.ok!==true||!Array.isArray(data.items))throw new Error("invalid_messages");
+      clearConversation();
+      for(const item of data.items.slice().reverse()){
+        if(["user","assistant"].includes(item?.role))appendConversationTurn(item.role,item.content_redacted);
+      }
+      restoreSavedAdvisorContext(data.items);
+      openedSavedThread=id;
+      dock.dataset.conversation="true";
+      status.textContent="Saved chat opened. Stored text only; original research source links are not restored.";
+    }));
+    function change(method){
+      void run(async (scope,epoch)=>{
+        const id=list.value;
+        if(!id){status.textContent="Choose a saved chat.";return}
+        const name=title.value.trim();
+        if(method==="PATCH"&&!name){status.textContent="Enter a new chat title.";return}
+        if(method==="DELETE"&&!global.confirm("Delete this saved chat?")){status.textContent="Deletion cancelled.";return}
+        const data=await api(path+"?"+new URLSearchParams({threadId:id}),{
+          method,...(method==="PATCH"?{headers:{"content-type":"application/json"},body:JSON.stringify({title:name})}:{})
+        });
+        if(!stillCurrent(scope,epoch))return;
+        if(data?.ok!==true)throw new Error("thread_change_failed");
+        if(method==="DELETE"&&openedSavedThread===id)clearConversation();
+        title.value="";
+        await load(scope,epoch);
+      });
+    }
+    rename.addEventListener("click",()=>change("PATCH"));
+    remove.addEventListener("click",()=>change("DELETE"));
+    return section;
+  }
+  function webResearchAvailable(){
+    return shellVisible()&&!!workspaceUser().id&&!!workspaceUser().tenantId&&document.querySelector('meta[name="thebe-general-ai-enabled"]')?.content==="true"
+      &&document.querySelector('meta[name="thebe-general-ai-research-enabled"]')?.content==="true";
+  }
+  function renderWebResearch(result){
+    requireAdvisorAnswer(result);
+    const sourcesLabel={
+      search_snippets_only:"Web search excerpts — verify original sources",
+      provider_citations:"Web search citations — verify original sources"
+    };
+    if(result.ok!==true||result.researchPerformed!==true||!Object.hasOwn(sourcesLabel,result.verification)){
+      throw new Error("Live research could not be verified.");
+    }
+    const citations=[];
+    for(const item of (Array.isArray(result.citations)?result.citations:[]).slice(0,8)){
+      try{
+        const url=new URL(item.url);
+        if(url.protocol!=="https:"||url.username||url.password||url.port||/^(localhost|.*\.localhost|.*\.local|\d+\.\d+\.\d+\.\d+)$/.test(url.hostname)||url.hostname.includes(":"))continue;
+        const link=el("a","thebe-ai-open-full",clean(item.title||url.hostname,180));
+        link.href=url.href;link.target="_blank";link.rel="noopener noreferrer";
+        citations.push(link);
+      }catch{}
+    }
+    if(!citations.length)throw new Error("No usable research sources were returned.");
+    renderResult({answer:result.answer},"general");
+    const title=responseBox?.querySelector(".thebe-ai-response-title");
+    if(title)title.textContent="Live web research";
+    responseBox?.querySelector(".thebe-ai-run-summary")?.remove();
+    const sources=el("section","thebe-ai-web-sources");
+    sources.setAttribute("aria-label","Web research sources");
+    sources.append(el("div","thebe-ai-boundary",sourcesLabel[result.verification]),...citations);
+    if(result.notice)sources.append(el("div","thebe-ai-boundary",clean(result.notice,320)));
+    responseBox?.append(sources);
+    lastAdvisorTrust="advisory";
+    surfaceLatestResponse();
+  }
+  // Automatic routing is separately gated until hosted provider and billing acceptance.
+  // Keep attachments, private context, actions and follow-ups on the workspace path.
+  function chooseAutomaticAiRoute(question,{enabled=false,researchEnabled=false,hasContext=false}={}){
+    if(typeof question!=="string")return "ask";
+    const q=question.trim();
+    if(/\b(my|our|mine|ours|your|workspace|tenant|thebe|client|customer|employee|invoice|payroll|account|password|secret|contract|transfer|approve|activate|delete|send|file tax)\b/i.test(q)||/@|\b\d{6,}\b/.test(q))return "ask";
+    // Explicit public research must never fall back to an ungrounded advisory answer.
+    if(/^(?:please\s+)?(?:search the (?:live )?web|look up online|browse the web)\b/i.test(q)){
+      return researchEnabled&&!hasContext?"web_research":"research_unavailable";
+    }
+    if(!enabled||hasContext)return "ask";
+    // Exact conversational prompts carry no workspace data; mixed requests still
+    // pass through the private/action guard above.
+    if(/^(?:hi|hello|hey|good (?:morning|afternoon|evening)|what can you do|how can you help)[!?.,\s]*$/i.test(q))return "general";
+    const current=/\b(today|latest|current|recent|this week|this month|right now|now|202[6-9]|price|exchange rate|news|weather|who is|research|sources|verify|look up|search the web)\b/i.test(q);
+    if(current&&/^(?:what|who|when|where|how|research|look up|search the web|find|tell me)\b/i.test(q))return researchEnabled?"web_research":"research_unavailable";
+    if(/^(?:what (?:is|are|was|were)|who was|explain|define|how (?:does|do|did|can (?:a|an)\b)|why (?:is|are|does|do))\b/i.test(q))return "general";
+    return "ask";
+  }
+  function automaticAiAvailable(){
+    return shellVisible()&&!!workspaceUser().id&&!!workspaceUser().tenantId
+      &&document.querySelector('meta[name="thebe-general-ai-enabled"]')?.content==="true"
+      &&document.querySelector('meta[name="thebe-ai-auto-routing-enabled"]')?.content==="true";
+  }
   async function ask(mode,question,files=[]){
     const q=clean(question,MAX_QUESTION)||(files.length?"Review the attached files and summarise the important points.":"");
-    if(textBusy||!q.length)return;
+    if(textBusy||savedThreadBusy||!q.length)return;
+    if(mode==="web_research"&&(!webResearchAvailable()||files.length||pendingFiles.length))return;
+    const requestScope=shellVisible()?currentWorkspaceScope():null;
+    if(requestScope!==null&&lastWorkspaceScope!==null&&requestScope!==lastWorkspaceScope){
+      clearConversation();
+      lastWorkspaceScope=requestScope;
+      return;
+    }
+    if(requestScope!==null)lastWorkspaceScope=requestScope;
+    const priorTurns=advisorPriorTurns();
+    if(mode==="ask")mode=chooseAutomaticAiRoute(q,{enabled:automaticAiAvailable(),researchEnabled:webResearchAvailable(),hasContext:!!(files.length||pendingFiles.length||priorTurns.length||lastAnswer||conversationHistory?.children.length)});
     dock.dataset.conversation="true";
+    archiveCurrentAnswer();
+    appendConversationTurn("user",q);
     syncWorkspaceVisualInvariants();
     if(!shellVisible()){
       renderMarketingAnswer(q);
@@ -1623,6 +2150,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     }
     const runId=++textRunId;
     const controller=new AbortController();
+    const saveAnswer=()=>saveCompletedTextExchange({scope:requestScope,runId,signal:controller.signal,question:q,answer:lastAnswer});
     textAbortController=controller;
     textBusy=true;
     lastGoal=q;
@@ -1631,13 +2159,34 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     autoFollowResponse=true;
     if(latestResponseButton)latestResponseButton.hidden=true;
     syncBusyControls();
-    responseMessage(files.length?"Reading the attached files and reviewing the workspace…":"Reviewing the current workspace and this screen…","thinking");
+    responseMessage(mode==="web_research"?"Searching the web…":files.length?"Reading the attached files…":"Thinking…","thinking");
     scrollResponseIntoView(true);
     try{
+      if(mode==="research_unavailable")throw new Error("Live research is not available; current information cannot be verified.");
+      if(mode==="general"){
+        const result=await api("/api/ai/general",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({question:q}),timeoutMs:45000,signal:controller.signal});
+        if(runId!==textRunId||controller.signal.aborted||!automaticAiAvailable()||requestScope!==currentWorkspaceScope())return;
+        requireAdvisorAnswer(result);
+        if(result.ok!==true||result.researchPerformed!==false||result.verification!=="unverified")throw new Error("Thebe returned an unexpected general AI result.");
+        renderResult({answer:result.answer,caveats:result.notice?[result.notice]:[]},"general");
+        const title=responseBox?.querySelector(".thebe-ai-response-title");
+        if(title)title.textContent="General AI response — not live verified";
+        responseBox?.querySelector(".thebe-ai-run-summary")?.remove();
+        retainAdvisorPair(q,result.answer);
+        await saveAnswer();
+        return;
+      }
+      if(mode==="web_research"){
+        const result=await api("/api/ai/general",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({question:"Search the web: "+q}),timeoutMs:45000,signal:controller.signal});
+        if(runId!==textRunId||controller.signal.aborted||!webResearchAvailable()||requestScope!==currentWorkspaceScope())return;
+        renderWebResearch(result);
+        await saveAnswer();
+        return;
+      }
       if(files.length&&["resume_plan","goal_plan"].includes(mode))throw new Error("Use Ask, Brief or Priorities to review attached files.");
       if(mode==="resume_plan"){
         const plan=await global.ThebeOwnerCommandCentre?.loadLatestPlan?.();
-        if(runId!==textRunId)return;
+        if(runId!==textRunId||!shellVisible()||currentWorkspaceScope()!==requestScope)return;
         lastGoal=clean(plan?.run?.goal,MAX_QUESTION);
         renderGoalPlan(plan);
         return;
@@ -1647,27 +2196,46 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
         if(!["owner","manager"].includes(commandCentreRole()))throw new Error("Only owners and managers can prepare a business plan.");
         if(typeof global.ThebeOwnerCommandCentre?.generatePlan!=="function")throw new Error("The planner is still loading. Open Home and try again.");
         const plan=await global.ThebeOwnerCommandCentre.generatePlan(q);
-        if(runId!==textRunId)return;
+        if(runId!==textRunId||!shellVisible()||currentWorkspaceScope()!==requestScope)return;
         renderGoalPlan(plan);
         return;
       }
       const attachments=await Promise.all(files.map(filePayload));
       if(runId!==textRunId||controller.signal.aborted)return;
+      if(!shellVisible()||currentWorkspaceScope()!==requestScope)return;
       const result=await api("/api/ai/advisor",{
         method:"POST",
         headers:{"content-type":"application/json"},
-        body:JSON.stringify({mode:requestedMode,question:contextualQuestion(q),...(attachments.length?{attachments}:{})}),
+        body:JSON.stringify({mode:requestedMode,question:contextualQuestion(q),...(attachments.length?{attachments}:requestedMode==="ask"&&priorTurns.length?{conversationHistory:priorTurns}:{})}),
         // Workspace context assembly and model inference can exceed the generic 18s API deadline.
         // Keep a bounded advisor-specific deadline; preserve transport idempotency and truthful errors.
         timeoutMs:attachments.length?120000:45000,
         signal:controller.signal
       });
       if(runId!==textRunId)return;
+      if(!shellVisible()||currentWorkspaceScope()!==requestScope)return;
       requireAdvisorAnswer(result);
+      if(requestedMode==="ask"&&result.generationMode==="structured_fallback")throw new Error(result.answer);
+      if(requestedMode==="ask"&&!attachments.length&&result.generationMode==="workers_ai")retainAdvisorPair(q,result.answer);
       pendingFiles=pendingFiles.filter(file=>!files.includes(file));renderAttachmentTray();
       renderResult(result);
+      // Only ordinary, attachment-free advisor answers may be requested again.
+      // Saved plans and public marketing responses do not receive this control.
+      if(!files.length&&requestedMode==="ask"&&responseBox){
+        const retry=el("button","thebe-ai-open-full thebe-ai-regenerate","Regenerate answer");
+        retry.type="button";
+        retry.title="Request another answer; AI credits may apply";
+        retry.setAttribute("aria-label","Regenerate answer; AI credits may apply");
+        retry.addEventListener("click",()=>{
+          if(textBusy||savedThreadBusy||!shellVisible()||!retry.isConnected||input?.value.trim()||pendingFiles.length)return;
+          void ask("ask",q);
+        });
+        responseBox.querySelector(".thebe-ai-response-tools")?.append(retry);
+      }
+      if(!attachments.length&&requestedMode==="ask")await saveAnswer();
     }catch(error){
       if(runId!==textRunId||error?.code==="aborted")return;
+      if(!shellVisible()||currentWorkspaceScope()!==requestScope)return;
       if(input&&!input.value){input.value=q;syncComposerHeight()}
       const creditMessages={
         insufficient_ai_credits:"There are not enough AI credits for this question. Review your AI balance or ask the workspace owner to add credits.",
@@ -1697,7 +2265,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
   function quickButton(label,detail,mode,question){
     const button=el("button","",label);
     button.type="button";
-    button.disabled=textBusy;
+    button.disabled=textBusy||savedThreadBusy;
     if(detail)button.append(el("small","",detail));
     button.addEventListener("focus",()=>setMascotFocus("commands"));
     button.addEventListener("blur",()=>setMascotFocus("ambient"));
@@ -1722,6 +2290,14 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
   }
   function mount(){
     if(document.getElementById("thebeAiDock"))return;
+    // Load only when the live assistant mounts. The compact dock CSS remains
+    // a flat, independently regression-tested surface for older workspace UI.
+    if(!document.getElementById("thebeAuraImmersiveStyle")){
+      const sheet=document.createElement("link");
+      sheet.id="thebeAuraImmersiveStyle";sheet.rel="stylesheet";
+      sheet.href="/assets/thebe-ai-immersive-v1.css?v=20261124-aura-refinement-01";
+      document.head.append(sheet);
+    }
     const storedCollapse=safeSessionGet(STORE_KEY);
     collapsed=storedCollapse==="1"||storedCollapse===null;
     if(!mobileDockMode()&&storedCollapse==="1")safeSessionSet(STORE_KEY,"0");
@@ -1744,7 +2320,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     const headActions=el("div","thebe-ai-head-actions");
     clearButton=el("button","thebe-ai-icon-btn thebe-ai-clear","×");
     clearButton.type="button";clearButton.setAttribute("aria-label","Clear Thebe conversation");clearButton.title="Clear conversation";
-    clearButton.addEventListener("click",clearConversation);
+    clearButton.addEventListener("click",()=>{if(!savedThreadBusy)clearConversation()});
     attentionButton=el("button","thebe-ai-attention","");
     attentionButton.type="button";
     attentionButton.addEventListener("focus",()=>setMascotFocus("attention"));
@@ -1754,21 +2330,51 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     attentionButton.addEventListener("click",()=>{openView("workhub");if(mobileDockMode())setCollapsed(true)});
     const minimize=el("button","thebe-ai-icon-btn thebe-ai-minimize","—");
     minimize.type="button";minimize.setAttribute("aria-label","Minimise Thebe dock");minimize.title="Minimise Thebe";
-    minimize.addEventListener("click",()=>setCollapsed(true));
+    minimize.addEventListener("click",()=>{
+      // The public desktop rail cannot collapse; close Aura back to that rail.
+      if(surfaceMode()==="public"&&!mobileDockMode())closeVoiceScreen(true);
+      setExpanded(false);
+      setCollapsed(true);
+    });
     const expand=el("button","thebe-ai-icon-btn thebe-ai-expand","⤢");
     expand.type="button";expand.setAttribute("aria-label","Expand Thebe panel");expand.setAttribute("aria-pressed","false");expand.title="Expand Thebe";
-    expand.addEventListener("click",()=>{
-      const expanded=dock.dataset.expanded!=="true";
+    const setExpanded=expanded=>{
       dock.dataset.expanded=String(expanded);
       expand.setAttribute("aria-pressed",String(expanded));
       expand.setAttribute("aria-label",expanded?"Restore Thebe panel":"Maximize Thebe panel");
       expand.title=expanded?"Restore Thebe panel":"Maximize Thebe panel";
+    };
+    expand.addEventListener("click",()=>{
+      setExpanded(dock.dataset.expanded!=="true");
       syncVisibility();
     });
-    headActions.append(attentionButton,clearButton,expand,minimize);head.append(title,headActions);
+    const muteVoice=el("button","thebe-ai-icon-btn thebe-aura-mute");
+    muteVoice.type="button";muteVoice.setAttribute("aria-label","Mute microphone");
+    muteVoice.setAttribute("aria-pressed","false");
+    muteVoice.addEventListener("click",()=>{
+      const muted=muteVoice.getAttribute("aria-pressed")!=="true";
+      global.ThebeLiveVoice?.setMuted?.(muted);
+      muteVoice.setAttribute("aria-pressed",String(muted));
+      muteVoice.setAttribute("aria-label",muted?"Unmute microphone":"Mute microphone");
+      muteVoice.dataset.muted=String(muted);
+      muteVoice.title=muted?"Unmute microphone":"Mute microphone";
+    });
+    immersiveMute=muteVoice;
+    const endVoice=el("button","thebe-ai-icon-btn thebe-aura-end");
+    endVoice.type="button";endVoice.setAttribute("aria-label","End voice conversation");
+    endVoice.addEventListener("click",()=>closeVoiceScreen(true));
+    appendControlIcon(muteVoice,["M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0Z","M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"]);
+    appendControlIcon(endVoice,["M6 6h12v12H6Z"]);
+    minimize.textContent="";
+    appendControlIcon(minimize,["M6 6l12 12M18 6 6 18"]);
+    clearButton.textContent="";
+    appendControlIcon(clearButton,["M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"]);
+    headActions.append(muteVoice,endVoice,attentionButton,clearButton,expand,minimize);head.append(title,headActions);
 
     const scroll=el("div","thebe-ai-dock-scroll");
     scrollRegion=scroll;
+    scroll.tabIndex=0;scroll.setAttribute("role","region");
+    scroll.setAttribute("aria-label","Conversation history and live transcription");
     scrollRegion.addEventListener("scroll",syncResponseFollowState,{passive:true});
     scrollRegion.addEventListener("wheel",()=>{if(!responseScrollLock)syncResponseFollowState()},{passive:true});
     scrollRegion.addEventListener("touchmove",()=>{if(!responseScrollLock)syncResponseFollowState()},{passive:true});
@@ -1795,6 +2401,10 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     }
 
     const voiceCard=el("div","thebe-ai-voice-card");
+    const immersiveWelcome=el("div","thebe-aura-welcome");
+    immersiveGreeting=el("p","thebe-aura-hello","Hello");
+    const immersiveQuestion=el("h2","thebe-aura-question","How can I help you today?");
+    immersiveWelcome.append(immersiveGreeting,immersiveQuestion);
     const orbButton=el("button","thebe-ai-orb-button");
     orbButton.type="button";orbButton.setAttribute("aria-label","Start or stop Thebe voice");
     orb=el("div","thebe-particle-orb");orb.dataset.phase="idle";
@@ -1816,7 +2426,42 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     const core=el("span","thebe-particle-core");
     // V181: keep the Talk to Thebe voice field character-free. The public mascot now belongs only to the marketing hero.
     mascot=null;
+    // Approved clean glass sphere; no stripe, rings or particles in immersive mode.
+    // Audio meter events drive its scale and glow; phase drives the motion.
+    const ribbon=document.createElementNS(svgNS,"svg");
+    ribbon.classList.add("thebe-aura-ribbon","thebe-aura-sphere");
+    ribbon.setAttribute("viewBox","0 0 240 240");
+    ribbon.setAttribute("aria-hidden","true");
+    const defs=document.createElementNS(svgNS,"defs");
+    const svgNode=(tag,attrs,parent)=>{
+      const node=document.createElementNS(svgNS,tag);
+      for(const [key,value] of Object.entries(attrs))node.setAttribute(key,String(value));
+      parent.append(node);
+      return node;
+    };
+    const gradient=(tag,id,geometry,stops)=>{
+      const node=svgNode(tag,{id,...geometry},defs);
+      for(const [offset,color,opacity=1] of stops)svgNode("stop",{offset,"stop-color":color,"stop-opacity":opacity},node);
+    };
+    gradient("radialGradient","thebeAuraSphere",{cx:"43%",cy:"43%",r:"62%"},[
+      ["0%","#01030f",.96],["57%","#04102c",.85],["84%","#0a255c",.9],["100%","#1751a3",.8]
+    ]);
+    gradient("linearGradient","thebeAuraStroke",{x1:"4%",y1:"24%",x2:"98%",y2:"65%"},[
+      ["0%","#299bdf",.7],["38%","#54d6ff",.48],["73%","#238fd6",.62],["100%","#b9f5ff",.9]
+    ]);
+    gradient("radialGradient","thebeAuraGlow",{cx:"38%",cy:"32%",r:"68%"},[
+      ["0%","#65cfff",.24],["40%","#267aff",.12],["100%","#06132c",0]
+    ]);
+    const clip=svgNode("clipPath",{id:"thebeAuraSphereClip"},defs);
+    svgNode("circle",{cx:120,cy:120,r:92},clip);
+    ribbon.append(defs);
+    svgNode("circle",{cx:120,cy:120,r:92,fill:"url(#thebeAuraSphere)"},ribbon);
+    const clipped=svgNode("g",{"clip-path":"url(#thebeAuraSphereClip)"},ribbon);
+    const surface=svgNode("g",{class:"thebe-aura-surface"},clipped);
+    svgNode("circle",{cx:120,cy:120,r:91,fill:"url(#thebeAuraGlow)"},surface);
+    svgNode("circle",{cx:120,cy:120,r:92,fill:"none",stroke:"url(#thebeAuraStroke)","stroke-width":1.2},ribbon);
     orb.append(wave,core);
+    orb.append(ribbon);
     orbButton.append(orb);
     orbButton.addEventListener("click",()=>{
       // Open on direct user gesture; existing browser UX tests require immediate feedback.
@@ -1861,7 +2506,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     missionRail.append(missionTrack,missionCopy);
     const voiceMount=el("div","thebe-ai-voice-mount");voiceMount.id="thebeAiDockVoiceMount";
     transcriptBox=el("div","thebe-ai-live-transcript");transcriptBox.id="thebeAiDockTranscript";transcriptBox.hidden=true;
-    voiceCard.append(el("div","thebe-ai-eyebrow","LIVE VOICE"),orbButton,voiceLabel,voiceSub,missionRail,voiceMount,transcriptBox);
+    voiceCard.append(el("div","thebe-ai-eyebrow","LIVE VOICE"),orbButton,voiceLabel,voiceSub,missionRail,voiceMount,transcriptBox,immersiveWelcome);
 
     quick=el("div","thebe-ai-quick");
     quick.setAttribute("role","group");quick.setAttribute("aria-label","Suggested Thebe actions");
@@ -1869,8 +2514,137 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
 
     responseBox=el("div","thebe-ai-response");responseBox.id="thebeAiDockResponse";responseBox.setAttribute("role","status");responseBox.setAttribute("aria-live","polite");responseBox.setAttribute("aria-busy","false");responseMessage("Ready when you are. Ask about this screen, request a brief, or choose a priority action.");
 
-    voiceChatActivity=el("div","thebe-ai-voice-chat-activity");voiceChatActivity.hidden=true;voiceChatActivity.setAttribute("role","status");voiceChatActivity.setAttribute("aria-live","polite");
-    scroll.append(contextBar,modeRail,voiceCard,quick,voiceChatActivity,responseBox);
+    voiceChatActivity=el("div","thebe-ai-voice-chat-activity");voiceChatActivity.hidden=true;voiceChatActivity.setAttribute("role","log");voiceChatActivity.setAttribute("aria-label","Live voice transcription and history");voiceChatActivity.setAttribute("aria-live","polite");
+    conversationHistory=el("div","thebe-aura-history");
+    conversationHistory.setAttribute("role","log");
+    conversationHistory.setAttribute("aria-label","Thebe text conversation");
+    conversationHistory.setAttribute("aria-relevant","additions text");
+    conversationHistory.setAttribute("aria-live","polite");
+
+    // Web Dock: search rendered, bounded in-memory chat only. This never calls
+    // an AI endpoint, writes a transcript, or exposes another tenant's data.
+    const findWrap=el("section","thebe-ai-find");
+    const findToggle=el("button","thebe-ai-find-toggle");
+    findToggle.setAttribute("aria-label","Find in chat");
+    appendControlIcon(findToggle,["M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0ZM14.5 14.5 20 20"]);
+    findToggle.type="button";
+    findToggle.setAttribute("aria-controls","thebeAiFindPanel");
+    findToggle.setAttribute("aria-expanded","false");
+    const findPanel=el("div","thebe-ai-find-panel");
+    findPanel.id="thebeAiFindPanel";findPanel.hidden=true;
+    findPanel.setAttribute("role","search");
+    findPanel.setAttribute("aria-label","Find in the current Thebe conversation");
+    const findInput=el("input","thebe-ai-find-input");
+    findInput.type="search";findInput.maxLength=120;
+    findInput.autocomplete="off";findInput.spellcheck=false;
+    findInput.placeholder="Search this conversation";
+    findInput.setAttribute("aria-label","Search this Thebe conversation");
+    const findStatus=el("span","thebe-ai-find-status","Enter a word to search this chat");
+    findStatus.setAttribute("role","status");findStatus.setAttribute("aria-live","polite");
+    const findPrevious=el("button","thebe-ai-find-previous","↑");
+    const findNext=el("button","thebe-ai-find-next","↓");
+    for(const [button,label] of [[findPrevious,"Previous matching message"],[findNext,"Next matching message"]]){
+      button.type="button";button.disabled=true;button.setAttribute("aria-label",label);
+    }
+    const findClose=el("button","thebe-ai-find-close","×");
+    findClose.type="button";findClose.setAttribute("aria-label","Close conversation search");
+    const findInputRow=el("div","thebe-ai-find-input-row");
+    findInputRow.append(findInput,findPrevious,findNext,findClose);
+    findPanel.append(findInputRow,findStatus);
+    const findActions=el("div","thebe-ai-find-actions");
+    findActions.append(findToggle);
+    findWrap.append(findPanel,mountSavedThreads());
+    const researchButton=el("button","thebe-ai-web-search thebe-ai-open-full");
+    researchButton.setAttribute("aria-label","Search the web");
+    appendControlIcon(researchButton,["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2a16 16 0 0 1 0 20 16 16 0 0 1 0-20Z"]);
+    researchButton.type="button";
+    researchButton.hidden=!webResearchAvailable();
+    researchButton.addEventListener("click",()=>{
+      if(!webResearchAvailable()||textBusy||savedThreadBusy||pendingFiles.length)return;
+      const q=input?.value.trim();
+      if(!q){input?.focus();return;}
+      input.value="";syncComposerHeight();syncComposerState();
+      void ask("web_research",q);
+    });
+    findActions.append(researchButton);
+    head.prepend(findActions);
+    let findIndex=-1,findTargets=[],findHighlighted=null;
+    // Keep the selected match visible without replacing text or injecting HTML.
+    const clearFindHighlight=()=>{
+      findHighlighted?.classList.remove("thebe-ai-find-current");
+      findHighlighted=null;
+    };
+    const findMatches=()=>{
+      const needle=findInput.value.trim().toLocaleLowerCase();
+      if(!needle)return [];
+      const visible=[...conversationHistory.querySelectorAll(".thebe-aura-turn"),...(!voiceChatActivity.hidden?voiceChatActivity.querySelectorAll("[data-retained-voice]"):[])];
+      // Only the actual latest answer is searchable, not a transient status.
+      if(lastAnswer)visible.push(responseBox);
+      return visible.filter(node=>
+        String(node===responseBox?lastAnswer:node.querySelector(".thebe-aura-turn-content,.thebe-ai-retained-voice-content")?.textContent||"").toLocaleLowerCase().includes(needle));
+    };
+    syncConversationFind=()=>{
+      if(findPanel.hidden)return;
+      const current=findTargets[findIndex]||null;
+      findTargets=findMatches();
+      findIndex=current?findTargets.indexOf(current):-1;
+      if(!findTargets.length)findIndex=-1;
+      if(findHighlighted&&!findTargets.includes(findHighlighted))clearFindHighlight();
+      findPrevious.disabled=findNext.disabled=!findTargets.length;
+      findStatus.textContent=!findInput.value.trim()?"Enter a word to search this chat":
+        !findTargets.length?"No matching messages":
+        findIndex<0?`${findTargets.length} matching messages`:`${findIndex+1} of ${findTargets.length} matching messages`;
+    };
+    const navigateFind=direction=>{
+      syncConversationFind();
+      if(!findTargets.length)return;
+      const start=findIndex<0?(direction>0?-1:0):findIndex;
+      findIndex=(start+direction+findTargets.length)%findTargets.length;
+      const target=findTargets[findIndex];
+      clearFindHighlight();
+      findHighlighted=target;
+      target.classList.add("thebe-ai-find-current");
+      autoFollowResponse=false;
+      syncLatestResponseButton();
+      target.scrollIntoView({block:"center",behavior:"auto"});
+      // Keep the search input or navigation button focused so repeated searches
+      // do not dismiss the mobile keyboard or strand keyboard users in chat.
+      findStatus.textContent=`${findIndex+1} of ${findTargets.length} matching messages`;
+    };
+    const closeFind=()=>{
+      clearFindHighlight();
+      findPanel.hidden=true;findToggle.setAttribute("aria-expanded","false");
+      findInput.value="";findTargets=[];findIndex=-1;
+      findPrevious.disabled=findNext.disabled=true;
+      findStatus.textContent="Enter a word to search this chat";
+      findToggle.focus({preventScroll:true});
+    };
+    resetConversationFind=()=>{
+      clearFindHighlight();
+      findInput.value="";findTargets=[];findIndex=-1;findPanel.hidden=true;
+      findToggle.setAttribute("aria-expanded","false");
+      findPrevious.disabled=findNext.disabled=true;
+      findStatus.textContent="Enter a word to search this chat";
+    };
+    findToggle.addEventListener("click",()=>{
+      if(!findPanel.hidden){closeFind();return}
+      findPanel.hidden=false;findToggle.setAttribute("aria-expanded","true");
+      syncConversationFind();findInput.focus({preventScroll:true});
+    });
+    findInput.addEventListener("input",()=>{
+      clearFindHighlight();
+      findIndex=-1;findTargets=[];syncConversationFind();
+    });
+    findInput.addEventListener("keydown",event=>{
+      if(event.key==="Escape"){event.preventDefault();event.stopPropagation();closeFind()}
+      else if(event.key==="Enter"&&!event.isComposing){
+        event.preventDefault();navigateFind(event.shiftKey?-1:1);
+      }
+    });
+    findPrevious.addEventListener("click",()=>navigateFind(-1));
+    findNext.addEventListener("click",()=>navigateFind(1));
+    findClose.addEventListener("click",closeFind);
+    scroll.append(contextBar,modeRail,voiceCard,quick,findWrap,conversationHistory,voiceChatActivity,responseBox);
 
     latestResponseButton=el("button","thebe-ai-latest-response","Latest response ↓");
     latestResponseButton.type="button";
@@ -1888,14 +2662,8 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     fileInput=el("input","");fileInput.type="file";fileInput.hidden=true;fileInput.multiple=true;fileInput.accept=".pdf,.docx,.xlsx,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp";
     attachButton.addEventListener("click",()=>fileInput.click());
     fileInput.addEventListener("change",()=>{stageFiles(fileInput.files||[]);fileInput.value=""});
-    audioButton=el("button","thebe-ai-composer-action thebe-ai-audio");audioButton.type="button";audioButton.setAttribute("aria-label","Start Thebe voice");audioButton.title="Talk to Thebe";
-    const mic=document.createElementNS(svgNS,"svg");mic.setAttribute("viewBox","0 0 24 24");mic.setAttribute("aria-hidden","true");
-    const micPath=document.createElementNS(svgNS,"path");micPath.setAttribute("d","M12 15a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v7a3 3 0 0 0 3 3Zm-7-4v1a7 7 0 0 0 14 0v-1M12 19v3m-4 0h8");
-    micPath.setAttribute("fill","none");micPath.setAttribute("stroke","currentColor");micPath.setAttribute("stroke-width","1.8");micPath.setAttribute("stroke-linecap","round");micPath.setAttribute("stroke-linejoin","round");mic.append(micPath);audioButton.append(mic);
-    audioButton.addEventListener("click",()=>orbButton.click());
-    // Dedicated conversation control beside the mic: reuse the governed
-    // full-duplex Thebe Live Voice session, including its mute/end controls.
-    const conversationVoiceButton=el("button","thebe-ai-composer-action thebe-ai-conversation-voice");
+    // One composer voice control; the orb remains the other entry into the same session.
+    conversationVoiceButton=el("button","thebe-ai-composer-action thebe-ai-conversation-voice");
     conversationVoiceButton.type="button";
     conversationVoiceButton.setAttribute("aria-label","Start voice conversation with Thebe");
     conversationVoiceButton.title="Voice conversation with Thebe";
@@ -1916,14 +2684,20 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       }
       orbButton.click();
     });
+    audioButton=el("button","thebe-ai-composer-action thebe-ai-dictate");
+    audioButton.type="button";audioButton.setAttribute("aria-label","Dictate a message");audioButton.setAttribute("aria-pressed","false");
+    audioButton.hidden=!(global.SpeechRecognition||global.webkitSpeechRecognition);
+    appendControlIcon(audioButton,["M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0Z","M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"]);
+    audioButton.addEventListener("click",startDictation);
+    dictationStatus=el("div","thebe-ai-dictation-status");dictationStatus.setAttribute("role","status");dictationStatus.hidden=true;
     const composeBody=el("div","thebe-ai-compose-body");
     input=document.createElement("textarea");input.id="thebeAiDockInput";input.maxLength=MAX_QUESTION;input.rows=1;input.placeholder=modeCopy[assistantMode].placeholder;input.setAttribute("aria-label","Ask Thebe anything");
     const composeHint=el("div","thebe-ai-compose-hint","Enter to send · Shift+Enter for a new line · Alt+T opens Thebe");
     composeBody.append(input,composeHint);
     sendButton=el("button","thebe-ai-send","↑");sendButton.type="submit";sendButton.setAttribute("aria-label","Send to Thebe");sendButton.title="Send to Thebe";
     compose.append(attachButton,fileInput,composeBody,audioButton,conversationVoiceButton,sendButton);
-    compose.addEventListener("submit",event=>{event.preventDefault();const value=input.value,files=[...pendingFiles];if(textBusy||(!clean(value,MAX_QUESTION).length&&!files.length))return;input.value="";syncComposerHeight();syncComposerState();void ask(assistantMode,value,files)});
-    input.addEventListener("input",()=>{syncComposerHeight();syncComposerState()});
+    compose.addEventListener("submit",event=>{event.preventDefault();const value=input.value,files=[...pendingFiles];if(textBusy||savedThreadBusy||(!clean(value,MAX_QUESTION).length&&!files.length))return;stopDictation();input.value="";syncComposerHeight();syncComposerState();void ask(assistantMode,value,files)});
+    input.addEventListener("input",()=>{if(dictationSession)stopDictation();syncComposerHeight();syncComposerState()});
     input.setAttribute("enterkeyhint",mobileDockMode()?"enter":"send");
     input.addEventListener("focus",()=>setMascotFocus("compose"));
     input.addEventListener("blur",()=>setMascotFocus("ambient"));
@@ -1937,14 +2711,144 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     syncComposerState();
 
     foot=el("div","thebe-ai-foot","Thebe can analyse, brief and prepare next steps. Governed actions remain behind the existing approval controls.");
-    dock.append(head,scroll,latestResponseButton,attachmentTray,compose,foot);
+    dock.append(head,scroll,latestResponseButton,attachmentTray,dictationStatus,compose,foot);
 
-    pill=el("button","thebe-ai-pill");
-    pill.id="thebeAiDockPill";pill.type="button";pill.hidden=true;
-    pill.setAttribute("aria-controls","thebeAiDock");
+    // #2813: the compact launcher is a group of independent, accessible controls.
+    // Keep the grab handle separate from both chat and microphone actions.
+    pill=el("div","thebe-ai-pill");
+    pill.id="thebeAiDockPill";pill.hidden=true;
+    pill.setAttribute("role","group");
+    pill.setAttribute("aria-label","Thebe AI floating controls");
+    pillOpen=el("button","thebe-ai-pill-open");
+    pillOpen.type="button";pillOpen.setAttribute("aria-controls","thebeAiDock");
+    pillOpen.setAttribute("aria-label","Open Thebe AI chat");
     pillLabel=el("span","thebe-ai-pill-label","Thebe");
-    pill.append(el("span","thebe-ai-pill-dot"),pillLabel);
-    pill.addEventListener("click",()=>setCollapsed(false));
+    pillOpen.append(el("span","thebe-ai-pill-dot"),pillLabel);
+    pillOpen.addEventListener("click",()=>{
+      if(mobileDockMode()){
+        setExpanded(true);
+        setCollapsed(false,expand);
+      }else setCollapsed(false);
+    });
+
+    const pillMic=el("button","thebe-ai-pill-mic");
+    pillMic.type="button";pillMic.title="Talk to Thebe";
+    pillMic.setAttribute("aria-label","Start Thebe AI voice");
+    const pillMicIcon=document.createElementNS(svgNS,"svg");
+    pillMicIcon.setAttribute("viewBox","0 0 24 24");pillMicIcon.setAttribute("aria-hidden","true");
+    const pillMicPath=document.createElementNS(svgNS,"path");
+    pillMicPath.setAttribute("d","M12 15a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v7a3 3 0 0 0 3 3Zm-7-4v1a7 7 0 0 0 14 0v-1M12 19v3m-4 0h8");
+    pillMicPath.setAttribute("fill","none");pillMicPath.setAttribute("stroke","currentColor");pillMicPath.setAttribute("stroke-width","1.8");pillMicPath.setAttribute("stroke-linecap","round");pillMicPath.setAttribute("stroke-linejoin","round");pillMicIcon.append(pillMicPath);pillMic.append(pillMicIcon);
+    // The existing governed voice handler supplies permission and runtime checks.
+    pillMic.addEventListener("click",()=>orbButton.click());
+
+    const pillHandle=el("button","thebe-ai-pill-handle");
+    pillHandle.type="button";pillHandle.title="Move Thebe AI";
+    pillHandle.setAttribute("aria-label","Move Thebe AI pill. Drag or press Alt plus arrow keys.");
+    pillHandle.setAttribute("aria-keyshortcuts","Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown");
+    pillHandle.textContent="⠿";
+    pill.append(pillOpen,pillMic,pillHandle);
+
+    let pillDrag=null,savedPillPosition=null;
+    const positionKey="thebe-ai-pill-position-v1";
+    const pillBounds=()=>{
+      const vv=global.visualViewport;
+      const width=vv?.width||global.innerWidth,height=vv?.height||global.innerHeight;
+      const offsetLeft=vv?.offsetLeft||0,offsetTop=vv?.offsetTop||0;
+      const rail=mobileDockMode()?104:12;
+      return {left:offsetLeft+8,top:offsetTop+8,
+        right:offsetLeft+width-pill.offsetWidth-8,
+        bottom:offsetTop+height-pill.offsetHeight-rail};
+    };
+    const clampPill=(x,y)=>{
+      const b=pillBounds();
+      let left=Math.max(b.left,Math.min(Math.max(b.left,b.right),x));
+      let top=Math.max(b.top,Math.min(Math.max(b.top,b.bottom),y));
+      // Give the independent draggable notification bell its own touch lane.
+      const bell=document.getElementById("thebeDeliveryManagerBell");
+      if(bell&&!bell.hidden&&getComputedStyle(bell).visibility!=="hidden"&&
+         !document.body.classList.contains("thebe-delivery-sheet-open")){
+        const br=bell.getBoundingClientRect();
+        if(left<br.right+8&&left+pill.offsetWidth>br.left-8&&
+           top<br.bottom+8&&top+pill.offsetHeight>br.top-8){
+          const toLeft=br.left-pill.offsetWidth-10;
+          const toRight=br.right+10;
+          if(toLeft>=b.left)left=toLeft;
+          else if(toRight<=b.right)left=toRight;
+          else top=Math.max(b.top,Math.min(Math.max(b.top,b.bottom),br.bottom+10));
+        }
+      }
+      pill.style.setProperty("left",left+"px","important");
+      pill.style.setProperty("top",top+"px","important");
+      pill.style.setProperty("right","auto","important");
+      pill.style.setProperty("bottom","auto","important");
+      pill.dataset.dragPosition="true";
+      return {left,top};
+    };
+    const savePill=()=>{
+      const b=pillBounds(),r=pill.getBoundingClientRect(),p=clampPill(r.left,r.top);
+      savedPillPosition={
+        x:(p.left-b.left)/Math.max(1,b.right-b.left),
+        y:(p.top-b.top)/Math.max(1,b.bottom-b.top)
+      };
+      try{global.localStorage?.setItem(positionKey,JSON.stringify(savedPillPosition))}catch(_){}
+    };
+    try{
+      const value=JSON.parse(global.localStorage?.getItem(positionKey)||"null");
+      if(value&&Number.isFinite(value.x)&&Number.isFinite(value.y)&&
+         value.x>=0&&value.x<=1&&value.y>=0&&value.y<=1)savedPillPosition=value;
+    }catch(_){}
+    pillSync=()=>{
+      if(pill.hidden||!mobileDockMode())return;
+      const b=pillBounds();
+      if(savedPillPosition){
+        clampPill(b.left+savedPillPosition.x*Math.max(0,b.right-b.left),
+          b.top+savedPillPosition.y*Math.max(0,b.bottom-b.top));
+      }else if(pill.dataset.dragPosition==="true"){
+        const x=Number.parseFloat(pill.style.left),y=Number.parseFloat(pill.style.top);
+        if(Number.isFinite(x)&&Number.isFinite(y))clampPill(x,y);
+      }
+    };
+    pillHandle.addEventListener("pointerdown",event=>{
+      if(!mobileDockMode()||event.button!==0||!event.isPrimary)return;
+      const r=pill.getBoundingClientRect();
+      pillDrag={id:event.pointerId,x:event.clientX,y:event.clientY,left:r.left,top:r.top,moved:false};
+      pillHandle.setPointerCapture?.(event.pointerId);
+    });
+    pillHandle.addEventListener("pointermove",event=>{
+      if(!pillDrag||event.pointerId!==pillDrag.id)return;
+      const dx=event.clientX-pillDrag.x,dy=event.clientY-pillDrag.y;
+      if(Math.hypot(dx,dy)>6)pillDrag.moved=true;
+      if(pillDrag.moved){clampPill(pillDrag.left+dx,pillDrag.top+dy);event.preventDefault();}
+    });
+    const finishPillDrag=event=>{
+      if(!pillDrag||event.pointerId!==pillDrag.id)return;
+      if(pillDrag.moved){
+        const b=pillBounds(),r=pill.getBoundingClientRect();
+        // Snap to the nearest safe horizontal edge without crossing the mobile rail.
+        clampPill(r.left-b.left<(b.right-r.left)?b.left:Math.max(b.left,b.right),r.top);
+        savePill();
+      }
+      pillDrag=null;
+    };
+    pillHandle.addEventListener("pointerup",finishPillDrag);
+    pillHandle.addEventListener("pointercancel",event=>{
+      if(!pillDrag||event.pointerId!==pillDrag.id)return;
+      const {left,top}=pillDrag;
+      pillDrag=null;clampPill(left,top);
+    });
+    pillHandle.addEventListener("keydown",event=>{
+      if(!event.altKey||!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(event.key))return;
+      event.preventDefault();
+      const r=pill.getBoundingClientRect(),step=event.shiftKey?40:16;
+      clampPill(r.left+(event.key==="ArrowLeft"?-step:event.key==="ArrowRight"?step:0),
+        r.top+(event.key==="ArrowUp"?-step:event.key==="ArrowDown"?step:0));
+      savePill();
+    });
+    for(const eventName of ["resize","orientationchange","pageshow"])
+      global.addEventListener(eventName,pillSync,{passive:true});
+    global.visualViewport?.addEventListener("resize",pillSync,{passive:true});
+    global.visualViewport?.addEventListener("scroll",pillSync,{passive:true});
 
     document.body.append(dock,pill);
     syncVisibility();syncAttention();bindMarketingPrompts();
@@ -2023,6 +2927,9 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     global.addEventListener("pageshow",recoverVisibility,{passive:true});
     global.addEventListener("focus",recoverVisibility,{passive:true});
     global.addEventListener("thebe:workspace-ready",recoverVisibility);
+    document.addEventListener("change",event=>{
+      if(event.target?.id==="companySelect")recoverVisibility();
+    });
     if(typeof global.whenThebeWorkspaceReady==="function")global.whenThebeWorkspaceReady(recoverVisibility);
   }
 
@@ -2065,18 +2972,22 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       setPhase("ready","Voice connected","Ready for your next request");
     }
   });
-  global.addEventListener("thebe-live-audio-level",event=>{
+  function updateOrbAudio(level,brightness){
     if(!orb)return;
-    const channel=event?.detail?.channel||"all";
-    const level=Math.max(0,Math.min(1,Number(event?.detail?.level)||0));
-    const relevant=(voicePhase==="listening"&&channel==="input")||(voicePhase==="speaking"&&channel==="output");
-    const scale=relevant?(1+level*.13):1;
-    const ring=relevant?(8+level*5):8;
-    const blur=relevant?(28+level*20):28;
+    const scale=1+level*.13;
     orb.style.setProperty("--thebe-audio-scale",scale.toFixed(3));
+    orb.style.setProperty("--thebe-aura-energy",level.toFixed(3));
+    orb.style.setProperty("--thebe-aura-tilt",((brightness-.35)*level*11).toFixed(2)+"deg");
     voiceScreenOrb?.style.setProperty("--thebe-voice-energy",scale.toFixed(3));
-    orb.style.setProperty("--thebe-audio-ring",ring.toFixed(1)+"px");
-    orb.style.setProperty("--thebe-audio-blur",blur.toFixed(1)+"px");
+    orb.style.setProperty("--thebe-audio-ring",(8+level*5).toFixed(1)+"px");
+    orb.style.setProperty("--thebe-audio-blur",(14+level*12).toFixed(1)+"px");
+  }
+  global.addEventListener("thebe-live-audio-level",event=>{
+    const {channel,level,brightness}=event.detail||{};
+    if(channel==="all"){updateOrbAudio(0,0);return}
+    if((voicePhase==="listening"&&channel==="input")||(voicePhase==="speaking"&&channel==="output")){
+      updateOrbAudio(Math.max(0,Math.min(1,Number(level)||0)),Math.max(0,Math.min(1,Number(brightness)||0)));
+    }
   });
   global.addEventListener("thebe-live-delegation",()=>{
     setMascotState("acting");

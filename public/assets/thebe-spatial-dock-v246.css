@@ -508,6 +508,8 @@ html body #thebeAiDock[data-surface="workspace"] .thebe-ai-expand{
 @media(max-width:1023px){
  html body #thebeAiDock[data-surface="workspace"]{border-radius:22px!important;}
  html body #thebeAiDock[data-surface="workspace"] .thebe-ai-expand{display:none!important;}
+ /* Idle Aura needs a restore action; active voice retains its dedicated End control. */
+ html body:not(.thebe-voice-active) #thebeAiDock[data-surface="workspace"][data-expanded="true"]:not([data-css-recovery="1"]) .thebe-ai-expand{display:inline-flex!important;}
 }
 /* Voice remains visible in workspace only: Market deliberately hides public voice card. */
 
@@ -622,7 +624,7 @@ html body #thebeAiDockPill[data-surface="workspace"]:focus-visible{
   outline-offset:3px!important;
 }
 html body #thebeAiDock[data-surface="workspace"] .thebe-ai-compose:focus-within{
-  border-color:#f1b7be!important;
+  border-color:#777!important;outline:none!important;box-shadow:none!important;
 }
 @media (prefers-reduced-motion:reduce){
   html body #thebeAiDock[data-surface="workspace"] *,
@@ -634,4 +636,23 @@ html body #thebeAiDock[data-surface="workspace"] .thebe-ai-compose:focus-within{
     transition-duration:0.01ms!important;
     scroll-behavior:auto!important;
   }
+}
+
+/* A maximized workspace Dock covers the viewport instead of reserving a desktop rail. */
+@media(min-width:1024px){
+  html body #thebeAiDock[data-surface="workspace"][data-expanded="true"]:not([data-css-recovery="1"]){
+    inset:0!important;
+    width:100%!important;
+    min-width:0!important;
+    max-width:none!important;
+    height:100dvh!important;
+    min-height:0!important;
+    max-height:100dvh!important;
+    border-radius:0!important;
+  }
+}
+
+/* #2735: neutral composer focus; retain a visible keyboard focus indicator. */
+html body #thebeAiDock[data-surface="workspace"] .thebe-ai-compose :is(textarea,input,button):focus-visible{
+ outline:2px solid #d4d4d4!important;outline-offset:2px!important;box-shadow:none!important;
 }

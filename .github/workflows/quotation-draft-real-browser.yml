@@ -39,10 +39,11 @@ jobs:
       - name: Install pinned browser test engine in isolated runner prefix
         run: |
           mkdir -p "$RUNNER_TEMP/quotation-browser-engine"
-          npm install --prefix "$RUNNER_TEMP/quotation-browser-engine" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          npm install --prefix "$RUNNER_TEMP/quotation-browser-engine" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1 pdf-lib@1.17.1
       - name: Exercise feature-gated quotation editor in real Chromium
         env:
           QUOTATION_BROWSER_ENGINE_ROOT: ${{ runner.temp }}/quotation-browser-engine
+          QUOTATION_PDF_ENGINE_ROOT: ${{ runner.temp }}/quotation-browser-engine
         run: |
           node --test tests/quotation-customizable-page-model.test.mjs
           node --test tests/quotation-draft-real-browser.test.mjs tests/quotation-customizable-page-browser.test.mjs tests/quotation-custom-workspace-browser.test.mjs

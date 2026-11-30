@@ -1,3 +1,7 @@
+import { pbkdf2Async } from "@noble/hashes/pbkdf2.js";
+import { sha256 as sha256Digest } from "@noble/hashes/sha2.js";
+import {parseReportSchedules,dueDeliveryReminders} from "./delivery-installation-reminders.js";
+import {managerDailyReviewEnabled,readStaffDailyReviewNotices} from "./manager-daily-report-review.js";
 import {handleEmployeeCashStaff,handleEmployeeCashManager} from "./employee-cash.js";
 import {staffPortalEnabled,staffEmail,staffPasswordValid,staffUuidValid,staffTaskInput,staffTaskTransition,staffNote} from "./employee-self-service-policy.js";
 
@@ -18,18 +22,19 @@ const validEmailOrReject=body=>staffEmail(body?.email);
 const dataBody=async(readJson,request,maxBytes=4096)=>{
  try{const b=await readJson(request,{maxBytes});return b&&typeof b==="object"&&!Array.isArray(b)?b:null}catch{return null}
 };
-async function passwordHash(password){
- const salt=crypto.getRandomValues(new Uint8Array(16)),iterations=240000;
- const key=await crypto.subtle.importKey("raw",encoder.encode(password),"PBKDF2",false,["deriveBits"]);
- const bits=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations},key,256);
+function deriveStaffPassword(password,salt,iterations){
+ return pbkdf2Async(sha256Digest,encoder.encode(password),salt,{c:iterations,dkLen:32});
+}
+async function passwordHash(password,derive,iterations){
+ const salt=crypto.getRandomValues(new Uint8Array(16));
+ const bits=await derive(password,salt,iterations);
  return "staff-pbkdf2$"+iterations+"$"+hex(salt)+"$"+hex(new Uint8Array(bits));
 }
-async function passwordMatches(password,stored){
+async function passwordMatches(password,stored,derive,iterations){
  const parts=String(stored||"").split("$");
- if(parts.length!==4||parts[0]!=="staff-pbkdf2"||Number(parts[1])!==240000||!(/^[a-f0-9]{32}$/.test(parts[2]))||!(/^[a-f0-9]{64}$/.test(parts[3])))return false;
+ if(parts.length!==4||parts[0]!=="staff-pbkdf2"||Number(parts[1])!==iterations||!(/^[a-f0-9]{32}$/.test(parts[2]))||!(/^[a-f0-9]{64}$/.test(parts[3])))return false;
  const salt=Uint8Array.from(parts[2].match(/../g).map(x=>parseInt(x,16)));
- const key=await crypto.subtle.importKey("raw",encoder.encode(password),"PBKDF2",false,["deriveBits"]);
- const bits=hex(new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:240000},key,256)));
+ const bits=hex(await derive(password,salt,iterations));
  let mismatch=0;for(let i=0;i<64;i++)mismatch|=bits.charCodeAt(i)^parts[3].charCodeAt(i);
  return mismatch===0;
 }
@@ -61,7 +66,8 @@ async function changeTask({env,id,actor,kind,action,note="",taskId,employeeId}){
  if(!row||Number(changes?.[1]?.meta?.changes||0)!==1)return {error:"task_changed_retry",status:409};
  return {ok:true,task:{id:row.id,status:row.status,version:row.version},status:200};
 }
-export async function handleStaffPublic({request,url,env,json,readJson,requestOriginAllowed,edgeScopedRateLimit,rateLimitResponse,id}){
+export async function handleStaffPublic({request,url,env,json,readJson,requestOriginAllowed,edgeScopedRateLimit,rateLimitResponse,id,submitDailyReport,derivePassword=deriveStaffPassword,syntheticPasswordIterations}){
+ const iterations=env.APP_ENV==="staging"&&env.DEPLOYMENT_PROFILE==="employee-cash-authenticated-staging"&&syntheticPasswordIterations===100000?100000:240000;
  if(!url.pathname.startsWith("/public/employee/"))return null;
  if(!staffPortalEnabled(env)||!env.DB)return json({error:"not_found"},404);
  if(!env.PUBLIC_RATE_LIMITER||!env.SESSION_SECRET)return json({error:"staff_security_configuration_incomplete"},503);
@@ -77,7 +83,7 @@ export async function handleStaffPublic({request,url,env,json,readJson,requestOr
   if(!acceptLimit.ok)return rateLimitResponse(acceptLimit);
   const tokenHash=await sha256(token),inv=await env.DB.prepare("SELECT i.id,i.tenant_id,i.employee_id,i.email FROM employee_portal_invites i JOIN employees e ON e.id=i.employee_id AND e.tenant_id=i.tenant_id AND lower(trim(coalesce(e.status,'')))='active' WHERE i.token_hash=? AND i.status='active' AND i.expires_at>CURRENT_TIMESTAMP LIMIT 1").bind(tokenHash).first();
   if(!inv)return json({error:"invalid_or_expired_invitation"},410);
-  const ph=await passwordHash(password),nonce=id(),accountId=id();
+  const ph=await passwordHash(password,derivePassword,iterations),nonce=id(),accountId=id();
   const results=await env.DB.batch([
    env.DB.prepare("UPDATE employee_portal_invites SET status='used',used_at=CURRENT_TIMESTAMP,consumed_nonce=? WHERE id=? AND token_hash=? AND status='active' AND expires_at>CURRENT_TIMESTAMP AND EXISTS(SELECT 1 FROM employees e WHERE e.id=employee_portal_invites.employee_id AND e.tenant_id=employee_portal_invites.tenant_id AND lower(trim(coalesce(e.status,'')))='active') RETURNING id").bind(nonce,inv.id,tokenHash),
    env.DB.prepare("DELETE FROM employee_portal_sessions WHERE account_id IN (SELECT a.id FROM employee_portal_accounts a JOIN employee_portal_invites i ON i.tenant_id=a.tenant_id AND i.employee_id=a.employee_id WHERE i.id=? AND i.consumed_nonce=?)").bind(inv.id,nonce),
@@ -92,7 +98,7 @@ export async function handleStaffPublic({request,url,env,json,readJson,requestOr
   const loginLimit=await edgeScopedRateLimit(request,env,"staff-portal-login",email);
   if(!loginLimit.ok)return rateLimitResponse(loginLimit);
   const row=await env.DB.prepare("SELECT a.id,a.password_hash FROM employee_portal_accounts a JOIN employees e ON e.id=a.employee_id AND e.tenant_id=a.tenant_id AND lower(trim(coalesce(e.status,'')))='active' WHERE a.tenant_id=? AND a.email=? AND a.status='active' LIMIT 1").bind(tenantId,email).first();
-  if(!row||!(await passwordMatches(password,row.password_hash)))return json({error:"invalid_credentials"},401);
+  if(!row||!(await passwordMatches(password,row.password_hash,derivePassword,iterations)))return json({error:"invalid_credentials"},401);
   const token=random(),csrf=random();
   await env.DB.prepare("INSERT INTO employee_portal_sessions(token_hash,account_id,csrf_token,expires_at) VALUES(?,?,?,datetime('now','+12 hours'))").bind(await sha256(token),row.id,csrf).run();
   return json({ok:true,csrfToken:csrf},200,{"set-cookie":sessionCookie(token)});
@@ -104,10 +110,32 @@ export async function handleStaffPublic({request,url,env,json,readJson,requestOr
   if(!staff)return json({error:"unauthenticated"},401);
   return json({employee:{id:staff.employee_id,name:staff.full_name,email:staff.email},tenantId:staff.tenant_id,companyName:staff.company_name,csrfToken:staff.csrf_token});
  }
+ if(path==="/public/employee/reports"&&method==="GET"){
+  if(!staff)return json({error:"unauthenticated"},401,{"cache-control":"no-store"});
+  const rows=await env.DB.prepare("SELECT r.id,r.location_id,r.report_date,r.work_summary,r.wins,r.blockers,r.incidents,r.next_plan,r.kpi_json,r.needs_attention,r.revision_count,r.submitted_at,r.updated_at,l.name location_name FROM daily_employee_reports r JOIN operating_locations l ON l.id=r.location_id AND l.tenant_id=r.tenant_id WHERE r.tenant_id=? AND r.employee_id=? ORDER BY r.report_date DESC,r.updated_at DESC,r.id DESC LIMIT 30").bind(staff.tenant_id,staff.employee_id).all();
+  const reportDate=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Gaborone",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  const deliveryReminders=await dueDeliveryReminders(env,{tenantId:staff.tenant_id,employeeId:staff.employee_id,today:reportDate});
+  const items=(rows.results||[]).map(({kpi_json,...row})=>({...row,jobs:parseReportSchedules(kpi_json)}));
+  const locations=await env.DB.prepare("SELECT l.id,l.name FROM employee_reporting_access a JOIN operating_locations l ON l.id=a.location_id AND l.tenant_id=a.tenant_id WHERE a.tenant_id=? AND a.employee_id=? AND a.status='active' AND a.expires_at>CURRENT_TIMESTAMP AND l.active=1 ORDER BY l.name,l.id").bind(staff.tenant_id,staff.employee_id).all();
+  const reviewNotices=managerDailyReviewEnabled(env)?await readStaffDailyReviewNotices(env.DB,staff.tenant_id,staff.employee_id):[];
+  return json({items,reportDate,deliveryReminders,assignedLocations:locations.results||[],reviewNotices},200,{"cache-control":"no-store"});
+ }
+ if(path==="/public/employee/reports"&&method==="POST"){
+  const headers={"cache-control":"no-store"};
+  if(!staff)return json({error:"unauthenticated"},401,headers);
+  if(!isCsrfValid(request,staff))return json({error:"csrf_failed"},403,headers);
+  const body=await dataBody(readJson,request,24*1024);
+  if(!body||typeof body.locationId!=="string"||!body.locationId||body.locationId.length>128||!Object.hasOwn(body,"expectedRevision")||!(body.expectedRevision===null||Number.isInteger(body.expectedRevision)&&body.expectedRevision>=0&&body.expectedRevision<=8)||typeof body.reportDate!=="string"||["tenantId","employeeId","token","kpis"].some(k=>Object.hasOwn(body,k)))return json({error:"invalid_staff_report"},400,headers);
+  const access=await env.DB.prepare("SELECT a.id access_id,a.tenant_id,a.employee_id,a.location_id FROM employee_reporting_access a JOIN operating_locations l ON l.id=a.location_id AND l.tenant_id=a.tenant_id WHERE a.tenant_id=? AND a.employee_id=? AND a.location_id=? AND a.status='active' AND a.expires_at>CURRENT_TIMESTAMP AND l.active=1 LIMIT 1").bind(staff.tenant_id,staff.employee_id,body.locationId).first();
+  if(!access)return json({error:"reporting_location_not_assigned"},403,headers);
+  if(typeof submitDailyReport!=="function")return json({error:"staff_reporting_unavailable"},503,headers);
+  return submitDailyReport(env,body,access,staff);
+ }
  if(path==="/public/employee/tasks"&&method==="GET"){
   if(!staff)return json({error:"unauthenticated"},401);
   const rows=await env.DB.prepare("SELECT t.id,t.title,t.detail,t.due_date,t.priority,t.status,t.version,t.created_at,t.updated_at,n.note latest_note,n.actor_kind latest_note_actor FROM employee_portal_tasks t LEFT JOIN employee_portal_task_events n ON n.rowid=(SELECT MAX(ev.rowid) FROM employee_portal_task_events ev WHERE ev.task_id=t.id AND ev.tenant_id=t.tenant_id AND LENGTH(TRIM(ev.note))>0) WHERE t.tenant_id=? AND t.employee_id=? ORDER BY CASE t.status WHEN 'submitted' THEN 0 WHEN 'in_progress' THEN 1 WHEN 'assigned' THEN 2 ELSE 3 END,t.due_date,t.created_at DESC LIMIT 100").bind(staff.tenant_id,staff.employee_id).all();
-  return json({items:rows.results||[]});
+  const history=await env.DB.prepare("SELECT ev.task_id,ev.actor_kind,ev.action,ev.previous_status,ev.next_status,ev.note,ev.created_at FROM employee_portal_task_events ev JOIN employee_portal_tasks t ON t.id=ev.task_id AND t.tenant_id=ev.tenant_id WHERE t.tenant_id=? AND t.employee_id=? ORDER BY ev.rowid DESC LIMIT 500").bind(staff.tenant_id,staff.employee_id).all();
+  return json({items:rows.results||[],history:history.results||[]},200,{"cache-control":"no-store"});
  }
  if(path==="/public/employee/logout"&&method==="POST"){
   if(!staff||!isCsrfValid(request,staff))return json({error:"unauthenticated"},401,{"set-cookie":clearCookie()});

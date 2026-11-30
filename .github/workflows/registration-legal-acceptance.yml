@@ -1,0 +1,65 @@
+name: Registration legal acceptance qualification
+on:
+  pull_request:
+    paths:
+      - 'shared/registration-legal-acceptance.js'
+      - 'scripts/verify-registration-legal-schema.mjs'
+      - '.github/workflows/deploy-production.yml'
+      - 'cloudflare/src/worker.js'
+      - 'cloudflare/schema.sql'
+      - 'cloudflare/migrations/20261129_registration_legal_acceptance.sql'
+      - 'db/schema.sql'
+      - 'db/migrations/033_registration_legal_acceptance.sql'
+      - 'server/server.js'
+      - 'public/terms/index.html'
+      - 'public/privacy/index.html'
+      - 'public/js/auth-portal.js'
+      - 'public/js/register-direct.js'
+      - 'public/register-direct.html'
+      - 'scripts/api-integration-test.mjs'
+      - 'scripts/production-synthetic-lifecycle.mjs'
+      - 'scripts/production-password-recovery-smoke.mjs'
+      - 'tests/registration-legal-acceptance*.test.mjs'
+      - 'tests/registration-legal-schema-predeploy.test.mjs'
+      - '.github/workflows/registration-legal-acceptance.yml'
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_DB: consent_ci
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d consent_ci"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      DATABASE_URL: postgresql://postgres@127.0.0.1:5432/consent_ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Qualify actual Worker/D1 and Node/Postgres registration transactions
+        run: node --test tests/registration-legal-acceptance-publication.test.mjs tests/registration-legal-acceptance.test.mjs tests/registration-legal-acceptance-postgres.test.mjs tests/registration-legal-schema-predeploy.test.mjs
+      - name: Preserve registration input, timing and browser onboarding contracts
+        run: |
+          node tests/v78-12149-auth-input-runtime.mjs
+          node tests/v78-12187-registration-timing-enumeration-runtime.mjs
+          node tests/v78-12187-registration-timing-enumeration-hardening-adversarial.mjs
+          node --test tests/customer-onboarding-auth-2781.test.mjs
+

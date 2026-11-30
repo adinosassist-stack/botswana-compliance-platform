@@ -2,6 +2,7 @@ name: Production live core-only binding gate
 on:
   pull_request:
     paths:
+      - 'scripts/production-general-ai-profile.mjs'
       - scripts/verify-live-core-only-bindings.mjs
       - tests/verify-live-core-only-bindings.test.mjs
       - .github/workflows/deploy-production.yml

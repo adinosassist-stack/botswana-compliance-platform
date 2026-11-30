@@ -107,7 +107,7 @@ assert(dockCss.includes('.thebe-ai-quick{')&&dockCss.includes('grid-template-col
 assert(dockCss.includes('V192 interaction polish'),'V192 must ship the interaction-polish contract without replacing V191 geometry ownership');
 assert(runtime.includes('const cleanMultiline=')&&runtime.includes('lastAnswer=cleanMultiline('),'V192 must preserve multiline answer formatting instead of flattening long responses');
 assert(runtime.includes('function scrollResponseIntoView(force=false)')&&runtime.includes('scrollRegion.scrollTo({top:target'),'V193 must keep response reveal inside the dock scroller while supporting user-respecting follow state');
-assert(runtime.includes('function syncComposerHeight()')&&runtime.includes('input.addEventListener("input",()=>{syncComposerHeight();syncComposerState()})'),'V193 must auto-grow the composer and refresh Send validity on every input');
+assert(runtime.includes('function syncComposerHeight()')&&/input\.addEventListener\("input",\(\)=>\{[^}]*syncComposerHeight\(\);syncComposerState\(\)\}\)/.test(runtime),'V193 must auto-grow the composer and refresh Send validity on every input');
 assert(runtime.includes('function syncBusyControls()')&&runtime.includes('button.disabled=textBusy'),'V192 must disable actionable dock controls while a text request is running');
 assert(dockCss.includes('display:flex!important')&&dockCss.includes('scroll-snap-type:x proximity'),'V192 mobile quick actions must use a compact horizontal command strip');
 assert(dockCss.includes('resize:none')&&dockCss.includes('overflow-y:hidden'),'V192 composer styling must support controlled runtime auto-growth');
@@ -140,5 +140,11 @@ assert(audit.includes('const dockReleaseMatch=productionEntry.match(/const THEBE
 assert(!audit.includes('[0-9]{8}[a-z]'),'launch audit must not regress to the obsolete date-plus-letter token parser');
 assert(fullUser.includes("/^[0-9]{8}[A-Za-z0-9._-]{1,48}$/"),'full-user synthetic must accept the bounded cache-safe dock release token format');
 assert(!fullUser.includes("/^\\d{8}[a-z]$/"),'full-user synthetic must not regress to the obsolete date-plus-letter dock token parser');
+assert(fullUser.includes("const audio=document.querySelector('#thebeAiDock .thebe-ai-conversation-voice')"),'production lifecycle must inspect the current unified composer voice button');
+assert(fullUser.includes("publicDock.audioCount===1&&publicDock.legacyAudioCount===0"),'production lifecycle must reject duplicate voice controls');
+assert(fullUser.includes("publicDock.audioLabel==='Start voice conversation with Thebe'"),'production lifecycle must require the current accessible voice label');
+assert(fullUser.includes("publicVoice.isHidden()&&await publicSend.isVisible()")&&fullUser.includes("publicVoice.isVisible()&&await publicSend.isHidden()"),'production lifecycle must verify typing and clearing switch between voice and Send');
+assert(fullUser.includes("!publicDock.attachVisible&&!publicDock.quickVisible"),'production lifecycle must enforce public upload and suggestion visibility boundaries');
+assert(fullUser.includes("globalThis.ThebeLiveVoice.start({mode:'marketing'})"),'production lifecycle must retain the real marketing voice session test');
 
 console.log('PASS: V163 Thebe dock release identity, cache busting and launch-audit parser are aligned.');

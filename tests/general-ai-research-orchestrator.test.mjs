@@ -95,3 +95,46 @@ test("shared orchestrator refuses high-risk action even when caller claims autho
   assert.equal(result.error,"action_request_not_supported");
   assert.equal(modelCalls,0);
 });
+
+test("blank or malformed model output is unavailable for general answers and research",async()=>{
+  for(const answer of [undefined,""," \n ",{text:"not the provider contract"}]){
+    const model=async()=>answer;
+    const general=await answerGeneralQuestion({question:"Explain photosynthesis",model});
+    assert.deepEqual(general,{ok:false,error:"model_unavailable"});
+    const research=await answerGeneralQuestion({
+      question:"Latest Botswana news",researchEnabled:true,model,
+      search:async()=>[{url:"https://example.org/report",title:"Report",excerpt:"A sufficiently detailed source excerpt describing recent market conditions in Botswana."}]
+    });
+    assert.deepEqual(research,{ok:false,error:"model_unavailable"});
+  }
+});
+
+test("OpenAI research uses one provider call and accepts only returned citations",async()=>{
+  const {createOpenAiResearchProvider}=await import("../cloudflare/src/general-ai-model-provider.js");
+  let calls=0;
+  const nativeResearch=createOpenAiResearchProvider({apiKey:"test",model:"gpt-5",fetchImpl:async(url,options)=>{
+    calls++;
+    assert.equal(url,"https://api.openai.com/v1/responses");
+    const body=JSON.parse(options.body);
+    assert.equal(body.store,false);
+    assert.deepEqual(body.reasoning,{effort:"low"});
+    assert.equal(body.tools[0].type,"web_search");
+    return Response.json({status:"completed",output:[
+      {type:"web_search_call",status:"completed"},
+      {type:"message",role:"assistant",status:"completed",content:[{
+        type:"output_text",text:"See https://example.com/source and https://unverified.example/elsewhere",
+        annotations:[{type:"url_citation",url:"https://example.com/source",title:"Source"}]
+      }]}
+    ]});
+  }});
+  const result=await answerGeneralQuestion({question:"Search the web for the latest news",researchEnabled:true,
+    nativeResearch,model:()=>assert.fail("a second model call would duplicate provider work")});
+  assert.equal(calls,1);
+  assert.equal(result.ok,true);
+  assert.equal(result.verification,"provider_citations");
+  assert.deepEqual(result.citations.map(source=>source.url),["https://example.com/source"]);
+  assert.match(result.answer,/unverified link removed/);
+  const missing=await answerGeneralQuestion({question:"Search the web for the latest news",researchEnabled:true,
+    nativeResearch:async()=>({answer:"Unverified answer",sources:[]}),model:()=>assert.fail("no stale fallback")});
+  assert.equal(missing.error,"research_sources_unavailable");
+});

@@ -122,71 +122,313 @@ body.thebe-voice-active .thebe-delivery-manager-popup{
  }
 }
 
-/* #2778: Tie the notification sheet to the bell. The pair moves up together
-   as the visual viewport shrinks, preserving a clickable 44px bell, a 4px gap,
-   and 104px for the bottom navigation and safe-area on Android. */
+
+/* #2715 / #2778: Agreed mobile notification visual design.
+   Neutral white/blue/charcoal, no gradient; real action buttons, readable
+   inner scroller, separate header and footer and a movable bell/sheet pair. */
+.thebe-delivery-manager-popup{
+ display:flex;flex-direction:column;overflow:hidden;padding:0;
+ box-sizing:border-box;width:min(440px,calc(100vw - 28px));height:auto;
+ background:#fff;color:#192b40;border:1px solid #c6d8ec;
+ border-radius:16px;box-shadow:0 12px 35px #10253c26
+}
+.thebe-delivery-manager-popup[hidden],
+.thebe-delivery-manager-bell[hidden]{display:none!important}
+.thebe-delivery-sheet-header{
+ display:flex;align-items:flex-start;justify-content:space-between;gap:10px;
+ flex:0 0 auto;background:#fff;border-bottom:1px solid #dae6f4;
+ padding:14px 14px 11px;min-width:0
+}
+.thebe-delivery-sheet-heading{min-width:0;flex:1}
+.thebe-delivery-eyebrow{
+ display:block;font-size:10px;letter-spacing:.12em;font-weight:800;
+ color:#2867b6;margin-bottom:4px
+}
+.thebe-delivery-manager-popup .thebe-delivery-sheet-header h2{
+ display:block;position:static;margin:0;padding:0;background:none;
+ font-size:17px;line-height:1.3;font-weight:800;color:#172b44;
+ overflow-wrap:anywhere
+}
+.thebe-delivery-summary{margin:5px 0 0;font-size:13px;line-height:1.5;color:#40566e}
+.thebe-delivery-manager-popup button.thebe-delivery-dismiss{
+ position:static;float:none;flex:0 0 44px;width:44px;height:44px;
+ min-width:44px;min-height:44px;border:1px solid #d5e1f0;
+ border-radius:11px;background:#f3f7fc;color:#24476b;
+ font-size:25px;line-height:1;cursor:pointer
+}
+.thebe-delivery-sheet-list{
+ flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;
+ -webkit-overflow-scrolling:touch;background:#f6f9fd;
+ padding:12px 12px 14px
+}
+.thebe-delivery-manager-popup .thebe-delivery-reminder{
+ display:flex;flex-direction:column;align-items:stretch;
+ margin:0 0 10px;background:#fff;border:1px solid #d8e5f3;
+ border-left:4px solid #2368b4;border-radius:12px;
+ padding:12px;box-shadow:none;color:#203650;overflow-wrap:anywhere
+}
+.thebe-delivery-manager-popup .thebe-delivery-reminder[data-urgent="true"]{
+ background:#fff;border-color:#d8e5f3;border-left-color:#d77b35;color:#203650
+}
+.thebe-delivery-reminder-copy{min-width:0;width:100%}
+.thebe-delivery-manager-popup .thebe-delivery-reminder strong{
+ display:block;color:#172f49;font-size:14px;line-height:1.4;overflow-wrap:anywhere
+}
+.thebe-delivery-manager-popup .thebe-delivery-reminder small{
+ display:block;color:#556a80;font-size:13px;line-height:1.55;
+ margin-top:5px;overflow-wrap:anywhere;white-space:normal
+}
+.thebe-delivery-reminder-actions{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+ width:100%;margin-top:12px
+}
+.thebe-delivery-manager-popup .thebe-delivery-reminder-actions button{
+ width:100%;min-width:0;min-height:44px;margin:0;padding:8px 9px;
+ border-radius:9px;font-size:13px;line-height:1.25;font-weight:750;
+ white-space:normal;cursor:pointer
+}
+.thebe-delivery-manager-popup .thebe-delivery-view-task{
+ background:#17599d;border:1px solid #17599d;color:#fff
+}
+.thebe-delivery-manager-popup .thebe-delivery-mark-read{
+ background:#fff;border:1px solid #a9c5e5;color:#17518d
+}
+.thebe-delivery-manager-popup .thebe-delivery-mark-read[aria-pressed="true"]{
+ background:#eef4fb;border-color:#d4e1f1;color:#475e77
+}
+.thebe-delivery-manager-popup .thebe-delivery-reminder[data-read="true"]{
+ border-left-color:#8ba2ba
+}
+.thebe-delivery-sheet-footer{
+ flex:0 0 auto;border-top:1px solid #dbe6f3;
+ padding:9px 13px 11px;background:#fff;
+ color:#40566e;font-size:12px;line-height:1.5
+}
+#thebeDeliveryActionStatus:not(:empty){display:block;margin-top:5px;color:#205b9c;font-weight:700}
+.thebe-delivery-manager-popup button:focus-visible,
+.thebe-delivery-manager-bell:focus-visible,
+.thebe-delivery-reminder:focus-visible{
+ outline:3px solid #6ba9ed;outline-offset:2px
+}
+.thebe-delivery-manager-bell[data-count="0"]::after{display:none}
 @media(max-width:1000px){
  .thebe-delivery-manager-bell{
-  top:clamp(calc(env(safe-area-inset-top, 0px) + 8px),
-            calc(100vh - 478px),
-            calc(env(safe-area-inset-top, 0px) + 162px));
-  top:clamp(calc(env(safe-area-inset-top, 0px) + 8px),
-            calc(100dvh - 478px),
-            calc(env(safe-area-inset-top, 0px) + 162px));
+  touch-action:none;user-select:none;-webkit-user-select:none;
+  position:fixed;z-index:10001
  }
- .thebe-delivery-manager-popup{
-  top:calc(clamp(calc(env(safe-area-inset-top, 0px) + 8px),
-                 calc(100vh - 478px),
-                 calc(env(safe-area-inset-top, 0px) + 162px)) + 48px);
-  top:calc(clamp(calc(env(safe-area-inset-top, 0px) + 8px),
-                 calc(100dvh - 478px),
-                 calc(env(safe-area-inset-top, 0px) + 162px)) + 48px);
-  bottom:calc(104px + env(safe-area-inset-bottom, 0px));
-  left:10px;right:10px;width:auto;
-  max-height:none;min-height:0;overflow-y:auto;
-  box-sizing:border-box;padding:16px;
-  overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
- }
- .thebe-delivery-manager-popup h2{
-  position:sticky;top:0;z-index:1;
-  background:#fff;padding:8px 44px 12px 0;
-  margin:0 0 8px;font-size:18px;line-height:1.35;
-  overflow-wrap:anywhere;
- }
- .thebe-delivery-manager-popup .thebe-delivery-reminder{
-  min-width:0;overflow-wrap:anywhere;line-height:1.5;
- }
- .thebe-delivery-manager-popup .thebe-delivery-reminder>div{
-  min-width:0;overflow-wrap:anywhere;
- }
- .thebe-delivery-manager-popup .thebe-delivery-reminder small{
-  font-size:14px;line-height:1.5;
- }
- .thebe-delivery-manager-popup button.thebe-delivery-dismiss{
-  position:sticky;top:0;float:right;z-index:2;
-  min-width:44px;min-height:44px;
- }
-}
-
-/* Mobile notification sheet: independent of draggable bell position. */
-@media(max-width:1000px){
  .thebe-delivery-manager-popup{
   position:fixed!important;
-  /* VisualViewport offsets handle Android chrome, zoom and the soft keyboard. */
+  /* Fixed reading area below Android toolbar and above bottom navigation,
+     independent of the movable bell's remembered coordinates. */
+  top:calc(var(--thebe-vv-top, 0px) + env(safe-area-inset-top, 0px) + 12px)!important;
+  bottom:calc(var(--thebe-vv-bottom, 0px) + 104px + env(safe-area-inset-bottom, 0px))!important;
   left:calc(var(--thebe-vv-left, 0px) + 8px)!important;
   right:calc(var(--thebe-vv-right, 0px) + 8px)!important;
   width:auto!important;
-  top:calc(var(--thebe-vv-top, 0px) + env(safe-area-inset-top, 0px) + 12px)!important;
-  bottom:calc(var(--thebe-vv-bottom, 0px) + 104px + env(safe-area-inset-bottom, 0px))!important;
   max-height:none!important;min-height:0!important;
-  overflow-y:auto!important;overscroll-behavior:contain;
-  -webkit-overflow-scrolling:touch;
-  z-index:9999;
+  padding:0!important;overflow:hidden!important;
+  z-index:9999
  }
- .thebe-delivery-manager-bell{
-  touch-action:none;user-select:none;-webkit-user-select:none
- }
- /* The sheet takes precedence over a dragged bell. It remains closable and
-    returns focus to the bell instead of leaving two overlapping controls. */
+ /* While reading, hide the bell to prevent overlapping the sheet. Closing
+    returns focus to the bell and restores its saved drag position. */
  .thebe-delivery-manager-bell[aria-expanded="true"]{visibility:hidden}
+}
+@media(max-width:350px){
+ .thebe-delivery-reminder-actions{grid-template-columns:1fr}
+}
+@media(max-height:480px){
+ .thebe-delivery-sheet-header{padding:7px 10px}
+ .thebe-delivery-eyebrow{display:none}
+ .thebe-delivery-manager-popup .thebe-delivery-sheet-header h2{font-size:15px}
+ .thebe-delivery-sheet-footer{display:none}
+ .thebe-delivery-sheet-list{padding:7px 10px}
+}
+
+/* #2715/#2778 final mobile clipping guard.
+   Reading notifications is a foreground mobile sheet: suspend the background
+   bottom rail while it is visible rather than stealing 104px from the visual
+   viewport (which can become very short with Android keyboard/200% zoom).
+   The rail returns automatically on Close/View Task, no navigation data lost. */
+.thebe-delivery-reminder-timing{
+ display:block;color:#245b99;font-size:12px;font-weight:750;
+ line-height:1.4;margin-top:5px;overflow-wrap:anywhere
+}
+@media(max-width:1000px){
+ body.thebe-delivery-sheet-open:not(.mobile-nav-open):not(.thebe-ai-mobile-open):not(.thebe-ai-expanded):not(.thebe-voice-active) .mobilebar,
+ body.thebe-delivery-sheet-open:not(.mobile-nav-open):not(.thebe-ai-mobile-open):not(.thebe-ai-expanded):not(.thebe-voice-active) .mobile-nav-occlusion{
+  opacity:0!important;visibility:hidden!important;pointer-events:none!important
+ }
+ .thebe-delivery-manager-popup{
+  top:calc(var(--thebe-vv-top, 0px) + env(safe-area-inset-top, 0px) + 8px)!important;
+  bottom:calc(var(--thebe-vv-bottom, 0px) + env(safe-area-inset-bottom, 0px) + 8px)!important
+ }
+ .thebe-delivery-manager-popup[data-compact-viewport="true"] .thebe-delivery-sheet-header{
+  padding:7px 10px
+ }
+ .thebe-delivery-manager-popup[data-compact-viewport="true"] .thebe-delivery-eyebrow{
+  display:none
+ }
+ .thebe-delivery-manager-popup[data-compact-viewport="true"] .thebe-delivery-sheet-footer{
+  display:none
+ }
+ .thebe-delivery-manager-popup[data-compact-viewport="true"] .thebe-delivery-sheet-list{
+  padding:7px 9px
+ }
+}
+@media(max-width:250px){
+ .thebe-delivery-reminder-actions{grid-template-columns:minmax(0,1fr)}
+ .thebe-delivery-manager-popup .thebe-delivery-sheet-header h2{font-size:14px}
+ .thebe-delivery-manager-popup .thebe-delivery-reminder{padding:9px}
+}
+
+
+/* #2813: compact notification reading sheet, preserving the approved
+   white header/cards/actions. The foreground modal continues to yield the
+   bottom rail, so neither can cover the other's touch targets. */
+@media(max-width:1000px){
+ .thebe-delivery-manager-popup{
+  display:flex!important;flex-direction:column;
+  height:max-content!important;
+  max-height:min(72dvh,560px,
+   calc(var(--thebe-vv-height, 100dvh) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px))!important;
+  min-height:0!important;
+  top:calc(var(--thebe-vv-top, 0px) + env(safe-area-inset-top, 0px) + 8px)!important;
+  bottom:auto!important;
+  overflow:hidden!important;
+ }
+ .thebe-delivery-manager-popup[hidden]{display:none!important}
+ .thebe-delivery-sheet-header{flex:0 0 auto}
+ .thebe-delivery-sheet-list{flex:0 1 auto;min-height:0;overflow-y:auto}
+ .thebe-delivery-sheet-footer{flex:0 0 auto}
+}
+@media(max-width:1000px) and (max-height:500px){
+ .thebe-delivery-manager-popup{
+  max-height:calc(var(--thebe-vv-height,100dvh) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px)!important
+ }
+}
+@media(max-width:1000px){
+ .thebe-delivery-manager-popup[data-compact-viewport="true"]{
+  max-height:calc(var(--thebe-vv-height,100dvh) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px)!important
+ }
+}
+
+/* #2715: action feedback must stay visible to sighted users and assistive
+   technology on short/zoomed mobile viewports. Only the informational note
+   yields space; the live status never disappears after an action. */
+@media (max-height:480px){
+ .thebe-delivery-manager-popup .thebe-delivery-sheet-footer{
+  display:block!important;flex:0 0 auto;padding:5px 10px;
+  line-height:1.35;font-size:11px;
+ }
+ .thebe-delivery-manager-popup .thebe-delivery-sheet-footer>span:first-child{
+  display:none!important;
+ }
+ .thebe-delivery-manager-popup .thebe-delivery-sheet-footer:has(#thebeDeliveryActionStatus:empty){
+  display:none!important;
+ }
+}
+@media (max-width:1000px){
+ .thebe-delivery-manager-popup[data-compact-viewport="true"] .thebe-delivery-sheet-footer{
+  display:block!important;flex:0 0 auto;padding:5px 10px;
+  line-height:1.35;font-size:11px;
+ }
+ .thebe-delivery-manager-popup[data-compact-viewport="true"] .thebe-delivery-sheet-footer>span:first-child{
+  display:none!important;
+ }
+ .thebe-delivery-manager-popup[data-compact-viewport="true"] .thebe-delivery-sheet-footer:has(#thebeDeliveryActionStatus:empty){
+  display:none!important;
+ }
+}
+
+/* Owner-approved compact notification centre; scoped away from sidebar rules. */
+.thebe-delivery-manager-popup{
+ font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+ border:1px solid #d8dde5;border-radius:16px;box-shadow:0 8px 28px #17233312;
+ color:#20242b
+}
+.thebe-delivery-sheet-header{padding:16px 18px 10px;border-bottom:0;gap:8px}
+.thebe-delivery-manager-popup .thebe-delivery-sheet-header h2{
+ display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:21px;
+ font-weight:750;line-height:1.3;color:#20242b
+}
+.thebe-delivery-count-badge{
+ display:inline-flex;align-items:center;justify-content:center;
+ min-width:26px;min-height:26px;padding:1px 7px;border-radius:20px;
+ background:#075cb9;color:#fff;font-size:14px;line-height:1.4
+}
+.thebe-delivery-summary{margin:4px 0 0;font-size:14px;color:#59616e}
+.thebe-delivery-manager-popup button.thebe-delivery-dismiss{
+ background:#fff;border:0;border-radius:8px;color:#252a33
+}
+.thebe-delivery-filters{
+ display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;
+ flex:0 0 auto;margin:0 18px;border-bottom:1px solid #d8dde5;min-width:0
+}
+.thebe-delivery-filters button{
+ appearance:none;min-height:44px;min-width:44px;padding:8px 4px;
+ background:transparent;border:0;border-bottom:2px solid transparent;
+ font:600 14px/1.3 system-ui,sans-serif;color:#59616e;cursor:pointer
+}
+.thebe-delivery-filters button[aria-pressed="true"]{color:#075cb9;border-bottom-color:#075cb9}
+.thebe-delivery-filters #thebeDeliveryMarkAll{margin-left:auto;color:#075cb9}
+.thebe-delivery-filters #thebeDeliveryMarkAll:disabled{color:#707883;cursor:default}
+.thebe-delivery-sheet-list{background:#fff;padding:4px 18px 8px}
+.thebe-delivery-group{
+ margin:14px 0 0;padding:0;font-size:12px;line-height:1.5;
+ letter-spacing:.05em;text-transform:uppercase;color:#646b76;font-weight:700
+}
+.thebe-delivery-manager-popup .thebe-delivery-reminder,
+.thebe-delivery-manager-popup .thebe-delivery-reminder[data-urgent="true"]{
+ display:block;position:relative;margin:0;padding:14px 0 12px 18px;
+ border:0;border-bottom:1px solid #e0e3e8;border-radius:0;
+ background:#fff;color:#20242b;box-shadow:none
+}
+.thebe-delivery-manager-popup .thebe-delivery-reminder::before{
+ content:"";position:absolute;left:0;top:19px;width:8px;height:8px;
+ border-radius:50%;background:#075cb9
+}
+.thebe-delivery-manager-popup .thebe-delivery-reminder[data-timing="overdue"]::before{background:#c62b32}
+.thebe-delivery-manager-popup .thebe-delivery-reminder[data-timing="today"]::before{background:#a65a0b}
+.thebe-delivery-reminder-copy{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px}
+.thebe-delivery-manager-popup .thebe-delivery-reminder strong{
+ grid-column:1/-1;font-size:15px;line-height:1.45;color:#20242b;font-weight:700
+}
+.thebe-delivery-reminder-timing{grid-column:1;margin:0;font-size:14px;color:#075cb9;line-height:1.5}
+.thebe-delivery-manager-popup [data-timing="overdue"] .thebe-delivery-reminder-timing{color:#b4232c}
+.thebe-delivery-manager-popup [data-timing="today"] .thebe-delivery-reminder-timing{color:#8e4c0a}
+.thebe-delivery-date{grid-column:2;font-size:13px;line-height:1.6;color:#59616e;text-align:right}
+.thebe-delivery-manager-popup .thebe-delivery-reminder small{grid-column:1/-1;margin:0;font-size:13px;color:#646b76}
+.thebe-delivery-reminder-actions{display:flex;flex-wrap:wrap;gap:8px 12px;margin-top:9px;width:100%}
+.thebe-delivery-manager-popup .thebe-delivery-reminder-actions button{
+ width:auto;min-width:0;min-height:44px;padding:9px 14px;
+ border-radius:8px;font-size:14px;line-height:1.3;font-weight:650
+}
+.thebe-delivery-manager-popup .thebe-delivery-view-task{background:#075cb9;border-color:#075cb9;color:#fff}
+.thebe-delivery-manager-popup .thebe-delivery-mark-read,
+.thebe-delivery-manager-popup .thebe-delivery-mark-read[aria-pressed="true"]{background:transparent;border:0;color:#303740}
+.thebe-delivery-manager-popup .thebe-delivery-mark-read:disabled{color:#707883;cursor:default}
+.thebe-delivery-sheet-footer{padding:10px 18px;color:#646b76;font-size:12px;border-top:0}
+.thebe-delivery-empty{font-size:14px;line-height:1.5;color:#59616e;margin:16px 0}
+.thebe-delivery-manager-bell{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+.thebe-delivery-manager-bell:active{cursor:grabbing}
+@media(max-width:350px){
+ .thebe-delivery-sheet-header{padding:12px 12px 8px}
+ .thebe-delivery-filters{margin:0 12px;gap:4px 8px}
+ .thebe-delivery-sheet-list{padding-left:12px;padding-right:12px}
+ .thebe-delivery-manager-popup .thebe-delivery-sheet-header h2{font-size:18px}
+ .thebe-delivery-reminder-copy{grid-template-columns:minmax(0,1fr)}
+ .thebe-delivery-date{grid-column:1;text-align:left}
+ .thebe-delivery-manager-popup .thebe-delivery-reminder-actions button{padding:8px 10px}
+}
+@media(max-height:480px){
+ .thebe-delivery-sheet-header{padding:6px 10px}
+ .thebe-delivery-summary{display:none}
+ .thebe-delivery-filters{margin:0 10px}
+ .thebe-delivery-group{margin-top:6px}
+}
+
+/* #2735: desktop anchoring must retain a bounded scroller on short screens. */
+@media(min-width:1001px){
+ .thebe-delivery-manager-popup{max-height:min(580px,calc(var(--thebe-vv-height,100dvh) - 16px))!important;min-height:0!important;overflow:hidden!important}
+ .thebe-delivery-sheet-list{min-height:0;overflow-y:auto}
 }

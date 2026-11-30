@@ -3,6 +3,7 @@
  * No route is mounted, no network requests, no customer issuance, no storage.
  * The original SHA-pinned two-page contract PDF remains untouched.
  */
+import {prepareDocumentPdf,sharePreparedDocumentPdf} from "./essentials-document-share.mjs";
 import {
  QUOTATION_CUSTOM_DEFAULT_COPY,QUOTATION_CUSTOM_MAX_ITEMS,
  quotationCustomSample,quotationCustomFormatMoney,validateQuotationCustomPage
@@ -71,7 +72,7 @@ const css=[
  ".qcp-terms-warning{color:#ab141a;font-size:11px;font-weight:700}",
  ".qcp-signature{font-size:11px;border-top:1px solid #dfe3e6;padding-top:14px}",
  "@media(max-width:900px){.qcp-shell{grid-template-columns:minmax(0,1fr)}.qcp-sidebar{max-height:none;min-width:0}.qcp-page{min-height:930px;min-width:0;padding:24px 18px 52px;overflow-wrap:anywhere}.qcp-masthead{gap:8px}.qcp-brand{font-size:18px}.qcp-heading{font-size:16px;padding:5px 8px;overflow-wrap:anywhere}.qcp-page table{font-size:9px}.qcp-page th,.qcp-page td{padding:4px;overflow-wrap:anywhere}.qcp-totals{width:60%}.qcp-stage{min-width:0;overflow-x:hidden}}",
- "@media print{@page{size:A4;margin:0}html,body{margin:0!important;padding:0!important;background:#fff!important}.qcp-shell{display:block;padding:0;background:#fff}.qcp-sidebar{display:none!important}.qcp-stage{display:block;overflow:visible}.qcp-page{page-break-after:always;break-after:page;box-shadow:none;margin:0;width:210mm;height:297mm;min-height:0;padding:13mm 13mm 17mm}.qcp-page:last-child{page-break-after:auto;break-after:auto}.qcp-watermark{top:5mm;left:13mm}.qcp-brand img{max-height:26mm}.qcp-page table{font-size:9pt}.qcp-page td{padding:4pt}.qcp-terms{font-size:9pt}}"
+ "@media print{@page{size:A4;margin:0}html,body{margin:0!important;padding:0!important;background:#fff!important}.qcp-shell{display:block;padding:0;background:#fff}.qcp-sidebar{display:none!important}.qcp-stage{display:block;overflow:visible}.qcp-page{font-family:Arial,Helvetica,sans-serif;page-break-after:always;break-after:page;box-shadow:none;margin:0;width:210mm;height:297mm;min-height:0;padding:13mm 13mm 17mm}.qcp-page:last-child{page-break-after:auto;break-after:auto}.qcp-watermark{top:5mm;left:13mm}.qcp-brand img{max-height:26mm}.qcp-page table{font-size:9pt}.qcp-page td{padding:4pt}.qcp-terms{font-size:9pt}}"
 ].join("\n");
 
 const elt=(tag,cls="",text=null)=>{
@@ -127,7 +128,7 @@ function mountFirstValueGuide(sidebar,actions,{basic,itemsSection,termsSection,p
   {label:"1. Enter customer details",action:()=>focusArea(basic,"input")},
   {label:"2. Review items and BWP prices",action:()=>focusArea(itemsSection,"input")},
   {label:"3. Check quotation terms",action:()=>focusArea(termsSection,"textarea")},
-  {label:"4. Review print / PDF options",action:()=>print.focus({preventScroll:true})}
+  {label:"4. Review print / PDF options",action:()=>{print.focus({preventScroll:true});print.scrollIntoView?.({block:"nearest"});}}
  ];
  const buttons=steps.map((entry,index)=>{
   const li=elt("li"),button=elt("button","qcp-guide-button",entry.label);
@@ -147,7 +148,7 @@ function mountFirstValueGuide(sidebar,actions,{basic,itemsSection,termsSection,p
  });
  buttons[0].setAttribute("aria-current","step");
  const invoice=elt("p","qcp-guide-invoice",
-  "Next: invoice. Invoice drafting and issuance are not available from this editor. A quotation PDF does not create an invoice. Use only a separately authorized, server-confirmed invoice workflow.");
+  "A quotation PDF does not create an invoice.");
  guide.append(title,intro,list,feedback,invoice);
  sidebar.insertBefore(guide,actions);
  return Object.freeze({
@@ -175,7 +176,7 @@ function customerReadyBlocker(q){
  return "";
 }
 /** Explicit additional capability required; this does NOT mount automatically. */
-export function mountQuotationCustomizablePage(root,{capability,initial,issuerName,defaultBankAccount,documentMode="preview"}={}){
+export function mountQuotationCustomizablePage(root,{capability,initial,issuerName,defaultBankAccount,documentMode="preview",commercialMode=false}={}){
  if(!root||typeof root.replaceChildren!=="function")throw Error("invalid_quotation_custom_root");
  if(documentMode!=="preview"&&documentMode!=="customer")throw Error("invalid_quotation_document_mode");
  const customerReady=documentMode==="customer";
@@ -191,8 +192,9 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
   return sample;
  };
  const state=initial===undefined?makeSample():JSON.parse(JSON.stringify(initial));
- let checked=validateQuotationCustomPage(state);
+ let checked;try{checked=validateQuotationCustomPage(state)}catch(error){if(!commercialMode)throw error;}
  let logoUrl=null,logoWidth=32,logoX=0,disposed=false,logoRevision=0;
+ let selectedPdf=null,shareRevision=0,shareBusy=false;
  const shell=elt("section","qcp-shell");
  const sidebar=elt("aside","qcp-sidebar"),stage=elt("div","qcp-stage");
  const style=elt("style");style.textContent=css;
@@ -203,7 +205,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
    "Customer-ready print mode. Verify the customer, amounts, account and full terms before sharing. Printing does not send or save a quotation.":
    "PRIVATE PREVIEW ONLY. All wording can be edited. This is not a customer quotation or the approved two-page contract."));
  const status=elt("div","qcp-status",""),actions=elt("div","qcp-actions");status.id="qcp-print-status";status.setAttribute("aria-live","polite");
- const print=elt("button","",customerReady?"Print customer quotation / Save PDF":"Print / Save PDF");print.type="button";print.dataset.primary="";
+ const print=elt("button","",customerReady&&!commercialMode?"Print customer quotation / Save PDF":"Print / Save PDF");print.type="button";print.dataset.primary="";
  const printHelp=details("How to save as PDF on your phone");
  printHelp.content.append(elt("p","qcp-hint","Android Chrome: tap Print / Save PDF, then select Save as PDF in the destination menu. iPhone Safari: tap Print / Save PDF and use the Share / Print options. Some in-app browsers cannot open print dialogs: open this page in Chrome or Safari first. Printing does not save or send a quote to Thebe Desk."));
  const reset=elt("button","","Reset sample");reset.type="button";
@@ -211,13 +213,29 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  const importButton=elt("button","","Import draft JSON");importButton.type="button";
  const importInput=elt("input");importInput.type="file";importInput.accept=".json,application/json";
  importInput.hidden=true;importInput.setAttribute("aria-label","Import quotation draft JSON file");
- actions.append(print,download,importButton,reset,importInput);
+ const choosePdf=elt("button","","Choose saved PDF to share");choosePdf.type="button";
+ const sharePdf=elt("button","","Share selected PDF (WhatsApp)");sharePdf.type="button";sharePdf.disabled=true;
+ const pdfInput=elt("input");pdfInput.type="file";pdfInput.accept=".pdf,application/pdf";pdfInput.hidden=true;
+ pdfInput.setAttribute("aria-label","Choose the quotation PDF saved on this device");
+ const draftTools=details("Draft tools");
+ const draftActions=elt("div","qcp-actions");
+ draftActions.append(download,importButton,reset,importInput);
+ draftTools.content.append(draftActions);
+ actions.append(print);
+ if(customerReady&&!commercialMode){
+  actions.append(choosePdf,sharePdf,pdfInput);
+  printHelp.content.append(elt("p","qcp-hint","After saving the quotation as a PDF, choose that exact saved file, verify its contents, and tap Share selected PDF. Choose WhatsApp in the system share sheet. The editor cannot directly retrieve the browser-generated print file."));
+ }
  const basic=details("Quotation and customer details",true);
  for(const [key,name] of [
   ["quoteNumber","Quote number"],["issueDate","Date (YYYY-MM-DD)"],
   ["customerName","Customer name"],["customerPhone","Customer number"],
   ["location","Installation/location"]
- ])basic.content.append(label(name,state[key],v=>{state[key]=v;refresh()}));
+ ]){
+  const field=label(name,state[key],v=>{state[key]=v;refresh()});
+  if(commercialMode&&key==="quoteNumber")field.querySelector("input").readOnly=true;
+  basic.content.append(field);
+ }
  basic.content.append(label("Discount (P)",state.discount,v=>{state.discount=v;refresh()}));
  const itemsSection=details("Items and prices",true);
  const itemsRoot=elt("div","qcp-editor-grid"),add=elt("button","","Add line item");add.type="button";
@@ -301,6 +319,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  offsetField.addEventListener("input",()=>{logoX=Number(offsetField.value);refresh()});
  // Keep primary mobile print actions visible before the long editable document.
  sidebar.append(actions,status,printHelp.element,basic.element,itemsSection.element,copySection.element,termsSection.element,logoSection.element);
+ if(!commercialMode)sidebar.append(draftTools.element);
  const firstValueGuide=mountFirstValueGuide(sidebar,actions,{basic,itemsSection,termsSection,print,customerReady});
  shell.append(sidebar,stage);
  root.replaceChildren(style,shell);
@@ -360,8 +379,9 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
   const payment=elt("div","qcp-pay");payment.append(elt("h3","",c.paymentHeading));
   for(const [lab,val] of [
    [c.paymentMethodLabel,c.paymentMethod],[c.bankLabel,c.bankName],
-   [c.bankBranchLabel,c.bankBranch],[c.bankAccountLabel,c.bankAccount||"—"]
-  ])line(payment,lab+": "+val);
+   [c.bankBranchLabel,c.bankBranch],[c.bankAccountLabel,c.bankAccount||"—"],
+   ["Account holder",c.bankAccountHolder],["Branch code",c.bankBranchCode],["Payment reference",c.bankPaymentReference]
+  ]){if(val)line(payment,lab+": "+val);}
   first.append(payment,elt("p","qcp-note",c.note));
   const footer=elt("footer","qcp-page-footer");
   footer.append(elt("div","",c.footerLocations),
@@ -378,6 +398,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  }
  function refresh(){
   if(disposed)return;
+  shareRevision++;selectedPdf=null;sharePdf.disabled=true;
   try{
    checked=validateQuotationCustomPage(state);
    renderPreview();download.disabled=false;
@@ -394,7 +415,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
     "Preview only: terms have not been loaded; not suitable for customer issue.");
   }catch(error){
    print.disabled=false;download.disabled=true;
-   status.textContent="Fix the fields: "+String(error?.message||"invalid draft");
+   status.textContent=commercialMode?"Complete the customer name, phone, location, date and valid item amounts.":"Fix the fields: "+String(error?.message||"invalid draft");
    firstValueGuide.update({error:true});
    return;
   }
@@ -427,6 +448,44 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
    // Keep the browser call in the direct click gesture; no async rendering or fake PDF success.
    window.print();
   }catch(error){status.textContent="Cannot print: "+String(error?.message||"invalid draft");status.focus({preventScroll:true});}
+ });
+ choosePdf.addEventListener("click",()=>{
+  if(disposed||!customerReady||shareBusy)return;
+  try{
+   const blocker=customerReadyBlocker(validateQuotationCustomPage(state));
+   if(blocker){status.textContent="Cannot share yet: "+blocker;return}
+   pdfInput.click();
+  }catch{status.textContent="Correct the quotation fields before sharing."}
+ });
+ pdfInput.addEventListener("change",async()=>{
+  const original=pdfInput.files?.[0];pdfInput.value="";
+  if(disposed||!customerReady||!original)return;
+  const revision=++shareRevision;
+  selectedPdf=null;sharePdf.disabled=true;
+  try{
+   const name=String(original.name||"quotation.pdf").replace(/\.pdf$/i,"").replace(/[^a-zA-Z0-9_-]/g,"_").slice(0,80)||"quotation";
+   const file=await prepareDocumentPdf({blob:original,filename:name+".pdf"});
+   if(disposed||revision!==shareRevision)return;
+   selectedPdf=file;sharePdf.disabled=!file||shareBusy;
+   status.textContent=file?"Selected "+file.name+". Verify this is the correct saved quotation before sharing.":"File sharing is unavailable in this browser. Attach your saved PDF from WhatsApp.";
+  }catch{if(!disposed&&revision===shareRevision)status.textContent="Select a valid PDF saved on this device (maximum 20 MB)."}
+ });
+ sharePdf.addEventListener("click",async()=>{
+  if(disposed||shareBusy||!customerReady||!selectedPdf)return;
+  const file=selectedPdf;
+  shareBusy=true;sharePdf.disabled=true;
+  try{
+   const blocker=customerReadyBlocker(validateQuotationCustomPage(state));
+   if(blocker){status.textContent="Cannot share yet: "+blocker;return}
+   const result=await sharePreparedDocumentPdf({navigatorApi:globalThis.navigator,file,message:{title:"Quotation",text:"Review the selected quotation PDF."}});
+   if(!disposed&&selectedPdf===file)status.textContent=result.shared?
+    "Share sheet completed. Confirm the PDF attachment in WhatsApp; delivery is not verified.":
+    "Native file sharing is unavailable. Attach your saved PDF directly from WhatsApp.";
+  }catch(error){
+   if(!disposed&&selectedPdf===file)status.textContent=error?.name==="AbortError"?
+    "Sharing cancelled. You can share the selected PDF again.":
+    "Unable to share. Attach the saved PDF directly from WhatsApp.";
+  }finally{shareBusy=false;if(!disposed)sharePdf.disabled=!selectedPdf}
  });
  importButton.addEventListener("click",()=>{if(!disposed)importInput.click()});
  importInput.addEventListener("change",async()=>{
@@ -482,8 +541,9 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
   drawItemInputs();refresh();
  });
  drawItemInputs();refresh();
+ if(commercialMode){sidebar.querySelector(".qcp-first-value-guide")?.remove();}
  return Object.freeze({
   getDraft(){if(disposed)throw Error("quotation_custom_preview_disposed");return JSON.parse(JSON.stringify(state));},
-  destroy(){disposed=true;logoRevision++;if(logoUrl)URL.revokeObjectURL(logoUrl);root.replaceChildren();}
+  destroy(){disposed=true;shareRevision++;selectedPdf=null;logoRevision++;if(logoUrl)URL.revokeObjectURL(logoUrl);root.replaceChildren();}
  });
 }

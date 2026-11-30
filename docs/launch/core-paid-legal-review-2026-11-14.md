@@ -1,3 +1,5 @@
+> **Historical draft — identity proposal superseded.** On 24 November the owner approved the Mothusi Banabotlhe trading-as-Thebe-Desk operator sentence, published via #2847 / Release 666. Do not use the Lovely Stones operator proposal below as current authority. See [current paid-launch decisions](paid-launch-decisions-20261129.md). All unapproved policies remain drafts.
+
 # Thebe Desk — Botswana Core Paid Launch Legal Review Pack
 
 **Status: DRAFT / NOT LEGALLY APPROVED / NOT FOR PUBLICATION**  

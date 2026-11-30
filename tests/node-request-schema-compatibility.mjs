@@ -2,19 +2,21 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {z} from 'zod';
+import {REGISTRATION_LEGAL_VERSION} from '../shared/registration-legal-acceptance.js';
+const legalAcceptance={version:REGISTRATION_LEGAL_VERSION,accepted:true};
 
 // Exercise the actual route schemas without starting a server or connecting to a database.
 const source=fs.readFileSync(new URL('../server/server.js',import.meta.url),'utf8');
 const start=source.indexOf('const emailSchema=');
 const end=source.indexOf('const allowedTypes=',start);
 assert.ok(start>=0&&end>start,'request schema block must be present');
-const schemas=vm.runInNewContext(`${source.slice(start,end)};({authSchema,registerSchema,resetCompleteSchema,stateSchema,auditSchema,evidenceSchema,evidenceCompleteSchema,scanResultSchema})`,{z});
+const schemas=vm.runInNewContext(`${source.slice(start,end)};({authSchema,registerSchema,resetCompleteSchema,stateSchema,auditSchema,evidenceSchema,evidenceCompleteSchema,scanResultSchema})`,{z,REGISTRATION_LEGAL_VERSION});
 const password='Compatibility-Password-123!';
 assert.equal(schemas.authSchema.parse({email:'Owner@Example.com',password}).email,'owner@example.com');
 assert.equal(schemas.authSchema.safeParse({email:'invalid',password}).success,false);
 assert.equal(schemas.authSchema.safeParse({email:'owner@example.com',password:'short'}).success,false);
-assert.equal(schemas.registerSchema.parse({email:'owner@example.com',password,companyName:'  Lovely  '}).companyName,'Lovely');
-assert.equal(schemas.registerSchema.parse({email:'owner@example.com',password,companyName:'Lovely'}).plan,'business');
+assert.equal(schemas.registerSchema.parse({email:'owner@example.com',password,legalAcceptance,companyName:'  Lovely  '}).companyName,'Lovely');
+assert.equal(schemas.registerSchema.parse({email:'owner@example.com',password,legalAcceptance,companyName:'Lovely'}).plan,'business');
 assert.equal(schemas.resetCompleteSchema.safeParse({token:'a'.repeat(43),password}).success,true);
 assert.equal(schemas.resetCompleteSchema.safeParse({token:'short',password}).success,false);
 const state={activeCompanyId:'lovely',companies:[{id:'lovely',profile:{name:'Lovely'}}],audit:[],flag:true,nullable:null};

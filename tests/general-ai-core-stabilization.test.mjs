@@ -7,9 +7,9 @@ const production=read("cloudflare/wrangler.toml");
 const staging=read("cloudflare/wrangler.general-ai-staging.toml");
 const lines=text=>text.split(/\r?\n/);
 
-test("production General AI and research stay disabled until protected live qualification",()=>{
+test("production preserves the independently approved General AI activation",()=>{
  for(const key of ["THEBE_GENERAL_AI_ENABLED","THEBE_GENERAL_AI_RESEARCH_ENABLED"]){
-  assert.ok(lines(production).includes(key+' = "false"'),key);
+  assert.ok(lines(production).includes(key+' = "true"'),key);
  }
 });
 test("isolated General AI staging has no public routes or production data bindings",()=>{

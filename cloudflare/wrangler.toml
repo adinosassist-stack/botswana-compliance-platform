@@ -14,14 +14,20 @@ required = ["SESSION_SECRET", "AUDIT_INTEGRITY_SECRET", "OPERATIONS_SECRET", "AU
 
 [vars]
 THEBE_QUOTATION_PREVIEW_TENANT_ID = "REPLACE_WITH_THEBE_QUOTATION_PREVIEW_TENANT_ID"
-# Employee cash reporting and review is inert until isolated D1 and protected approval.
 THEBE_COMPANY_LOGO_ENABLED = "false"  # #2672; requires private R2 + approved migration
-THEBE_EMPLOYEE_CASH_ENABLED = "false"
+# Staff portal and Employee Cash require the reviewed production schema.
+THEBE_STAFF_PORTAL_ENABLED = "true"
+THEBE_EMPLOYEE_CASH_ENABLED = "true"
 # Corporate asset storage and rollout require separate qualification.
 THEBE_CORPORATE_ASSETS_ENABLED = "false"
-# General AI remains disabled until staging/provider qualification and reviewed rollout.
-THEBE_GENERAL_AI_ENABLED = "false"
-THEBE_GENERAL_AI_RESEARCH_ENABLED = "false"
+# Preserve the independently approved Release 685 General AI activation.
+THEBE_GENERAL_AI_ENABLED = "true"
+THEBE_GENERAL_AI_RESEARCH_ENABLED = "true"
+# Shared chat/research cap; voice is excluded.
+THEBE_GENERAL_AI_SHARED_BUDGET_ENABLED = "true"
+THEBE_GENERAL_AI_MONTHLY_BUDGET_MICRO_USD = "10000000"
+THEBE_GENERAL_AI_MODEL = "gpt-4.1-mini-2025-04-14"
+THEBE_GENERAL_AI_RESEARCH_PROVIDER = "openai"
 # Core-first freeze: no advanced AI exports or POP ingestion on production.
 THEBE_AI_EXPORTS_ENABLED = "false"
 POP_UPLOAD_STAGING_ENABLED = "false"
@@ -197,4 +203,13 @@ namespace_id = "78212150"
 
   [ratelimits.simple]
   limit = 30
+  period = 60
+
+# Dedicated General AI request throttle; shared D1 ledger enforces money globally.
+[[ratelimits]]
+name = "GENERAL_AI_RATE_LIMITER"
+namespace_id = "78212735"
+
+  [ratelimits.simple]
+  limit = 6
   period = 60

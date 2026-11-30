@@ -62,15 +62,23 @@ try{
  await page.setViewportSize({width:1440,height:960});
  if(process.env.THEBE_SCREENSHOT_DIR){fs.mkdirSync(process.env.THEBE_SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.THEBE_SCREENSHOT_DIR,'dock-desktop.png')})}
  await page.getByRole('button',{name:'Expand Thebe panel',exact:true}).click();
- const expandedDockWidths=new Map([[1440,634],[1200,528],[1199,324],[1024,324]]);
- for(const [width,expectedDockWidth] of expandedDockWidths){
+ for(const width of [1440,1200,1199,1024]){
   await page.setViewportSize({width,height:960});
-  await page.waitForFunction(expected=>Math.abs(document.getElementById('thebeAiDock').getBoundingClientRect().width-expected)<=1,expectedDockWidth);
-  const geometry=await page.evaluate(()=>{const d=document.getElementById('thebeAiDock').getBoundingClientRect(),m=document.getElementById('mainContent').getBoundingClientRect();return {dock:{left:d.left,right:d.right,width:d.width},main:{left:m.left,right:m.right}}});
-  assert(Math.abs(geometry.dock.width-expectedDockWidth)<=1,`unexpected expanded dock width at ${width}: expected ${expectedDockWidth}, got ${geometry.dock.width}`);
-  assert(geometry.main.right<=geometry.dock.left,`expanded dock overlaps business content at ${width}: ${JSON.stringify(geometry)}`);
+  await page.waitForFunction(()=>{
+   const bounds=document.getElementById('thebeAiDock').getBoundingClientRect();
+   return Math.abs(bounds.width-innerWidth)<=1&&Math.abs(bounds.height-innerHeight)<=1;
+  });
+  assert.equal(await page.evaluate(()=>document.body.classList.contains('thebe-ai-dock-open')),false,
+   'fullscreen does not reserve a workspace rail');
  }
  await page.setViewportSize({width:1440,height:960});
+ await page.getByRole('button',{name:'Minimise Thebe dock',exact:true}).click();
+ await page.locator('#thebeAiDockPill .thebe-ai-pill-open').click();
+ await page.waitForFunction(()=>{
+  const dock=document.getElementById('thebeAiDock').getBoundingClientRect();
+  const main=document.getElementById('mainContent').getBoundingClientRect();
+  return Math.abs(dock.width-547)<=1&&main.right<=dock.left;
+ });
  // Business dialogs must own the interaction layer above the assistant.
  await page.evaluate(()=>{
   const modal=document.createElement('div');modal.className='modal open';modal.id='testBusinessModal';
@@ -83,12 +91,14 @@ try{
  // Controlled status boundary: no live service or real microphone access.
  await page.evaluate(()=>{window.mediaRequests=0;window.apiJson=()=>new Promise(resolve=>window.resolveVoiceGate=resolve);navigator.mediaDevices.getUserMedia=async()=>{window.mediaRequests++;throw Error('unexpected microphone acquisition')}});
  await page.locator('.thebe-ai-orb-button').click();
- const screen=page.locator('#thebeVoiceScreen');assert(await screen.isVisible(),'voice activation opens dedicated screen');
+ const screen=page.locator('#thebeVoiceScreen');
+ const endVoice=page.getByRole('button',{name:'End voice conversation'});
+ await endVoice.waitFor({state:'visible'});
+ assert(await screen.isHidden(),'healthy immersive voice hides the fallback controller');
  if(process.env.THEBE_SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.THEBE_SCREENSHOT_DIR,'voice-fullscreen.png')});
- const rect=await screen.boundingBox();assert(rect.width<250&&rect.height<400,'voice remains a compact floating orb');
  assert(await page.locator('#thebeAiDockInput').isEditable(),'voice must not block the dock composer');
- await page.locator('.thebe-voice-float-toggle').click();
- await page.locator('.thebe-voice-exit').click();assert(!(await screen.isVisible()),'end voice closes floating controller');
+ await endVoice.click();
+ assert.equal(await screen.evaluate(el=>el.open),false,'end voice closes the voice session');
  await page.evaluate(()=>window.resolveVoiceGate({sessionCreationAllowed:true}));
  await page.waitForTimeout(30);assert.equal(await page.evaluate(()=>window.mediaRequests),0,'cancelled connection cannot acquire microphone');
  await page.evaluate(()=>{
@@ -104,21 +114,33 @@ try{
  await page.waitForFunction(()=>!document.body.classList.contains('thebe-ai-dock-open')&&getComputedStyle(document.getElementById('mainContent')).visibility!=='hidden');
  assert(!(await page.locator('#thebeAiDock').isVisible()),'desktop rail collapses on entering wide mobile');
  assert(await page.locator('#thebeAiDockPill').isVisible(),'mobile launcher is available after breakpoint transition');
- await page.locator('#thebeAiDockPill').click();
+ await page.locator('#thebeAiDockPill .thebe-ai-pill-open').click();
+ await page.waitForFunction(()=>document.getElementById('thebeAiDock').dataset.expanded==='true');
+ assert(!(await page.locator('#thebeAiDockInput').evaluate(el=>el===document.activeElement)),'mobile Aura entry does not focus the keyboard');
  await page.setViewportSize({width:390,height:844});
  assert(await page.locator('#thebeAiDock').isVisible(),'explicit mobile conversation survives mobile resize');
  await page.evaluate(()=>window.ThebeAiDock.close());
  await page.waitForFunction(()=>getComputedStyle(document.getElementById('mainContent')).visibility!=='hidden');
  await page.setViewportSize({width:1024,height:844});
+ await page.waitForFunction(()=>window.ThebeAiDock.state().mobile===false);
  assert(!(await page.locator('#thebeAiDock').isVisible()),'an explicit close remains honored at desktop width');
  await page.locator('#thebeAiDockPill').click();
  await page.locator('#thebeAiDock').waitFor({state:'visible'});
  assert(await page.locator('#thebeAiDock').isVisible(),'the desktop launcher explicitly restores the conversation');
  await page.setViewportSize({width:1023,height:844});
- await page.waitForFunction(()=>!document.body.classList.contains('thebe-ai-dock-open')&&getComputedStyle(document.getElementById('mainContent')).visibility!=='hidden');
+ // Fullscreen already leaves the workspace visible before the resize event.
+ // Wait for the dock's collapse too, so that pre-resize state cannot pass early.
+ await page.waitForFunction(()=>document.getElementById('thebeAiDock').hidden&&!document.body.classList.contains('thebe-ai-dock-open')&&getComputedStyle(document.getElementById('mainContent')).visibility!=='hidden');
  assert(!(await page.locator('#thebeAiDock').isVisible()),'each desktop-to-mobile crossing restores workspace visibility');
  await page.setViewportSize({width:390,height:844});await page.evaluate(()=>window.ThebeAiDock.close());
- await page.locator('#thebeAiDockPill').click();assert(await page.locator('#thebeAiDock').isVisible(),'mobile launcher opens compact conversation');
+ await page.locator('#thebeAiDockPill .thebe-ai-pill-open').click();
+ await page.waitForFunction(()=>document.getElementById('thebeAiDock').dataset.expanded==='true');
+ assert(await page.locator('#thebeAiDock').isVisible(),'mobile launcher opens Aura conversation');
+ assert(!(await page.getByRole('button',{name:'Restore Thebe panel',exact:true}).isVisible()),'Aura omits the redundant restore control in the production stylesheet cascade');
+ for(const selector of ['.thebe-ai-clear','.thebe-ai-minimize']){
+  const r=await page.locator(selector).boundingBox();
+  assert(r&&r.width>=44&&r.height>=44&&r.x>=0&&r.x+r.width<=390,'Aura header controls remain accessible in the production stylesheet cascade');
+ }
  await page.getByRole('button',{name:'Minimise Thebe dock'}).click();assert(!(await page.locator('#thebeAiDock').isVisible()),'mobile conversation closes');
  await page.setViewportSize({width:1440,height:960});await page.goto('http://localhost/public-page');await page.waitForSelector('#thebeAiDock');
  const publicGeometry=await page.evaluate(()=>{const m=document.querySelector('#marketingGate main'),d=document.getElementById('thebeAiDock').getBoundingClientRect();return {padding:Number.parseFloat(getComputedStyle(m).paddingRight),mainRight:m.getBoundingClientRect().right,dockLeft:d.left}});

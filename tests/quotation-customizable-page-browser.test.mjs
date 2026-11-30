@@ -14,6 +14,7 @@ if(!prefix)throw Error("quotation_browser_acceptance_requires_isolated_engine");
 const {chromium}=createRequire(join(prefix,"custom-browser-test.cjs"))("playwright");
 const root=resolve(process.cwd());
 const allowed=new Set([
+ "/public/js/essentials-document-share.mjs",
  "/public/js/quotation-customizable-page.mjs",
  "/public/js/quotation-customizable-page-model.mjs"
 ]);
@@ -22,10 +23,15 @@ const html=String.raw`<!doctype html><html lang="en"><head><meta charset="utf-8"
 <body style="margin:0"><div id="root"></div>
 <script type="module">
 import {mountQuotationCustomizablePage} from "/public/js/quotation-customizable-page.mjs";
+import {quotationCustomSample} from "/public/js/quotation-customizable-page-model.mjs";
 try{
+ const customer=location.hash==="#customer";
+ const initial=quotationCustomSample();
+ if(customer){Object.assign(initial,{quoteNumber:"QT-123",customerName:"Synthetic Customer",customerPhone:"+267 72 123 456"});initial.copy.bankAccount="123456789";}
  window.editor=mountQuotationCustomizablePage(document.getElementById("root"),{
   capability:{enabled:true,authenticated:true,canEditQuotations:true,
-   canCustomizeQuotationPreview:true}
+   canCustomizeQuotationPreview:true,canPrepareCustomerQuotation:customer},
+  ...(customer?{documentMode:"customer",initial}:{})
  });
  window.ready=true;
 }catch(error){window.fixtureError=String(error)}
@@ -46,16 +52,16 @@ test.before(async()=>{
  });
  await new Promise(ok=>server.listen(0,"127.0.0.1",ok));
  url="http://127.0.0.1:"+server.address().port+"/";
- browser=await chromium.launch({headless:true});
+ browser=await chromium.launch({headless:true,...(process.env.QUOTATION_CHROMIUM_EXECUTABLE?{executablePath:process.env.QUOTATION_CHROMIUM_EXECUTABLE}:{}),args:["--no-sandbox"]});
 });
 test.after(async()=>{
  await browser?.close();
  await new Promise(ok=>server?.close(ok));
 });
-async function open(viewport){
+async function open(viewport,customer=false){
  const context=await browser.newContext({viewport});
  const page=await context.newPage();
- await page.goto(url);
+ await page.goto(url+(customer?"#customer":""));
  await page.waitForFunction(()=>window.ready===true||window.fixtureError);
  assert.equal(await page.evaluate(()=>window.fixtureError||null),null);
  return {context,page};
@@ -125,6 +131,8 @@ test("reset restores draft without invalidating the mounted editor handle",async
  try{
   await page.getByLabel("Customer name",{exact:true}).fill("Changed sample");
   assert.equal(await page.evaluate(()=>window.editor.getDraft().customerName),"Changed sample");
+  const draftTools=page.locator("details").filter({has:page.getByText("Draft tools",{exact:true})});
+  if(!await draftTools.evaluate(node=>node.open))await draftTools.locator("summary").click();
   await page.getByRole("button",{name:"Reset sample"}).click();
   assert.equal(await page.evaluate(()=>window.editor.getDraft().customerName),"Sample customer");
   assert.match(await page.locator(".qcp-meta").innerText(),/Sample customer/);
@@ -209,6 +217,8 @@ test("logo chooser accepts a browser PNG preview, rejects corrupt image and neve
   await logoFile.setInputFiles({name:"corrupt.jpg",mimeType:"image/jpeg",buffer:Buffer.alloc(100,42)});
   await page.waitForFunction(()=>document.querySelector(".qcp-status").textContent.includes("could not be opened"));
   assert.equal(await page.locator(".qcp-brand img").count(),2,"Failed replacement must not clear existing preview");
+  const draftTools=page.locator("details").filter({has:page.getByText("Draft tools",{exact:true})});
+  if(!await draftTools.evaluate(node=>node.open))await draftTools.locator("summary").click();
   await page.getByRole("button",{name:"Reset sample"}).click();
   assert.equal(await page.locator(".qcp-brand img").count(),0,"Reset clears local object URL");
  }finally{await context.close()}
@@ -266,7 +276,7 @@ test("first-value guide focuses each quotation editor section without changing t
   await guide.getByRole("button",{name:"4. Review print / PDF options"}).click();
   assert.match(await page.evaluate(()=>document.activeElement?.textContent),/Print \/ Save PDF/);
   assert.deepEqual(await page.evaluate(()=>window.editor.getDraft()),before);
-  assert.match(await guide.innerText(),/Invoice drafting and issuance are not available/);
+  assert.match(await guide.innerText(),/A quotation PDF does not create an invoice/);
  }finally{await context.close()}
 });
 
@@ -296,5 +306,49 @@ test("first-value guidance keeps invalid quotation status separate from server s
   assert.match(await guide.locator("#qcp-first-value-status").innerText(),/Fix the invalid fields/);
   assert.match(await guide.innerText(),/Nothing was saved|No record was saved/);
   assert.equal(await guide.getByRole("button",{name:"4. Review print / PDF options"}).getAttribute("aria-current"),null);
+ }finally{await context.close()}
+});
+
+
+test("customer quotation mobile share uses selected PDF bytes and invalidates after edits",async()=>{
+ const {context,page}=await open({width:390,height:844},true);
+ try{
+  await page.evaluate(()=>{
+   window.sharePayloads=[];
+   Object.defineProperty(navigator,"canShare",{configurable:true,value:p=>p.files?.length===1});
+   Object.defineProperty(navigator,"share",{configurable:true,value:async p=>{
+    window.sharePayloads.push({name:p.files[0].name,type:p.files[0].type,bytes:await p.files[0].text(),keys:Object.keys(p)});
+   }});
+  });
+  const share=page.getByRole("button",{name:"Share selected PDF (WhatsApp)",exact:true});
+  const input=page.locator('input[aria-label="Choose the quotation PDF saved on this device"]');
+  assert.equal(await share.isEnabled(),false);
+  await input.setInputFiles({name:"invalid.pdf",mimeType:"application/pdf",buffer:Buffer.from("not a PDF")});
+  await page.waitForFunction(()=>document.querySelector(".qcp-status").textContent.includes("Select a valid PDF"));
+  assert.equal(await share.isEnabled(),false);
+  const bytes="%PDF-1.7\\nSYNTHETIC TEST";
+  await input.setInputFiles({name:"quotation.pdf",mimeType:"application/pdf",buffer:Buffer.from(bytes)});
+  await page.waitForFunction(()=>document.querySelector(".qcp-status").textContent.includes("Selected quotation.pdf"));
+  assert.equal(await share.isEnabled(),true);
+  await share.click();
+  await page.waitForFunction(()=>window.sharePayloads.length===1);
+  assert.deepEqual(await page.evaluate(()=>window.sharePayloads[0]),{name:"quotation.pdf",type:"application/pdf",bytes,keys:["files"]});
+  await page.getByLabel("Customer name",{exact:true}).fill("Updated synthetic customer");
+  assert.equal(await share.isEnabled(),false);
+ }finally{await context.close()}
+});
+
+test('two-page PDF geometry is independent of the surrounding workspace font',async()=>{
+ const {context,page}=await open({width:1280,height:960});
+ try{
+  await page.addStyleTag({content:'.qcp-shell{font-family:monospace}'});
+  const bytes=await page.pdf({format:'A4',printBackground:true});
+  const {PDFDocument}=createRequire(join(process.env.QUOTATION_PDF_ENGINE_ROOT||root,'quotation-pdf-test.cjs'))('pdf-lib');
+  const pdf=await PDFDocument.load(bytes);
+  assert.equal(pdf.getPageCount(),2,'a wider inherited workspace font must not add a terms page');
+  for(const p of pdf.getPages()){
+   assert.ok(Math.abs(p.getWidth()-595.28)<1.1);
+   assert.ok(Math.abs(p.getHeight()-841.89)<1.1);
+  }
  }finally{await context.close()}
 });

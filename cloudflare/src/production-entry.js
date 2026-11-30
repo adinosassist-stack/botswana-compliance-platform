@@ -1,3 +1,4 @@
+import {handleQuotationCommercialRoute} from "./quotation-commercial-workflow.js";
 import {handleCompanyLogoRoute,companyLogoRoute} from "./company-logo-settings.js";
 import {quotationBrowserPreview} from "./quotation-browser-preview.js";
 import worker from "./worker.js";
@@ -161,9 +162,9 @@ function injectPublicThebeAssets(html){
   let source=String(html||"");
   const lower=source.toLowerCase();
   if(!lower.includes("</head>")||!lower.includes("</body>"))return source;
-  const liveVoiceJsSrc=`/js/thebe-live-voice.js?v=${THEBE_LIVE_VOICE_RELEASE}-dock-recovery-v266-composer-v279`;
+  const liveVoiceJsSrc=`/js/thebe-live-voice.js?v=${THEBE_LIVE_VOICE_RELEASE}-dock-recovery-v266-composer-v279-aura-refinement-v3`;
   const publicApiClientJsSrc=`/js/api-client.js?v=${THEBE_PUBLIC_API_CLIENT_RELEASE}`;
-  const aiDockCssHref=`/assets/thebe-ai-dock.css?v=${THEBE_AI_DOCK_RELEASE}-composer-v279`;
+  const aiDockCssHref=`/assets/thebe-ai-dock.css?v=${THEBE_AI_DOCK_RELEASE}-composer-v279-aura-v1`;
   if(!source.includes("/assets/thebe-ai-dock.css"))source=injectBeforeFinalClosingTag(source,"head",`<link rel="stylesheet" href="${aiDockCssHref}" />\n`);
   if(!source.includes("/js/api-client.js"))source=injectBeforeFinalClosingTag(source,"body",`<script src="${publicApiClientJsSrc}" defer></script>\n`);
   if(!source.includes("/js/thebe-live-voice.js"))source=injectBeforeFinalClosingTag(source,"body",`<script src="${liveVoiceJsSrc}" defer></script>\n`);
@@ -370,9 +371,9 @@ function injectOwnerCommandCentreAssets(html){
   const personalizationJsSrc=`/js/executive-personalization.js?v=${EXECUTIVE_PERSONALIZATION_RELEASE}`;
   const bridgeCssHref=`/assets/business-data-bridge.css?v=${BUSINESS_DATA_BRIDGE_RELEASE}`;
   const bridgeJsSrc=`/js/business-data-bridge.js?v=${BUSINESS_DATA_BRIDGE_RELEASE}`;
-  const liveVoiceJsSrc=`/js/thebe-live-voice.js?v=${THEBE_LIVE_VOICE_RELEASE}-dock-recovery-v266-composer-v279`;
+  const liveVoiceJsSrc=`/js/thebe-live-voice.js?v=${THEBE_LIVE_VOICE_RELEASE}-dock-recovery-v266-composer-v279-aura-refinement-v3`;
   const publicApiClientJsSrc=`/js/api-client.js?v=${THEBE_PUBLIC_API_CLIENT_RELEASE}`;
-  const aiDockCssHref=`/assets/thebe-ai-dock.css?v=${THEBE_AI_DOCK_RELEASE}-composer-v279`;
+  const aiDockCssHref=`/assets/thebe-ai-dock.css?v=${THEBE_AI_DOCK_RELEASE}-composer-v279-aura-v1`;
   const propertyCompactCssHref=PROPERTY_COMPACT_CSS_ASSET;
   const propertyReferenceCssHref=PROPERTY_REFERENCE_CSS_ASSET;
   const propertyVisibilityCssHref=`${PROPERTY_VISIBILITY_CSS_ASSET}?v=20261002-v250`;
@@ -537,6 +538,8 @@ async function fetchWithTurnstileCspRepair(request,env,ctx){
    const companyLogo=await handleCompanyLogoRoute({request:normalizedCompanyLogoRequest(request),
     env,fetchSession:inner=>worker.fetch(inner,env,ctx)});
    if(companyLogo)return companyLogo;
+  const quotationCommercial=await handleQuotationCommercialRoute({request,logicalPath:logicalRequestPath(request),env,fetchSession:inner=>worker.fetch(inner,env,ctx)});
+  if(quotationCommercial)return quotationCommercial;
   const quotationPreview=await quotationBrowserPreview(request,env,inner=>worker.fetch(inner,env,ctx));
   if(quotationPreview)return quotationPreview;
   const agenticResponse=await handleAgenticRequest({
