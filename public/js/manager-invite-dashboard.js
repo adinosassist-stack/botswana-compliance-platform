@@ -30,7 +30,7 @@ function renderReports(){
    if(r.review_note)card.append(node('p','Correction reason: '+r.review_note));
    if(['pending','acknowledged'].includes(state)){
     const note=document.createElement('textarea');note.maxLength=1000;note.rows=2;note.placeholder='Correction reason (required when returning)';note.setAttribute('aria-label','Manager review note');card.append(note);
-    const actions=document.createElement('div'),feedback=node('p','');feedback.setAttribute('role','status');
+    const actions=document.createElement('div'),feedback=node('p','');actions.className='report-actions';feedback.setAttribute('role','status');
     for(const [action,label] of [['acknowledge','Acknowledge'],['approve','Approve'],['return','Request correction']]){
      if(action==='acknowledge'&&state==='acknowledged')continue;
      const button=node('button',label);button.type='button';
