@@ -70,13 +70,13 @@ jobs:
           test "$GITHUB_REF" = refs/heads/main
           test "$GITHUB_SHA" = "$SHA"
           test "$AUTH" = APPROVE_MANAGER_REFRESHED_VERSION_ONLY
-          source=ccda3f0c7ee22bf842d6eebd8d380b647d73ef15
+          source=b4731ab6958fee58d5b8b3f100a39377811e2ca9
           git merge-base --is-ancestor "$source" HEAD
           git diff --exit-code "$source" HEAD -- cloudflare/src/ shared/ cloudflare/migrations/ cloudflare/wrangler.manager-private-browser-staging.toml public/ db/drafts/ package.json package-lock.json
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --tlsv1.2 \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H 'Accept: application/vnd.github+json' \
-            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/15327378582/zip" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/15369410817/zip" \
             --output "$RUNNER_TEMP/manager-reviewed.zip"
       - name: Upload approved isolated Worker version — no deployment
         env:

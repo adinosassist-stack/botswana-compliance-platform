@@ -15,11 +15,11 @@ HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("transport", HERE / "manager-standalone-inert-version-transport.py")
 transport = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(transport)
-ARTIFACT = 15327378582
-SOURCE = "ccda3f0c7ee22bf842d6eebd8d380b647d73ef15"
-ARCHIVE = "8b0478a436af79f2a4c0dc78ae367f66bd04cb9de353a6580f8a102ddab57b59"
-WORKER = "3165567ace84aaebfdd2f109104d61c736d4602898a0312a2b628c3feb91f6ac"
-MANIFEST = "f1980ab94b1d554675d41eaf4231f95a6023c992107c8e6d6251d6051776fbf9"
+ARTIFACT = 15369410817
+SOURCE = "b4731ab6958fee58d5b8b3f100a39377811e2ca9"
+ARCHIVE = "e325362e4e19b53e43f817c09ffc2c9adb22059de10e8a2ef5185bf3c96fea23"
+WORKER = "dd2ced113e54e640218f98662cc577025de55982b51245856c3bfa801f8ee3bd"
+MANIFEST = "fe1767e6a635b896939999997d3f562091cc734b533676c5d0c3f01e88f035c4"
 ACCOUNT = "f585813fa376f7c71c7d4a79254168fa"
 DB = "1a2fc702-2592-491c-9f55-80e032a56dd8"
 WORKER_ID = "a83242df903d4fb7b4ad5ea9e5a1a509"
@@ -68,7 +68,7 @@ def verify_archive(path, target):
         expected[key]="false"
     need(c["vars"]==expected,"Activation or environment flags differ")
     asset_checks=checks(values["ASSETS-SHA256SUMS"])
-    need(len(asset_checks)==288,"Asset count mismatch")
+    need(len(asset_checks)==289,"Asset count mismatch")
     target=Path(target)
     need(not target.exists(),"Preparation directory must be new")
     target.mkdir(parents=True)
@@ -89,7 +89,7 @@ def verify_archive(path, target):
             destination.write_bytes(b)
             seen.add(name)
     need(seen==set(asset_checks),"Missing asset")
-    manifest=transport.offline.immutable.build_manifest(target/"public",expected_count=288)
+    manifest=transport.offline.immutable.build_manifest(target/"public",expected_count=289)
     need(transport._hash_manifest(manifest)==MANIFEST,"Cloudflare asset manifest digest mismatch")
     (target/"worker.js").write_bytes(values["bundle/worker.js"])
     return c,manifest
