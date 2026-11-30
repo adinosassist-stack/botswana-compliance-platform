@@ -31,6 +31,13 @@ ZONE_ROOT="/zones/"+ZONE
 READS={ROOT+"/d1/database/"+p.DB,ROOT+"/access/apps",ROOT+"/access/policies",ROOT+"/access/organizations",ROOT+"/access/identity_providers",ROOT+"/workers/domains",SCRIPT+"/deployments",SCRIPT+"/subdomain",VERSIONS,ZONE_ROOT,ZONE_ROOT+"/workers/routes",ZONE_ROOT+"/dns_records"}
 WRITES={SCRIPT+"/assets-upload-session",ROOT+"/workers/assets/upload?base64=true",VERSIONS+"?deploy=false"}
 
+STAGE="startup"
+def checkpoint(stage):
+    global STAGE
+    STAGE=stage
+    # Only internally selected labels and allowlisted resource paths; no secrets or errors.
+    print(json.dumps({"upload_stage":stage}),flush=True)
+
 def need(ok,msg):
     if not ok: raise ValueError(msg)
 
@@ -42,23 +49,28 @@ def authorize(args,env):
     need(bool(re.fullmatch(r"[a-f0-9]{40}",args.sha)) and args.owner>0 and args.reviewer>0 and args.owner!=args.reviewer,"Exact SHA and separate approvals required")
     identity={"GITHUB_ACTIONS":"true","GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_REPOSITORY":r.REPO,"GITHUB_REF":"refs/heads/main","GITHUB_SHA":args.sha,"GITHUB_ACTOR":"adinosassist-stack","GITHUB_WORKFLOW_REF":r.REPO+"/"+WORKFLOW+"@refs/heads/main"}
     need(all(env.get(k)==v for k,v in identity.items()),"Owner exact main dispatch required")
+    checkpoint("authorization_current_main")
     need(args.authorization==ACTION and main_sha(env["GH_TOKEN"])==args.sha,"Authorization/main mismatch")
     required=(args.sha,p.SOURCE,str(p.ARTIFACT),p.ARCHIVE,p.WORKER,p.MANIFEST,p.ACCOUNT,p.DB,p.WORKER_ID,p.HOST,STAMP,"ACTIVATION_FLAGS_OFF","NO_DEPLOY")
     for cid,login in [(args.owner,"adinosassist-stack"),(args.reviewer,"thusico")]:
+        checkpoint("authorization_owner_comment" if login=="adinosassist-stack" else "authorization_reviewer_comment")
         c=r._github_comment(env["GH_TOKEN"],cid)
         body=c.get("body","")
         need(c.get("user",{}).get("login")==login and body.splitlines()[0].strip()==ACTION and all(x in body for x in required) and "REQUEST CHANGES" not in body.upper(),"Independent approval mismatch")
 
 class Client:
     def __init__(self,token):
+        checkpoint("credential_presence")
         need(len(token)>=24,"Dedicated isolated credential missing")
         self._token=token
         self._write=r.CloudflareClient(token)
     def request(self,method,path,body=None,**kwargs):
         if method=="POST":
             need(path in WRITES,"Write outside exact isolated upload")
+            checkpoint("write:"+path)
             return self._write.request(method,path,body=body,**kwargs)
         need(method=="GET" and body is None and not kwargs and (path in READS or bool(re.fullmatch(re.escape(VERSIONS)+r"/[0-9a-f-]{36}",path))),"Read outside exact isolated inventory")
+        checkpoint("inventory_read:"+path)
         value=r._read_json(urllib.request.Request(r.API+path,headers={"Authorization":"Bearer "+self._token},method="GET"))
         need(value.get("success") is True,"Inventory read failed")
         # Deny a partial paginated inventory instead of assuming it is complete.
@@ -93,14 +105,19 @@ def upload(client,config,manifest,prepared,verify_current):
     prepared=Path(prepared)
     worker=(prepared/"worker.js").read_bytes()
     need(p.sha(worker)==p.WORKER and t._hash_manifest(manifest)==p.MANIFEST,"Prepared bytes changed")
+    checkpoint("preupload_inventory")
     inventory(client,p.BASELINE)
+    checkpoint("final_current_main")
     verify_current()
+    checkpoint("upload_assets")
     completion=t.upload_asset_buckets(client,manifest,t._assets(manifest,prepared))
     bindings=p.plan(config,manifest)["bindings"]
     version=client.request("POST",VERSIONS+"?deploy=false",body={"main_module":"worker.js","compatibility_date":config["compatibility_date"],"modules":[{"name":"worker.js","content_type":"application/javascript+module","content_base64":base64.b64encode(worker).decode("ascii")}],"bindings":bindings,"assets":{"jwt":completion,"config":{k:config["assets"][k] for k in ("html_handling","not_found_handling","run_worker_first")}}})
     vid=version.get("id","")
     need(bool(re.fullmatch(r"[0-9a-f-]{36}",vid)) and vid not in p.BASELINE,"Unknown version result")
+    checkpoint("postupload_inventory")
     inventory(client,p.BASELINE|{vid})
+    checkpoint("postupload_version")
     detail=client.request("GET",VERSIONS+"/"+vid)
     need(detail.get("id")==vid and detail.get("main_module")=="worker.js" and detail.get("compatibility_date")==config["compatibility_date"] and detail.get("urls")==[] and not detail.get("deployed_on"),"Version readback differs")
     def normalize(b):
@@ -110,7 +127,9 @@ def upload(client,config,manifest,prepared,verify_current):
     return {"status":"REFRESHED_VERSION_UPLOADED_UNDEPLOYED","version_id":vid,"artifact_id":p.ARTIFACT,"source":p.SOURCE,"deployment":False,"ingress":False,"activation":False}
 
 def run(args,env):
+    checkpoint("authorization_identity")
     authorize(args,env)
+    checkpoint("archive_verification")
     config,manifest=p.verify_archive(args.artifact,args.prepare)
     def current():
         need(main_sha(env["GH_TOKEN"])==args.sha,"Main moved")
@@ -125,4 +144,4 @@ if __name__=="__main__":
     try:
         print(json.dumps(run(args,os.environ),sort_keys=True))
     except Exception:
-        raise SystemExit("DENIED or postflight uncertain; inspect isolated inventory; never automatically retry.") from None
+        raise SystemExit("DENIED or postflight uncertain at stage "+STAGE+"; inspect isolated inventory; never automatically retry.") from None
