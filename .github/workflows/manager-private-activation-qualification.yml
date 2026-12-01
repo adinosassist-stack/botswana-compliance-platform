@@ -25,14 +25,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Reject stale or unsafe pinned Manager activation inventory
         run: |
           set -euo pipefail
-          CURRENT_MAIN_SHA="$(git ls-remote https://github.com/adinosassist-stack/botswana-compliance-platform.git refs/heads/main | cut -f1)"
-          test -n "$CURRENT_MAIN_SHA"
+          source=$(python3 -c 'import runpy; print(runpy.run_path("scripts/manager-private-activation-qualification.py")["CANDIDATE_SOURCE_SHA"])')
+          git merge-base --is-ancestor "$source" origin/main
+          git diff --exit-code "$source" origin/main -- cloudflare/src/ shared/ cloudflare/migrations/ cloudflare/wrangler.manager-private-browser-staging.toml public/ db/drafts/ package.json package-lock.json
           python3 scripts/manager-private-activation-qualification.py \
             --snapshot tests/fixtures/manager-private-activation-inventory.json \
-            --current-main "$CURRENT_MAIN_SHA"
+            --current-main "$source"
       - name: Test fail-closed boundaries and separate owner/reviewer scopes
         run: |
           set -euo pipefail

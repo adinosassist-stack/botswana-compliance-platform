@@ -27,7 +27,9 @@ previous = load("manager_protected_lib", "manager-standalone-protected-runner.py
 ACTION = "APPROVE_MANAGER_PRIVATE_DEPLOY_NO_INGRESS"
 ACK = "NO_DNS_OR_ROUTE_CHANGES"
 WORKFLOW = ".github/workflows/manager-private-no-ingress-deploy.yml"
-UPLOAD_RUN = 44932073483
+UPLOAD_RUN = 46753159486
+UPLOAD_MAIN_SHA = "8981ff869631630f7d895a84f51b64a12d2e3615"
+UPLOAD_WORKFLOW = ".github/workflows/manager-refreshed-version-upload.yml"
 ACCOUNT_PATH = "/accounts/" + q.ACCOUNT
 ZONE_PATH = "/zones/" + q.ZONE
 VERSION_PATH = ACCOUNT_PATH + "/workers/workers/" + q.WORKER_ID + "/versions"
@@ -86,7 +88,9 @@ def validate_runtime(env, sha):
          "Protected main moved after dispatch")
     run = github_get(token, "/actions/runs/" + str(UPLOAD_RUN))
     need(run.get("status") == "completed" and run.get("conclusion") == "success"
-         and run.get("head_sha") == q.CANDIDATE_SOURCE_SHA
+         and run.get("head_sha") == UPLOAD_MAIN_SHA
+         and run.get("path") == UPLOAD_WORKFLOW
+         and run.get("event") == "workflow_dispatch"
          and run.get("actor", {}).get("login") == "adinosassist-stack",
          "Immutable candidate upload receipt differs")
 
@@ -194,7 +198,7 @@ def inventory(client):
         },
     }
     try:
-        # Candidate upload SHA is historical provenance, NOT a live main SHA.
+        # Artifact source SHA is historical provenance, NOT a live main SHA.
         q.validate_inventory(snapshot, q.CANDIDATE_SOURCE_SHA)
     except (q.QualificationError, ValueError, TypeError, KeyError):
         raise Denied("Live isolated candidate inventory preflight denied") from None

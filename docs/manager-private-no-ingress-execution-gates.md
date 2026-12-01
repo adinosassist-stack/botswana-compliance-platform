@@ -5,17 +5,18 @@ route, DNS or production change has been authorized by this PR.**
 Tracking: issue #2599.
 
 ## Immutable candidate and isolated account
-- Candidate: `b4c61970-0a0b-4c63-bc37-1b067e215a6d`, uploaded undeployed.
-- Upload evidence: GitHub Actions #44932073483 (attempt 2, success).
-- Source provenance at upload: `96645f46d670c46e05dbad3af1ae846172d32cc1`.
+- Candidate: `89f74c38-6b18-4fa1-947a-a3f9c1defd50`, uploaded undeployed.
+- Upload evidence: GitHub Actions #46753159486 (success).
+- Artifact source: `26249419342a176fe9d59e87bfc81184206460fc`. Upload workflow authority: `8981ff869631630f7d895a84f51b64a12d2e3615`.
+- All Manager flags are off. The inert version has no session-secret binding.
 - Cloudflare account: `f585813fa376f7c71c7d4a79254168fa`.
 - Worker: `bw-manager-invitations-functional-private-staging`;
   ID `a83242df903d4fb7b4ad5ea9e5a1a509`.
 - Test zone: `thebedesk-test.win`; zone `5cf26ad83f8d5a5fb6ef97ce516b932b`.
 - Test host: `manager-staging.thebedesk-test.win`. No ingress authorized.
 - Synthetic D1 `1a2fc702-2592-491c-9f55-80e032a56dd8`, not production.
-- Asset manifest SHA256 `2b06f615812022db4a5d2ace49bce433cb1929d25ebde37228dc88d5325f3f6e`.
-- Worker SHA256 `9a9496e2481a03db0c9f1dcaccc89a450d5048f1bad3523ab6454b240a0bc75e`.
+- Asset manifest SHA256 `e2c95b8c90373c64e267ac40c8097c4b08a854d09f1fcaf75d500b81ee649054`.
+- Worker SHA256 `dd2ced113e54e640218f98662cc577025de55982b51245856c3bfa801f8ee3bd`.
 
 ## Required conditions BEFORE any dispatch
 1. Create and independently verify GitHub protected environment
@@ -32,7 +33,7 @@ Tracking: issue #2599.
    `NO_DNS_OR_ROUTE_CHANGES`, `NO_PUBLIC_INGRESS_OR_PRODUCTION_CHANGES`,
    the exact **current main SHA at time of dispatch**, candidate version,
    Worker and manifest hashes, isolated account, zone, D1, host and the
-   successful upload run ID `44932073483`.
+   successful upload run ID `46753159486`.
 4. Require dedicated review of D1 synthetic-only schema, recovery bookmark,
    Access app exact-host policy, remote token scopes, current route/DNS
    inventory and absence of any other Worker deployments.
