@@ -121,6 +121,32 @@ def approvals(token, owner_id, reviewer_id, sha):
         github_get(token, "/issues/comments/" + str(reviewer_id)), sha)
 
 
+class DeploymentClient(previous.CloudflareClient):
+    """Restrict the protected credential to this deployment and its checks."""
+
+    @staticmethod
+    def _allowed(method, path):
+        if method == "POST":
+            return path == DEPLOY_PATH
+        return method == "GET" and path in {
+            ZONE_PATH,
+            ZONE_PATH + "/workers/routes",
+            ZONE_PATH + "/dns_records",
+            "/zones?account.id=" + q.ACCOUNT,
+            ACCOUNT_PATH + "/workers/workers/" + q.WORKER_ID,
+            VERSION_PATH,
+            VERSION_PATH + "/" + q.CANDIDATE,
+            DEPLOY_PATH,
+            ACCOUNT_PATH + "/workers/scripts/" + q.WORKER_NAME + "/subdomain",
+            ACCOUNT_PATH + "/workers/domains",
+            ACCOUNT_PATH + "/access/apps",
+            ACCOUNT_PATH + "/access/policies",
+            ACCOUNT_PATH + "/access/organizations",
+            ACCOUNT_PATH + "/d1/database/" + q.D1,
+            ACCOUNT_PATH + "/d1/database/" + q.D1 + "/time_travel/bookmark",
+        }
+
+
 def inventory(client):
     """Read LIVE Cloudflare state and never include a session secret in output."""
     get = lambda path: client.request("GET", path)
@@ -256,7 +282,7 @@ def execute(args, env, client_factory=None):
               args.reviewer_comment_id, args.exact_main_sha)
     token = env.get("MANAGER_NO_INGRESS_DEPLOY_CLOUDFLARE_TOKEN", "")
     need(len(token) >= 24, "Dedicated isolated deployment credential missing")
-    client = client_factory(token) if client_factory else previous.CloudflareClient(token)
+    client = client_factory(token) if client_factory else DeploymentClient(token)
     inventory(client)  # ALL read-only gates before first write.
     result = client.request("POST", DEPLOY_PATH, body=payload())  # ONE write.
     return postflight(client, result.get("id") if isinstance(result, dict) else None)
