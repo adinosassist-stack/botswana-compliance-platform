@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {prepareCheckout as checkout} from '../server/commerce-checkout-domain.mjs';
+const fixture=()=>({identity:{tenantId:'t',customerId:'u'},request:{idempotencyKey:'k',cycleId:'c',pointId:'p',lines:[{sku:'rice',quantity:2,unitPrice:1}]},catalogue:[{tenantId:'t',sku:'rice',active:true,priceMinor:1000,variableCostMinor:800}],cycle:{tenantId:'t',cycleId:'c',opensAt:10,closesAt:20},point:{tenantId:'t',pointId:'p',active:true},now:15});
+test('ignores client price and prepares unpaid order',()=>{const o=checkout(fixture());assert.equal(o.revenueMinor,2000);assert.equal(o.status,'pending_payment');assert.equal(o.marginBps,2000);});
+test('rejects closed cycle',()=>{const f=fixture();f.now=20;assert.throws(()=>checkout(f));});
+test('rejects foreign catalogue and point',()=>{let f=fixture();f.catalogue[0].tenantId='x';assert.throws(()=>checkout(f));f=fixture();f.point.tenantId='x';assert.throws(()=>checkout(f));});
+test('rejects margin below floor',()=>{const f=fixture();f.catalogue[0].variableCostMinor=901;assert.throws(()=>checkout(f));});
+test('fingerprint changes with quantity',()=>{const f=fixture(),a=checkout(f);f.request.lines[0].quantity=3;assert.notEqual(a.fingerprint,checkout(f).fingerprint);});
+test('rejects inactive product',()=>{const f=fixture();f.catalogue[0].active=false;assert.throws(()=>checkout(f));});
