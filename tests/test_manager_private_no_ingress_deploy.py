@@ -127,6 +127,34 @@ class ManagerDeploymentTests(unittest.TestCase):
             with self.assertRaises(m.Denied):
                 m.validate_runtime(env, sha)
 
+    def test_real_transport_accepts_only_the_inventory_and_pinned_deployment(self):
+        client = m.DeploymentClient("synthetic-no-access-token")
+        fixture = FakeCloudflare()
+        self.assertFalse(m.previous.CloudflareClient._allowed("GET", m.ZONE_PATH))
+        with patch.object(m.previous, "_read_json") as read_json:
+            def response(request):
+                path = request.full_url.removeprefix(m.previous.API)
+                body = json.loads(request.data) if request.data else None
+                return {"success": True, "result": fixture.request(request.method, path, body)}
+
+            read_json.side_effect = response
+            self.assertTrue(m.inventory(client))
+            result = client.request("POST", m.DEPLOY_PATH, body=m.payload())
+            self.assertEqual(m.postflight(client, result["id"])["version_id"], m.q.CANDIDATE)
+            self.assertEqual(len(fixture.posts), 1)
+
+            for method, path in [
+                ("POST", m.ZONE_PATH + "/dns_records"),
+                ("POST", m.ZONE_PATH + "/workers/routes"),
+                ("POST", m.VERSION_PATH + "?deploy=false"),
+                ("POST", m.ACCOUNT_PATH + "/d1/database/" + m.q.D1 + "/query"),
+                ("GET", m.VERSION_PATH + "/unreviewed"),
+                ("POST", m.ACCOUNT_PATH + "/workers/scripts/production/deployments"),
+            ]:
+                with self.subTest(method=method, path=path):
+                    with self.assertRaises(m.previous.ProtectedRunnerError):
+                        client.request(method, path, body={} if method == "POST" else None)
+
     def test_live_inventory_mock_readonly(self):
         client = FakeCloudflare()
         self.assertTrue(m.inventory(client))
