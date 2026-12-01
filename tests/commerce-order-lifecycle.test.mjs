@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {nextOrderStatus as next} from '../server/commerce-order-lifecycle.mjs';
+const order={tenantId:'t',orderId:'o',pointId:'g',status:'pending_payment',totalMinor:1000};
+const scope={tenantId:'t',pointId:'g'};
+const event={tenantId:'t',orderId:'o',type:'confirm_payment',verified:true,evidenceId:'p',currency:'BWP',amountMinor:1000};
+test('verified exact payment advances order',()=>assert.equal(next(order,event,scope),'paid'));
+test('rejects unverified or incorrect payment',()=>{assert.throws(()=>next(order,{...event,verified:false},scope));assert.throws(()=>next(order,{...event,amountMinor:999},scope));});
+test('unpaid orders cannot pack',()=>assert.throws(()=>next(order,{...event,type:'start_packing'},scope)));
+test('collection requires matching point and evidence',()=>{const ready={...order,status:'ready'},e={...event,type:'confirm_collection'};assert.equal(next(ready,e,scope),'collected');assert.throws(()=>next(ready,e,{...scope,pointId:'x'}));assert.throws(()=>next(ready,{...e,verified:false},scope));});
+test('terminal orders cannot collect again',()=>assert.throws(()=>next({...order,status:'collected'},{...event,type:'confirm_collection'},scope)));
+test('rejects foreign tenant and order',()=>{assert.throws(()=>next(order,event,{...scope,tenantId:'x'}));assert.throws(()=>next(order,{...event,orderId:'x'},scope));});
