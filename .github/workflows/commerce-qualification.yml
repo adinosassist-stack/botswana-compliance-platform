@@ -1,0 +1,20 @@
+name: Commerce offline qualification
+on:
+  pull_request:
+    paths:
+      - 'server/commerce-*.mjs'
+      - 'tests/commerce-*.test.mjs'
+      - 'db/drafts/commerce-*.sql'
+      - '.github/workflows/commerce-qualification.yml'
+permissions:
+  contents: read
+jobs:
+  domain-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Run Commerce tests
+        run: node --test tests/commerce-*.test.mjs
