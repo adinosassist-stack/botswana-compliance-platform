@@ -17,6 +17,10 @@
       {
         "id": "cc509d3c-75d4-450a-acb1-e2ecdcb245d7",
         "deployed_on": null
+      },
+      {
+        "id": "89f74c38-6b18-4fa1-947a-a3f9c1defd50",
+        "deployed_on": null
       }
     ],
     "deployments": [],
@@ -65,10 +69,10 @@
   "d1": {
     "uuid": "1a2fc702-2592-491c-9f55-80e032a56dd8",
     "name": "bw-manager-invitations-synthetic-staging",
-    "num_tables": 13
+    "num_tables": 14
   },
   "candidate": {
-    "id": "b4c61970-0a0b-4c63-bc37-1b067e215a6d",
+    "id": "89f74c38-6b18-4fa1-947a-a3f9c1defd50",
     "deployed_on": null,
     "urls": [],
     "bindings": [
@@ -99,22 +103,22 @@
       {
         "type": "plain_text",
         "name": "MANAGER_ACCESS_REQUESTS_ENABLED",
-        "text": "true"
+        "text": "false"
       },
       {
         "type": "plain_text",
         "name": "MANAGER_INVITATIONS_ACCESS_READY",
-        "text": "true"
+        "text": "false"
       },
       {
         "type": "plain_text",
         "name": "MANAGER_INVITATIONS_PRIVATE_STAGING_ENABLED",
-        "text": "true"
+        "text": "false"
       },
       {
         "type": "plain_text",
         "name": "MANAGER_INVITATIONS_SCHEMA_READY",
-        "text": "true"
+        "text": "false"
       },
       {
         "type": "plain_text",
@@ -140,10 +144,6 @@
         "type": "plain_text",
         "name": "REGISTRATION_MODE",
         "text": "hold"
-      },
-      {
-        "type": "secret_text",
-        "name": "SESSION_SECRET"
       },
       {
         "type": "plain_text",

@@ -111,7 +111,8 @@ class ManagerDeploymentTests(unittest.TestCase):
             if path == "/branches/main":
                 return {"commit": {"sha": sha}}
             return {"status": "completed", "conclusion": "success",
-                    "head_sha": m.q.CANDIDATE_SOURCE_SHA,
+                    "head_sha": m.UPLOAD_MAIN_SHA, "path": m.UPLOAD_WORKFLOW,
+                    "event": "workflow_dispatch",
                     "actor": {"login": "adinosassist-stack"}}
         with patch.object(m, "github_get", side_effect=fake_get):
             m.validate_runtime(env, sha)
