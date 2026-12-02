@@ -96,6 +96,13 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  assert.equal(await page.getByRole('button',{name:'Choose saved PDF to share',exact:true}).count(),0);
  assert.equal(await page.getByText('Invoice drafting and issuance are not available from this editor.',{exact:false}).count(),0);
  await field(page,'Customer name').fill('Customer A');await field(page,'Customer number').fill('+267 71234567');await field(page,'Installation/location').fill('Mahalapye');await page.getByRole('textbox',{name:'Price 1',exact:true}).fill('14000.00');
+ await page.getByRole('textbox',{name:'Group',exact:true}).first().fill('Materials');
+ await page.getByRole('textbox',{name:'Unit',exact:true}).first().fill('each');
+ await page.getByRole('textbox',{name:'Cost (P)',exact:true}).first().fill('5000');
+ await page.getByRole('button',{name:'Preview',exact:true}).click();
+ await page.getByText('Materials — Tombstone',{exact:true}).waitFor();
+ assert.equal(await page.locator('.qcp-stage').getByText('5000',{exact:false}).count(),0);
+ await page.getByRole('button',{name:'Edit',exact:true}).click();
  await page.getByRole('button',{name:'Save draft',exact:true}).click();await page.getByRole('status').filter({hasText:'Draft saved to your business account'}).waitFor();
  const savedId=await page.getByRole('combobox',{name:'Saved quotations and invoices'}).inputValue();assert.ok(savedId);
  // A new context models another signed-in session/device with no shared web storage.
@@ -103,6 +110,8 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  assert.equal(await other.locator('.qc-bank input[type=password]').inputValue(),'00123456789');
  await other.getByRole('combobox',{name:'Saved quotations and invoices'}).selectOption(savedId);await other.getByRole('button',{name:'Open saved',exact:true}).click();await other.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await other.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
  assert.equal(await field(other,'Customer name').inputValue(),'Customer A');
+ assert.equal(await field(other,'Group').first().inputValue(),'Materials');
+ assert.equal(await field(other,'Cost (P)').first().inputValue(),'5000');
  await other.getByRole('button',{name:'Issue document',exact:true}).click();await other.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await other.getByRole('status').filter({hasText:'Issued QT-000001'}).waitFor();
  assert.equal(await other.getByRole('button',{name:'Save draft',exact:true}).isDisabled(),true);
  await other.getByRole('button',{name:'Prepare PDF',exact:true}).click();await other.getByRole('status').filter({hasText:'PDF ready.'}).waitFor({timeout:30000});

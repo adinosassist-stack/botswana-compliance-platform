@@ -106,7 +106,7 @@ export function quotationCustomSample(){
 }
 export function validateQuotationCustomPage(value){
  if(!value||typeof value!=="object"||Array.isArray(value))invalid("invalid_quotation_custom_page");
- const allowed=["quoteNumber","issueDate","customerName","customerPhone","location","discount","items","copy","termsText"];
+ const allowed=["quoteNumber","issueDate","customerName","customerPhone","location","discount","items","copy","termsText","taxRate"];
  if(Object.keys(value).some(k=>!allowed.includes(k)))invalid("unsupported_quotation_custom_page_field");
  const required=(key,max)=>validateText(value[key],max);
  const quoteNumber=required("quoteNumber",40);
@@ -131,7 +131,7 @@ export function validateQuotationCustomPage(value){
  let subtotalCents=0;
  const items=value.items.map(row=>{
   if(!row||typeof row!=="object"||Array.isArray(row)||
-     Object.keys(row).some(k=>!["description","quantity","unitPrice"].includes(k)))
+     Object.keys(row).some(k=>!["description","quantity","unitPrice","group","unit","unitCost","kind"].includes(k)))
      invalid("invalid_quotation_custom_item");
   const description=validateText(row.description,100);
   const quantityString=String(row.quantity);
@@ -143,15 +143,48 @@ export function validateQuotationCustomPage(value){
   subtotalCents+=totalCents;
   if(!Number.isSafeInteger(subtotalCents)||subtotalCents>1_000_000_000)
      invalid("invalid_quotation_custom_total");
-  return {description,quantity,unitPriceCents,totalCents,unitPrice:row.unitPrice.trim()};
+  const group=validateText(row.group??"",48,{allowBlank:true});
+  const unit=validateText(row.unit??"",20,{allowBlank:true});
+  const kind=row.kind??"";
+  if(!["","product","service"].includes(kind))invalid("invalid_quotation_item_kind");
+  const unitCostCents=row.unitCost==null||row.unitCost===""?null:quotationCustomMoneyCents(row.unitCost);
+  return {description,quantity,unitPriceCents,totalCents,unitPrice:row.unitPrice.trim(),
+   ...(group&&{group}),...(unit&&{unit}),...(kind&&{kind}),
+   ...(unitCostCents!==null&&{unitCostCents})};
  });
  const discountCents=quotationCustomMoneyCents(value.discount);
  if(discountCents>subtotalCents)invalid("invalid_quotation_custom_discount");
+ const taxRateBasisPoints=quotationCustomMoneyCents(value.taxRate??"0");
+ if(taxRateBasisPoints>10_000)invalid("invalid_quotation_tax_rate");
+ const netCents=subtotalCents-discountCents;
+ const taxCents=Math.round(netCents*taxRateBasisPoints/10_000);
+ const totalCents=netCents+taxCents;
+ if(totalCents>1_000_000_000)invalid("invalid_quotation_custom_total");
+ const costCents=items.every(item=>item.unitCostCents!==undefined)
+  ?items.reduce((sum,item)=>sum+item.quantity*item.unitCostCents,0):null;
  return {
   quoteNumber,issueDate:date,customerName,customerPhone,location,
   copy,termsText,items,discountCents,subtotalCents,
-  totalCents:subtotalCents-discountCents,
+  totalCents,taxCents,taxRateBasisPoints,costCents,
+  profitCents:costCents===null?null:netCents-costCents,
+  marginPercent:costCents===null||netCents===0?null:(netCents-costCents)/netCents*100,
   // This must never become an issuance or template-approval claim.
   reviewOnly:true
  };
+}
+
+
+/** Customer-visible rows, grouped in order of first appearance. */
+export function quotationCustomerRows(items){
+ const groups=new Map();
+ for(const item of items){
+  const group=item.group??"";
+  if(!groups.has(group))groups.set(group,[]);
+  groups.get(group).push(item);
+ }
+ return [...groups].flatMap(([group,rows])=>rows.map((item,index)=>({
+  description:group&&index===0?group+" — "+item.description:item.description,
+  quantity:item.unit?item.quantity+" "+item.unit:item.quantity,
+  unitPriceCents:item.unitPriceCents,totalCents:item.totalCents
+ })));
 }

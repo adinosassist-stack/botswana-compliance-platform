@@ -6,7 +6,7 @@
 import {prepareDocumentPdf,sharePreparedDocumentPdf} from "./essentials-document-share.mjs";
 import {
  QUOTATION_CUSTOM_DEFAULT_COPY,QUOTATION_CUSTOM_MAX_ITEMS,
- quotationCustomSample,quotationCustomFormatMoney,validateQuotationCustomPage
+ quotationCustomSample,quotationCustomFormatMoney,quotationCustomerRows,validateQuotationCustomPage
 } from "./quotation-customizable-page-model.mjs";
 
 const css=[
@@ -22,6 +22,15 @@ const css=[
  ".qcp-editor-grid input,.qcp-editor-grid textarea{width:100%;min-width:0;font:inherit;color:#152335;border:1px solid #9eadbd;border-radius:6px;padding:7px 8px;background:#fff}",
  ".qcp-editor-grid textarea{resize:vertical;min-height:140px}",
  ".qcp-line-row{display:grid;grid-template-columns:1fr 58px 87px 31px;gap:5px;align-items:end;border-bottom:1px solid #e1e5e9;padding-bottom:7px}",
+ ".qcp-commercial-editor{grid-template-columns:minmax(0,1fr);background:#fff;padding:0;container-type:inline-size}",
+ ".qcp-commercial-editor .qcp-sidebar{border:0;border-radius:0;max-height:none;min-width:0}",
+ ".qcp-commercial-editor .qcp-sidebar details{border:0;border-radius:0;border-top:1px solid #dce1e7}",
+ ".qcp-commercial-editor .qcp-line-row{grid-template-columns:minmax(85px,1fr) minmax(80px,1fr) minmax(120px,2fr) 60px 65px 92px 92px 44px}",
+ ".qcp-commercial-editor .qcp-line-row select{border:1px solid #9eadbd;background:#fff;color:#152335;font:inherit;padding:7px 4px;width:100%}",
+ ".qcp-commercial-editor .qcp-line-row :is(input,select,button){border-radius:2px;min-height:36px}",
+ ".qcp-commercial-editor [hidden]{display:none}",
+ "@container(max-width:750px){.qcp-commercial-editor .qcp-line-row{grid-template-columns:repeat(2,minmax(0,1fr))}.qcp-commercial-editor .qcp-line-row :is(input,select,button){min-height:44px}}",
+ "@media print{.qcp-commercial-editor .qcp-mode{display:none!important}.qcp-commercial-editor .qcp-stage[hidden]{display:block}}",
  ".qcp-line-row input{width:100%;min-width:0}",
  ".qcp-line-row button{padding:5px 3px}",
  ".qcp-shell button{cursor:pointer;padding:8px 10px;border-radius:7px;background:#fff;border:1px solid #afbdc9;color:#182735;font:inherit}",
@@ -176,7 +185,7 @@ function customerReadyBlocker(q){
  return "";
 }
 /** Explicit additional capability required; this does NOT mount automatically. */
-export function mountQuotationCustomizablePage(root,{capability,initial,issuerName,defaultBankAccount,documentMode="preview",commercialMode=false}={}){
+export function mountQuotationCustomizablePage(root,{capability,initial,issuerName,defaultBankAccount,documentMode="preview",commercialMode=false,onSend}={}){
  if(!root||typeof root.replaceChildren!=="function")throw Error("invalid_quotation_custom_root");
  if(documentMode!=="preview"&&documentMode!=="customer")throw Error("invalid_quotation_document_mode");
  const customerReady=documentMode==="customer";
@@ -196,6 +205,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  let logoUrl=null,logoWidth=32,logoX=0,disposed=false,logoRevision=0;
  let selectedPdf=null,shareRevision=0,shareBusy=false;
  const shell=elt("section","qcp-shell");
+ if(commercialMode)shell.classList.add("qcp-commercial-editor");
  const sidebar=elt("aside","qcp-sidebar"),stage=elt("div","qcp-stage");
  const style=elt("style");style.textContent=css;
  const nonce=document.querySelector("script[nonce],style[nonce]")?.nonce;
@@ -237,6 +247,9 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
   basic.content.append(field);
  }
  basic.content.append(label("Discount (P)",state.discount,v=>{state.discount=v;refresh()}));
+ const taxField=label("Tax rate (%)",state.taxRate??"",v=>{state.taxRate=v||"0";refresh()});
+ if(commercialMode)basic.content.append(taxField);
+ const costing=elt("p","qcp-hint");
  const itemsSection=details("Items and prices",true);
  const itemsRoot=elt("div","qcp-editor-grid"),add=elt("button","","Add line item");add.type="button";
  function drawItemInputs(){
@@ -254,7 +267,29 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
     if(state.items.length===1)return;
     state.items.splice(index,1);drawItemInputs();refresh();
    });
-   row.append(desc,qty,price,remove);itemsRoot.append(row);
+   if(commercialMode){
+    function itemField(key,name,decimal=false){
+     const field=label(name,item[key]??"",v=>{item[key]=v;refresh()});
+     field.querySelector("input").inputMode=decimal?"decimal":"text";
+     return field;
+    }
+    function labelled(name,field){
+     const wrapper=elt("label");
+     wrapper.append(elt("span","",name),field);
+     return wrapper;
+    }
+    const kind=elt("select");
+    for(const [value,name] of [["","Choose type"],["product","Product"],["service","Service"]]){
+     const option=elt("option","",name);option.value=value;kind.append(option);
+    }
+    kind.value=item.kind??"";
+    kind.addEventListener("change",()=>{item.kind=kind.value;refresh()});
+    qty.inputMode="numeric";price.inputMode="decimal";
+    row.append(itemField("group","Group"),labelled("Type",kind),labelled("Description",desc),
+     labelled("Qty",qty),itemField("unit","Unit"),labelled("Price (P)",price),
+     itemField("unitCost","Cost (P)",true),remove);
+   }else row.append(desc,qty,price,remove);
+   itemsRoot.append(row);
   });
   add.disabled=state.items.length>=QUOTATION_CUSTOM_MAX_ITEMS;
  }
@@ -263,7 +298,33 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
   state.items.push({description:"New item",quantity:"1",unitPrice:"0.00"});
   drawItemInputs();refresh();
  });
- itemsSection.content.append(elt("p","qcp-hint","Description · quantity · price (P) · remove"),itemsRoot,add);
+ if(commercialMode){
+  const templates=elt("select");
+  templates.setAttribute("aria-label","Industry template");
+  const choices=[
+   ["","Choose industry template",[]],
+   ["memorial","Memorial installation",[["Supply","product","Memorial","each"],["Installation","service","Installation","job"]]],
+   ["interiors","Interiors & aluminium",[["Materials","product","Fabricated units","each"],["Labour","service","Fitting","job"]]],
+   ["services","Professional services",[["Services","service","Consultation","hour"],["Services","service","Delivery","job"]]]
+  ];
+  for(const [value,name] of choices){
+   const option=elt("option","",name);option.value=value;templates.append(option);
+  }
+  const apply=elt("button","","Add template items");apply.type="button";apply.disabled=true;
+  templates.addEventListener("change",()=>{apply.disabled=!templates.value});
+  apply.addEventListener("click",()=>{
+   const items=choices.find(([key])=>key===templates.value)?.[2];
+   if(!items?.length)return;
+   if(state.items.length+items.length>QUOTATION_CUSTOM_MAX_ITEMS){
+    status.textContent="Remove a line to make room for the template items.";
+    return;
+   }
+   state.items.push(...items.map(([group,kind,description,unit])=>({group,kind,description,unit,quantity:"1",unitPrice:"0.00"})));
+   drawItemInputs();refresh();
+  });
+  const toolbar=elt("div","qcp-actions");toolbar.append(templates,apply);
+  itemsSection.content.append(toolbar,itemsRoot,add,costing);
+ }else itemsSection.content.append(elt("p","qcp-hint","Description · quantity · price (P) · remove"),itemsRoot,add);
  const copySection=details("Customize ALL document wording");
  for(const [key,defaultValue] of Object.entries(QUOTATION_CUSTOM_DEFAULT_COPY)){
   copySection.content.append(label(key.replace(/([A-Z])/g," $1"),state.copy[key]??defaultValue,v=>{
@@ -321,6 +382,26 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  sidebar.append(actions,status,printHelp.element,basic.element,itemsSection.element,copySection.element,termsSection.element,logoSection.element);
  if(!commercialMode)sidebar.append(draftTools.element);
  const firstValueGuide=mountFirstValueGuide(sidebar,actions,{basic,itemsSection,termsSection,print,customerReady});
+ if(commercialMode){
+  const modes=elt("div","qcp-actions qcp-mode");
+  const edit=elt("button","","Edit"),preview=elt("button","","Preview");
+  edit.type=preview.type="button";
+  function show(mode){
+   sidebar.hidden=mode==="preview";stage.hidden=mode==="edit";
+   edit.setAttribute("aria-pressed",String(mode==="edit"));
+   preview.setAttribute("aria-pressed",String(mode==="preview"));
+  }
+  edit.addEventListener("click",()=>show("edit"));
+  preview.addEventListener("click",()=>show("preview"));
+  modes.append(edit,preview);
+  if(onSend){
+   const send=elt("button","","Send");send.type="button";
+   send.addEventListener("click",onSend);
+   modes.append(send);
+  }
+  shell.append(modes);
+  show("edit");
+ }
  shell.append(sidebar,stage);
  root.replaceChildren(style,shell);
  function masthead(page,heading){
@@ -362,7 +443,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
   }
   thead.append(header);table.append(thead);
   const tbody=elt("tbody");
-  for(const row of checked.items){
+  for(const row of quotationCustomerRows(checked.items)){
    const tr=elt("tr");
    tr.append(elt("td","",row.description),elt("td","qcp-number",row.quantity),
     elt("td","qcp-number",quotationCustomFormatMoney(row.unitPriceCents)),
@@ -373,6 +454,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
   const totals=elt("div","qcp-totals");
   rowText(totals,c.subtotalLabel,quotationCustomFormatMoney(checked.subtotalCents));
   rowText(totals,c.discountLabel,"-"+quotationCustomFormatMoney(checked.discountCents));
+  if(checked.taxRateBasisPoints)rowText(totals,"Tax ("+checked.taxRateBasisPoints/100+"%)",quotationCustomFormatMoney(checked.taxCents));
   const grand=elt("p","qcp-grand");
   grand.append(elt("span","",c.grandTotalLabel),elt("strong","",quotationCustomFormatMoney(checked.totalCents)));
   totals.append(grand);first.append(totals);
@@ -402,6 +484,14 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
   try{
    checked=validateQuotationCustomPage(state);
    renderPreview();download.disabled=false;
+   if(commercialMode){
+    const total=quotationCustomFormatMoney(checked.totalCents);
+    const profit=checked.profitCents===null?"":
+     (checked.profitCents<0?"−":"")+"P"+(Math.abs(checked.profitCents)/100).toFixed(2);
+    const margin=checked.marginPercent===null?"": " · Margin "+checked.marginPercent.toFixed(1)+"%";
+    costing.textContent=profit?"Total "+total+" · Profit "+profit+margin:
+     "Total "+total+" · Enter a cost for every item to calculate profit.";
+   }
    const blocker=customerReady?customerReadyBlocker(checked):"";
    // Keep the action operable so mobile users can see why printing is blocked.
    print.disabled=false;
@@ -414,7 +504,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
     "Valid two-page private preview. No data has been saved or issued.":
     "Preview only: terms have not been loaded; not suitable for customer issue.");
   }catch(error){
-   print.disabled=false;download.disabled=true;
+   print.disabled=false;download.disabled=true;costing.textContent="";if(commercialMode)stage.replaceChildren();
    status.textContent=commercialMode?"Complete the customer name, phone, location, date and valid item amounts.":"Fix the fields: "+String(error?.message||"invalid draft");
    firstValueGuide.update({error:true});
    return;
@@ -500,6 +590,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
    if(!verified||typeof incoming!=="object"||Array.isArray(incoming))throw Error("invalid_draft");
    for(const key of ["quoteNumber","issueDate","customerName","customerPhone",
     "location","discount","items","copy","termsText"])state[key]=JSON.parse(JSON.stringify(incoming[key]));
+   if(incoming.taxRate===undefined)delete state.taxRate;else state.taxRate=incoming.taxRate;
    // Imported JSON does not contain a logo binary. Clear the previous logo
    // instead of falsely implying the imported quote retained that attachment.
    logoRevision++;if(logoUrl)URL.revokeObjectURL(logoUrl);
@@ -526,6 +617,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  });
  reset.addEventListener("click",()=>{
   const original=makeSample();
+  delete state.taxRate;
   Object.assign(state,original);
   logoRevision++;if(logoUrl)URL.revokeObjectURL(logoUrl);
   logoUrl=null;logoField.value="";logoWidth=32;logoX=0;

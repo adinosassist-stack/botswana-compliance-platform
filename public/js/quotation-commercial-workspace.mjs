@@ -80,8 +80,13 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  function readSchedule(){const rows=instalments.value.trim()?instalments.value.trim().split('\n').map((line,i)=>{const [dueDate,amount,...rest]=line.trim().split(/\s+/);if(rest.length||!amount)throw Error('Use one date and amount per line, for example 2026-12-01 500.00.');return {id:'instalment-'+(i+1),dueDate,amountMinor:money(amount)}}):[];return {depositDueMinor:money(deposit.value),instalments:rows}}
  function clearPdf(){prepared=null;if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=null;}
  function paint(){for(const b of row.querySelectorAll('button'))b.disabled=busy;reviseButton.disabled=busy||current?.kind!=='quote'||current?.status!=='issued';saveButton.disabled=busy||current?.status==='issued';issueButton.disabled=busy||!current||current.status==='issued';convertButton.disabled=busy||current?.kind!=='quote'||current?.status!=='issued';prepare.disabled=busy||current?.status!=='issued';download.disabled=busy||!pdfUrl;share.disabled=busy||!prepared;}
- function render(document){editor?.destroy();editor=mountQuotationCustomizablePage(editorHost,{capability,issuerName,initial:document,documentMode:'customer',commercialMode:true});
-  if(current?.status==='issued')for(const n of editorHost.querySelectorAll('input,textarea,button')){if(!n.textContent.startsWith('Print '))n.disabled=true}
+ function render(document){editor?.destroy();editor=mountQuotationCustomizablePage(editorHost,{capability,issuerName,initial:document,documentMode:'customer',commercialMode:true,onSend:()=>{
+   if(busy||disposed)return;
+   if(current?.status!=='issued'){notice('Issue the saved document before sending its PDF.');return;}
+   if(prepared){share.click();return;}
+   prepare.click();
+  }});
+  if(current?.status==='issued')for(const n of editorHost.querySelectorAll('input,textarea,select,button')){if(!n.closest('.qcp-mode')&&!n.textContent.startsWith('Print '))n.disabled=true}
  }
  function open(data){current=data;clearPdf();deposit.value=((data.schedule?.depositDueMinor||0)/100).toFixed(2);instalments.value=(data.schedule?.instalments||[]).map(x=>x.dueDate+' '+(x.amountMinor/100).toFixed(2)).join('\n');deposit.disabled=instalments.disabled=data.status==='issued';render(data.document);paint()}
  function openNew(bank){current=null;clearPdf();deposit.value='0.00';instalments.value='';deposit.disabled=instalments.disabled=false;
@@ -98,7 +103,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   saveBank.disabled=true;try{const result=await request('banking','PUT',{revision:bankingRevision,banking:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]))});bankingRevision=result.revision;notice('Company banking details saved. They will fill new documents automatically. The open document keeps its current details.')}finally{saveBank.disabled=false}
  }));bankForm.append(show,saveBank);banking.append(bankForm);
  panel.append(css,row,status,scheduleSection,banking);root.replaceChildren(panel,editorHost);
- editorHost.addEventListener('input',()=>{clearPdf();paint()});
+ editorHost.addEventListener('input',()=>{if(current?.status!=='issued'){clearPdf();paint()}});
  try{
  const me=await fetchImpl('/api/auth/me',{credentials:'same-origin',cache:'no-store',redirect:'error'});if(!me.ok)throw Error('Your session has expired. Sign in again.');const identity=await me.json();csrf=identity.csrfToken;if(!csrf)throw Error('Unable to verify your session. Sign in again.');
  const bank=await request('banking');bankingRevision=bank.revision;for(const [k,v] of Object.entries(bank.banking||{}))if(fields[k])fields[k].value=v;
