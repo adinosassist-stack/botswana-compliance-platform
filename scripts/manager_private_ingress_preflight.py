@@ -5,7 +5,7 @@ import hashlib
 
 PROBE_VERSION = "ef4e13fe-6193-4362-b249-1ac8f4e8fbf0"
 PROBE_SHA256 = "df651b9d2c6e22207a58e95213aeb5425dd9cf8685c8fb10c6a1d2c1702ecf12"
-ROLLBACK_DEPLOYMENT = "ed082d5f-435a-4c6c-8dc9-587e9ca742a8"
+ROLLBACK_DEPLOYMENT = "d67ada71-74ea-4e93-a757-ceab5c518c26"
 ROLLBACK_VERSION = "89f74c38-6b18-4fa1-947a-a3f9c1defd50"
 HOST = "manager-staging.thebedesk-test.win"
 ACCESS_APP = "fa020bbc-0407-40f0-873e-e79537dcf021"
@@ -62,7 +62,7 @@ def verify_access(app, policy, idp, organization):
 
 
 def verify_rollback(deployments, subdomain, domains, routes, dns):
-    require(len(deployments) == 1
+    require(bool(deployments)
             and deployments[0].get("id") == ROLLBACK_DEPLOYMENT
             and deployments[0].get("versions") ==
             [{"version_id": ROLLBACK_VERSION, "percentage": 100}],

@@ -50,7 +50,10 @@ class ManagerIngressEvidenceTests(unittest.TestCase):
         subdomain = {"enabled": False, "previews_enabled": False}
         deployments = [{"id": preflight.ROLLBACK_DEPLOYMENT,
                         "versions": [{"version_id": preflight.ROLLBACK_VERSION, "percentage": 100}]}]
-        preflight.verify_rollback(deployments, subdomain, [], [], [])
+        history = [{"id": "previous-deployment", "versions": []}]
+        preflight.verify_rollback(deployments + history, subdomain, [], [], [])
+        with self.assertRaisesRegex(ValueError, "Rollback"):
+            preflight.verify_rollback(history + deployments, subdomain, [], [], [])
         with self.assertRaisesRegex(ValueError, "DNS"):
             preflight.verify_rollback(deployments, subdomain, [], [], [{"name": "*.thebedesk-test.win"}])
         with self.assertRaisesRegex(ValueError, "Rollback"):
