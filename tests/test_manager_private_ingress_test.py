@@ -82,6 +82,22 @@ class IngressTests(unittest.TestCase):
             ("POST", runner.deploy.DEPLOY_PATH),
         ])
 
+    def test_recovery_resumes_after_the_mapping_was_removed(self):
+        remote = Remote()
+        remote.version = runner.checks.PROBE_VERSION
+        result = runner.recover(remote, lambda: None)
+        self.assertTrue(result["hostname_removed"])
+        self.assertEqual(remote.writes, [("POST", runner.deploy.DEPLOY_PATH)])
+        self.assertEqual(remote.version, runner.checks.ROLLBACK_VERSION)
+
+    def test_delete_accepts_an_empty_204_without_parsing_json(self):
+        request = runner.urllib.request.Request("https://example.invalid", method="DELETE")
+        with patch.object(runner.urllib.request, "build_opener") as build:
+            response = build.return_value.open.return_value.__enter__.return_value
+            response.status = 204
+            self.assertEqual(runner.read_response(request), {"success": True})
+            response.read.assert_not_called()
+
     def test_recovery_rejects_another_mapping_on_the_same_hostname(self):
         remote = Remote()
         remote.version = runner.checks.PROBE_VERSION
