@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
  QUOTATION_CUSTOM_DEFAULT_COPY,QUOTATION_CUSTOM_MAX_ITEMS,
  quotationCustomSample,quotationCustomMoneyCents,quotationCustomFormatMoney,
- validateQuotationCustomPage
+ quotationCustomerRows,validateQuotationCustomPage
 } from "../public/js/quotation-customizable-page-model.mjs";
 
 test("reference sample keeps concrete and grout in two distinct rows with P14,000 total",()=>{
@@ -83,4 +83,29 @@ test("review-only sample pre-fills the Lovely terms without supplying a bank acc
  const result=validateQuotationCustomPage(data);
  assert.equal(result.termsText,data.termsText);
  assert.equal(result.reviewOnly,true);
+});
+
+test("groups customer rows and calculates tax and complete internal margins",()=>{
+ const document=quotationCustomSample();
+ document.items=[
+  {group:"Supply",kind:"product",description:"Panel",quantity:"2",unit:"each",unitPrice:"100",unitCost:"50"},
+  {group:"Labour",kind:"service",description:"Fitting",quantity:"1",unit:"job",unitPrice:"100",unitCost:"30"},
+  {group:"Supply",description:"Hinges",quantity:"1",unitPrice:"20",unitCost:"5"}
+ ];
+ document.discount="20";
+ document.taxRate="14";
+ const checked=validateQuotationCustomPage(document);
+ assert.equal(checked.taxCents,4200);
+ assert.equal(checked.totalCents,34200);
+ assert.equal(checked.costCents,13500);
+ assert.equal(checked.profitCents,16500);
+ assert.equal(checked.marginPercent.toFixed(1),"55.0");
+ const customer=quotationCustomerRows(checked.items);
+ assert.deepEqual(customer.map(row=>row.description),["Supply — Panel","Hinges","Labour — Fitting"]);
+ assert.equal(customer[0].quantity,"2 each");
+ assert.ok(customer.every(row=>!Object.hasOwn(row,"unitCostCents")));
+ delete document.items[0].unitCost;
+ assert.equal(validateQuotationCustomPage(document).profitCents,null);
+ document.taxRate="100.01";
+ assert.throws(()=>validateQuotationCustomPage(document),/invalid_quotation_tax_rate/);
 });

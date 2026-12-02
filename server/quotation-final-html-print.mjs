@@ -5,7 +5,7 @@
  * Browser PDF creation requires a separately reviewed print host.
  */
 import {
-  validateQuotationCustomPage, quotationCustomFormatMoney
+  validateQuotationCustomPage, quotationCustomFormatMoney, quotationCustomerRows
 } from "../public/js/quotation-customizable-page-model.mjs";
 
 const escapeHtml=value=>String(value).replace(/[&<>"']/g,ch=>({
@@ -35,7 +35,7 @@ export function renderLovelyFinalQuotationPrintHtml(document,{watermark="PRIVATE
    !Number.isInteger(trustedLogo.xPercent)||
    trustedLogo.xPercent<0||trustedLogo.xPercent>60
  ))throw Error("lovely_html_untrusted_logo");
- const rows=q.items.map(item=>`<tr><td>${escapeHtml(item.description)}</td><td class="n">${item.quantity}</td><td class="n">${escapeHtml(currency(item.unitPriceCents))}</td><td class="n">${escapeHtml(currency(item.totalCents))}</td></tr>`).join("");
+ const rows=quotationCustomerRows(q.items).map(item=>`<tr><td>${escapeHtml(item.description)}</td><td class="n">${escapeHtml(item.quantity)}</td><td class="n">${escapeHtml(currency(item.unitPriceCents))}</td><td class="n">${escapeHtml(currency(item.totalCents))}</td></tr>`).join("");
  const top=(title)=>`<header class="mast"><div class="brand">${trustedLogo?
  `<img alt="Company logo" src="data:image/png;base64,${trustedLogo.base64}" style="width:${trustedLogo.widthPercent}%;margin-left:${trustedLogo.xPercent}%;max-height:105px;object-fit:contain;object-position:left center">`:
  escapeHtml(c.brandName)}</div><h1>${escapeHtml(title)}</h1></header>`;
@@ -63,6 +63,7 @@ export function renderLovelyFinalQuotationPrintHtml(document,{watermark="PRIVATE
  <table><thead><tr>${[c.descriptionLabel,c.quantityLabel,c.unitPriceLabel,c.lineTotalLabel].map(h=>tag("th",h)).join("")}</tr></thead><tbody>${rows}</tbody></table>
  <div class="totals"><p><span>${escapeHtml(c.subtotalLabel)}</span><strong>${escapeHtml(currency(q.subtotalCents))}</strong></p>
  <p><span>${escapeHtml(c.discountLabel)}</span><strong>-${escapeHtml(currency(q.discountCents))}</strong></p>
+ ${q.taxRateBasisPoints?`<p><span>Tax (${q.taxRateBasisPoints/100}%)</span><strong>${escapeHtml(currency(q.taxCents))}</strong></p>`:""}
  <p class="grand"><span>${escapeHtml(c.grandTotalLabel)}</span><strong>${escapeHtml(currency(q.totalCents))}</strong></p></div>
  <section class="pay"><h3>${escapeHtml(c.paymentHeading)}</h3>${lines([[c.paymentMethodLabel,c.paymentMethod],[c.bankLabel,c.bankName],[c.bankBranchLabel,c.bankBranch],[c.bankAccountLabel,c.bankAccount||"—"],["Account holder",c.bankAccountHolder],["Branch code",c.bankBranchCode],["Payment reference",c.bankPaymentReference]])}</section>
  ${tag("p",c.note)}${footer(true)}</article>
