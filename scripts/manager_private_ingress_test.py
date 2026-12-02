@@ -1,0 +1,235 @@
+"""Run a temporary anonymous Access probe and restore the isolated Worker."""
+import argparse
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+import manager_private_ingress_preflight as checks
+
+spec = importlib.util.spec_from_file_location(
+    "manager_deploy", Path(__file__).with_name("manager-private-no-ingress-deploy.py")
+)
+deploy = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(deploy)
+q = deploy.q
+
+ACTION = "APPROVE_MANAGER_PRIVATE_INGRESS_TEST_ONLY"
+WORKFLOW = ".github/workflows/manager-private-ingress-test.yml"
+DOMAINS = deploy.ACCOUNT_PATH + "/workers/domains"
+WORKER = deploy.ACCOUNT_PATH + "/workers/scripts/" + q.WORKER_NAME
+SUBDOMAIN = WORKER + "/subdomain"
+ROUTES = deploy.ZONE_PATH + "/workers/routes"
+DNS = deploy.ZONE_PATH + "/dns_records"
+ACCESS = deploy.ACCOUNT_PATH + "/access"
+VERSION = deploy.VERSION_PATH + "/" + checks.PROBE_VERSION
+SCRIPT_VERSION = WORKER + "/versions/" + checks.PROBE_VERSION
+PATHS = ("/", "/auth", "/auth/login", "/api/", "/api/version", "/manager-invite/", "/assets/")
+DOMAIN = {"hostname": checks.HOST, "service": q.WORKER_NAME, "zone_id": q.ZONE,
+          "previews_enabled": False, "enabled": True}
+READS = {DOMAINS, SUBDOMAIN, ROUTES, DNS, deploy.DEPLOY_PATH, deploy.ZONE_PATH,
+         VERSION + "?include=modules", SCRIPT_VERSION, ACCESS + "/apps",
+         ACCESS + "/policies", ACCESS + "/identity_providers", ACCESS + "/organizations",
+         deploy.ACCOUNT_PATH + "/d1/database/" + q.D1 + "/time_travel/bookmark"}
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def read_response(request):
+    with urllib.request.build_opener(NoRedirect()).open(request, timeout=12) as response:
+        return json.load(response)
+
+
+class Cloudflare:
+    def __init__(self, token):
+        checks.require(len(token) >= 24, "Dedicated staging token missing")
+        self._token = token
+
+    def request(self, method, path, payload=None):
+        read = method == "GET" and path in READS and payload is None
+        attach = method == "PUT" and path == DOMAINS and payload == DOMAIN
+        publish = method == "POST" and path == deploy.DEPLOY_PATH and payload in (
+            deployment_payload(checks.PROBE_VERSION), deployment_payload(checks.ROLLBACK_VERSION))
+        detach = (method == "DELETE" and payload is None and
+                  re.fullmatch(re.escape(DOMAINS) + r"/[0-9a-f]{32}", path))
+        checks.require(read or attach or publish or detach, "Cloudflare operation denied")
+        request = urllib.request.Request(
+            deploy.previous.API + path,
+            data=json.dumps(payload).encode() if payload is not None else None,
+            headers={"Authorization": "Bearer " + self._token, "Content-Type": "application/json"},
+            method=method,
+        )
+        value = read_response(request)
+        checks.require(value.get("success") is True
+                       and (value.get("result_info") or {}).get("total_pages", 1) <= 1,
+                       "Cloudflare verification failed")
+        return value.get("result")
+
+
+def deployment_payload(version):
+    return {"strategy": "percentage", "versions": [{"version_id": version, "percentage": 100}]}
+
+
+def authorize(args, env):
+    expected = {
+        "GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": q.REPO,
+        "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_ACTOR": "adinosassist-stack",
+        "GITHUB_REF": "refs/heads/main", "GITHUB_SHA": args.sha,
+        "GITHUB_WORKFLOW_REF": q.REPO + "/" + WORKFLOW + "@refs/heads/main",
+    }
+    checks.require(re.fullmatch(r"[0-9a-f]{40}", args.sha)
+                   and all(env.get(k) == v for k, v in expected.items())
+                   and args.owner > 0 and args.reviewer > 0 and args.owner != args.reviewer,
+                   "Owner dispatch and distinct approvals required")
+    token = env["GH_TOKEN"]
+    required = (args.sha, checks.HOST, checks.PROBE_VERSION, checks.PROBE_SHA256,
+                checks.ROLLBACK_VERSION, checks.ROLLBACK_DEPLOYMENT, q.ACCOUNT,
+                q.ZONE, q.WORKER_ID, q.D1, q.NO_PRODUCTION, "ANONYMOUS_PROBE_AND_TEARDOWN_ONLY")
+    for cid, actor in ((args.owner, "adinosassist-stack"), (args.reviewer, "thusico")):
+        entry = deploy.github_get(token, "/issues/comments/" + str(cid))
+        body = entry.get("body") or ""
+        checks.require(entry.get("user", {}).get("login") == actor
+                       and entry.get("issue_url") == deploy.GH_API + "/issues/2599"
+                       and body.splitlines()[:1] == [ACTION]
+                       and all(value in body for value in required)
+                       and "REQUEST CHANGES" not in body.upper(), "Approval differs")
+    verify_main(token, args.sha)
+
+
+def verify_main(token, sha):
+    checks.require(deploy.github_get(token, "/branches/main").get("commit", {}).get("sha") == sha,
+                   "Main moved")
+
+
+def preflight(client):
+    get = lambda path: client.request("GET", path)
+    zone = get(deploy.ZONE_PATH)
+    checks.require(zone.get("id") == q.ZONE and zone.get("name") == q.ZONE_NAME
+                   and zone.get("status") == "active"
+                   and zone.get("account", {}).get("id") == q.ACCOUNT, "Zone differs")
+    apps = get(ACCESS + "/apps")
+    policies = get(ACCESS + "/policies")
+    idps = get(ACCESS + "/identity_providers")
+    checks.require(len(apps) == len(policies) == len(idps) == 1, "Access inventory differs")
+    checks.verify_access(apps[0], policies[0], idps[0], get(ACCESS + "/organizations"))
+    checks.verify_probe(get(VERSION + "?include=modules"), get(SCRIPT_VERSION))
+    checks.verify_rollback(active_deployments(client), get(SUBDOMAIN), get(DOMAINS), get(ROUTES), get(DNS))
+    bookmark = get(deploy.ACCOUNT_PATH + "/d1/database/" + q.D1 + "/time_travel/bookmark")
+    checks.require(isinstance(bookmark.get("bookmark"), str) and bool(bookmark["bookmark"]),
+                   "D1 recovery bookmark unavailable")
+
+
+def active_deployments(client):
+    return deploy.rows(client.request("GET", deploy.DEPLOY_PATH), "deployments")
+
+
+def active_version(client):
+    rows = active_deployments(client)
+    checks.require(bool(rows), "No active deployment")
+    configs = rows[0].get("versions") or []
+    checks.require(len(configs) == 1 and configs[0].get("percentage") == 100,
+                   "Unexpected active Worker split")
+    return configs[0].get("version_id")
+
+
+def exact_mapping(domain):
+    return (domain.get("hostname") == checks.HOST and domain.get("service") == q.WORKER_NAME
+            and domain.get("zone_id") == q.ZONE)
+
+
+def access_intercepts(status, headers):
+    if headers.get("X-Thebe-Manager-Staging-Probe") is not None:
+        raise ValueError("Anonymous request reached the probe origin")
+    target = urllib.parse.urlsplit(headers.get("Location") or "")
+    return (status in (302, 303, 307, 308) and target.scheme == "https"
+            and target.netloc == checks.ACCESS_ORIGIN and target.path == "/cdn-cgi/access/login/"
+            + checks.HOST)
+
+
+def check_anonymous(path):
+    opener = urllib.request.build_opener(NoRedirect())
+    url = "https://" + checks.HOST + path
+    for attempt in range(8):
+        try:
+            with opener.open(urllib.request.Request(url), timeout=8) as response:
+                if access_intercepts(response.status, response.headers):
+                    return
+        except urllib.error.HTTPError as response:
+            with response:
+                if access_intercepts(response.code, response.headers):
+                    return
+        except (urllib.error.URLError, TimeoutError):
+            pass
+        if attempt < 7:
+            time.sleep(3)
+    raise ValueError("Cloudflare Access redirect not verified")
+
+
+def teardown(client, attachment_attempted, probe_deployment_attempted):
+    domains = client.request("GET", DOMAINS)
+    if domains:
+        checks.require(attachment_attempted and len(domains) == 1 and exact_mapping(domains[0]),
+                       "Unexpected domain inventory during teardown")
+        client.request("DELETE", DOMAINS + "/" + domains[0]["id"])
+    # Restore application bytes only after the temporary ingress is independently absent.
+    for _ in range(8):
+        dns = client.request("GET", DNS)
+        if (client.request("GET", DOMAINS) == [] and client.request("GET", ROUTES) == []
+                and not any(row.get("name") in (checks.HOST, "*.thebedesk-test.win") for row in dns)):
+            break
+        time.sleep(3)
+    else:
+        raise ValueError("Staging hostname removal unverified; do not restore application version")
+    subdomain = client.request("GET", SUBDOMAIN)
+    checks.require(subdomain.get("enabled") is False and subdomain.get("previews_enabled") is False,
+                   "Unexpected public or preview endpoint before rollback")
+    if probe_deployment_attempted and active_version(client) == checks.PROBE_VERSION:
+        client.request("POST", deploy.DEPLOY_PATH, deployment_payload(checks.ROLLBACK_VERSION))
+    checks.require(active_version(client) == checks.ROLLBACK_VERSION, "Rollback version differs")
+
+
+def run(client, verify_current, check_path=check_anonymous):
+    preflight(client)
+    verify_current()
+    attachment_attempted = False
+    try:
+        client.request("POST", deploy.DEPLOY_PATH, deployment_payload(checks.PROBE_VERSION))
+        checks.require(active_version(client) == checks.PROBE_VERSION, "Inert deployment unverified")
+        verify_current()
+        attachment_attempted = True
+        result = client.request("PUT", DOMAINS, DOMAIN)
+        checks.require(exact_mapping(result) and result.get("enabled") is True
+                       and result.get("previews_enabled") is False, "Staging hostname attachment unverified")
+        for path in PATHS:
+            check_path(path)
+    finally:
+        teardown(client, attachment_attempted, probe_deployment_attempted=True)
+    return {"anonymous_paths_verified": len(PATHS), "hostname_removed": True,
+            "rollback_version": checks.ROLLBACK_VERSION, "authenticated_paths_verified": False}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sha", required=True)
+    parser.add_argument("--owner", type=int, required=True)
+    parser.add_argument("--reviewer", type=int, required=True)
+    args = parser.parse_args()
+    try:
+        authorize(args, os.environ)
+        client = Cloudflare(os.environ.get("MANAGER_PRIVATE_INGRESS_TEST_TOKEN", ""))
+        result = run(client, lambda: verify_main(os.environ["GH_TOKEN"], args.sha))
+    except (RuntimeError, ValueError, TypeError, KeyError, OSError):
+        raise SystemExit("Ingress test failed or teardown is uncertain. Verify isolated inventory before retrying.") from None
+    print(json.dumps(result, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

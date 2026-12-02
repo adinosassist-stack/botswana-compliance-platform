@@ -101,3 +101,32 @@ failure. Capture the seven anonymous paths and the non-allowlisted identity
 result before considering a separate functional activation. Do not log cookies,
 tokens or full Access redirect URLs. This source does not attach the hostname or
 authorize an execution workflow.
+
+### Temporary anonymous Access qualification
+
+The owner-dispatched `manager-private-ingress-test.yml` verifies the existing
+probe version by checksum and explicit zero bindings. It preflights the exact
+Access policy and prior deployment before replacing it with the inert probe.
+Only then may it attach the exact test hostname. It validates seven anonymous
+HTTPS redirects without following them, removes the hostname, verifies routes,
+DNS and public preview state, and restores the prior version. The prior version
+is restored via a new deployment record.
+
+Before dispatch, independently verify the dedicated environment
+`manager-private-ingress-test-protected` requires thusico review, prevents
+self-review and administrator bypass, and is restricted to main. Provision a
+short-lived, isolated token under `MANAGER_PRIVATE_INGRESS_TEST_TOKEN` with
+Workers Scripts Edit, D1 Read, Access Apps and Policies Read, and Access
+Organizations, Identity Providers and Groups Read on the staging account.
+Scope Zone Read, DNS Read and Workers Routes Read to `thebedesk-test.win`.
+Custom Domain attach and detach use Workers Scripts Edit. Obtain separately
+authored exact-SHA approvals on #2599 and separate environment approval.
+
+If the workflow is interrupted or cannot confirm cleanup, inspect the exact
+mapping and active deployment. Keep the inert probe serving while a mapping,
+route, DNS record or preview remains. Remove only the new exact-host mapping
+under the approved recovery operation and verify ingress is absent before
+restoring the prior Worker version. Do not retry blindly. A successful run
+establishes anonymous interception only. An approved interactive Access test
+still needs to demonstrate the permitted tester and a denied non-allowlisted
+identity before Manager activation.
