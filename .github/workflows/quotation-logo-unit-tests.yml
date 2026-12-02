@@ -41,6 +41,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install locked test dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run Company Logo staging storage acceptance offline
+        run: node --experimental-sqlite --test tests/company-logo-staging-acceptance.test.mjs
       - name: Syntax-check quotation logo modules
         run: |
           node --check public/js/quotation-logo-layout.mjs
