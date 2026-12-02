@@ -1,0 +1,57 @@
+name: Manager Access Probe - Protected Undeployed Upload
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/manager-private-access-probe-upload.py'
+      - 'tests/test_manager_private_access_probe_upload.py'
+      - 'cloudflare/staging/manager-staging-access-probe.mjs'
+      - '.github/workflows/manager-private-access-probe-upload.yml'
+  workflow_dispatch:
+    inputs:
+      exact_main_sha:
+        required: true
+        type: string
+      owner_comment_id:
+        required: true
+        type: string
+      reviewer_comment_id:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  issues: read
+
+concurrency:
+  group: manager-access-probe-upload
+  cancel-in-progress: false
+
+jobs:
+  offline:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -p 'test_manager_private_access_probe_upload.py' -v
+
+  upload:
+    if: github.event_name == 'workflow_dispatch' && github.actor == 'adinosassist-stack' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: manager-access-probe-upload-protected
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Upload binding-free probe without deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANAGER_ACCESS_PROBE_UPLOAD_TOKEN: ${{ secrets.MANAGER_ACCESS_PROBE_UPLOAD_TOKEN }}
+          SHA: ${{ inputs.exact_main_sha }}
+          OWNER: ${{ inputs.owner_comment_id }}
+          REVIEWER: ${{ inputs.reviewer_comment_id }}
+        run: python3 scripts/manager-private-access-probe-upload.py --sha "$SHA" --owner "$OWNER" --reviewer "$REVIEWER"
