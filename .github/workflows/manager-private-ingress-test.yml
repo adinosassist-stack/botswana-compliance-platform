@@ -1,0 +1,54 @@
+name: Manager Private - Temporary Anonymous Access Test
+
+on:
+  pull_request:
+    paths:
+      - 'scripts/manager_private_ingress_*.py'
+      - 'tests/test_manager_private_ingress_*.py'
+      - '.github/workflows/manager-private-ingress-test.yml'
+  workflow_dispatch:
+    inputs:
+      exact_main_sha:
+        required: true
+        type: string
+      owner_comment_id:
+        required: true
+        type: string
+      reviewer_comment_id:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  issues: read
+
+concurrency:
+  group: manager-private-ingress-test
+  cancel-in-progress: false
+
+jobs:
+  offline:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests -p 'test_manager_private_ingress_*.py' -v
+  ingress:
+    if: github.event_name == 'workflow_dispatch' && github.actor == 'adinosassist-stack' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: manager-private-ingress-test-protected
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Probe Access and remove temporary staging ingress
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANAGER_PRIVATE_INGRESS_TEST_TOKEN: ${{ secrets.MANAGER_PRIVATE_INGRESS_TEST_TOKEN }}
+          SHA: ${{ inputs.exact_main_sha }}
+          OWNER: ${{ inputs.owner_comment_id }}
+          REVIEWER: ${{ inputs.reviewer_comment_id }}
+        run: python3 scripts/manager_private_ingress_test.py --sha "$SHA" --owner "$OWNER" --reviewer "$REVIEWER"
