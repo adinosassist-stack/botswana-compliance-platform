@@ -13,6 +13,7 @@ class Remote:
         self.version = runner.checks.ROLLBACK_VERSION
         self.domains = []
         self.writes = []
+        self.mapping_id = "e" * 32
 
     def request(self, method, path, body=None):
         if method == "GET":
@@ -29,10 +30,10 @@ class Remote:
             self.version = body["versions"][0]["version_id"]
         elif method == "PUT":
             assert self.version == runner.checks.PROBE_VERSION
-            self.domains = [{**body, "id": "e" * 32}]
+            self.domains = [{**body, "id": self.mapping_id}]
             return self.domains[0]
         elif method == "DELETE":
-            assert path == runner.DOMAINS + "/" + "e" * 32
+            assert path == runner.DOMAINS + "/" + self.mapping_id
             self.domains = []
 
 
@@ -68,6 +69,32 @@ class IngressTests(unittest.TestCase):
             runner.teardown(remote, True, True)
         self.assertEqual(remote.writes, [])
         self.assertEqual(remote.version, runner.checks.PROBE_VERSION)
+
+    def test_recovery_removes_only_the_pinned_40_character_mapping(self):
+        remote = Remote()
+        remote.mapping_id = runner.RECOVERY_DOMAIN
+        remote.version = runner.checks.PROBE_VERSION
+        remote.domains = [{**runner.DOMAIN, "id": remote.mapping_id}]
+        result = runner.recover(remote, lambda: None)
+        self.assertTrue(result["hostname_removed"])
+        self.assertEqual(remote.writes, [
+            ("DELETE", runner.DOMAINS + "/" + runner.RECOVERY_DOMAIN),
+            ("POST", runner.deploy.DEPLOY_PATH),
+        ])
+
+    def test_recovery_rejects_another_mapping_on_the_same_hostname(self):
+        remote = Remote()
+        remote.version = runner.checks.PROBE_VERSION
+        remote.domains = [{**runner.DOMAIN, "id": remote.mapping_id}]
+        with self.assertRaisesRegex(ValueError, "mapping"):
+            runner.recover(remote, lambda: None)
+        self.assertEqual(remote.writes, [])
+
+    def test_transport_accepts_observed_mapping_id_length(self):
+        client = runner.Cloudflare("synthetic-token-has-24-characters")
+        with patch.object(runner, "read_response", return_value={"success": True}) as read:
+            client.request("DELETE", runner.DOMAINS + "/" + runner.RECOVERY_DOMAIN)
+        self.assertEqual(read.call_args.args[0].method, "DELETE")
 
     def test_only_pinned_access_intercept_passes(self):
         location = "https://" + runner.checks.ACCESS_ORIGIN + "/cdn-cgi/access/login/" + runner.checks.HOST

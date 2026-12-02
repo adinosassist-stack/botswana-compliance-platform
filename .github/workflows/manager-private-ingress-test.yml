@@ -8,6 +8,11 @@ on:
       - '.github/workflows/manager-private-ingress-test.yml'
   workflow_dispatch:
     inputs:
+      mode:
+        required: true
+        type: choice
+        options: [test, recover]
+        default: test
       exact_main_sha:
         required: true
         type: string
@@ -48,7 +53,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MANAGER_PRIVATE_INGRESS_TEST_TOKEN: ${{ secrets.MANAGER_PRIVATE_INGRESS_TEST_TOKEN }}
+          MODE: ${{ inputs.mode }}
           SHA: ${{ inputs.exact_main_sha }}
           OWNER: ${{ inputs.owner_comment_id }}
           REVIEWER: ${{ inputs.reviewer_comment_id }}
-        run: python3 scripts/manager_private_ingress_test.py --sha "$SHA" --owner "$OWNER" --reviewer "$REVIEWER"
+        run: python3 scripts/manager_private_ingress_test.py --mode "$MODE" --sha "$SHA" --owner "$OWNER" --reviewer "$REVIEWER"

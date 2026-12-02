@@ -20,6 +20,9 @@ spec.loader.exec_module(deploy)
 q = deploy.q
 
 ACTION = "APPROVE_MANAGER_PRIVATE_INGRESS_TEST_ONLY"
+RECOVERY_ACTION = "APPROVE_MANAGER_PRIVATE_INGRESS_RECOVERY_ONLY"
+RECOVERY_DOMAIN = "5bf124cfebd0c9ac5c5c4e324c7e4f52b33c0d7d"
+RECOVERY_RUN = "46948156995"
 WORKFLOW = ".github/workflows/manager-private-ingress-test.yml"
 DOMAINS = deploy.ACCOUNT_PATH + "/workers/domains"
 WORKER = deploy.ACCOUNT_PATH + "/workers/scripts/" + q.WORKER_NAME
@@ -59,7 +62,7 @@ class Cloudflare:
         publish = method == "POST" and path == deploy.DEPLOY_PATH and payload in (
             deployment_payload(checks.PROBE_VERSION), deployment_payload(checks.ROLLBACK_VERSION))
         detach = (method == "DELETE" and payload is None and
-                  re.fullmatch(re.escape(DOMAINS) + r"/[0-9a-f]{32}", path))
+                  re.fullmatch(re.escape(DOMAINS) + r"/(?:[0-9a-f]{32}|[0-9a-f]{40})", path))
         checks.require(read or attach or publish or detach, "Cloudflare operation denied")
         request = urllib.request.Request(
             deploy.previous.API + path,
@@ -92,13 +95,19 @@ def authorize(args, env):
     token = env["GH_TOKEN"]
     required = (args.sha, checks.HOST, checks.PROBE_VERSION, checks.PROBE_SHA256,
                 checks.ROLLBACK_VERSION, checks.ROLLBACK_DEPLOYMENT, q.ACCOUNT,
-                q.ZONE, q.WORKER_ID, q.D1, q.NO_PRODUCTION, "ANONYMOUS_PROBE_AND_TEARDOWN_ONLY")
+                q.ZONE, q.WORKER_ID, q.D1, q.NO_PRODUCTION)
+    action = ACTION
+    if args.mode == "recover":
+        action = RECOVERY_ACTION
+        required += (RECOVERY_DOMAIN, RECOVERY_RUN, "REMOVE_MAPPING_AND_RESTORE_ONLY")
+    else:
+        required += ("ANONYMOUS_PROBE_AND_TEARDOWN_ONLY",)
     for cid, actor in ((args.owner, "adinosassist-stack"), (args.reviewer, "thusico")):
         entry = deploy.github_get(token, "/issues/comments/" + str(cid))
         body = entry.get("body") or ""
         checks.require(entry.get("user", {}).get("login") == actor
                        and entry.get("issue_url") == deploy.GH_API + "/issues/2599"
-                       and body.splitlines()[:1] == [ACTION]
+                       and body.splitlines()[:1] == [action]
                        and all(value in body for value in required)
                        and "REQUEST CHANGES" not in body.upper(), "Approval differs")
     verify_main(token, args.sha)
@@ -173,10 +182,11 @@ def check_anonymous(path):
     raise ValueError("Cloudflare Access redirect not verified")
 
 
-def teardown(client, attachment_attempted, probe_deployment_attempted):
+def teardown(client, attachment_attempted, probe_deployment_attempted, expected_domain=None):
     domains = client.request("GET", DOMAINS)
     if domains:
-        checks.require(attachment_attempted and len(domains) == 1 and exact_mapping(domains[0]),
+        checks.require(attachment_attempted and len(domains) == 1 and exact_mapping(domains[0])
+                       and (expected_domain is None or domains[0].get("id") == expected_domain),
                        "Unexpected domain inventory during teardown")
         client.request("DELETE", DOMAINS + "/" + domains[0]["id"])
     # Restore application bytes only after the temporary ingress is independently absent.
@@ -216,8 +226,23 @@ def run(client, verify_current, check_path=check_anonymous):
             "rollback_version": checks.ROLLBACK_VERSION, "authenticated_paths_verified": False}
 
 
+def recover(client, verify_current):
+    checks.require(active_version(client) == checks.PROBE_VERSION,
+                   "The isolated inert probe is not active")
+    domains = client.request("GET", DOMAINS)
+    checks.require(len(domains) == 1 and exact_mapping(domains[0])
+                   and domains[0].get("id") == RECOVERY_DOMAIN,
+                   "The exact temporary mapping is missing or differs")
+    verify_current()
+    teardown(client, attachment_attempted=True, probe_deployment_attempted=True,
+             expected_domain=RECOVERY_DOMAIN)
+    return {"hostname_removed": True, "rollback_version": checks.ROLLBACK_VERSION,
+            "access_evidence": "NOT_VERIFIED", "recovery_only": True}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mode", choices=("test", "recover"), default="test")
     parser.add_argument("--sha", required=True)
     parser.add_argument("--owner", type=int, required=True)
     parser.add_argument("--reviewer", type=int, required=True)
@@ -225,7 +250,8 @@ def main():
     try:
         authorize(args, os.environ)
         client = Cloudflare(os.environ.get("MANAGER_PRIVATE_INGRESS_TEST_TOKEN", ""))
-        result = run(client, lambda: verify_main(os.environ["GH_TOKEN"], args.sha))
+        operation = recover if args.mode == "recover" else run
+        result = operation(client, lambda: verify_main(os.environ["GH_TOKEN"], args.sha))
     except (RuntimeError, ValueError, TypeError, KeyError, OSError):
         raise SystemExit("Ingress test failed or teardown is uncertain. Verify isolated inventory before retrying.") from None
     print(json.dumps(result, sort_keys=True))
