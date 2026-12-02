@@ -48,6 +48,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def read_response(request):
     with urllib.request.build_opener(NoRedirect()).open(request, timeout=12) as response:
+        if request.method == "DELETE" and response.status == 204:
+            return {"success": True}
         return json.load(response)
 
 
@@ -230,9 +232,9 @@ def recover(client, verify_current):
     checks.require(active_version(client) == checks.PROBE_VERSION,
                    "The isolated inert probe is not active")
     domains = client.request("GET", DOMAINS)
-    checks.require(len(domains) == 1 and exact_mapping(domains[0])
-                   and domains[0].get("id") == RECOVERY_DOMAIN,
-                   "The exact temporary mapping is missing or differs")
+    checks.require(domains == [] or (len(domains) == 1 and exact_mapping(domains[0])
+                                     and domains[0].get("id") == RECOVERY_DOMAIN),
+                   "The temporary mapping differs")
     verify_current()
     teardown(client, attachment_attempted=True, probe_deployment_attempted=True,
              expected_domain=RECOVERY_DOMAIN)
