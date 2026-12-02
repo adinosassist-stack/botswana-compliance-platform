@@ -437,6 +437,61 @@ async function runFullUserJourney(credentials){
 
     await openEmployeesTool();await page.waitForFunction(()=>document.getElementById('employees')?.classList.contains('active'),null,{timeout:VIEW_TIMEOUT_MS});const employeeAccessRow=page.locator('#employeeRegister .item',{hasText:syntheticEmployeeName}).first();await employeeAccessRow.waitFor({state:'visible',timeout:WORKSPACE_TIMEOUT_MS});const employeeAccessButton=employeeAccessRow.locator('button[aria-label^="Open reporting access for "][data-bw-onclick^="openEmployeeReportingAccess("]:visible').first();assert(await employeeAccessButton.count(),'clickable employee row reporting-access control missing');await employeeAccessButton.click();const employeeAccessPanel=page.locator(`[id="employeeReportingAccess_${employeeValue}"]`).first();await employeeAccessPanel.waitFor({state:'visible',timeout:WORKSPACE_TIMEOUT_MS});await page.waitForFunction(id=>/Employee reporting access/i.test(String(document.getElementById(`employeeReportingAccess_${id}`)?.innerText||'')),employeeValue,{timeout:WORKSPACE_TIMEOUT_MS});assert(/Employee reporting access/i.test(await employeeAccessPanel.innerText()),'employee click did not reveal reporting access');const employeeLocationSelect=page.locator(`[id="employeeReportingLocation_${employeeValue}"]`).first();assert(await employeeLocationSelect.count(),'employee reporting-access location selector missing');await employeeLocationSelect.selectOption(locationValue);const createEmployeeLink=employeeAccessPanel.locator('button[data-bw-onclick^="createEmployeeReportingLinkFromCard("]:visible').first();assert(await createEmployeeLink.count(),'employee-row create/rotate reporting link control missing');const originalReporterToken=new URLSearchParams(new URL(reporterLink).hash.slice(1)).get('report')||'';assert(originalReporterToken.length>=32,'original reporting link missing token');const originalAccessStatus=await page.evaluate(async token=>(await fetch('/public/daily-reporting/access',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({token})})).status,originalReporterToken);assert(originalAccessStatus===200,'opening employee profile unexpectedly revoked the existing reporting link');assert(!(await employeeAccessPanel.locator(`[id="employeeReporterLink_${employeeValue}"]`).count()),'profile open unexpectedly produced a replacement link');await createEmployeeLink.click();await page.waitForFunction(id=>String(document.getElementById(`employeeReporterLink_${id}`)?.value||'').includes('#report='),employeeValue,{timeout:WORKSPACE_TIMEOUT_MS});reporterLink=await page.locator(`[id="employeeReporterLink_${employeeValue}"]`).inputValue();const originalRevoked=await page.evaluate(async token=>(await fetch('/public/daily-reporting/access',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({token})})).status,originalReporterToken);assert(originalRevoked===404,'explicit rotation failed to revoke the previous reporting link');mark('employee row reporting access','profile opening preserves the existing link; explicit rotation produces a replacement and revokes the old link');
 
+    // Keep both requests scoped to the disposable employee and location created above.
+    const rotationRace = await page.evaluate(async ({ employeeId, locationId }) => {
+      const path = '/api/daily-reporting/access';
+      const { items } = await globalThis.apiJson(path);
+      const current = items.filter(row => row.employee_id === employeeId &&
+        row.location_id === locationId && row.status === 'active');
+      if (current.length !== 1) return { outcomes: [], activeWinner: false };
+      const rotate = async () => {
+        try {
+          const value = await globalThis.apiJson(path, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ employeeId, locationId, expiresInDays: 365,
+              expectedAccessId: current[0].id }),
+          });
+          return { status: 201, id: value.id, link: value.link };
+        } catch (error) {
+          return { status: error.status || 0, code: error.code || '' };
+        }
+      };
+      const outcomes = await Promise.all([rotate(), rotate()]);
+      const winner = outcomes.find(item => item.status === 201);
+      const after = await globalThis.apiJson(path);
+      const active = after.items.filter(row => row.employee_id === employeeId &&
+        row.location_id === locationId && row.status === 'active');
+      return {
+        outcomes: outcomes.map(({ status, code }) => ({ status, code })),
+        activeWinner: !!winner?.id && active.length === 1 && active[0].id === winner.id,
+        replacement: winner?.link || '',
+      };
+    }, { employeeId: employeeValue, locationId: locationValue });
+    assert(rotationRace.outcomes.length === 2 && rotationRace.activeWinner,
+      'Concurrent rotation did not leave exactly one active winner');
+    assert(rotationRace.outcomes.filter(item => item.status === 201).length === 1 &&
+      rotationRace.outcomes.filter(item => item.status === 409 &&
+        item.code === 'reporting_access_changed_refresh_before_rotation').length === 1,
+      'Concurrent rotation did not reject the stale contender');
+    const raceAccess = await page.evaluate(async links => {
+      const check = async link => {
+        const token = new URLSearchParams(new URL(link).hash.slice(1)).get('report');
+        const response = await fetch('/public/daily-reporting/access', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ token }),
+        });
+        return response.status;
+      };
+      return Promise.all(links.map(check));
+    }, [reporterLink, rotationRace.replacement]);
+    assert(raceAccess[0] === 404 && raceAccess[1] === 200,
+      'Concurrent rotation did not revoke the old link and validate the winner');
+    reporterLink = rotationRace.replacement;
+    mark('employee reporting concurrent rotation',
+      'exactly one synthetic rotation won, the stale request was rejected, and only the winning link remained usable');
+
     await openEmployeesTool();await page.waitForFunction(()=>document.getElementById('employees')?.classList.contains('active'),null,{timeout:VIEW_TIMEOUT_MS});const syntheticEmployeeRow=page.locator('#employeeRegister .item',{hasText:syntheticEmployeeName}).first();await syntheticEmployeeRow.waitFor({state:'visible',timeout:WORKSPACE_TIMEOUT_MS});const removeEmployee=syntheticEmployeeRow.locator('button[data-bw-onclick^="removeEmployeeRecord("]:visible').first();assert(await removeEmployee.count(),'visible Remove employee control missing for the synthetic employee');await removeEmployee.click();const removalDialog=page.locator('.bw-dialog-service:visible').first();await removalDialog.waitFor({state:'visible',timeout:VIEW_TIMEOUT_MS});const confirmRemoval=removalDialog.getByRole('button',{name:'Remove employee'}).first();assert(await confirmRemoval.count(),'Remove employee confirmation control missing');await confirmRemoval.click();await page.waitForFunction(name=>![...document.querySelectorAll('#employeeRegister .item')].some(item=>String(item.textContent||'').includes(name)),syntheticEmployeeName,{timeout:WORKSPACE_TIMEOUT_MS});const reporterToken=new URLSearchParams(new URL(reporterLink).hash.slice(1)).get('report')||'';assert(reporterToken.length>=32,'issued reporting link token could not be recovered for revocation proof');const revokedAccess=await page.evaluate(async token=>{const response=await fetch('/public/daily-reporting/access',{method:'POST',credentials:'same-origin',headers:{'accept':'application/json','content-type':'application/json'},body:JSON.stringify({token})});let body=null;try{body=await response.json()}catch{}return {status:response.status,error:String(body?.error||'')};},reporterToken);assert(revokedAccess.status===404&&revokedAccess.error==='reporting_link_invalid_or_expired',`removed employee reporting link remained usable: HTTP ${revokedAccess.status} ${safe(revokedAccess.error)}`);mark('employee removal and reporting revocation','visible Remove employee flow removed the employee from the active register and invalidated the previously issued reporting link');
 
     await delegatedPeopleButton.click();await page.waitForFunction(()=>document.getElementById('peopleops')?.classList.contains('active'),null,{timeout:VIEW_TIMEOUT_MS});const peopleReportingSetup=page.locator('#opsReportingSetupDetails').first();assert(await peopleReportingSetup.count(),'People reporting setup disclosure missing before location removal');if(!(await peopleReportingSetup.evaluate(node=>node.open===true)))await peopleReportingSetup.locator(':scope > summary').first().click();const syntheticLocationRow=page.locator('#opsLocationsList .item',{hasText:locationName}).first();await syntheticLocationRow.waitFor({state:'visible',timeout:WORKSPACE_TIMEOUT_MS});const removeLocation=syntheticLocationRow.locator('button[data-bw-onclick^="removeOpsLocation("]:visible').first();assert(await removeLocation.count(),'visible Remove location control missing for the synthetic location');await removeLocation.click();const locationRemovalDialog=page.locator('.bw-dialog-service:visible').first();await locationRemovalDialog.waitFor({state:'visible',timeout:VIEW_TIMEOUT_MS});const confirmLocationRemoval=locationRemovalDialog.getByRole('button',{name:'Remove location'}).first();assert(await confirmLocationRemoval.count(),'Remove location confirmation control missing');await confirmLocationRemoval.click();await page.waitForFunction(name=>{const row=[...document.querySelectorAll('#opsLocationsList .item')].find(item=>String(item.textContent||'').includes(name));return !!row&&/Removed/.test(String(row.textContent||''))&&!!row.querySelector('button[data-bw-onclick^="reactivateOpsLocation("]');},locationName,{timeout:WORKSPACE_TIMEOUT_MS});await page.waitForFunction(id=>![...document.querySelectorAll('#opsReporterLocation option')].some(option=>option.value===id),locationValue,{timeout:WORKSPACE_TIMEOUT_MS});const archivedLocation=await page.evaluate(async id=>{const response=await fetch('/api/daily-reporting/locations',{credentials:'same-origin',headers:{accept:'application/json'}});let body=null;try{body=await response.json()}catch{}const items=Array.isArray(body?.items)?body.items:[];const item=items.find(row=>String(row.id)===String(id));return {status:response.status,found:!!item,active:Number(item?.active),activeCount:items.filter(row=>Number(row?.active)===1).length,names:items.map(row=>String(row?.name||''))};},locationValue);assert(archivedLocation.status===200&&archivedLocation.found&&archivedLocation.active===0&&archivedLocation.activeCount===0,'last location removal did not retain exactly an inactive historical row: '+safe(JSON.stringify(archivedLocation)));mark('location removal lifecycle','visible Remove location flow removed the last active location, retained it as history and did not recreate Head Office');
