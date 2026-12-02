@@ -23,6 +23,7 @@ ACTION = "APPROVE_MANAGER_PRIVATE_INGRESS_TEST_ONLY"
 RECOVERY_ACTION = "APPROVE_MANAGER_PRIVATE_INGRESS_RECOVERY_ONLY"
 RECOVERY_DOMAIN = "5bf124cfebd0c9ac5c5c4e324c7e4f52b33c0d7d"
 RECOVERY_RUN = "46948156995"
+RECOVERY_ORIGINAL_DEPLOYMENT = "ed082d5f-435a-4c6c-8dc9-587e9ca742a8"
 WORKFLOW = ".github/workflows/manager-private-ingress-test.yml"
 DOMAINS = deploy.ACCOUNT_PATH + "/workers/domains"
 WORKER = deploy.ACCOUNT_PATH + "/workers/scripts/" + q.WORKER_NAME
@@ -96,14 +97,15 @@ def authorize(args, env):
                    "Owner dispatch and distinct approvals required")
     token = env["GH_TOKEN"]
     required = (args.sha, checks.HOST, checks.PROBE_VERSION, checks.PROBE_SHA256,
-                checks.ROLLBACK_VERSION, checks.ROLLBACK_DEPLOYMENT, q.ACCOUNT,
+                checks.ROLLBACK_VERSION, q.ACCOUNT,
                 q.ZONE, q.WORKER_ID, q.D1, q.NO_PRODUCTION)
     action = ACTION
     if args.mode == "recover":
         action = RECOVERY_ACTION
-        required += (RECOVERY_DOMAIN, RECOVERY_RUN, "REMOVE_MAPPING_AND_RESTORE_ONLY")
+        required += (RECOVERY_DOMAIN, RECOVERY_RUN, RECOVERY_ORIGINAL_DEPLOYMENT,
+                     "REMOVE_MAPPING_AND_RESTORE_ONLY")
     else:
-        required += ("ANONYMOUS_PROBE_AND_TEARDOWN_ONLY",)
+        required += (checks.ROLLBACK_DEPLOYMENT, "ANONYMOUS_PROBE_AND_TEARDOWN_ONLY")
     for cid, actor in ((args.owner, "adinosassist-stack"), (args.reviewer, "thusico")):
         entry = deploy.github_get(token, "/issues/comments/" + str(cid))
         body = entry.get("body") or ""
@@ -211,19 +213,26 @@ def teardown(client, attachment_attempted, probe_deployment_attempted, expected_
 def run(client, verify_current, check_path=check_anonymous):
     preflight(client)
     verify_current()
+    print("ingress: preflight passed", flush=True)
     attachment_attempted = False
     try:
         client.request("POST", deploy.DEPLOY_PATH, deployment_payload(checks.PROBE_VERSION))
         checks.require(active_version(client) == checks.PROBE_VERSION, "Inert deployment unverified")
+        print("ingress: inert probe deployed", flush=True)
         verify_current()
         attachment_attempted = True
         result = client.request("PUT", DOMAINS, DOMAIN)
         checks.require(exact_mapping(result) and result.get("enabled") is True
                        and result.get("previews_enabled") is False, "Staging hostname attachment unverified")
-        for path in PATHS:
+        print("ingress: exact temporary hostname attached", flush=True)
+        for index, path in enumerate(PATHS, start=1):
+            print(f"ingress: checking anonymous path {index}", flush=True)
             check_path(path)
+            print(f"ingress: anonymous path {index} intercepted", flush=True)
     finally:
+        print("ingress: teardown started", flush=True)
         teardown(client, attachment_attempted, probe_deployment_attempted=True)
+        print("ingress: teardown verified", flush=True)
     return {"anonymous_paths_verified": len(PATHS), "hostname_removed": True,
             "rollback_version": checks.ROLLBACK_VERSION, "authenticated_paths_verified": False}
 
