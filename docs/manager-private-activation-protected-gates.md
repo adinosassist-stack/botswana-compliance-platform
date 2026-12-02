@@ -82,3 +82,22 @@ independently reviewed evidence. No real customer data.
 - A freshly re-verified snapshot, actual Access-negative probes, D1 recovery,
   approved execution mechanism and independent release decisions are all
   outstanding. The successful version upload alone is not enough.
+
+## Phase 2 inert origin preparation
+
+The existing no-ingress deployment remains pinned to version
+`89f74c38-6b18-4fa1-947a-a3f9c1defd50`, deployment
+`ed082d5f-435a-4c6c-8dc9-587e9ca742a8`. It is the rollback reference.
+The temporary test module `cloudflare/staging/manager-staging-access-probe.mjs`
+must be packaged as a distinct reviewable version of the **same isolated Worker**
+with no assets, bindings or secrets. Apply that version before any hostname
+attachment. Keep workers.dev and previews disabled.
+
+A denied request must be intercepted by Cloudflare Access without reaching the
+origin marker. A permitted tester should see an empty 404 with
+`X-Thebe-Manager-Staging-Probe: inert-origin` after successful Access sign-in.
+A 404 with that marker in an anonymous or denied session is an enforcement
+failure. Capture the seven anonymous paths and the non-allowlisted identity
+result before considering a separate functional activation. Do not log cookies,
+tokens or full Access redirect URLs. This source does not attach the hostname or
+authorize an execution workflow.
