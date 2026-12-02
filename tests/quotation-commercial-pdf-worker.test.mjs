@@ -10,7 +10,8 @@ test('private PDF Worker reaches the real Cloudflare browser acquisition API and
   export default {async fetch(request,env,ctx){
    if(new URL(request.url).pathname==='/default')return privateHttp.fetch(request);
    return new QuotationCommercialPdfPrivateRpc(ctx,{
-    APP_ENV:'quotation-private-staging',
+    APP_ENV:request.headers.get('x-test-env')??'quotation-private-staging',
+    QUOTATION_COMMERCIAL_PDF_PRODUCTION_ENABLED:request.headers.get('x-test-production'),
     QUOTATION_COMMERCIAL_PDF_STAGE_ENABLED:request.headers.get('x-test-enabled'),
     QUOTATION_BROWSER:env.BROWSER_PROBE
    }).fetch(request);
@@ -26,10 +27,15 @@ test('private PDF Worker reaches the real Cloudflare browser acquisition API and
  try{
   assert.equal((await mf.dispatchFetch('http://local/default')).status,404);
   assert.equal((await mf.dispatchFetch('http://local/pdf',{headers:{'x-test-enabled':'false'}})).status,404);
+  assert.equal((await mf.dispatchFetch('http://local/pdf',{headers:{'x-test-env':'quotation-private-production','x-test-enabled':'true'}})).status,404);
   assert.deepEqual(calls,[],'disabled and default HTTP paths must not acquire a browser');
   const response=await mf.dispatchFetch('http://local/pdf',{method:'POST',headers:{'x-test-enabled':'true'},body:'{}'});
   assert.equal(response.status,503);
   assert.equal(await response.text(),'PDF unavailable');
   assert.deepEqual(calls,['/v1/acquire'],'use Cloudflare launch(binding), not unsupported chromium.launch()');
+  const production=await mf.dispatchFetch('http://local/pdf',{method:'POST',
+   headers:{'x-test-env':'quotation-private-production','x-test-production':'true'},body:'{}'});
+  assert.equal(production.status,503);
+  assert.deepEqual(calls,['/v1/acquire','/v1/acquire']);
  }finally{await mf.dispose()}
 });

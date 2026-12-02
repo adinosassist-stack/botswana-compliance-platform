@@ -5,7 +5,9 @@ import {createQuotationCommercialPdfRenderer} from '../../server/quotation-comme
 // Only the separately approved application service binding may invoke this class.
 export class QuotationCommercialPdfPrivateRpc extends WorkerEntrypoint {
  async fetch(request){
-  if(this.env.APP_ENV!=='quotation-private-staging'||this.env.QUOTATION_COMMERCIAL_PDF_STAGE_ENABLED!=='true'||!this.env.QUOTATION_BROWSER)return new Response('Not Found',{status:404});
+  const enabled=(this.env.APP_ENV==='quotation-private-staging'&&this.env.QUOTATION_COMMERCIAL_PDF_STAGE_ENABLED==='true')||
+   (this.env.APP_ENV==='quotation-private-production'&&this.env.QUOTATION_COMMERCIAL_PDF_PRODUCTION_ENABLED==='true');
+  if(!enabled||!this.env.QUOTATION_BROWSER)return new Response('Not Found',{status:404});
   let browser;try{
    browser=await launch(this.env.QUOTATION_BROWSER);
    return await createQuotationCommercialPdfRenderer({browser,pdfLib:{PDFDocument}}).fetch(request);
