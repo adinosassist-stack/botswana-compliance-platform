@@ -3468,17 +3468,8 @@
     const list=q("#propertyPortfolioList");
     if(list)list.replaceChildren(text("div","Reading canonical property records…","muted small"));
     try{
-      const [portfolio,evidencePayload,valuationServices,valuationOperationsStatus]=await Promise.all([
-        propertyRead("/api/property/portfolio"),
-        propertyRead("/api/evidence").catch(()=>({items:[]})),
-        propertyRead("/api/property/valuation-services").catch(()=>({available:false,items:[]})),
-        propertyRead("/api/property/valuation-operations/status").catch(()=>({sessionAllowed:false}))
-      ]);
-      let valuationOperationsProfessionals=[];
-      if(valuationOperationsStatus?.sessionAllowed===true){
-        const professionalsPayload=await propertyRead("/api/property/valuation-operations/professionals").catch(()=>({items:[]}));
-        valuationOperationsProfessionals=Array.isArray(professionalsPayload?.items)?professionalsPayload.items:[];
-      }
+      const portfolio=await propertyRead("/api/property/portfolio");
+      propertyEvidenceOptions=[];
       propertyPortfolioCache=portfolio;
       try{global.__thebePropertyPortfolioImpact=Object.freeze({
         assetCount:Number(portfolio.assetCount||0),
@@ -3487,7 +3478,6 @@
         annualRentMinor:(Array.isArray(portfolio.items)?portfolio.items:[]).filter(item=>String(item?.status||"active")==="active").reduce((sum,item)=>sum+Number(item?.annualRentMinor||0),0),
         annualOperatingCostMinor:(Array.isArray(portfolio.items)?portfolio.items:[]).filter(item=>String(item?.status||"active")==="active").reduce((sum,item)=>sum+Number(item?.annualOperatingCostMinor||0),0)
       })}catch{}
-      propertyEvidenceOptions=propertyPortfolioEligibleEvidence(evidencePayload);
       const set=(id,value)=>{const node=q("#"+id);if(node)node.textContent=value};
       if(portfolio?.available!==true){
         set("propertyPortfolioAssetCount","Unavailable");set("propertyAssetVisual","Unavailable");
@@ -3495,7 +3485,7 @@
         set("propertyPortfolioDebt","—");
         set("propertyPortfolioCoverage","—");
         if(list){
-          const notice=text("div","Property records are not available yet. Migration 060 must be verified before this portfolio can be used.","notice bad");
+          const notice=text("div","Property records are not available yet. Retry the secure portfolio read.","notice bad");
           list.replaceChildren(notice,button("Retry",()=>void renderPropertyPortfolio(true),"btn soft"));
         }
         return;
@@ -3536,7 +3526,6 @@
       const valuationPanel=q("#propertyValuationFormPanel");
       if(valuationPanel)valuationPanel.hidden=role()!=="owner";
       const serviceButton=q("#propertyValuationServiceRequestButton");if(serviceButton)serviceButton.hidden=role()!=="owner";
-      renderPropertyValuationServices(valuationServices,{sessionAllowed:valuationOperationsStatus?.sessionAllowed===true,professionals:valuationOperationsProfessionals});
       if(list){
         if(!items.length){
           list.replaceChildren(text("div","No property assets are recorded yet. Add the first property to start the canonical portfolio.","notice"));
@@ -3544,6 +3533,21 @@
           list.replaceChildren(...items.map(item=>propertyPortfolioAssetCard(item,portfolio.businessDate)));
         }
       }
+      // Canonical records are visible before optional evidence and service reads settle.
+      const [evidencePayload,valuationServices,valuationOperationsStatus]=await Promise.all([
+        propertyRead("/api/evidence").catch(()=>({items:[]})),
+        propertyRead("/api/property/valuation-services").catch(()=>({available:false,items:[]})),
+        propertyRead("/api/property/valuation-operations/status").catch(()=>({sessionAllowed:false}))
+      ]);
+      if(!canView())return;
+      propertyEvidenceOptions=propertyPortfolioEligibleEvidence(evidencePayload);
+      propertyPortfolioSetValuationOptions(items,portfolio.businessDate,propertyEvidenceOptions);
+      let valuationOperationsProfessionals=[];
+      if(valuationOperationsStatus?.sessionAllowed===true){
+        const professionalsPayload=await propertyRead("/api/property/valuation-operations/professionals").catch(()=>({items:[]}));
+        valuationOperationsProfessionals=Array.isArray(professionalsPayload?.items)?professionalsPayload.items:[];
+      }
+      if(canView())renderPropertyValuationServices(valuationServices,{sessionAllowed:valuationOperationsStatus?.sessionAllowed===true,professionals:valuationOperationsProfessionals});
     }catch(error){
       propertyPortfolioCache=null;
       if(list){
