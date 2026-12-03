@@ -63,31 +63,26 @@
     overview.dataset.propertyPane="today";
     overview.setAttribute("aria-label","Property overview");
 
-    const yieldCard=document.createElement("div");
-    yieldCard.className="property-yield-card-v261";
-    const yieldRing=document.createElement("div");yieldRing.className="property-yield-ring-v261";yieldRing.setAttribute("aria-label","Gross annual yield");
-    const yieldValue=document.createElement("strong");yieldValue.className="property-yield-value-v261";yieldValue.textContent="—";
-    const yieldLabel=document.createElement("span");yieldLabel.textContent="Gross annual yield";
-    yieldRing.append(yieldValue);
-    yieldCard.append(yieldRing,yieldLabel);
-
-    const summary=document.createElement("div");summary.className="property-overview-summary-v261";
-    const heading=document.createElement("div");heading.className="property-overview-heading-v261";
-    const copy=document.createElement("div");
-    const eyebrow=document.createElement("span");eyebrow.className="property-overview-eyebrow-v261";eyebrow.textContent="DEAL SCENARIO";
-    const title=document.createElement("h3");title.className="property-overview-title-v261";title.textContent="Current property scenario";
-    copy.append(eyebrow,title);
-    const ai=document.createElement("button");ai.type="button";ai.className="property-overview-ai-v261";ai.textContent="Ask Property AI";ai.addEventListener("click",openPropertyAiFromOverview);
-    heading.append(copy,ai);
-
-    const metrics=document.createElement("div");metrics.className="property-overview-metrics-v261";
-    metrics.append(createMetric("Purchase price","property-overview-price-v261"),createMetric("Monthly rent","property-overview-rent-v261"),createMetric("Annual rent","property-overview-annual-v261"));
-    const actions=document.createElement("div");actions.className="property-overview-actions-v261";
-    actions.append(createOverviewAction("Properties","properties"),createOverviewAction("Analyse deal","analyse"),createOverviewAction("Operations","operations"),createOverviewAction("Compare","compare"));
-    summary.append(heading,metrics,actions);
-    const attention=document.createElement("section");attention.className="property-attention";
+    const summary=document.createElement("div");
+    summary.className="property-overview-summary-v261 property-recorded-summary";
+    const heading=document.createElement("div");
+    heading.className="property-overview-heading-v261";
+    const title=document.createElement("h3");
+    title.className="property-overview-title-v261";
+    title.textContent="Your property portfolio";
+    const open=createOverviewAction("Open properties","properties");
+    heading.append(title,open);
+    const status=document.createElement("p");
+    status.className="property-recorded-status";
+    status.setAttribute("role","status");
+    const metrics=document.createElement("div");
+    metrics.className="property-overview-metrics-v261";
+    metrics.append(createMetric("Recorded professional value","property-recorded-value"),createMetric("Annual rent","property-recorded-rent"),createMetric("Annual net operating income","property-recorded-noi"));
+    summary.append(heading,status,metrics);
+    const attention=document.createElement("section");
+    attention.className="property-attention";
     attention.setAttribute("aria-label","Needs attention");
-    overview.append(attention,yieldCard,summary);
+    overview.append(summary,attention);
 
     const nav=view.querySelector(".property-primary-v260");
     if(nav)nav.insertAdjacentElement("afterend",overview);else view.prepend(overview);
@@ -106,7 +101,7 @@
       .map(id=>document.getElementById(id))
       .filter(node=>node?.matches(".warn,.bad"))
       .map(node=>node.textContent.trim()).filter(Boolean):[];
-    const empty=ready?"No recorded valuation reviews or report evidence gaps need attention.":"Property records are not available yet.";
+    const empty=listState.startsWith("No property assets")?"No properties to review yet.":ready?"No recorded valuation reviews or report evidence gaps need attention.":"Property records are not available yet.";
     const signature=JSON.stringify([ready,notices,empty]);
     if(queue.dataset.state===signature)return;
     queue.dataset.state=signature;
@@ -149,22 +144,19 @@
     const view=document.getElementById("propertyintelligence");
     const overview=view?.querySelector(".property-overview-v261");
     if(!overview)return;
-    const snapshot=propertySnapshot();
-    const title=overview.querySelector(".property-overview-title-v261");
-    const price=overview.querySelector(".property-overview-price-v261");
-    const rent=overview.querySelector(".property-overview-rent-v261");
-    const annual=overview.querySelector(".property-overview-annual-v261");
-    const yieldValue=overview.querySelector(".property-yield-value-v261");
-    const ring=overview.querySelector(".property-yield-ring-v261");
-    if(title)title.textContent=snapshot.name;
-    if(price)price.textContent=formatPula(snapshot.price);
-    if(rent)rent.textContent=formatPula(snapshot.rent);
-    if(annual)annual.textContent=formatPula(snapshot.rent*12);
-    if(yieldValue)yieldValue.textContent=snapshot.grossYield>0?`${snapshot.grossYield.toFixed(1)}%`:"—";
-    if(ring){
-      const degrees=Math.max(0,Math.min(360,(snapshot.grossYield/12)*360));
-      ring.style.setProperty("--property-yield-angle",`${degrees}deg`);
-      ring.setAttribute("aria-label",snapshot.grossYield>0?`Gross annual yield ${snapshot.grossYield.toFixed(1)} percent`:"Gross annual yield unavailable");
+    const portfolio=view.querySelector("#propertyPortfolioList");
+    const listState=portfolio?.textContent.trim()||"";
+    const hasRecords=!!portfolio?.querySelector(".item");
+    const empty=listState.startsWith("No property assets");
+    const status=overview.querySelector(".property-recorded-status");
+    const message=empty?"No properties recorded. Open Properties to register your first asset.":hasRecords?"Recorded portfolio · not a deal scenario.":"Portfolio data is not available yet.";
+    if(status&&status.textContent!==message)status.textContent=message;
+    const metrics=overview.querySelector(".property-overview-metrics-v261");
+    if(metrics)metrics.hidden=!hasRecords;
+    for(const [selector,id] of [[".property-recorded-value","propertyPortfolioRecordedValue"],[".property-recorded-rent","propertyPortfolioAnnualRent"],[".property-recorded-noi","propertyPortfolioNoi"]]){
+      const target=overview.querySelector(selector);
+      const value=hasRecords?(document.getElementById(id)?.textContent.trim()||"—"):"—";
+      if(target&&target.textContent!==value)target.textContent=value;
     }
   }
 
@@ -675,6 +667,7 @@
       if(!view.classList.contains("active"))return;
       mountCompactPropertyChrome();
       updatePropertyAttention(view);
+      updatePropertyOverview();
       mountPortfolioSearch(view);
     });
     compactObserver.observe(view,{childList:true,subtree:true});
