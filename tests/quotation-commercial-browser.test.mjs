@@ -104,6 +104,9 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  await field(page,'Deposit due (P)').fill('2000.00');
  assert.match(await page.locator('.qc-summary dl').innerText(),/P12,000.00/);
  await field(page,'Customer name').fill('Customer A');await field(page,'Customer number').fill('+267 71234567');await field(page,'Installation/location').fill('Mahalapye');
+ assert.equal(await field(page,'Group').first().isVisible(),false);
+ await page.getByRole('button',{name:'Show item options',exact:true}).click();
+ assert.equal(await page.getByRole('button',{name:'Hide item options',exact:true}).getAttribute('aria-expanded'),'true');
  await page.getByRole('textbox',{name:'Group',exact:true}).first().fill('Materials');
  assert.match(await page.locator('.qcp-group-totals').innerText(),/Materials\s+P14,000.00/);
  await page.getByRole('textbox',{name:'Unit',exact:true}).first().fill('each');
@@ -125,6 +128,8 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  assert.equal(await other.locator('.qc-bank input[type=password]').inputValue(),'00123456789');
  await other.getByRole('combobox',{name:'Saved quotations and invoices'}).selectOption(savedId);await other.getByRole('button',{name:'Open saved',exact:true}).click();await other.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await other.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
  assert.equal(await field(other,'Customer name').inputValue(),'Customer A');
+ assert.equal(await field(other,'Group').first().isVisible(),false);
+ await other.getByRole('button',{name:'Show item options',exact:true}).click();
  assert.equal(await field(other,'Group').first().inputValue(),'Materials');
  assert.equal(await field(other,'Cost (P)').first().inputValue(),'5000');
  await other.getByRole('button',{name:'Issue document',exact:true}).click();await other.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await other.getByRole('status').filter({hasText:'Issued QT-000001'}).waitFor();
