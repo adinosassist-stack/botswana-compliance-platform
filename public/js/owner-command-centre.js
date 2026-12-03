@@ -3400,9 +3400,43 @@
     setTimeout(()=>q("#portfolioValuationServicePurpose")?.focus({preventScroll:true}),180);
   }
 
+  // Decorative, generated category illustrations only. Never property evidence.
+  const PROPERTY_CATEGORY_COVERS=Object.freeze({
+    residential:"residential",
+    commercial:"commercial",
+    mixed_use:"mixed-use"
+  });
+  function propertyCategoryCover(key){
+    if(!["residential","cottage","commercial","mixed-use"].includes(key))return null;
+    const figure=document.createElement("figure");
+    figure.className="property-category-cover";figure.hidden=true;
+    const image=document.createElement("img");
+    image.alt="";image.loading="lazy";image.decoding="async";
+    image.width=800;image.height=450;
+    image.addEventListener("load",()=>{if(image.naturalWidth>0)figure.hidden=false},{once:true});
+    image.addEventListener("error",()=>{figure.hidden=true},{once:true});
+    figure.append(image,text("figcaption","Illustrative image · not this property's photograph"));
+    image.src="/assets/property-cover-"+key+".webp";
+    return figure;
+  }
+  function propertyCategoryExamples(){
+    const section=document.createElement("section");
+    section.className="property-category-examples";section.hidden=true;
+    section.append(text("h4","Property examples"));
+    const grid=document.createElement("div");grid.className="property-category-grid";
+    for(const key of ["residential","cottage","commercial","mixed-use"]){
+      const cover=propertyCategoryCover(key);
+      cover.querySelector("img").addEventListener("load",()=>{section.hidden=false},{once:true});
+      grid.append(cover);
+    }
+    section.append(grid);
+    return section;
+  }
   function propertyPortfolioAssetCard(item,businessDate){
     const card=document.createElement("div");
     card.className="item";
+    const coverKey=Object.hasOwn(PROPERTY_CATEGORY_COVERS,String(item?.propertyType))?PROPERTY_CATEGORY_COVERS[item.propertyType]:null;
+    const cover=propertyCategoryCover(coverKey);if(cover)card.append(cover);
     const top=document.createElement("div");
     top.className="between row";
     const identity=document.createElement("div");
@@ -3552,7 +3586,7 @@
       const serviceButton=q("#propertyValuationServiceRequestButton");if(serviceButton)serviceButton.hidden=role()!=="owner";
       if(list){
         if(!items.length){
-          list.replaceChildren(text("div","No property assets are recorded yet. Add the first property to start the canonical portfolio.","notice"));
+          list.replaceChildren(text("div","No property assets are recorded yet. Add the first property to start the canonical portfolio.","notice"),propertyCategoryExamples());
         }else{
           list.replaceChildren(...items.map(item=>propertyPortfolioAssetCard(item,portfolio.businessDate)));
         }
