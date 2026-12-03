@@ -41,7 +41,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npm ci --prefix deploy/quotation-final-html-private --ignore-scripts --no-audit --no-fund
           node node_modules/wrangler/bin/wrangler.js deploy --dry-run --config "$config" --outdir "$RUNNER_TEMP/quotation-renderer"
-          printf '%s  %s\n' 9ab6a2a74c181f4917b9309de6d0409a135172b7f81682bceff1fed4e9b1e85e "$RUNNER_TEMP/quotation-renderer/commercial-worker.js" | sha256sum --check
+          printf '%s  %s\n' 770ef3d7dbf8eeb4dbe5bb268c119e0a830974d01c004ffd4961e1cc1568b713 "$RUNNER_TEMP/quotation-renderer/commercial-worker.js" | sha256sum --check
           cp "$config" "$RUNNER_TEMP/quotation-renderer/wrangler.json"
           node --input-type=module - "$RUNNER_TEMP/quotation-renderer/wrangler.json" <<'JS'
           import fs from 'node:fs';
@@ -59,7 +59,7 @@ jobs:
           set -euo pipefail
           test "$CLOUDFLARE_ACCOUNT_ID" = "$RENDERER_ACCOUNT"
           test -n "$CLOUDFLARE_API_TOKEN"
-          printf '%s  %s\n' 9ab6a2a74c181f4917b9309de6d0409a135172b7f81682bceff1fed4e9b1e85e "$RUNNER_TEMP/quotation-renderer/commercial-worker.js" | sha256sum --check
+          printf '%s  %s\n' 770ef3d7dbf8eeb4dbe5bb268c119e0a830974d01c004ffd4961e1cc1568b713 "$RUNNER_TEMP/quotation-renderer/commercial-worker.js" | sha256sum --check
           api="https://api.cloudflare.com/client/v4/accounts/$RENDERER_ACCOUNT/workers/scripts/$RENDERER_NAME"
           get() { curl -sS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/$1"; }
           get settings | jq -e '.success == false and any(.errors[]; .code == 10007)' >/dev/null
