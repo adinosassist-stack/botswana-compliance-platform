@@ -51,7 +51,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  `;
  const nonce=document.querySelector('script[nonce],style[nonce]')?.nonce;if(nonce)css.nonce=nonce;
  const panel=node('section');panel.className='qcommercial';
- const status=node('p','Loading your saved quotations and banking details…');status.className='qc-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+ const status=node('p','Loading your saved quotations and banking details…');status.className='qc-status';status.tabIndex=-1;status.setAttribute('role','status');status.setAttribute('aria-live','polite');
  const heading=node('header');heading.className='qc-heading';
  const title=node('h1','Quotations'),documentStatus=node('p','New draft');
  const primary=node('button','Save draft');primary.type='button';primary.className='qc-primary';
@@ -187,8 +187,10 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  }
  function render(document){editor?.destroy();editor=mountQuotationCustomizablePage(editorHost,{capability,issuerName,initial:document,documentMode:'customer',commercialMode:true,onModeChange:mode=>{layout.dataset.mode=mode},onDraftChange:summarize,onSend:()=>{
    if(busy||disposed)return;
-   if(current?.status!=='issued'){notice('Issue the saved document before sending its PDF.');return;}
-   if(prepared){share.click();return;}
+   if(current?.status==='issued'&&prepared){share.click();return;}
+   status.focus();
+   if(current?.status!=='issued'){notice('Save and issue this document before sending its PDF.');return;}
+   notice('Preparing the PDF. When it is ready, tap Share PDF to choose WhatsApp.');
    prepare.click();
   }});
   if(current?.status==='issued')for(const n of editorHost.querySelectorAll('input,textarea,select,button')){if(!n.closest('.qcp-mode')&&!n.textContent.startsWith('Print '))n.disabled=true}
