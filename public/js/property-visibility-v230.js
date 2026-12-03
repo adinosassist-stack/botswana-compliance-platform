@@ -133,7 +133,8 @@
         row.hidden=!identity.toLowerCase().includes(q);
         if(!row.hidden)visible++;
       }
-      results.textContent=rows.length?`${visible} of ${rows.length} shown`:"";
+      const message=rows.length?`${visible} of ${rows.length} shown`:"";
+      if(results.textContent!==message)results.textContent=message;
     }
     form.append(label,input,results);list.before(form);
     input.addEventListener("input",filter);
@@ -154,10 +155,11 @@
     if(status&&status.textContent!==message)status.textContent=message;
     const covers=overview.querySelector(".property-today-covers");
     if(covers){
-      const entries=Array.from(portfolio?.querySelectorAll(".property-category-cover[data-cover-key]")||[]).slice(0,4).map(figure=>({
+      let entries=Array.from(portfolio?.querySelectorAll(".property-category-cover[data-cover-key]")||[]).slice(0,4).map(figure=>({
         key:figure.dataset.coverKey,
         name:figure.closest(".item")?.querySelector(".property-card-name")?.textContent||"Property example"
       })).filter(entry=>["residential","cottage","commercial","mixed-use"].includes(entry.key));
+      if(!entries.length)entries=[{key:"residential",name:"Residential example"},{key:"commercial",name:"Commercial example"}];
       const signature=JSON.stringify(entries);
       if(covers.dataset.signature!==signature){
         covers.dataset.signature=signature;
@@ -637,7 +639,7 @@
   function mountCompactPropertyChrome(){
     const view=document.getElementById("propertyintelligence");
     if(!view)return false;
-    view.classList.add("property-compact-v260");
+    if(!view.classList.contains("property-compact-v260"))view.classList.add("property-compact-v260");
     view.dataset.propertyCompactRelease=COMPACT_RELEASE;
     mountPortfolioSearch(view);
     ensureOperationsStyles();
@@ -686,12 +688,19 @@
   function ensureCompactObserver(){
     const view=document.getElementById("propertyintelligence");
     if(!view||compactObserver)return;
-    compactObserver=new MutationObserver(()=>{
-      if(!view.classList.contains("active"))return;
-      mountCompactPropertyChrome();
-      updatePropertyAttention(view);
-      updatePropertyOverview();
-      mountPortfolioSearch(view);
+    let scheduled=false;
+    compactObserver=new MutationObserver(records=>{
+      if(!view.classList.contains("active")||scheduled)return;
+      if(!records.some(record=>!record.target.parentElement?.closest(".property-overview-v261,.property-portfolio-search")&&!record.target.closest?.(".property-overview-v261,.property-portfolio-search")))return;
+      scheduled=true;
+      global.requestAnimationFrame(()=>{
+        scheduled=false;
+        if(!view.classList.contains("active"))return;
+        if(!view.querySelector(".property-primary-v260")||!view.querySelector(".property-overview-v261"))mountCompactPropertyChrome();
+        mountPortfolioSearch(view);
+        updatePropertyAttention(view);
+        updatePropertyOverview();
+      });
     });
     compactObserver.observe(view,{childList:true,subtree:true});
   }
