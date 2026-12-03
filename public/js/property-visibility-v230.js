@@ -85,12 +85,64 @@
     const actions=document.createElement("div");actions.className="property-overview-actions-v261";
     actions.append(createOverviewAction("Properties","properties"),createOverviewAction("Analyse deal","analyse"),createOverviewAction("Operations","operations"),createOverviewAction("Compare","compare"));
     summary.append(heading,metrics,actions);
-    overview.append(yieldCard,summary);
+    const attention=document.createElement("section");attention.className="property-attention";
+    attention.setAttribute("aria-label","Needs attention");
+    overview.append(attention,yieldCard,summary);
 
     const nav=view.querySelector(".property-primary-v260");
     if(nav)nav.insertAdjacentElement("afterend",overview);else view.prepend(overview);
+    updatePropertyAttention(view);
     updatePropertyOverview();
     return overview;
+  }
+
+  function updatePropertyAttention(view){
+    const queue=view.querySelector(".property-attention");
+    if(!queue)return;
+    const portfolio=view.querySelector("#propertyPortfolioList");
+    const listState=portfolio?.textContent.trim()||"";
+    const ready=!!portfolio?.querySelector(".item")||listState.startsWith("No property assets");
+    const notices=ready?["propertyPortfolioRenewalStatus","propertyPortfolioEvidenceStatus"]
+      .map(id=>document.getElementById(id))
+      .filter(node=>node?.matches(".warn,.bad"))
+      .map(node=>node.textContent.trim()).filter(Boolean):[];
+    const empty=ready?"No recorded valuation reviews or report evidence gaps need attention.":"Property records are not available yet.";
+    const signature=JSON.stringify([ready,notices,empty]);
+    if(queue.dataset.state===signature)return;
+    queue.dataset.state=signature;
+    const heading=document.createElement("h3");heading.textContent="Needs attention";
+    const content=document.createElement(notices.length?"ul":"p");
+    if(notices.length){
+      for(const message of notices){
+        const item=document.createElement("li");item.textContent=message;content.append(item);
+      }
+    }else content.textContent=empty;
+    queue.replaceChildren(heading,content);
+    if(notices.length)queue.append(createOverviewAction("Review property records","properties"));
+  }
+
+  function mountPortfolioSearch(view){
+    const list=view.querySelector("#propertyPortfolioList");
+    if(!list||view.querySelector(".property-portfolio-search"))return;
+    const form=document.createElement("label");form.className="property-portfolio-search";
+    const label=document.createElement("span");label.textContent="Find a property";
+    const input=document.createElement("input");input.type="search";input.placeholder="Name, location or code";
+    const results=document.createElement("small");results.setAttribute("role","status");
+    function filter(){
+      const rows=Array.from(list.children).filter(row=>row.matches(".item"));
+      const q=input.value.trim().toLowerCase();
+      let visible=0;
+      for(const row of rows){
+        const identity=row.firstElementChild?.firstElementChild?.textContent||"";
+        row.hidden=!identity.toLowerCase().includes(q);
+        if(!row.hidden)visible++;
+      }
+      results.textContent=rows.length?`${visible} of ${rows.length} shown`:"";
+    }
+    form.append(label,input,results);list.before(form);
+    input.addEventListener("input",filter);
+    new MutationObserver(filter).observe(list,{childList:true});
+    filter();
   }
 
   function updatePropertyOverview(){
@@ -572,6 +624,7 @@
     if(!view)return false;
     view.classList.add("property-compact-v260");
     view.dataset.propertyCompactRelease=COMPACT_RELEASE;
+    mountPortfolioSearch(view);
     ensureOperationsStyles();
     ensureOptimiseStyles();
     ensureCompareStyles();
@@ -621,6 +674,8 @@
     compactObserver=new MutationObserver(()=>{
       if(!view.classList.contains("active"))return;
       mountCompactPropertyChrome();
+      updatePropertyAttention(view);
+      mountPortfolioSearch(view);
     });
     compactObserver.observe(view,{childList:true,subtree:true});
   }

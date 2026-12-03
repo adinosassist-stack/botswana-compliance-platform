@@ -33,6 +33,7 @@ const css=[
  ".qcp-commercial-editor .qcp-line-head{display:grid;gap:5px;padding:7px 0;border-bottom:1px solid #c9cdd1;font-weight:650;color:#444b50}",
  ".qcp-commercial-editor .qcp-items-grid{gap:3px}",
  ".qcp-commercial-editor .qcp-line-row{align-items:center;padding-bottom:4px}",
+ ".qcp-group-totals{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;padding:8px 0;border-top:1px solid #dce1e7}.qcp-group-totals div{display:flex;gap:6px}.qcp-group-totals dd{margin:0;font-weight:650}",
  ".qcp-line-amount{font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}",
  ".qcp-commercial-editor .qcp-line-row label{position:relative}",
  ".qcp-commercial-editor .qcp-line-row label>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
@@ -267,7 +268,8 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  const costing=elt("p","qcp-costing");
  const itemsSection=details("Items and prices",true);
  const itemsRoot=elt("div","qcp-editor-grid"),add=elt("button","","Add line item");add.type="button";
- const lineAmounts=[];
+ const lineAmounts=[],groupTotals=elt("dl","qcp-group-totals");
+ groupTotals.setAttribute("aria-label","Line item group subtotals");
  function drawItemInputs(){
   itemsRoot.replaceChildren();lineAmounts.length=0;
   if(commercialMode){
@@ -350,7 +352,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
    drawItemInputs();refresh();
   });
   const toolbar=elt("div","qcp-actions");toolbar.append(templates,apply);
-  itemsSection.content.append(toolbar,itemsRoot,add);
+  itemsSection.content.append(toolbar,itemsRoot,groupTotals,add);
   if(!onDraftChange)itemsSection.content.append(costing);
  }else itemsSection.content.append(elt("p","qcp-hint","Description · quantity · price (P) · remove"),itemsRoot,add);
  const copySection=details("Customize ALL document wording");
@@ -521,6 +523,17 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
   if(commercialMode){
    let rows=[];
    try{rows=quotationDraftAmounts(state).items}catch{}
+   const groups=new Map();
+   for(const row of rows){
+    const name=row.group||"";
+    groups.set(name,(groups.get(name)||0)+row.totalCents);
+   }
+   groupTotals.hidden=!rows.some(row=>row.group);
+   groupTotals.replaceChildren(...Array.from(groups,([name,subtotal])=>{
+    const entry=elt("div");
+    entry.append(elt("dt","",name||"Ungrouped items"),elt("dd","",quotationCustomFormatMoney(subtotal)));
+    return entry;
+   }));
    lineAmounts.forEach((amount,index)=>{
     amount.textContent=rows[index]?quotationCustomFormatMoney(rows[index].totalCents):"—";
    });

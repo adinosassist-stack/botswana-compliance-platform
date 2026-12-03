@@ -9,7 +9,7 @@ const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES?path.join(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES,'playwright'):'playwright-core');
 const html=fs.readFileSync('public/index.html','utf8');
 const propertyStart=html.indexOf('  <section id="propertyintelligence"');
-const property=html.slice(propertyStart,html.indexOf('</section>',propertyStart)+10).replace('class="view simplified-hub','class="view active simplified-hub').replace('</section>','<section id="propertyPortfolioWorkspace"><details id="propertyValuationServicePanel"><summary>Professional valuation</summary><button id="propertyValuationServiceRequestButton">Request valuation</button></details><details id="propertyAssetFormPanel"><summary>Add property</summary></details></section></section>');
+const property=html.slice(propertyStart,html.indexOf('</section>',propertyStart)+10).replace('class="view simplified-hub','class="view active simplified-hub').replace('</section>','<section id="propertyPortfolioWorkspace"><p id="propertyPortfolioRenewalStatus" class="notice warn">1 valuation review is due.</p><div id="propertyPortfolioList"><div class="item"><div><div>Phakalane House</div></div></div><div class="item"><div><div>Maun Cottage</div></div></div></div><details id="propertyValuationServicePanel"><summary>Professional valuation</summary><button id="propertyValuationServiceRequestButton">Request valuation</button></details><details id="propertyAssetFormPanel"><summary>Add property</summary></details></section></section>');
 let fixture=externalizeWorkspaceHeadStyles('<!doctype html>'+html.slice(html.indexOf('<html'),html.indexOf('</head>')+7)+'<body><section id="marketingGate" class="hidden" style="display:none"></section><section id="appShell" class="shell"><aside id="workspaceSidebar"><button>Home</button></aside><main id="mainContent"><div class="top"><h1 id="pageTitle">Property</h1></div>'+property+'</main></section></body></html>');
 fixture=injectOwnerCommandCentreAssets(fixture);
 fixture=versionReleaseAssets(fixture,'9'.repeat(40),{includeWorkspaceFixes:true});
@@ -31,6 +31,7 @@ try{
  assert.equal(await page.getByRole('tab',{name:'Today',exact:true}).evaluate(tab=>Math.round(tab.getBoundingClientRect().height)>=44),true);
 
  assert.deepEqual(await page.locator('.property-primary-v260 [role="tab"]').allTextContents(),['Today','Properties','Analyse','Operations']);
+ assert.match(await page.locator('.property-attention').innerText(),/1 valuation review is due/);
  assert.equal(await page.locator('.property-calculator-v224').isVisible(),false,'Today must not leak the Analyse calculator');
  await page.getByRole('tab',{name:'Analyse',exact:true}).click();
  assert.equal(await page.locator('.property-calculator-v224').isVisible(),true);
@@ -52,6 +53,9 @@ try{
  assert.equal(await page.locator('#propertyPortfolioWorkspace').isVisible(),false,'Properties stays scoped to its tab');
  await page.getByRole('tab',{name:'Properties',exact:true}).click();
  assert.equal(await page.locator('#propertyPortfolioWorkspace').isVisible(),true);
+ await page.getByPlaceholder('Name, location or code').fill('Maun');
+ assert.equal(await page.getByText('Phakalane House').isVisible(),false);
+ assert.equal(await page.getByText('Maun Cottage').isVisible(),true);
  assert.equal(await page.locator('#propertyValuationServicePanel').isVisible(),false,'valuation stays scoped to Operations');
  assert.equal(await page.evaluate(()=>typeof window.ThebePropertyVisibility.repair),'undefined','retired Property repair API must stay absent');
  await page.evaluate(()=>window.ThebePropertyVisibility.setPane('operations'));
