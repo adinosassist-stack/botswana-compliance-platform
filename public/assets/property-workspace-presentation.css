@@ -93,3 +93,41 @@
   flex-wrap: wrap;
   align-items: baseline;
 }
+
+
+/* Recorded portfolio first; scenario tools remain in Analyse. */
+#propertyintelligence.property-compact-v260 .property-overview-v261:has(.property-recorded-summary) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+#propertyintelligence .property-recorded-summary .property-overview-heading-v261 {
+  align-items: center;
+  flex-wrap: wrap;
+}
+#propertyintelligence .property-recorded-summary .property-overview-action-v261 {
+  min-height: 44px;
+  background: #b91c1c;
+  color: #fff;
+  border-color: #b91c1c;
+  font-size: 12px;
+}
+#propertyintelligence .property-recorded-summary .property-recorded-status {
+  margin: 0;
+}
+#propertyintelligence .property-recorded-summary .property-overview-metrics-v261[hidden] {
+  display: none !important;
+}
+#propertyintelligence .property-recorded-summary .property-overview-metric-v261 :is(span,strong) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#propertyintelligence .property-overview-v261:has(.property-recorded-summary) .property-attention {
+  border-bottom: 0;
+  border-top: 1px solid #dce0e4;
+  padding: 12px 0 0;
+}
+@media (max-width: 480px) {
+  #propertyintelligence .property-recorded-summary .property-overview-metrics-v261 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
