@@ -11,7 +11,7 @@ const checks=[
  ["reuse identical rule",w.includes("existing.definition_hash===seedHash")],
  ["platform-only import",w.includes('/api/platform/regulatory/foundation-pack/import')&&w.includes('requirePlatformRegulatory(a,env,"editor","admin")')],
  ["no source auto approval",w.includes("'pending',?,?,'unverified'")],
- ["draft rules only",w.includes("'draft',?,?,?,?,?)")],
+ ["draft rules only",w.split("supersedes_rule_id) VALUES(?,?,?,?,?,?,?,?,?,?,'draft',?,?,?,?)").length===3],
  ["vat threshold source resolved without enabling threshold execution",p.conflicts.some(x=>x.key==="vat-registration-threshold"&&x.status==="resolved"&&x.sourceKeys.includes("burs-vat-act-2026"))&&!p.rules.some(r=>r.key==="vat-compulsory-threshold-1m")],
  ["paye threshold source resolved without enabling salary shortcut",p.conflicts.some(x=>x.key==="paye-itw8-salary-threshold"&&x.status==="resolved"&&x.sourceKeys.includes("burs-tax-table-2026"))&&!p.rules.some(r=>r.key==="paye-itw8-threshold-2500")],
  ["deadline rules avoid conflicted threshold sources",p.rules.find(x=>x.key==="paye-remittance").sourceKeys.length===1&&p.rules.find(x=>x.key==="paye-remittance").sourceKeys[0]==="burs-payments"&&p.rules.find(x=>x.key==="vat-return-payment").sourceKeys[0]==="burs-vat-act-2026"],
