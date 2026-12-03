@@ -31,6 +31,7 @@
   let financeReconciliationBusy=false;
   let propertyPortfolioCache=null;
   let propertyPortfolioBusy=false;
+  let propertyPortfolioSequence=0;
   let propertyAssetEditingId=null;
   let propertyEvidenceOptions=[];
   let responsibilityBusy=false;
@@ -3464,11 +3465,14 @@
     const shell=ensurePropertyPortfolioShell();
     if(!canView())return;
     if(!shell||propertyPortfolioBusy)return;
+    const seq=++propertyPortfolioSequence, company=q("#companySelect")?.value||"";
+    const current=()=>seq===propertyPortfolioSequence&&canView()&&(q("#companySelect")?.value||"")===company;
     propertyPortfolioBusy=true;
     const list=q("#propertyPortfolioList");
     if(list)list.replaceChildren(text("div","Reading canonical property records…","muted small"));
     try{
       const portfolio=await propertyRead("/api/property/portfolio");
+      if(!current())return;
       propertyEvidenceOptions=[];
       propertyPortfolioCache=portfolio;
       try{global.__thebePropertyPortfolioImpact=Object.freeze({
@@ -3539,7 +3543,7 @@
         propertyRead("/api/property/valuation-services").catch(()=>({available:false,items:[]})),
         propertyRead("/api/property/valuation-operations/status").catch(()=>({sessionAllowed:false}))
       ]);
-      if(!canView())return;
+      if(!current())return;
       propertyEvidenceOptions=propertyPortfolioEligibleEvidence(evidencePayload);
       propertyPortfolioSetValuationOptions(items,portfolio.businessDate,propertyEvidenceOptions);
       let valuationOperationsProfessionals=[];
@@ -3547,15 +3551,16 @@
         const professionalsPayload=await propertyRead("/api/property/valuation-operations/professionals").catch(()=>({items:[]}));
         valuationOperationsProfessionals=Array.isArray(professionalsPayload?.items)?professionalsPayload.items:[];
       }
-      if(canView())renderPropertyValuationServices(valuationServices,{sessionAllowed:valuationOperationsStatus?.sessionAllowed===true,professionals:valuationOperationsProfessionals});
+      if(current())renderPropertyValuationServices(valuationServices,{sessionAllowed:valuationOperationsStatus?.sessionAllowed===true,professionals:valuationOperationsProfessionals});
     }catch(error){
+      if(!current())return;
       propertyPortfolioCache=null;
       if(list){
         const notice=text("div","Property portfolio unavailable: "+String(error?.message||"secure read failed").slice(0,180)+". No value has been inferred.","notice bad");
         list.replaceChildren(notice,button("Retry",()=>void renderPropertyPortfolio(true),"btn soft"));
       }
     }finally{
-      propertyPortfolioBusy=false;
+      if(seq===propertyPortfolioSequence)propertyPortfolioBusy=false;
     }
   }
 
@@ -4626,6 +4631,17 @@
     scheduleRender();
     document.addEventListener("change",event=>{
       if(event.target?.id==="companySelect"){
+        propertyPortfolioSequence++;
+        propertyPortfolioBusy=false;
+        propertyPortfolioCache=null;
+        propertyEvidenceOptions=[];
+        global.__thebePropertyPortfolioImpact=null;
+        resetPropertyAssetForm();
+        propertyPortfolioSetValuationOptions([],gaboroneDate(),[]);
+        q("#propertyPortfolioList")?.replaceChildren();
+        q("#propertyValuationServiceList")?.replaceChildren();
+        const company=q("#companySelect")?.value||"";
+        setTimeout(()=>{if((q("#companySelect")?.value||"")===company&&q("#propertyintelligence")?.classList.contains("active"))void renderPropertyPortfolio(true);},500);
         setTimeout(()=>renderOwnerBrief(true),500);
       }
     });
