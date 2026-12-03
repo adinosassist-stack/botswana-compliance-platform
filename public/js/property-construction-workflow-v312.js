@@ -65,7 +65,7 @@
 
   function makeRow(root,line={}){
     const row=document.createElement("div");row.className="construction-boq-row-v312";row.dataset.lineId=line.id||uid();
-    const make=(key,type="text",placeholder="")=>{const input=document.createElement("input");input.type=type;input.dataset.line=key;input.placeholder=placeholder;if(type==="number"){input.min="0";input.step="any";input.inputMode="decimal"}input.value=line[key]!=null&&line[key]!==0?String(line[key]):"";return input};
+    const make=(key,type="text",placeholder="")=>{const input=document.createElement("input");input.type=type;input.dataset.line=key;input.placeholder=placeholder;input.setAttribute("aria-label",placeholder);if(type==="number"){input.min="0";input.step="any";input.inputMode="decimal"}input.value=line[key]!=null&&line[key]!==0?String(line[key]):"";return input};
     row.append(make("description","text","Item / trade"),make("unit","text","Unit"),make("qty","number","Qty"),make("material","number","Material / unit"),make("labour","number","Labor / unit"));
     const total=document.createElement("strong");total.className="construction-line-total-v312";total.textContent=money(rowTotal(line));
     const remove=document.createElement("button");remove.type="button";remove.className="construction-line-remove-v312";remove.textContent="×";remove.setAttribute("aria-label","Remove BOQ line");remove.addEventListener("click",()=>{row.remove();if(!root.querySelector(".construction-boq-row-v312"))addLine(root);render(root)});

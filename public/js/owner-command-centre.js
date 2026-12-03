@@ -3115,27 +3115,36 @@
     assetGrid.style.marginTop="12px";
     assetGrid.append(
       propertyPortfolioField("Property name",propertyPortfolioInput("portfolioAssetName",{placeholder:"e.g. Phakalane rental house",maxLength:160})),
-      propertyPortfolioField("Asset code",propertyPortfolioInput("portfolioAssetCode",{placeholder:"Optional internal reference",maxLength:80})),
       propertyPortfolioField("Property type",propertyPortfolioSelect("portfolioAssetType",[
         ["residential","Residential"],["commercial","Commercial"],["industrial","Industrial"],["land","Land"],["mixed_use","Mixed use"],["other","Other"]
       ])),
+      propertyPortfolioField("Location",propertyPortfolioInput("portfolioAssetLocation",{placeholder:"Town / area / plot description",maxLength:240}))
+    );
+    const advancedDetails=document.createElement("details");
+    advancedDetails.className="property-form-advanced";
+    advancedDetails.id="propertyAssetAdvancedDetails";
+    advancedDetails.append(text("summary","Additional ownership and financial details"));
+    const advancedGrid=document.createElement("div");advancedGrid.className="formgrid property-form";
+    advancedGrid.append(
+      propertyPortfolioField("Asset code",propertyPortfolioInput("portfolioAssetCode",{placeholder:"Optional internal reference",maxLength:80})),
       propertyPortfolioField("Tenure",propertyPortfolioSelect("portfolioAssetTenure",[
         ["freehold","Freehold"],["leasehold","Leasehold"],["customary","Customary"],["state","State"],["other","Other"],["unknown","Unknown"]
       ])),
-      propertyPortfolioField("Location",propertyPortfolioInput("portfolioAssetLocation",{placeholder:"Town / area / plot description",maxLength:240})),
       propertyPortfolioField("Acquisition date",propertyPortfolioInput("portfolioAssetAcquisitionDate",{type:"date"})),
       propertyPortfolioField("Acquisition cost (P)",propertyPortfolioInput("portfolioAssetAcquisitionCost",{type:"number",min:0,step:"0.01",placeholder:"Optional"})),
       propertyPortfolioField("Annual rent (P)",propertyPortfolioInput("portfolioAssetAnnualRent",{type:"number",min:0,step:"0.01",placeholder:"0"})),
       propertyPortfolioField("Annual operating costs (P)",propertyPortfolioInput("portfolioAssetAnnualOpex",{type:"number",min:0,step:"0.01",placeholder:"0"})),
       propertyPortfolioField("Debt balance (P)",propertyPortfolioInput("portfolioAssetDebt",{type:"number",min:0,step:"0.01",placeholder:"0"}))
     );
+    advancedDetails.append(advancedGrid);
+    assetGrid.append(advancedDetails);
     const assetStatusWrap=propertyPortfolioField("Record status",propertyPortfolioSelect("portfolioAssetStatus",[["active","Active"],["archived","Archived"]]));
     assetStatusWrap.id="portfolioAssetStatusWrap";
     assetStatusWrap.hidden=true;
     const archiveReasonWrap=propertyPortfolioField("Archive reason",propertyPortfolioInput("portfolioAssetArchiveReason",{placeholder:"Required when archiving",maxLength:500}));
     archiveReasonWrap.id="portfolioAssetArchiveReasonWrap";
     archiveReasonWrap.hidden=true;
-    assetGrid.append(assetStatusWrap,archiveReasonWrap);
+    advancedGrid.append(assetStatusWrap,archiveReasonWrap);
     const assetActions=document.createElement("div");
     assetActions.className="actions";
     assetActions.style.marginTop="12px";
@@ -3335,6 +3344,7 @@
 
   function resetPropertyAssetForm(){
     propertyAssetEditingId=null;
+    const advanced=q("#propertyAssetAdvancedDetails");if(advanced)advanced.open=false;
     for(const id of ["portfolioAssetName","portfolioAssetCode","portfolioAssetLocation","portfolioAssetAcquisitionDate","portfolioAssetAcquisitionCost","portfolioAssetAnnualRent","portfolioAssetAnnualOpex","portfolioAssetDebt","portfolioAssetArchiveReason"]){
       const node=q("#"+id);if(node)node.value="";
     }
@@ -3352,6 +3362,7 @@
   function editPropertyAsset(item){
     if(!item)return;
     propertyAssetEditingId=String(item.id||"");
+    const advanced=q("#propertyAssetAdvancedDetails");if(advanced)advanced.open=true;
     const values={
       portfolioAssetName:item.name||"",
       portfolioAssetCode:item.assetCode||"",
@@ -3389,9 +3400,43 @@
     setTimeout(()=>q("#portfolioValuationServicePurpose")?.focus({preventScroll:true}),180);
   }
 
+  // Decorative, generated category illustrations only. Never property evidence.
+  const PROPERTY_CATEGORY_COVERS=Object.freeze({
+    residential:"residential",
+    commercial:"commercial",
+    mixed_use:"mixed-use"
+  });
+  function propertyCategoryCover(key){
+    if(!["residential","cottage","commercial","mixed-use"].includes(key))return null;
+    const figure=document.createElement("figure");
+    figure.className="property-category-cover";figure.hidden=true;
+    const image=document.createElement("img");
+    image.alt="";image.loading="lazy";image.decoding="async";
+    image.width=800;image.height=450;
+    image.addEventListener("load",()=>{if(image.naturalWidth>0)figure.hidden=false},{once:true});
+    image.addEventListener("error",()=>{figure.hidden=true},{once:true});
+    figure.append(image,text("figcaption","Illustrative image · not this property's photograph"));
+    image.src="/assets/property-cover-"+key+".webp";
+    return figure;
+  }
+  function propertyCategoryExamples(){
+    const section=document.createElement("section");
+    section.className="property-category-examples";section.hidden=true;
+    section.append(text("h4","Property examples"));
+    const grid=document.createElement("div");grid.className="property-category-grid";
+    for(const key of ["residential","cottage","commercial","mixed-use"]){
+      const cover=propertyCategoryCover(key);
+      cover.querySelector("img").addEventListener("load",()=>{section.hidden=false},{once:true});
+      grid.append(cover);
+    }
+    section.append(grid);
+    return section;
+  }
   function propertyPortfolioAssetCard(item,businessDate){
     const card=document.createElement("div");
     card.className="item";
+    const coverKey=Object.hasOwn(PROPERTY_CATEGORY_COVERS,String(item?.propertyType))?PROPERTY_CATEGORY_COVERS[item.propertyType]:null;
+    const cover=propertyCategoryCover(coverKey);if(cover)card.append(cover);
     const top=document.createElement("div");
     top.className="between row";
     const identity=document.createElement("div");
@@ -3417,13 +3462,22 @@
     const value=latest?propertyPortfolioMoneyMinor(latest.marketValueMinor):"Not recorded";
     const noi=Number(item?.annualRentMinor||0)-Number(item?.annualOperatingCostMinor||0);
     const yieldPct=latest?.marketValueMinor>0?Math.round((noi/Number(latest.marketValueMinor))*10000)/100:null;
-    const visual=document.createElement("div");visual.className="property-asset-visual";
-    visual.safeHTML='<div><span>Rent</span><b>'+propertyPortfolioMoneyMinor(item?.annualRentMinor)+'</b></div><em>→</em><div><span>NOI</span><b>'+propertyPortfolioMoneyMinor(noi)+'</b></div><em>→</em><div><span>Yield</span><b>'+(yieldPct==null?"—":yieldPct.toFixed(2)+"%")+'</b></div><div class="property-asset-capital"><span>Debt</span><b>'+propertyPortfolioMoneyMinor(item?.debtBalanceMinor)+'</b><small>Professional value '+value+'</small></div>';
+    const visual=document.createElement("div");visual.className="property-asset-visual property-card-metrics";
+    for(const [label,amount] of [
+      ["Professional value",value],
+      ["Monthly rent (average)",propertyPortfolioMoneyMinor(Math.round(Number(item?.annualRentMinor||0)/12))],
+      ["Annual NOI",propertyPortfolioMoneyMinor(noi)],
+      ["Yield",yieldPct==null?"—":yieldPct.toFixed(2)+"%"]
+    ]){
+      const metric=document.createElement("div");
+      metric.append(text("span",label),text("b",amount));
+      visual.append(metric);
+    }
     card.append(visual);
 
     const detail=document.createElement("details");detail.className="property-record-details";
     const detailSummary=document.createElement("summary");detailSummary.textContent="Record details";detail.append(detailSummary);
-    const facts=text("div","Acquisition cost "+(item?.acquisitionCostMinor==null?"Not recorded":propertyPortfolioMoneyMinor(item.acquisitionCostMinor))+" · Operating costs "+propertyPortfolioMoneyMinor(item?.annualOperatingCostMinor),"small");
+    const facts=text("div","Debt balance "+propertyPortfolioMoneyMinor(item?.debtBalanceMinor)+" · Acquisition cost "+(item?.acquisitionCostMinor==null?"Not recorded":propertyPortfolioMoneyMinor(item.acquisitionCostMinor))+" · Operating costs "+propertyPortfolioMoneyMinor(item?.annualOperatingCostMinor),"small");
     detail.append(facts);
     if(latest){
       const evidenceCopy=latest.reportEvidenceReady?" · report evidence "+String(latest.reportEvidence?.displayName||"linked and ready"):" · signed report evidence not linked/ready";
@@ -3532,7 +3586,7 @@
       const serviceButton=q("#propertyValuationServiceRequestButton");if(serviceButton)serviceButton.hidden=role()!=="owner";
       if(list){
         if(!items.length){
-          list.replaceChildren(text("div","No property assets are recorded yet. Add the first property to start the canonical portfolio.","notice"));
+          list.replaceChildren(text("div","No property assets are recorded yet. Add the first property to start the canonical portfolio.","notice"),propertyCategoryExamples());
         }else{
           list.replaceChildren(...items.map(item=>propertyPortfolioAssetCard(item,portfolio.businessDate)));
         }
