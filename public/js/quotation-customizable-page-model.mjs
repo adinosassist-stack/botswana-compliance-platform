@@ -126,6 +126,12 @@ export function validateQuotationCustomPage(value){
   copy[key]=validateText(value.copy[key]??QUOTATION_CUSTOM_DEFAULT_COPY[key],240,{allowBlank:optional});
  }
  const termsText=validateText(value.termsText??"",7500,{allowBlank:true,multiline:true});
+ return {quoteNumber,issueDate:date,customerName,customerPhone,location,copy,termsText,
+  ...quotationDraftAmounts(value),reviewOnly:true};
+}
+
+/** Calculate the editor summary before customer and company details are complete. */
+export function quotationDraftAmounts(value){
  if(!Array.isArray(value.items)||value.items.length<1||value.items.length>QUOTATION_CUSTOM_MAX_ITEMS)
     invalid("invalid_quotation_custom_item_count");
  let subtotalCents=0;
@@ -163,13 +169,10 @@ export function validateQuotationCustomPage(value){
  const costCents=items.every(item=>item.unitCostCents!==undefined)
   ?items.reduce((sum,item)=>sum+item.quantity*item.unitCostCents,0):null;
  return {
-  quoteNumber,issueDate:date,customerName,customerPhone,location,
-  copy,termsText,items,discountCents,subtotalCents,
+  items,discountCents,subtotalCents,
   totalCents,taxCents,taxRateBasisPoints,costCents,
   profitCents:costCents===null?null:netCents-costCents,
-  marginPercent:costCents===null||netCents===0?null:(netCents-costCents)/netCents*100,
-  // This must never become an issuance or template-approval claim.
-  reviewOnly:true
+  marginPercent:costCents===null||netCents===0?null:(netCents-costCents)/netCents*100
  };
 }
 

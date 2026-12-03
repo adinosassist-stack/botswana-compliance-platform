@@ -1,5 +1,5 @@
 import {mountQuotationCustomizablePage} from './quotation-customizable-page.mjs';
-import {quotationCustomSample} from './quotation-customizable-page-model.mjs';
+import {quotationCustomSample,quotationDraftAmounts,quotationCustomMoneyCents} from './quotation-customizable-page-model.mjs';
 import {prepareDocumentPdf,sharePreparedDocumentPdf} from './essentials-document-share.mjs';
 const node=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n};
 /** Mounted only after the server-authorized customer editor capability. */
@@ -26,6 +26,19 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  .qcommercial label{display:grid;gap:4px;min-width:0}
  .qc-bank{display:grid;gap:8px;max-width:700px}
  .qc-status{overflow-wrap:anywhere;margin:0;color:#50575d}
+ .qc-layout{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;max-width:1440px;margin:auto;gap:12px;padding:0 12px 20px}
+ .qc-layout .qcp-commercial-editor{margin:0}
+ .qc-summary{box-sizing:border-box;margin:0;width:100%;border:1px solid #dce0e4;border-radius:5px;background:#fff;padding:14px;min-width:0}
+ .qc-summary h2{margin:0;font-size:17px}
+ .qc-summary dl{margin:8px 0;display:grid;gap:6px}
+ .qc-summary dl>div{display:flex;justify-content:space-between;gap:8px}
+ .qc-summary dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+ .qc-summary .qc-total{padding:8px 0;border-block:1px solid #dce0e4;font-weight:700}
+ .qc-summary .qc-internal{padding-top:8px;border-top:1px solid #dce0e4}
+ .qc-layout[data-mode=preview] .qc-summary{display:none}
+ .qc-layout .qc-summary :is(input,textarea){width:100%}
+ @media(min-width:1180px){.qc-layout:not([data-mode=preview]){grid-template-columns:minmax(0,1fr) 255px}.qc-summary{position:sticky;top:12px}}
+ @media print{.qc-layout{display:block;padding:0}.qc-summary{display:none!important}}
  #quotation-preview>.qcp-shell,.qcp-commercial-editor{max-width:1280px;margin:auto}
  @media print{.qcommercial{display:none!important}}
  `;
@@ -44,7 +57,31 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const documents=group('Documents'),changes=group('Document actions'),delivery=group('Customer PDF'),invoice=group('Convert to invoice');
  const button=(group,text,fn)=>{const b=node('button',text);b.type='button';b.addEventListener('click',fn);group.append(b);return b};
  const selected=node('select');selected.setAttribute('aria-label','Saved quotations and invoices');documents.append(selected);
- const editorHost=node('div');const notice=text=>{if(!disposed)status.textContent=text};
+ const editorHost=node('div'),layout=node('div'),summaryPanel=node('aside');
+ layout.className='qc-layout';summaryPanel.className='qcommercial qc-summary';
+ const summaryTitle=node('h2','Quote summary'),amounts=node('dl');
+ const totals={};
+ for(const [key,label] of Object.entries({subtotal:'Subtotal',discount:'Discount',tax:'Tax',total:'Total',deposit:'Deposit',balance:'Balance after deposit',cost:'Internal cost',margin:'Margin'})){
+  const line=node('div'),value=node('dd','—');
+  if(key==='total')line.className='qc-total';
+  if(key==='cost')line.className='qc-internal';
+  totals[key]=value;line.append(node('dt',label),value);amounts.append(line);
+ }
+ function summarize(draft){
+  let values={};
+  try{
+   const result=quotationDraftAmounts(draft);
+   values={subtotal:result.subtotalCents,discount:result.discountCents,tax:result.taxCents,total:result.totalCents,cost:result.costCents};
+   if(result.marginPercent!==null)values.margin=result.marginPercent.toFixed(1)+'%';
+   const amount=quotationCustomMoneyCents(deposit.value);
+   if(amount<=result.totalCents){values.deposit=amount;values.balance=result.totalCents-amount}
+  }catch{}
+  for(const [key,element] of Object.entries(totals)){
+   const value=values[key];
+   element.textContent=typeof value==='number'?'P'+(value/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):value??'—';
+  }
+ }
+ const notice=text=>{if(!disposed)status.textContent=text};
  let pendingConfirmation=null;
  async function confirmAction(message){
   const previous=document.activeElement,dialog=node('dialog'),title=node('h2','Confirm document action'),description=node('p',message),cancel=node('button','Cancel'),proceed=node('button','Continue');
@@ -119,7 +156,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   reviseButton.hidden=current?.status!=='issued'||current.kind!=='quote';
   saveButton.hidden=issueButton.hidden=current?.status==='issued';
   for(const b of row.querySelectorAll('button'))b.disabled=busy;reviseButton.disabled=busy||current?.kind!=='quote'||current?.status!=='issued';saveButton.disabled=busy||current?.status==='issued';issueButton.disabled=busy||!current||current.status==='issued';convertButton.disabled=busy||current?.kind!=='quote'||current?.status!=='issued';prepare.disabled=busy||current?.status!=='issued';download.disabled=busy||!pdfUrl;share.disabled=busy||!prepared;}
- function render(document){editor?.destroy();editor=mountQuotationCustomizablePage(editorHost,{capability,issuerName,initial:document,documentMode:'customer',commercialMode:true,onSend:()=>{
+ function render(document){editor?.destroy();editor=mountQuotationCustomizablePage(editorHost,{capability,issuerName,initial:document,documentMode:'customer',commercialMode:true,onModeChange:mode=>{layout.dataset.mode=mode},onDraftChange:summarize,onSend:()=>{
    if(busy||disposed)return;
    if(current?.status!=='issued'){notice('Issue the saved document before sending its PDF.');return;}
    if(prepared){share.click();return;}
@@ -141,7 +178,8 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const saveBank=node('button','Save company banking details');saveBank.type='button';saveBank.addEventListener('click',()=>run(async()=>{
   saveBank.disabled=true;try{const result=await request('banking','PUT',{revision:bankingRevision,banking:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]))});bankingRevision=result.revision;notice('Company banking details saved. They will fill new documents automatically. The open document keeps its current details.')}finally{saveBank.disabled=false}
  }));bankForm.append(show,saveBank);banking.append(bankForm);
- panel.append(css,heading,row,status,scheduleSection,banking);root.replaceChildren(panel,editorHost);
+ panel.append(css,heading,row,status);summaryPanel.append(summaryTitle,amounts,scheduleSection,banking);layout.append(editorHost,summaryPanel);root.replaceChildren(panel,layout);
+ deposit.addEventListener('input',()=>{if(editor)summarize(editor.getDraft())});
  editorHost.addEventListener('input',()=>{if(current?.status!=='issued'){clearPdf();paint()}});
  try{
  const me=await fetchImpl('/api/auth/me',{credentials:'same-origin',cache:'no-store',redirect:'error'});if(!me.ok)throw Error('Your session has expired. Sign in again.');const identity=await me.json();csrf=identity.csrfToken;if(!csrf)throw Error('Unable to verify your session. Sign in again.');

@@ -95,11 +95,18 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  assert.equal(await page.getByRole('button',{name:'Export draft JSON',exact:true}).count(),0);
  assert.equal(await page.getByRole('button',{name:'Choose saved PDF to share',exact:true}).count(),0);
  assert.equal(await page.getByText('Invoice drafting and issuance are not available from this editor.',{exact:false}).count(),0);
- await field(page,'Customer name').fill('Customer A');await field(page,'Customer number').fill('+267 71234567');await field(page,'Installation/location').fill('Mahalapye');await page.getByRole('textbox',{name:'Price 1',exact:true}).fill('14000.00');
+ await page.getByRole('textbox',{name:'Price 1',exact:true}).fill('14000.00');
+ assert.match(await page.locator('.qc-summary .qc-total').innerText(),/P14,000.00/);
+ assert.equal(await field(page,'Line amount 1').innerText(),'P14,000.00');
+ await page.getByText('Deposit and instalments',{exact:true}).click();
+ await field(page,'Deposit due (P)').fill('2000.00');
+ assert.match(await page.locator('.qc-summary dl').innerText(),/P12,000.00/);
+ await field(page,'Customer name').fill('Customer A');await field(page,'Customer number').fill('+267 71234567');await field(page,'Installation/location').fill('Mahalapye');
  await page.getByRole('textbox',{name:'Group',exact:true}).first().fill('Materials');
  await page.getByRole('textbox',{name:'Unit',exact:true}).first().fill('each');
  await page.getByRole('textbox',{name:'Cost (P)',exact:true}).first().fill('5000');
  await page.getByRole('button',{name:'Preview',exact:true}).click();
+ assert.equal(await page.getByRole('heading',{name:'Quote summary'}).isVisible(),false);
  await page.getByText('Materials — Tombstone',{exact:true}).waitFor();
  assert.equal(await page.locator('.qcp-stage').getByText('5000',{exact:false}).count(),0);
  await page.getByRole('button',{name:'Edit',exact:true}).click();
@@ -137,8 +144,8 @@ test('commercial controls reflow at mobile/tablet widths, landscape and 200-perc
   await ready(page);
   await page.getByRole('button',{name:'Open saved',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await page.getByRole('status').filter({hasText:/Saved (quote|invoice) opened/}).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow at '+width+'x'+height);
-  assert.equal(await page.locator('.qcp-line-head').isVisible(),width>=812);
-  if(width>=812){
+  assert.equal(await page.locator('.qcp-line-head').isVisible(),width>=1280);
+  if(width>=1280){
    const header=await page.locator('.qcp-line-head span').nth(2).boundingBox();
    const description=await field(page,'Description 1').boundingBox();
    assert.ok(header&&description&&Math.abs(header.x-description.x)<2);
