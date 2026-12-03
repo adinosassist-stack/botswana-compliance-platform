@@ -6,13 +6,44 @@ const node=(tag,text)=>{const n=document.createElement(tag);if(text)n.textConten
 export async function mountQuotationCommercialWorkspace(root,{capability,fetchImpl=globalThis.fetch,issuerName}={}){
  if(capability?.enabled!==true||capability?.authenticated!==true||capability?.canEditQuotations!==true)throw Error('quotation_workspace_disabled');
  let disposed=false,busy=true,editor,current=null,bankingRevision=0,csrf='',prepared=null,pdfUrl=null;
- const css=node('style');css.textContent='.qcommercial{font:14px/1.5 system-ui;color:#192634;background:#f0f2f5;padding:12px;display:grid;gap:12px}.qcommercial button,.qcommercial input,.qcommercial select{font:inherit;min-height:44px;max-width:100%;box-sizing:border-box;padding:9px}.qcommercial .qc-row{display:flex;flex-wrap:wrap;gap:8px}.qcommercial label{display:grid;gap:4px;min-width:0}.qc-bank{display:grid;gap:8px;max-width:700px}.qc-status{overflow-wrap:anywhere}@media print{.qcommercial{display:none!important}}';
+ const css=node('style');css.textContent=`
+ .qcommercial{max-width:1280px;margin:auto;padding:clamp(12px,2.5vw,24px);display:grid;gap:12px;background:#fff;color:#24272a;font:14px/1.45 system-ui,sans-serif}
+ .qcommercial *{box-sizing:border-box}
+ .qc-heading{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px}
+ .qc-heading h1{margin:0;font-size:clamp(21px,3vw,30px);line-height:1.15}
+ .qc-heading p{margin:0;color:#50575d;font-weight:600}
+ .qcommercial :is(button,input,select,textarea){max-width:100%;min-height:44px;padding:7px 10px;font:inherit;color:inherit;background:#fff;border:1px solid #aeb4ba;border-radius:4px}
+ .qcommercial button:not(:disabled),.qcommercial summary{cursor:pointer}
+ .qcommercial button:disabled{opacity:.55}
+ .qcommercial .qc-primary{background:#a91d28;color:#fff;border-color:#a91d28;font-weight:650}
+ .qc-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:10px 18px}
+ .qc-action-group{display:flex;min-width:0;flex-wrap:wrap;align-items:center;gap:6px}
+ .qc-action-group[hidden],.qc-action-group button[hidden]{display:none}
+ .qc-action-group h2{flex-basis:100%;margin:0;font-size:12px;color:#515960}
+ .qc-action-group :is(input,select){min-width:0}
+ .qcommercial details{border-top:1px solid #e1e4e7;padding-top:8px}
+ .qcommercial summary{font-weight:600;padding:5px 0}
+ .qcommercial label{display:grid;gap:4px;min-width:0}
+ .qc-bank{display:grid;gap:8px;max-width:700px}
+ .qc-status{overflow-wrap:anywhere;margin:0;color:#50575d}
+ #quotation-preview>.qcp-shell,.qcp-commercial-editor{max-width:1280px;margin:auto}
+ @media print{.qcommercial{display:none!important}}
+ `;
  const nonce=document.querySelector('script[nonce],style[nonce]')?.nonce;if(nonce)css.nonce=nonce;
  const panel=node('section');panel.className='qcommercial';
  const status=node('p','Loading your saved quotations and banking details…');status.className='qc-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+ const heading=node('header');heading.className='qc-heading';
+ const title=node('h1','Quotations'),documentStatus=node('p','New draft');
+ heading.append(title,documentStatus);
  const row=node('div');row.className='qc-row';
- const button=(text,fn)=>{const b=node('button',text);b.type='button';b.addEventListener('click',fn);row.append(b);return b};
- const selected=node('select');selected.setAttribute('aria-label','Saved quotations and invoices');row.append(selected);
+ function group(title){
+  const section=node('section');section.className='qc-action-group';
+  section.append(node('h2',title));row.append(section);
+  return section;
+ }
+ const documents=group('Documents'),changes=group('Document actions'),delivery=group('Customer PDF'),invoice=group('Convert to invoice');
+ const button=(group,text,fn)=>{const b=node('button',text);b.type='button';b.addEventListener('click',fn);group.append(b);return b};
+ const selected=node('select');selected.setAttribute('aria-label','Saved quotations and invoices');documents.append(selected);
  const editorHost=node('div');const notice=text=>{if(!disposed)status.textContent=text};
  let pendingConfirmation=null;
  async function confirmAction(message){
@@ -33,28 +64,29 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const data=await response.json();if(!response.ok)throw Error(messages[data.error]||'The action could not be completed. Check your details and retry.');return data;
  }
  async function run(fn){if(busy||disposed)return;const returnFocus=document.activeElement;busy=true;editorHost.inert=true;for(const b of row.querySelectorAll('button'))b.disabled=true;try{await fn()}catch(e){notice(e.message)}finally{busy=false;editorHost.inert=false;if(!disposed){paint();if(returnFocus?.isConnected&&!returnFocus.disabled)returnFocus.focus()}}}
- const newButton=button('New quotation',()=>run(async()=>{
+ const newButton=button(documents,'New quotation',()=>run(async()=>{
   if(editor&&!await confirmAction('Start a new quotation? Save your current edits first.'))return;
   const banking=await request('banking');openNew(banking.banking);notice('New quotation. Company banking defaults are filled in; document edits do not change those defaults.');
  }));
- button('Open saved',()=>run(async()=>{if(!selected.value)return;if(editor&&!await confirmAction('Replace current fields with this saved copy? Unsaved edits will be lost.'))return;open(await request('documents/'+selected.value));notice('Saved '+current.kind+' opened.')}));
- const reviseButton=button('Revise quotation',()=>run(async()=>{if(current?.kind!=='quote'||current?.status!=='issued')return;const document=editor.getDraft();document.quoteNumber='DRAFT';current=null;clearPdf();deposit.disabled=instalments.disabled=false;render(document);notice('Revision started as a new draft. The issued quotation remains unchanged.');}));
- const saveButton=button('Save draft',()=>run(async()=>{
+ button(documents,'Open saved',()=>run(async()=>{if(!selected.value)return;if(editor&&!await confirmAction('Replace current fields with this saved copy? Unsaved edits will be lost.'))return;open(await request('documents/'+selected.value));notice('Saved '+current.kind+' opened.')}));
+ const reviseButton=button(changes,'Revise quotation',()=>run(async()=>{if(current?.kind!=='quote'||current?.status!=='issued')return;const document=editor.getDraft();document.quoteNumber='DRAFT';current=null;clearPdf();deposit.disabled=instalments.disabled=false;render(document);notice('Revision started as a new draft. The issued quotation remains unchanged.');}));
+ const saveButton=button(changes,'Save draft',()=>run(async()=>{
   const doc=editor.getDraft();if(current?.status==='issued')throw Error('Issued documents are locked. Start a new quotation.');
   const saved=await request('documents/'+(current?.id||crypto.randomUUID()),'PUT',{revision:current?.revision||0,document:doc,schedule:readSchedule()});
   current=saved;clearPdf();await list();notice(JSON.stringify(editor.getDraft())===JSON.stringify(saved.document)?'Draft saved to your business account. You can open it on another device.':'Draft saved. Newer edits remain unsaved; save again.');
  }));
- const issueButton=button('Issue document',()=>run(async()=>{
+ saveButton.className='qc-primary';
+ const issueButton=button(changes,'Issue document',()=>run(async()=>{
   if(!current||JSON.stringify(editor.getDraft())!==JSON.stringify(current.document)||JSON.stringify(readSchedule())!==JSON.stringify(current.schedule))throw Error('Save your latest changes before issuing.');
   if(!await confirmAction('Issue this '+current.kind+'? Its number and contents will be permanent.'))return;
   open(await request('documents/'+current.id+'/issue','POST',{revision:current.revision}));await list();notice('Issued '+current.number+'. The saved copy is locked.');
  }));
- const customer=node('select');customer.setAttribute('aria-label','Invoice customer');const due=node('input');due.type='date';due.setAttribute('aria-label','Invoice due date');row.append(customer,due);
- const convertButton=button('Create invoice draft',()=>run(async()=>{
+ const customer=node('select');customer.setAttribute('aria-label','Invoice customer');const due=node('input');due.type='date';due.setAttribute('aria-label','Invoice due date');invoice.append(customer,due);
+ const convertButton=button(invoice,'Create invoice draft',()=>run(async()=>{
   if(!current||current.status!=='issued'||current.kind!=='quote')throw Error('Open an issued quotation first.');
   open(await request('documents/'+current.id+'/convert','POST',{customerId:customer.value,dueOn:due.value}));await list();notice('Invoice draft created from the issued quotation. Review and issue when ready.');
  }));
- const prepare=button('Prepare PDF',()=>run(async()=>{
+ const prepare=button(delivery,'Prepare PDF',()=>run(async()=>{
   if(!current||current.status!=='issued')throw Error('Issue and open the saved document before preparing its PDF.');
   const id=current.id;
   const response=await fetchImpl('/api/quotation/documents/'+id+'/pdf',{credentials:'same-origin',cache:'no-store',redirect:'error'});
@@ -65,10 +97,10 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   const blob=new Blob(parts,{type:'application/pdf'});const file=await prepareDocumentPdf({blob,filename:current.number+'.pdf'});
   if(disposed||current.id!==id)return;clearPdf();prepared=file;pdfUrl=URL.createObjectURL(blob);notice('PDF ready. Download it or tap Share PDF and choose WhatsApp.');
  }));
- const download=button('Download PDF',()=>{if(!pdfUrl)return;const a=node('a');a.href=pdfUrl;a.download=current.number+'.pdf';a.click()});
+ const download=button(delivery,'Download PDF',()=>{if(!pdfUrl)return;const a=node('a');a.href=pdfUrl;a.download=current.number+'.pdf';a.click()});
  // The prepared File exists before this user gesture; no asynchronous work
  // precedes navigator.share, preserving Android's transient activation.
- const share=button('Share PDF',async()=>{
+ const share=button(delivery,'Share PDF',async()=>{
   if(!prepared||busy||disposed)return;
   try{const result=await sharePreparedDocumentPdf({navigatorApi:globalThis.navigator,file:prepared,message:{title:current.number,text:'Please review the attached PDF.'}});notice(result.shared?'Share sheet completed. Confirm the attachment in WhatsApp.':'Native sharing is unavailable. Download the PDF and attach it in WhatsApp.')}catch(e){notice(e.name==='AbortError'?'Sharing cancelled. The PDF is still ready.':'Unable to share. Download the PDF and attach it in WhatsApp.')}
  });
@@ -79,7 +111,14 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  function money(v){if(!/^(0|[1-9]\d{0,7})(\.\d{1,2})?$/.test(v.trim()))throw Error('Enter amounts in pula, for example 500.00.');const [p,c='']=v.trim().split('.');return Number(p)*100+Number(c.padEnd(2,'0'))}
  function readSchedule(){const rows=instalments.value.trim()?instalments.value.trim().split('\n').map((line,i)=>{const [dueDate,amount,...rest]=line.trim().split(/\s+/);if(rest.length||!amount)throw Error('Use one date and amount per line, for example 2026-12-01 500.00.');return {id:'instalment-'+(i+1),dueDate,amountMinor:money(amount)}}):[];return {depositDueMinor:money(deposit.value),instalments:rows}}
  function clearPdf(){prepared=null;if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=null;}
- function paint(){for(const b of row.querySelectorAll('button'))b.disabled=busy;reviseButton.disabled=busy||current?.kind!=='quote'||current?.status!=='issued';saveButton.disabled=busy||current?.status==='issued';issueButton.disabled=busy||!current||current.status==='issued';convertButton.disabled=busy||current?.kind!=='quote'||current?.status!=='issued';prepare.disabled=busy||current?.status!=='issued';download.disabled=busy||!pdfUrl;share.disabled=busy||!prepared;}
+ function paint(){
+  documentStatus.textContent=current?.status==='issued'?'Issued · '+current.number:current?'Saved draft':'New draft';
+  invoice.hidden=current?.status!=='issued'||current.kind!=='quote';
+  delivery.hidden=current?.status!=='issued';
+  changes.hidden=current?.status==='issued'&&current.kind==='invoice';
+  reviseButton.hidden=current?.status!=='issued'||current.kind!=='quote';
+  saveButton.hidden=issueButton.hidden=current?.status==='issued';
+  for(const b of row.querySelectorAll('button'))b.disabled=busy;reviseButton.disabled=busy||current?.kind!=='quote'||current?.status!=='issued';saveButton.disabled=busy||current?.status==='issued';issueButton.disabled=busy||!current||current.status==='issued';convertButton.disabled=busy||current?.kind!=='quote'||current?.status!=='issued';prepare.disabled=busy||current?.status!=='issued';download.disabled=busy||!pdfUrl;share.disabled=busy||!prepared;}
  function render(document){editor?.destroy();editor=mountQuotationCustomizablePage(editorHost,{capability,issuerName,initial:document,documentMode:'customer',commercialMode:true,onSend:()=>{
    if(busy||disposed)return;
    if(current?.status!=='issued'){notice('Issue the saved document before sending its PDF.');return;}
@@ -102,7 +141,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const saveBank=node('button','Save company banking details');saveBank.type='button';saveBank.addEventListener('click',()=>run(async()=>{
   saveBank.disabled=true;try{const result=await request('banking','PUT',{revision:bankingRevision,banking:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]))});bankingRevision=result.revision;notice('Company banking details saved. They will fill new documents automatically. The open document keeps its current details.')}finally{saveBank.disabled=false}
  }));bankForm.append(show,saveBank);banking.append(bankForm);
- panel.append(css,row,status,scheduleSection,banking);root.replaceChildren(panel,editorHost);
+ panel.append(css,heading,row,status,scheduleSection,banking);root.replaceChildren(panel,editorHost);
  editorHost.addEventListener('input',()=>{if(current?.status!=='issued'){clearPdf();paint()}});
  try{
  const me=await fetchImpl('/api/auth/me',{credentials:'same-origin',cache:'no-store',redirect:'error'});if(!me.ok)throw Error('Your session has expired. Sign in again.');const identity=await me.json();csrf=identity.csrfToken;if(!csrf)throw Error('Unable to verify your session. Sign in again.');

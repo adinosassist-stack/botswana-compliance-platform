@@ -25,11 +25,20 @@ const css=[
  ".qcp-commercial-editor{grid-template-columns:minmax(0,1fr);background:#fff;padding:0;container-type:inline-size}",
  ".qcp-commercial-editor .qcp-sidebar{border:0;border-radius:0;max-height:none;min-width:0}",
  ".qcp-commercial-editor .qcp-sidebar details{border:0;border-radius:0;border-top:1px solid #dce1e7}",
- ".qcp-commercial-editor .qcp-line-row{grid-template-columns:minmax(85px,1fr) minmax(80px,1fr) minmax(120px,2fr) 60px 65px 92px 92px 44px}",
+ ".qcp-commercial-editor :is(.qcp-line-row,.qcp-line-head){grid-template-columns:minmax(85px,1fr) minmax(80px,1fr) minmax(120px,2fr) 60px 65px 92px 92px 44px}",
  ".qcp-commercial-editor .qcp-line-row select{border:1px solid #9eadbd;background:#fff;color:#152335;font:inherit;padding:7px 4px;width:100%}",
  ".qcp-commercial-editor .qcp-line-row :is(input,select,button){border-radius:2px;min-height:36px}",
  ".qcp-commercial-editor [hidden]{display:none}",
- "@container(max-width:750px){.qcp-commercial-editor .qcp-line-row{grid-template-columns:repeat(2,minmax(0,1fr))}.qcp-commercial-editor .qcp-line-row :is(input,select,button){min-height:44px}}",
+ ".qcp-commercial-editor .qcp-line-head{display:grid;gap:5px;padding:7px 0;border-bottom:1px solid #c9cdd1;font-weight:650;color:#444b50}",
+ ".qcp-commercial-editor .qcp-items-grid{gap:3px}",
+ ".qcp-commercial-editor .qcp-line-row{align-items:center;padding-bottom:4px}",
+ ".qcp-commercial-editor .qcp-line-row label{position:relative}",
+ ".qcp-commercial-editor .qcp-line-row label>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
+ ".qcp-mode{padding:10px 16px 0}",
+ ".qcp-mode button[aria-pressed=true]{border-color:#282d32;background:#282d32;color:#fff}",
+ ".qcp-mode button:last-child:not([aria-pressed]){margin-left:auto;background:#a91d28;border-color:#a91d28;color:#fff}",
+ ".qcp-commercial-editor .qcp-costing{padding:10px 0;border-top:1px solid #c9cdd1;color:#343a40;font-weight:650}",
+ "@container(max-width:780px){.qcp-commercial-editor .qcp-line-head{display:none}.qcp-commercial-editor .qcp-line-row{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px 0}.qcp-commercial-editor .qcp-line-row label>span{position:static;width:auto;height:auto;clip-path:none;white-space:normal}.qcp-commercial-editor .qcp-line-row label:nth-child(3){grid-column:1/-1}.qcp-commercial-editor .qcp-line-row :is(input,select,button){min-height:44px}}",
  "@media print{.qcp-commercial-editor .qcp-mode{display:none!important}.qcp-commercial-editor .qcp-stage[hidden]{display:block}}",
  ".qcp-line-row input{width:100%;min-width:0}",
  ".qcp-line-row button{padding:5px 3px}",
@@ -249,11 +258,19 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  basic.content.append(label("Discount (P)",state.discount,v=>{state.discount=v;refresh()}));
  const taxField=label("Tax rate (%)",state.taxRate??"",v=>{state.taxRate=v||"0";refresh()});
  if(commercialMode)basic.content.append(taxField);
- const costing=elt("p","qcp-hint");
+ const costing=elt("p","qcp-costing");
  const itemsSection=details("Items and prices",true);
  const itemsRoot=elt("div","qcp-editor-grid"),add=elt("button","","Add line item");add.type="button";
  function drawItemInputs(){
   itemsRoot.replaceChildren();
+  if(commercialMode){
+   const headings=elt("div","qcp-line-head");
+   headings.setAttribute("aria-hidden","true");
+   for(const caption of ["Group","Type","Description","Qty","Unit","Unit price","Internal cost",""]){
+    headings.append(elt("span","",caption));
+   }
+   itemsRoot.append(headings);
+  }
   state.items.forEach((item,index)=>{
    const row=elt("div","qcp-line-row");
    const desc=elt("input");desc.value=item.description;desc.setAttribute("aria-label","Description "+(index+1));
@@ -299,6 +316,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
   drawItemInputs();refresh();
  });
  if(commercialMode){
+  itemsRoot.classList.add("qcp-items-grid");
   const templates=elt("select");
   templates.setAttribute("aria-label","Industry template");
   const choices=[
