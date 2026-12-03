@@ -6,7 +6,7 @@
 import {prepareDocumentPdf,sharePreparedDocumentPdf} from "./essentials-document-share.mjs";
 import {
  QUOTATION_CUSTOM_DEFAULT_COPY,QUOTATION_CUSTOM_MAX_ITEMS,
- quotationCustomSample,quotationCustomFormatMoney,quotationCustomerRows,validateQuotationCustomPage
+ quotationCustomSample,quotationCustomFormatMoney,quotationDraftAmounts,quotationCustomerRows,validateQuotationCustomPage
 } from "./quotation-customizable-page-model.mjs";
 
 const css=[
@@ -25,16 +25,20 @@ const css=[
  ".qcp-commercial-editor{grid-template-columns:minmax(0,1fr);background:#fff;padding:0;container-type:inline-size}",
  ".qcp-commercial-editor .qcp-sidebar{border:0;border-radius:0;max-height:none;min-width:0}",
  ".qcp-commercial-editor .qcp-sidebar details{border:0;border-radius:0;border-top:1px solid #dce1e7}",
- ".qcp-commercial-editor :is(.qcp-line-row,.qcp-line-head){grid-template-columns:minmax(85px,1fr) minmax(80px,1fr) minmax(120px,2fr) 60px 65px 92px 92px 44px}",
+ ".qcp-commercial-editor :is(.qcp-line-row,.qcp-line-head){grid-template-columns:minmax(72px,1fr) minmax(64px,1fr) minmax(100px,2fr) 48px 52px 76px 78px 85px 36px}",
  ".qcp-commercial-editor .qcp-line-row select{border:1px solid #9eadbd;background:#fff;color:#152335;font:inherit;padding:7px 4px;width:100%}",
  ".qcp-commercial-editor .qcp-line-row :is(input,select,button){border-radius:2px;min-height:36px}",
  ".qcp-commercial-editor [hidden]{display:none}",
  ".qcp-commercial-editor .qcp-line-head{display:grid;gap:5px;padding:7px 0;border-bottom:1px solid #c9cdd1;font-weight:650;color:#444b50}",
  ".qcp-commercial-editor .qcp-items-grid{gap:3px}",
  ".qcp-commercial-editor .qcp-line-row{align-items:center;padding-bottom:4px}",
+ ".qcp-line-amount{font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}",
  ".qcp-commercial-editor .qcp-line-row label{position:relative}",
  ".qcp-commercial-editor .qcp-line-row label>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
- ".qcp-mode{padding:10px 16px 0}",
+ ".qcp-commercial-editor .qcp-basic .qcp-editor-grid{grid-template-columns:repeat(3,minmax(0,1fr))}",
+ "@container(max-width:620px){.qcp-commercial-editor .qcp-basic .qcp-editor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}",
+ ".qcp-mode{padding:10px 16px;background:#282d32}",
+ ".qcp-mode button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #fff}",
  ".qcp-mode button[aria-pressed=true]{border-color:#282d32;background:#282d32;color:#fff}",
  ".qcp-mode button:last-child:not([aria-pressed]){margin-left:auto;background:#a91d28;border-color:#a91d28;color:#fff}",
  ".qcp-commercial-editor .qcp-costing{padding:10px 0;border-top:1px solid #c9cdd1;color:#343a40;font-weight:650}",
@@ -194,7 +198,7 @@ function customerReadyBlocker(q){
  return "";
 }
 /** Explicit additional capability required; this does NOT mount automatically. */
-export function mountQuotationCustomizablePage(root,{capability,initial,issuerName,defaultBankAccount,documentMode="preview",commercialMode=false,onSend}={}){
+export function mountQuotationCustomizablePage(root,{capability,initial,issuerName,defaultBankAccount,documentMode="preview",commercialMode=false,onSend,onModeChange,onDraftChange}={}){
  if(!root||typeof root.replaceChildren!=="function")throw Error("invalid_quotation_custom_root");
  if(documentMode!=="preview"&&documentMode!=="customer")throw Error("invalid_quotation_document_mode");
  const customerReady=documentMode==="customer";
@@ -246,6 +250,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
   printHelp.content.append(elt("p","qcp-hint","After saving the quotation as a PDF, choose that exact saved file, verify its contents, and tap Share selected PDF. Choose WhatsApp in the system share sheet. The editor cannot directly retrieve the browser-generated print file."));
  }
  const basic=details("Quotation and customer details",true);
+ if(commercialMode)basic.element.classList.add("qcp-basic");
  for(const [key,name] of [
   ["quoteNumber","Quote number"],["issueDate","Date (YYYY-MM-DD)"],
   ["customerName","Customer name"],["customerPhone","Customer number"],
@@ -261,12 +266,13 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  const costing=elt("p","qcp-costing");
  const itemsSection=details("Items and prices",true);
  const itemsRoot=elt("div","qcp-editor-grid"),add=elt("button","","Add line item");add.type="button";
+ const lineAmounts=[];
  function drawItemInputs(){
-  itemsRoot.replaceChildren();
+  itemsRoot.replaceChildren();lineAmounts.length=0;
   if(commercialMode){
    const headings=elt("div","qcp-line-head");
    headings.setAttribute("aria-hidden","true");
-   for(const caption of ["Group","Type","Description","Qty","Unit","Unit price","Internal cost",""]){
+   for(const caption of ["Group","Type","Description","Qty","Unit","Unit price","Internal cost","Amount",""]){
     headings.append(elt("span","",caption));
    }
    itemsRoot.append(headings);
@@ -302,9 +308,11 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
     kind.value=item.kind??"";
     kind.addEventListener("change",()=>{item.kind=kind.value;refresh()});
     qty.inputMode="numeric";price.inputMode="decimal";
+    const amount=elt("output","qcp-line-amount","—");
+    amount.setAttribute("aria-label","Line amount "+(index+1));lineAmounts.push(amount);
     row.append(itemField("group","Group"),labelled("Type",kind),labelled("Description",desc),
      labelled("Qty",qty),itemField("unit","Unit"),labelled("Price (P)",price),
-     itemField("unitCost","Cost (P)",true),remove);
+     itemField("unitCost","Cost (P)",true),amount,remove);
    }else row.append(desc,qty,price,remove);
    itemsRoot.append(row);
   });
@@ -341,7 +349,8 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
    drawItemInputs();refresh();
   });
   const toolbar=elt("div","qcp-actions");toolbar.append(templates,apply);
-  itemsSection.content.append(toolbar,itemsRoot,add,costing);
+  itemsSection.content.append(toolbar,itemsRoot,add);
+  if(!onDraftChange)itemsSection.content.append(costing);
  }else itemsSection.content.append(elt("p","qcp-hint","Description · quantity · price (P) · remove"),itemsRoot,add);
  const copySection=details("Customize ALL document wording");
  for(const [key,defaultValue] of Object.entries(QUOTATION_CUSTOM_DEFAULT_COPY)){
@@ -397,9 +406,13 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  sizeField.addEventListener("input",()=>{logoWidth=Number(sizeField.value);refresh()});
  offsetField.addEventListener("input",()=>{logoX=Number(offsetField.value);refresh()});
  // Keep primary mobile print actions visible before the long editable document.
- sidebar.append(actions,status,printHelp.element,basic.element,itemsSection.element,copySection.element,termsSection.element,logoSection.element);
+ if(commercialMode){
+  const printOptions=details("Print options");
+  printOptions.content.append(actions,status,printHelp.element);
+  sidebar.replaceChildren(basic.element,itemsSection.element,termsSection.element,copySection.element,logoSection.element,printOptions.element);
+ }else sidebar.append(actions,status,printHelp.element,basic.element,itemsSection.element,copySection.element,termsSection.element,logoSection.element);
  if(!commercialMode)sidebar.append(draftTools.element);
- const firstValueGuide=mountFirstValueGuide(sidebar,actions,{basic,itemsSection,termsSection,print,customerReady});
+ const firstValueGuide=commercialMode?null:mountFirstValueGuide(sidebar,actions,{basic,itemsSection,termsSection,print,customerReady});
  if(commercialMode){
   const modes=elt("div","qcp-actions qcp-mode");
   const edit=elt("button","","Edit"),preview=elt("button","","Preview");
@@ -408,6 +421,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
    sidebar.hidden=mode==="preview";stage.hidden=mode==="edit";
    edit.setAttribute("aria-pressed",String(mode==="edit"));
    preview.setAttribute("aria-pressed",String(mode==="preview"));
+   onModeChange?.(mode);
   }
   edit.addEventListener("click",()=>show("edit"));
   preview.addEventListener("click",()=>show("preview"));
@@ -498,6 +512,14 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  }
  function refresh(){
   if(disposed)return;
+  onDraftChange?.(state);
+  if(commercialMode){
+   let rows=[];
+   try{rows=quotationDraftAmounts(state).items}catch{}
+   lineAmounts.forEach((amount,index)=>{
+    amount.textContent=rows[index]?quotationCustomFormatMoney(rows[index].totalCents):"—";
+   });
+  }
   shareRevision++;selectedPdf=null;sharePdf.disabled=true;
   try{
    checked=validateQuotationCustomPage(state);
@@ -524,10 +546,10 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
   }catch(error){
    print.disabled=false;download.disabled=true;costing.textContent="";if(commercialMode)stage.replaceChildren();
    status.textContent=commercialMode?"Complete the customer name, phone, location, date and valid item amounts.":"Fix the fields: "+String(error?.message||"invalid draft");
-   firstValueGuide.update({error:true});
+   firstValueGuide?.update({error:true});
    return;
   }
-  firstValueGuide.update({validated:true,blocker:customerReady?customerReadyBlocker(checked):""});
+  firstValueGuide?.update({validated:true,blocker:customerReady?customerReadyBlocker(checked):""});
  }
  print.addEventListener("click",()=>{
   if(disposed)return;
@@ -651,7 +673,6 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
   drawItemInputs();refresh();
  });
  drawItemInputs();refresh();
- if(commercialMode){sidebar.querySelector(".qcp-first-value-guide")?.remove();}
  return Object.freeze({
   getDraft(){if(disposed)throw Error("quotation_custom_preview_disposed");return JSON.parse(JSON.stringify(state));},
   destroy(){disposed=true;shareRevision++;selectedPdf=null;logoRevision++;if(logoUrl)URL.revokeObjectURL(logoUrl);root.replaceChildren();}
