@@ -4712,9 +4712,12 @@
         ensurePropertyPortfolioShell();
         void renderPropertyPortfolio(false);
       }
-      new MutationObserver(records=>{
-        if(!propertyView.classList.contains("active"))return;
-        const activated=records.some(record=>record.type==="attributes"&&record.attributeName==="class");
+      let wasActive=propertyView.classList.contains("active");
+      new MutationObserver(()=>{
+        const active=propertyView.classList.contains("active");
+        const activated=active&&!wasActive;
+        wasActive=active;
+        if(!active)return;
         const missingShell=!q("#propertyPortfolioWorkspace",propertyView);
         // Ignore unrelated child insertions such as construction tools; they are not new portfolio reads.
         if(!activated&&!missingShell)return;
