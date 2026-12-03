@@ -156,7 +156,8 @@ export async function handleQuotationCommercialRoute({request,logicalPath,env,fe
   if(!session.ok)return json({error:'unauthenticated'},401);
   const identity=await session.json();const user=identity?.user;
   if(!user?.id||!user?.tenantId)return json({error:'unauthenticated'},401);
-  if(user.role!=='owner'||user.onboardingComplete!==true||identity.landingPath)return json({error:'forbidden'},403);
+  const allowedTenant=String(env.THEBE_QUOTATION_PREVIEW_TENANT_ID??'').trim();
+  if(!allowedTenant||user.tenantId!==allowedTenant||user.role!=='owner'||user.onboardingComplete!==true||identity.landingPath)return json({error:'forbidden'},403);
   const target=new URL(request.url);target.pathname=path;
   return handleQuotationCommercialRequest({request:new Request(target,request),env,auth:{user_id:user.id,tenant_id:user.tenantId,role:user.role,csrf_token:identity.csrfToken}});
  }catch{return json({error:'quotation_session_unavailable'},503)}

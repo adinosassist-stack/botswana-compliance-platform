@@ -14,6 +14,7 @@ required = ["SESSION_SECRET", "AUDIT_INTEGRITY_SECRET", "OPERATIONS_SECRET", "AU
 
 [vars]
 THEBE_QUOTATION_PREVIEW_TENANT_ID = "REPLACE_WITH_THEBE_QUOTATION_PREVIEW_TENANT_ID"
+QUOTATION_COMMERCIAL_ENABLED = "true"
 THEBE_COMPANY_LOGO_ENABLED = "false"  # #2672; requires private R2 + approved migration
 # Staff portal and Employee Cash require the reviewed production schema.
 THEBE_STAFF_PORTAL_ENABLED = "true"
@@ -73,6 +74,11 @@ THEBE_BANK_ACCOUNT_TYPE = "REPLACE_WITH_THEBE_BANK_ACCOUNT_TYPE"
 THEBE_BANK_BRANCH_NAME = "REPLACE_WITH_THEBE_BANK_BRANCH_NAME"
 THEBE_BANK_BRANCH_CODE = "REPLACE_WITH_THEBE_BANK_BRANCH_CODE"
 THEBE_BANK_SWIFT_CODE = "REPLACE_WITH_THEBE_BANK_SWIFT_CODE"
+
+[[services]]
+binding = "QUOTATION_PDF_RENDERER"
+service = "bw-quotation-commercial-pdf-private-production"
+entrypoint = "QuotationCommercialPdfPrivateRpc"
 
 [[d1_databases]]
 binding = "DB"
