@@ -1,0 +1,69 @@
+name: Deploy private production quotation renderer
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: thebe-desk-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    defaults:
+      run:
+        shell: bash
+    env:
+      RENDERER_SOURCE: 78f1b39eb12ab4c08c5512eefa6a9c19f13dce72
+      RENDERER_ACCOUNT: ddd23cab31928a4bb3d4998df9b26d1d
+      RENDERER_NAME: bw-quotation-commercial-pdf-private-production
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 78f1b39eb12ab4c08c5512eefa6a9c19f13dce72
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+      - name: Verify source and build approved renderer
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RENDERER_SOURCE"
+          config=deploy/quotation-final-html-private/commercial-production.review.wrangler.jsonc
+          printf '%s  %s\n' 04aeace7c82ab95f06abf9a66ad914179954d126fc80a2ea028358274136f4a3 "$config" | sha256sum --check
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm ci --prefix deploy/quotation-final-html-private --ignore-scripts --no-audit --no-fund
+          node node_modules/wrangler/bin/wrangler.js deploy --dry-run --config "$config" --outdir "$RUNNER_TEMP/quotation-renderer"
+          printf '%s  %s\n' 9ab6a2a74c181f4917b9309de6d0409a135172b7f81682bceff1fed4e9b1e85e "$RUNNER_TEMP/quotation-renderer/commercial-worker.js" | sha256sum --check
+          cp "$config" "$RUNNER_TEMP/quotation-renderer/wrangler.json"
+          node --input-type=module - "$RUNNER_TEMP/quotation-renderer/wrangler.json" <<'JS'
+          import fs from 'node:fs';
+          const path = process.argv[2];
+          const config = JSON.parse(fs.readFileSync(path, 'utf8'));
+          config.main = './commercial-worker.js';
+          config.vars.QUOTATION_COMMERCIAL_PDF_PRODUCTION_ENABLED = 'true';
+          fs.writeFileSync(path, JSON.stringify(config));
+          JS
+      - name: Create only the approved private renderer
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$CLOUDFLARE_ACCOUNT_ID" = "$RENDERER_ACCOUNT"
+          test -n "$CLOUDFLARE_API_TOKEN"
+          printf '%s  %s\n' 9ab6a2a74c181f4917b9309de6d0409a135172b7f81682bceff1fed4e9b1e85e "$RUNNER_TEMP/quotation-renderer/commercial-worker.js" | sha256sum --check
+          api="https://api.cloudflare.com/client/v4/accounts/$RENDERER_ACCOUNT/workers/scripts/$RENDERER_NAME"
+          get() { curl -sS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/$1"; }
+          get settings | jq -e '.success == false and any(.errors[]; .code == 10007)' >/dev/null
+          node node_modules/wrangler/bin/wrangler.js deploy --no-bundle --config "$RUNNER_TEMP/quotation-renderer/wrangler.json"
+          get subdomain | jq -e '.success and (.result.enabled == false) and (.result.previews_enabled == false)' >/dev/null
+          get settings | jq -e '.success and any(.result.bindings[]; .name == "QUOTATION_BROWSER" and .type == "browser") and any(.result.bindings[]; .name == "QUOTATION_COMMERCIAL_PDF_PRODUCTION_ENABLED" and .text == "true")' >/dev/null
+          get deployments | jq -er '.result.deployments[0].versions[] | select(.percentage == 100) | .version_id'
