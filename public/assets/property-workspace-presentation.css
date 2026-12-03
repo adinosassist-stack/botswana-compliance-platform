@@ -106,9 +106,9 @@
 }
 #propertyintelligence .property-recorded-summary .property-overview-action-v261 {
   min-height: 44px;
-  background: #b91c1c;
+  background: #282d32;
   color: #fff;
-  border-color: #b91c1c;
+  border-color: #282d32;
   font-size: 12px;
 }
 #propertyintelligence .property-recorded-summary .property-recorded-status {
@@ -130,4 +130,41 @@
   #propertyintelligence .property-recorded-summary .property-overview-metrics-v261 {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* Corporate charcoal and white; flat, compact property controls. */
+#propertyintelligence.property-compact-v260 {
+  --property-accent: #282d32;
+  --property-ink: #282d32;
+  --property-muted: #667078;
+  --property-line: #dce0e4;
+  --property-surface: #fff;
+}
+#propertyintelligence .property-recorded-summary .property-overview-action-v261:is(:hover,:focus-visible) {
+  background: #414950;
+  border-color: #414950;
+  color: #fff;
+}
+#propertyintelligence #propertyAssetFormPanel .property-form-advanced {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
+}
+#propertyintelligence #propertyAssetFormPanel .property-form-advanced > summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+}
+#propertyintelligence #propertyAssetFormPanel .property-form-advanced > .property-form {
+  margin-top: 8px;
+}
+#propertyintelligence #propertyAssetFormPanel :is(input,select,button) {
+  min-height: 44px;
+}
+#propertyintelligence #propertyAssetSaveButton {
+  background: #282d32 !important;
+  border-color: #282d32 !important;
+  color: #fff !important;
 }
