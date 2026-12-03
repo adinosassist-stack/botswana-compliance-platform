@@ -177,3 +177,32 @@
   outline: 2px solid var(--accent, #0b66d6);
   outline-offset: 2px;
 }
+
+#propertyintelligence #propertyPortfolioList > .item .property-card-metrics {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 8px;
+  background: var(--card,#fff);
+  padding: 8px 0;
+}
+#propertyintelligence #propertyPortfolioList > .item .property-card-metrics > div {
+  min-width: 0;
+  padding: 8px;
+  border: 0;
+  background: var(--bg,#f6f7f8);
+  border-radius: 4px;
+}
+#propertyintelligence #propertyPortfolioList > .item .property-card-metrics :is(span,b) {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--ink,#131516);
+}
+#propertyintelligence #propertyPortfolioList > .item .property-card-metrics span {
+  font-size: 11px;
+  color: var(--muted,#6b7176);
+}
+@media(min-width:900px) {
+  #propertyintelligence #propertyPortfolioList > .item .property-card-metrics {
+    grid-template-columns: repeat(4,minmax(0,1fr));
+  }
+}
