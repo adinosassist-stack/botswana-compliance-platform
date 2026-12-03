@@ -113,7 +113,7 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  assert.equal(await field(other,'Group').first().inputValue(),'Materials');
  assert.equal(await field(other,'Cost (P)').first().inputValue(),'5000');
  await other.getByRole('button',{name:'Issue document',exact:true}).click();await other.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await other.getByRole('status').filter({hasText:'Issued QT-000001'}).waitFor();
- assert.equal(await other.getByRole('button',{name:'Save draft',exact:true}).isDisabled(),true);
+ assert.equal(await other.getByRole('button',{name:'Save draft',exact:true}).count(),0);
  await other.getByRole('button',{name:'Prepare PDF',exact:true}).click();await other.getByRole('status').filter({hasText:'PDF ready.'}).waitFor({timeout:30000});
  const downloadWait=other.waitForEvent('download');await other.getByRole('button',{name:'Download PDF',exact:true}).click();const download=await downloadWait;assert.equal(download.suggestedFilename(),'QT-000001.pdf');
  const response=await other.request.get(url+'/api/quotation/documents/'+savedId+'/pdf');assert.equal(response.status(),200);const pdf=await pdfLib.PDFDocument.load(await response.body());assert.equal(pdf.getPageCount(),2);
@@ -131,12 +131,18 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
 });
 
 test('commercial controls reflow at mobile/tablet widths, landscape and 200-percent-equivalent widths',async()=>{
- for(const [width,height] of [[320,740],[375,812],[414,896],[430,932],[768,1024],[812,375],[640,900]]){
+ for(const [width,height] of [[320,740],[375,812],[414,896],[430,932],[768,1024],[812,375],[640,900],[1280,900]]){
  const context=await browser.newContext({viewport:{width,height}});const page=await context.newPage();
  try{
   await ready(page);
   await page.getByRole('button',{name:'Open saved',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await page.getByRole('status').filter({hasText:/Saved (quote|invoice) opened/}).waitFor();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow at '+width+'x'+height);
+  assert.equal(await page.locator('.qcp-line-head').isVisible(),width>=812);
+  if(width>=812){
+   const header=await page.locator('.qcp-line-head span').nth(2).boundingBox();
+   const description=await field(page,'Description 1').boundingBox();
+   assert.ok(header&&description&&Math.abs(header.x-description.x)<2);
+  }
   for(const name of ['New quotation','Open saved','Prepare PDF','Company Settings — banking details']){
    const locator=name.startsWith('Company')?page.getByText(name,{exact:true}):page.getByRole('button',{name,exact:true});
    const box=await locator.boundingBox();assert.ok(box&&box.x>=0&&box.x+box.width<=width+1,'clipped '+name+' at '+width);
