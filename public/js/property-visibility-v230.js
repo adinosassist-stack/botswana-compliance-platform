@@ -74,7 +74,7 @@
     const summary=document.createElement("div");summary.className="property-overview-summary-v261";
     const heading=document.createElement("div");heading.className="property-overview-heading-v261";
     const copy=document.createElement("div");
-    const eyebrow=document.createElement("span");eyebrow.className="property-overview-eyebrow-v261";eyebrow.textContent="LIVE DEAL SNAPSHOT";
+    const eyebrow=document.createElement("span");eyebrow.className="property-overview-eyebrow-v261";eyebrow.textContent="DEAL SCENARIO";
     const title=document.createElement("h3");title.className="property-overview-title-v261";title.textContent="Current property scenario";
     copy.append(eyebrow,title);
     const ai=document.createElement("button");ai.type="button";ai.className="property-overview-ai-v261";ai.textContent="Ask Property AI";ai.addEventListener("click",openPropertyAiFromOverview);
@@ -582,7 +582,12 @@
       nav.setAttribute("role","tablist");
       nav.append(compactButton("Today","today"),compactButton("Properties","properties"),compactButton("Analyse","analyse"),compactButton("Operations","operations"));
       const hero=view.querySelector(".property-hero-compact");
-      if(hero)hero.insertAdjacentElement("afterend",nav);else view.prepend(nav);
+      if(hero){
+        const title=hero.querySelector("h2"),description=hero.querySelector("p");
+        if(title)title.textContent="Property Intelligence";
+        if(description)description.textContent="Review your portfolio, compare deals using your own assumptions, and manage property operations.";
+        hero.insertAdjacentElement("afterend",nav);
+      }else view.prepend(nav);
     }
     const calculator=view.querySelector(".property-calculator-v224");
     if(calculator)calculator.dataset.propertyPane="analyse";

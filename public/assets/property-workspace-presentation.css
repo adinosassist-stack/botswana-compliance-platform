@@ -1,0 +1,53 @@
+#propertyintelligence.property-compact-v260 .property-primary-v260 {
+  width: min(1080px, 100%);
+  box-sizing: border-box;
+  justify-content: flex-start;
+  border: 0;
+  border-radius: 4px;
+  background: #282d32 !important;
+  box-shadow: none !important;
+  backdrop-filter: none;
+}
+
+#propertyintelligence.property-compact-v260 .property-primary-v260 button {
+  flex: 0 0 auto;
+  min-height: 44px;
+  border-radius: 3px;
+  color: #fff !important;
+  font-size: 12px;
+}
+
+#propertyintelligence.property-compact-v260 .property-primary-v260 button:is(.active, [aria-selected="true"], :hover) {
+  background: #fff !important;
+  color: #282d32 !important;
+}
+
+#propertyintelligence.property-compact-v260 .property-primary-v260 button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -3px;
+}
+
+#propertyintelligence.property-compact-v260 :is(.property-hero-compact, .property-home-hero-v230, .property-overview-v261) {
+  border-radius: 4px !important;
+  border-left-width: 1px !important;
+  box-shadow: none !important;
+}
+
+#propertyintelligence.property-compact-v260 :is(.property-hero-compact, .property-home-hero-v230) {
+  min-height: 0 !important;
+}
+
+#propertyintelligence.property-compact-v260 .property-overview-title-v261 {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+#propertyintelligence.property-compact-v260 .property-overview-metric-v261 {
+  border-radius: 3px;
+}
+
+@media (max-width: 480px) {
+  #propertyintelligence.property-compact-v260 .property-overview-heading-v261 {
+    flex-wrap: wrap;
+  }
+}
