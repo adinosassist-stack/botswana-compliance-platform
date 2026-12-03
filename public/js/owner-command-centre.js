@@ -3409,26 +3409,25 @@
   function propertyCategoryCover(key){
     if(!["residential","cottage","commercial","mixed-use"].includes(key))return null;
     const figure=document.createElement("figure");
-    figure.className="property-category-cover";figure.hidden=true;
+    figure.className="property-category-cover";figure.dataset.coverKey=key;
     const image=document.createElement("img");
-    image.alt="";image.loading="lazy";image.decoding="async";
+    image.alt="";image.loading="eager";image.decoding="async";
     image.width=800;image.height=450;
-    image.addEventListener("load",()=>{if(image.naturalWidth>0)figure.hidden=false},{once:true});
-    image.addEventListener("error",()=>{figure.hidden=true},{once:true});
-    figure.append(image,text("figcaption","Illustrative image · not this property's photograph"));
-    image.src="/assets/property-cover-"+key+".webp";
+    const fallback=text("div","Illustrative image loading…","property-cover-fallback");
+    image.hidden=true;
+    image.addEventListener("load",()=>{if(image.naturalWidth>0){image.hidden=false;fallback.hidden=true}},{once:true});
+    image.addEventListener("error",()=>{image.hidden=true;fallback.hidden=false;fallback.textContent="Illustrative image unavailable"},{once:true});
+    figure.append(image,fallback,text("figcaption","Illustrative image · not this property's photograph"));
+    const release=document.querySelector('meta[name="thebe-assets-release"]')?.content||"";
+    image.src="/assets/property-cover-"+key+".webp"+(/^[0-9a-f]{40}$/.test(release)?"?release="+release:"");
     return figure;
   }
   function propertyCategoryExamples(){
     const section=document.createElement("section");
-    section.className="property-category-examples";section.hidden=true;
+    section.className="property-category-examples";
     section.append(text("h4","Property examples"));
     const grid=document.createElement("div");grid.className="property-category-grid";
-    for(const key of ["residential","cottage","commercial","mixed-use"]){
-      const cover=propertyCategoryCover(key);
-      cover.querySelector("img").addEventListener("load",()=>{section.hidden=false},{once:true});
-      grid.append(cover);
-    }
+    for(const key of ["residential","cottage","commercial","mixed-use"])grid.append(propertyCategoryCover(key));
     section.append(grid);
     return section;
   }
@@ -3440,7 +3439,7 @@
     const top=document.createElement("div");
     top.className="between row";
     const identity=document.createElement("div");
-    const title=text("b",item?.name||"Property");
+    const title=text("b",item?.name||"Property","property-card-name");
     const meta=[
       item?.assetCode||null,
       String(item?.propertyType||"other").replaceAll("_"," "),
@@ -3448,6 +3447,7 @@
       item?.location||null,
       item?.status==="archived"?"archived":null
     ].filter(Boolean).join(" · ");
+    identity.className="property-card-identity";
     identity.append(title,text("div",meta||"Registered property","muted small"));
     const latest=item?.latestProfessionalValuation||null;
     let badgeLabel="Valuation missing",badgeClass="badge warn";
