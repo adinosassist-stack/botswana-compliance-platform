@@ -3448,6 +3448,18 @@
     return card;
   }
 
+  // Bound read-only requests even when the transport does not honor cancellation.
+  async function propertyRead(url){
+    const controller=new AbortController();
+    let timer;
+    try{
+      return await Promise.race([
+        Promise.resolve().then(()=>request(url,{signal:controller.signal})),
+        new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error("Property read timed out. Retry."));},12000);})
+      ]);
+    }finally{clearTimeout(timer)}
+  }
+
   async function renderPropertyPortfolio(force=false){
     const shell=ensurePropertyPortfolioShell();
     if(!canView())return;
@@ -3457,14 +3469,14 @@
     if(list)list.replaceChildren(text("div","Reading canonical property records…","muted small"));
     try{
       const [portfolio,evidencePayload,valuationServices,valuationOperationsStatus]=await Promise.all([
-        request("/api/property/portfolio"),
-        request("/api/evidence").catch(()=>({items:[]})),
-        request("/api/property/valuation-services").catch(()=>({available:false,items:[]})),
-        request("/api/property/valuation-operations/status").catch(()=>({sessionAllowed:false}))
+        propertyRead("/api/property/portfolio"),
+        propertyRead("/api/evidence").catch(()=>({items:[]})),
+        propertyRead("/api/property/valuation-services").catch(()=>({available:false,items:[]})),
+        propertyRead("/api/property/valuation-operations/status").catch(()=>({sessionAllowed:false}))
       ]);
       let valuationOperationsProfessionals=[];
       if(valuationOperationsStatus?.sessionAllowed===true){
-        const professionalsPayload=await request("/api/property/valuation-operations/professionals").catch(()=>({items:[]}));
+        const professionalsPayload=await propertyRead("/api/property/valuation-operations/professionals").catch(()=>({items:[]}));
         valuationOperationsProfessionals=Array.isArray(professionalsPayload?.items)?professionalsPayload.items:[];
       }
       propertyPortfolioCache=portfolio;
