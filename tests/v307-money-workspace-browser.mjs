@@ -34,6 +34,13 @@ try{
     };
     globalThis.BW={api:{createClient:()=>({request:async(path,options)=>{
       globalThis.__moneyReads=(globalThis.__moneyReads||0)+1;
+      if(path==='/api/finance/invoices'&&options?.method==='GET'){
+        if(globalThis.__invoiceFetchMode==='fail')throw Error('invoice fixture unavailable');
+        return {authority:{canonical:true},items:[
+          {invoiceNumber:'INV-001',customerName:'Customer Alpha',dueOn:'2026-10-01',totalMinor:250000,allocatedMinor:50000,outstandingMinor:200000,status:'issued',lifecycleStatus:'overdue',overdue:true,partiallyPaid:true,reminderEligible:true},
+          {invoiceNumber:'INV-002',customerName:'Customer Beta',dueOn:'2026-10-20',totalMinor:50000,allocatedMinor:50000,outstandingMinor:0,status:'issued',lifecycleStatus:'paid'}
+        ]};
+      }
       if(path!=='/api/finance/summary'||options?.method!=='GET')throw new Error('unexpected finance client request');
       if(globalThis.__moneyFetchMode==='fail')throw new TypeError('simulated finance outage');
       return payload;
@@ -72,6 +79,32 @@ try{
   assert(state.legacy.every(display=>display==='none'),'legacy AI-first Money cards must be visually superseded only after V307 mounts');
   assert.deepEqual({width:Math.round(state.property.width),height:Math.round(state.property.height)},{width:Math.round(before.property.width),height:Math.round(before.property.height)},'Property calculator geometry changed');
   assert.deepEqual({width:Math.round(state.dock.width),height:Math.round(state.dock.height)},{width:Math.round(before.dock.width),height:Math.round(before.dock.height)},'dock geometry changed');
+
+  await page.getByText('Invoice register',{exact:true}).tap();
+  const register=page.locator('.money-invoices');
+  await register.getByText('Overdue · part paid',{exact:true}).waitFor();
+  assert.match(await register.innerText(),/P2,000/);
+  assert.equal(await register.getByRole('button',{name:'Copy reminder'}).count(),1);
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+    writeText:async text=>{globalThis.__copiedInvoiceReminder=text}
+  }}));
+  await register.getByRole('button',{name:'Copy reminder'}).tap();
+  assert.match(await page.evaluate(()=>globalThis.__copiedInvoiceReminder),/INV-001 has a balance of P2,000/);
+  await register.getByLabel('Status',{exact:true}).selectOption('paid');
+  assert.match(await register.innerText(),/INV-002/);
+  assert.doesNotMatch(await register.innerText(),/INV-001/);
+  assert.equal(await register.getByRole('button',{name:'Copy reminder'}).count(),0);
+  await register.getByLabel('Status',{exact:true}).selectOption('all');
+  await register.getByLabel('Find invoice').fill('alpha');
+  assert.match(await register.innerText(),/INV-001/);
+  assert.doesNotMatch(await register.innerText(),/INV-002/);
+  await register.getByText('INV-001 · Customer Alpha',{exact:true}).tap();
+  assert.match(await register.innerText(),/Allocated P500/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+  await page.evaluate(()=>{globalThis.__invoiceFetchMode='fail'});
+  await register.getByRole('button',{name:'Refresh invoices'}).tap();
+  await register.getByText('Invoice register unavailable. Try Refresh invoices.').waitFor();
+  assert.doesNotMatch(await register.innerText(),/INV-001|P0/);
 
   await page.getByRole('button',{name:'Explain with Thebe'}).tap();
   const explain=await page.evaluate(()=>globalThis.__moneyExplainPrompt);
