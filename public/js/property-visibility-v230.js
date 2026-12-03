@@ -78,7 +78,8 @@
     const metrics=document.createElement("div");
     metrics.className="property-overview-metrics-v261";
     metrics.append(createMetric("Recorded professional value","property-recorded-value"),createMetric("Annual rent","property-recorded-rent"),createMetric("Annual net operating income","property-recorded-noi"));
-    summary.append(heading,status,metrics);
+    const covers=document.createElement("div");covers.className="property-today-covers";covers.hidden=true;
+    summary.append(heading,status,covers,metrics);
     const attention=document.createElement("section");
     attention.className="property-attention";
     attention.setAttribute("aria-label","Needs attention");
@@ -128,7 +129,7 @@
       const q=input.value.trim().toLowerCase();
       let visible=0;
       for(const row of rows){
-        const identity=row.firstElementChild?.firstElementChild?.textContent||"";
+        const identity=row.querySelector(".property-card-identity")?.textContent||"";
         row.hidden=!identity.toLowerCase().includes(q);
         if(!row.hidden)visible++;
       }
@@ -151,6 +152,28 @@
     const status=overview.querySelector(".property-recorded-status");
     const message=empty?"No properties recorded. Open Properties to register your first asset.":hasRecords?"Recorded portfolio · not a deal scenario.":"Portfolio data is not available yet.";
     if(status&&status.textContent!==message)status.textContent=message;
+    const covers=overview.querySelector(".property-today-covers");
+    if(covers){
+      const entries=Array.from(portfolio?.querySelectorAll(".property-category-cover[data-cover-key]")||[]).slice(0,4).map(figure=>({
+        key:figure.dataset.coverKey,
+        name:figure.closest(".item")?.querySelector(".property-card-name")?.textContent||"Property example"
+      })).filter(entry=>["residential","cottage","commercial","mixed-use"].includes(entry.key));
+      const signature=JSON.stringify(entries);
+      if(covers.dataset.signature!==signature){
+        covers.dataset.signature=signature;
+        covers.hidden=!entries.length;
+        covers.replaceChildren(...entries.map(entry=>{
+          const figure=document.createElement("figure");figure.className="property-category-cover";
+          const image=document.createElement("img");image.alt="";image.loading="eager";image.decoding="async";image.width=800;image.height=450;image.hidden=true;
+          const fallback=document.createElement("div");fallback.className="property-cover-fallback";fallback.textContent="Illustrative image loading…";
+          image.addEventListener("load",()=>{if(image.naturalWidth>0){image.hidden=false;fallback.hidden=true}},{once:true});
+          image.addEventListener("error",()=>{image.hidden=true;fallback.hidden=false;fallback.textContent="Illustrative image unavailable"},{once:true});
+          const caption=document.createElement("figcaption");caption.textContent=entry.name+" · illustrative image";
+          figure.append(image,fallback,caption);image.src=propertyAssetUrl("/assets/property-cover-"+entry.key+".webp");
+          return figure;
+        }));
+      }
+    }
     const metrics=overview.querySelector(".property-overview-metrics-v261");
     if(metrics)metrics.hidden=!hasRecords;
     for(const [selector,id] of [[".property-recorded-value","propertyPortfolioRecordedValue"],[".property-recorded-rent","propertyPortfolioAnnualRent"],[".property-recorded-noi","propertyPortfolioNoi"]]){
