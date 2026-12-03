@@ -29,6 +29,7 @@ const css=[
  ".qcp-commercial-editor .qcp-line-row select{border:1px solid #9eadbd;background:#fff;color:#152335;font:inherit;padding:7px 4px;width:100%}",
  ".qcp-commercial-editor .qcp-line-row :is(input,select,button){border-radius:2px;min-height:36px}",
  ".qcp-commercial-editor [hidden]{display:none}",
+ ".qcp-commercial-editor[data-mode=edit] .qcp-terms-section,.qcp-commercial-editor[data-mode=terms] .qcp-sidebar>:not(.qcp-terms-section){display:none}",
  ".qcp-commercial-editor .qcp-line-head{display:grid;gap:5px;padding:7px 0;border-bottom:1px solid #c9cdd1;font-weight:650;color:#444b50}",
  ".qcp-commercial-editor .qcp-items-grid{gap:3px}",
  ".qcp-commercial-editor .qcp-line-row{align-items:center;padding-bottom:4px}",
@@ -359,6 +360,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
   }));
  }
  const termsSection=details("Page 2 — terms and conditions",true);
+ if(commercialMode)termsSection.element.classList.add("qcp-terms-section");
  termsSection.content.append(label("Exact contract wording (editable, preserve line breaks)",state.termsText,v=>{
   state.termsText=v;refresh();
  },true));
@@ -415,17 +417,20 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  const firstValueGuide=commercialMode?null:mountFirstValueGuide(sidebar,actions,{basic,itemsSection,termsSection,print,customerReady});
  if(commercialMode){
   const modes=elt("div","qcp-actions qcp-mode");
-  const edit=elt("button","","Edit"),preview=elt("button","","Preview");
-  edit.type=preview.type="button";
+  const edit=elt("button","","Edit"),terms=elt("button","","Terms"),preview=elt("button","","Preview");
+  edit.type=terms.type=preview.type="button";
   function show(mode){
-   sidebar.hidden=mode==="preview";stage.hidden=mode==="edit";
+   shell.dataset.mode=mode;
+   sidebar.hidden=mode==="preview";stage.hidden=mode!=="preview";
    edit.setAttribute("aria-pressed",String(mode==="edit"));
+   terms.setAttribute("aria-pressed",String(mode==="terms"));
    preview.setAttribute("aria-pressed",String(mode==="preview"));
    onModeChange?.(mode);
   }
   edit.addEventListener("click",()=>show("edit"));
   preview.addEventListener("click",()=>show("preview"));
-  modes.append(edit,preview);
+  terms.addEventListener("click",()=>show("terms"));
+  modes.append(edit,terms,preview);
   if(onSend){
    const send=elt("button","","Send");send.type="button";
    send.addEventListener("click",onSend);

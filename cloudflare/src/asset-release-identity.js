@@ -52,6 +52,7 @@ export function versionReleaseAssets(html,sha=releaseSourceSha(),options={}){
     if(!source.includes('/assets/workspace-mobile-header-targets-v315.css'))source=injectAtFinalClosingTag(source,'head','<link rel="stylesheet" href="/assets/workspace-mobile-header-targets-v315.css">\n');
     if(!source.includes('/assets/workspace-audit-refinements-20261013.css'))source=injectAtFinalClosingTag(source,'head','<link rel="stylesheet" href="/assets/workspace-audit-refinements-20261013.css">\n');
     if(!source.includes('/assets/people-ux-audit-20261015.css'))source=injectAtFinalClosingTag(source,'head','<link rel="stylesheet" href="/assets/people-ux-audit-20261015.css">\n');
+    if(!source.includes('/assets/property-workspace-presentation.css'))source=injectAtFinalClosingTag(source,'head','<link rel="stylesheet" href="/assets/property-workspace-presentation.css">\n');
   }
   source=source.replace(/(<(?:script|link)\b[^>]*\b(?:src|href)=["'])(\/(?:js|assets)\/[^"']+)(["'][^>]*>)/gi,(_match,start,path,end)=>{
     const url=new URL(path.replaceAll('&amp;','&'),'https://thebe.invalid');

@@ -27,6 +27,9 @@ try{
  });
  await page.goto('http://localhost/');
  await page.waitForSelector('.property-primary-v260');
+ assert.equal(await page.locator('.property-primary-v260').evaluate(nav=>getComputedStyle(nav).backgroundColor),'rgb(40, 45, 50)');
+ assert.equal(await page.getByRole('tab',{name:'Today',exact:true}).evaluate(tab=>Math.round(tab.getBoundingClientRect().height)>=44),true);
+
  assert.deepEqual(await page.locator('.property-primary-v260 [role="tab"]').allTextContents(),['Today','Properties','Analyse','Operations']);
  assert.equal(await page.locator('.property-calculator-v224').isVisible(),false,'Today must not leak the Analyse calculator');
  await page.getByRole('tab',{name:'Analyse',exact:true}).click();

@@ -105,6 +105,11 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  await page.getByRole('textbox',{name:'Group',exact:true}).first().fill('Materials');
  await page.getByRole('textbox',{name:'Unit',exact:true}).first().fill('each');
  await page.getByRole('textbox',{name:'Cost (P)',exact:true}).first().fill('5000');
+ await page.getByRole('button',{name:'Terms',exact:true}).click();
+ assert.equal(await field(page,'Customer name').isVisible(),false);
+ assert.equal(await page.locator('.qcp-terms-section textarea').isVisible(),true);
+ await page.getByRole('button',{name:'Edit',exact:true}).click();
+ assert.equal(await field(page,'Customer name').isVisible(),true);
  await page.getByRole('button',{name:'Preview',exact:true}).click();
  assert.equal(await page.getByRole('heading',{name:'Quote summary'}).isVisible(),false);
  await page.getByText('Materials — Tombstone',{exact:true}).waitFor();
