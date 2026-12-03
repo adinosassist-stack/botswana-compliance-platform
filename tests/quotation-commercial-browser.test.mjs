@@ -97,12 +97,15 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  assert.equal(await page.getByText('Invoice drafting and issuance are not available from this editor.',{exact:false}).count(),0);
  await page.getByRole('textbox',{name:'Price 1',exact:true}).fill('14000.00');
  assert.match(await page.locator('.qc-summary .qc-total').innerText(),/P14,000.00/);
+ assert.match(await page.locator('.qc-mobile-total').innerText(),/P14,000.00/);
+ assert.equal(await page.locator('.qc-heading .qc-primary').innerText(),'Save draft');
  assert.equal(await field(page,'Line amount 1').innerText(),'P14,000.00');
  await page.getByText('Deposit and instalments',{exact:true}).click();
  await field(page,'Deposit due (P)').fill('2000.00');
  assert.match(await page.locator('.qc-summary dl').innerText(),/P12,000.00/);
  await field(page,'Customer name').fill('Customer A');await field(page,'Customer number').fill('+267 71234567');await field(page,'Installation/location').fill('Mahalapye');
  await page.getByRole('textbox',{name:'Group',exact:true}).first().fill('Materials');
+ assert.match(await page.locator('.qcp-group-totals').innerText(),/Materials\s+P14,000.00/);
  await page.getByRole('textbox',{name:'Unit',exact:true}).first().fill('each');
  await page.getByRole('textbox',{name:'Cost (P)',exact:true}).first().fill('5000');
  await page.getByRole('button',{name:'Terms',exact:true}).click();

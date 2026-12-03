@@ -12,6 +12,13 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  .qc-heading{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px}
  .qc-heading h1{margin:0;font-size:clamp(21px,3vw,30px);line-height:1.15}
  .qc-heading p{margin:0;color:#50575d;font-weight:600}
+ .qc-heading .qc-primary{margin-left:auto}
+ .qc-mobile-total{display:none}
+ @media(max-width:780px){
+  .qc-mobile-total{display:flex;justify-content:space-between;align-items:center;gap:10px;position:sticky;bottom:0;z-index:2;padding:8px 12px;background:#282d32;color:#fff}
+  .qc-layout[data-mode=preview]+.qc-mobile-total{display:none}
+ }
+ @media print{.qc-mobile-total{display:none!important}}
  .qcommercial :is(button,input,select,textarea){max-width:100%;min-height:44px;padding:7px 10px;font:inherit;color:inherit;background:#fff;border:1px solid #aeb4ba;border-radius:4px}
  .qcommercial button:not(:disabled),.qcommercial summary{cursor:pointer}
  .qcommercial button:disabled{opacity:.55}
@@ -47,7 +54,11 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const status=node('p','Loading your saved quotations and banking details…');status.className='qc-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
  const heading=node('header');heading.className='qc-heading';
  const title=node('h1','Quotations'),documentStatus=node('p','New draft');
- heading.append(title,documentStatus);
+ const primary=node('button','Save draft');primary.type='button';primary.className='qc-primary';
+ primary.disabled=true;heading.append(title,documentStatus,primary);
+ const mobileTotal=node('div');mobileTotal.className='qc-mobile-total';
+ const mobileAmount=node('strong','—'),reviewTotal=node('button','View total');reviewTotal.type='button';
+ mobileTotal.append(node('span','Total'),mobileAmount,reviewTotal);
  const row=node('div');row.className='qc-row';
  function group(title){
   const section=node('section');section.className='qc-action-group';
@@ -80,6 +91,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
    const value=values[key];
    element.textContent=typeof value==='number'?'P'+(value/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):value??'—';
   }
+  mobileAmount.textContent=totals.total.textContent;
  }
  const notice=text=>{if(!disposed)status.textContent=text};
  let pendingConfirmation=null;
@@ -112,7 +124,6 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   const saved=await request('documents/'+(current?.id||crypto.randomUUID()),'PUT',{revision:current?.revision||0,document:doc,schedule:readSchedule()});
   current=saved;clearPdf();await list();notice(JSON.stringify(editor.getDraft())===JSON.stringify(saved.document)?'Draft saved to your business account. You can open it on another device.':'Draft saved. Newer edits remain unsaved; save again.');
  }));
- saveButton.className='qc-primary';
  const issueButton=button(changes,'Issue document',()=>run(async()=>{
   if(!current||JSON.stringify(editor.getDraft())!==JSON.stringify(current.document)||JSON.stringify(readSchedule())!==JSON.stringify(current.schedule))throw Error('Save your latest changes before issuing.');
   if(!await confirmAction('Issue this '+current.kind+'? Its number and contents will be permanent.'))return;
@@ -148,14 +159,32 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  function money(v){if(!/^(0|[1-9]\d{0,7})(\.\d{1,2})?$/.test(v.trim()))throw Error('Enter amounts in pula, for example 500.00.');const [p,c='']=v.trim().split('.');return Number(p)*100+Number(c.padEnd(2,'0'))}
  function readSchedule(){const rows=instalments.value.trim()?instalments.value.trim().split('\n').map((line,i)=>{const [dueDate,amount,...rest]=line.trim().split(/\s+/);if(rest.length||!amount)throw Error('Use one date and amount per line, for example 2026-12-01 500.00.');return {id:'instalment-'+(i+1),dueDate,amountMinor:money(amount)}}):[];return {depositDueMinor:money(deposit.value),instalments:rows}}
  function clearPdf(){prepared=null;if(pdfUrl)URL.revokeObjectURL(pdfUrl);pdfUrl=null;}
+ function primaryAction(){
+  if(current?.status==='issued')return prepared?share:prepare;
+  if(current){
+   try{if(JSON.stringify(editor.getDraft())===JSON.stringify(current.document)&&
+     JSON.stringify(readSchedule())===JSON.stringify(current.schedule))return issueButton}catch{}
+  }
+  return saveButton;
+ }
+ primary.addEventListener('click',()=>{if(!busy&&!disposed)primaryAction().click()});
  function paint(){
+  title.textContent=current?.kind==='invoice'?'Invoice':'Quotation';
   documentStatus.textContent=current?.status==='issued'?'Issued · '+current.number:current?'Saved draft':'New draft';
   invoice.hidden=current?.status!=='issued'||current.kind!=='quote';
   delivery.hidden=current?.status!=='issued';
   changes.hidden=current?.status==='issued'&&current.kind==='invoice';
   reviseButton.hidden=current?.status!=='issued'||current.kind!=='quote';
   saveButton.hidden=issueButton.hidden=current?.status==='issued';
-  for(const b of row.querySelectorAll('button'))b.disabled=busy;reviseButton.disabled=busy||current?.kind!=='quote'||current?.status!=='issued';saveButton.disabled=busy||current?.status==='issued';issueButton.disabled=busy||!current||current.status==='issued';convertButton.disabled=busy||current?.kind!=='quote'||current?.status!=='issued';prepare.disabled=busy||current?.status!=='issued';download.disabled=busy||!pdfUrl;share.disabled=busy||!prepared;}
+  for(const b of row.querySelectorAll('button'))b.disabled=busy;reviseButton.disabled=busy||current?.kind!=='quote'||current?.status!=='issued';saveButton.disabled=busy||current?.status==='issued';issueButton.disabled=busy||!current||current.status==='issued';convertButton.disabled=busy||current?.kind!=='quote'||current?.status!=='issued';prepare.disabled=busy||current?.status!=='issued';download.disabled=busy||!pdfUrl;share.disabled=busy||!prepared;
+  const active=primaryAction();
+  primary.textContent=active.textContent;
+  primary.disabled=active.disabled;
+  active.hidden=true;
+  prepare.hidden=active===prepare;
+  share.hidden=active===share;
+  changes.hidden=Array.from(changes.querySelectorAll('button')).every(button=>button.hidden);
+ }
  function render(document){editor?.destroy();editor=mountQuotationCustomizablePage(editorHost,{capability,issuerName,initial:document,documentMode:'customer',commercialMode:true,onModeChange:mode=>{layout.dataset.mode=mode},onDraftChange:summarize,onSend:()=>{
    if(busy||disposed)return;
    if(current?.status!=='issued'){notice('Issue the saved document before sending its PDF.');return;}
@@ -178,8 +207,13 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const saveBank=node('button','Save company banking details');saveBank.type='button';saveBank.addEventListener('click',()=>run(async()=>{
   saveBank.disabled=true;try{const result=await request('banking','PUT',{revision:bankingRevision,banking:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]))});bankingRevision=result.revision;notice('Company banking details saved. They will fill new documents automatically. The open document keeps its current details.')}finally{saveBank.disabled=false}
  }));bankForm.append(show,saveBank);banking.append(bankForm);
- panel.append(css,heading,row,status);summaryPanel.append(summaryTitle,amounts,scheduleSection,banking);layout.append(editorHost,summaryPanel);root.replaceChildren(panel,layout);
- deposit.addEventListener('input',()=>{if(editor)summarize(editor.getDraft())});
+ panel.append(css,heading,row,status);summaryPanel.append(summaryTitle,amounts,scheduleSection,banking);layout.append(editorHost,summaryPanel);root.replaceChildren(panel,layout,mobileTotal);
+ reviewTotal.addEventListener('click',()=>{
+  summaryTitle.tabIndex=-1;summaryTitle.focus({preventScroll:true});
+  summaryPanel.scrollIntoView({block:'start'});
+ });
+ deposit.addEventListener('input',()=>{if(editor){summarize(editor.getDraft());paint()}});
+ instalments.addEventListener('input',paint);
  editorHost.addEventListener('input',()=>{if(current?.status!=='issued'){clearPdf();paint()}});
  try{
  const me=await fetchImpl('/api/auth/me',{credentials:'same-origin',cache:'no-store',redirect:'error'});if(!me.ok)throw Error('Your session has expired. Sign in again.');const identity=await me.json();csrf=identity.csrfToken;if(!csrf)throw Error('Unable to verify your session. Sign in again.');
