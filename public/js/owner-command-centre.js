@@ -3428,13 +3428,22 @@
     const value=latest?propertyPortfolioMoneyMinor(latest.marketValueMinor):"Not recorded";
     const noi=Number(item?.annualRentMinor||0)-Number(item?.annualOperatingCostMinor||0);
     const yieldPct=latest?.marketValueMinor>0?Math.round((noi/Number(latest.marketValueMinor))*10000)/100:null;
-    const visual=document.createElement("div");visual.className="property-asset-visual";
-    visual.safeHTML='<div><span>Rent</span><b>'+propertyPortfolioMoneyMinor(item?.annualRentMinor)+'</b></div><em>→</em><div><span>NOI</span><b>'+propertyPortfolioMoneyMinor(noi)+'</b></div><em>→</em><div><span>Yield</span><b>'+(yieldPct==null?"—":yieldPct.toFixed(2)+"%")+'</b></div><div class="property-asset-capital"><span>Debt</span><b>'+propertyPortfolioMoneyMinor(item?.debtBalanceMinor)+'</b><small>Professional value '+value+'</small></div>';
+    const visual=document.createElement("div");visual.className="property-asset-visual property-card-metrics";
+    for(const [label,amount] of [
+      ["Professional value",value],
+      ["Monthly rent (average)",propertyPortfolioMoneyMinor(Math.round(Number(item?.annualRentMinor||0)/12))],
+      ["Annual NOI",propertyPortfolioMoneyMinor(noi)],
+      ["Yield",yieldPct==null?"—":yieldPct.toFixed(2)+"%"]
+    ]){
+      const metric=document.createElement("div");
+      metric.append(text("span",label),text("b",amount));
+      visual.append(metric);
+    }
     card.append(visual);
 
     const detail=document.createElement("details");detail.className="property-record-details";
     const detailSummary=document.createElement("summary");detailSummary.textContent="Record details";detail.append(detailSummary);
-    const facts=text("div","Acquisition cost "+(item?.acquisitionCostMinor==null?"Not recorded":propertyPortfolioMoneyMinor(item.acquisitionCostMinor))+" · Operating costs "+propertyPortfolioMoneyMinor(item?.annualOperatingCostMinor),"small");
+    const facts=text("div","Debt balance "+propertyPortfolioMoneyMinor(item?.debtBalanceMinor)+" · Acquisition cost "+(item?.acquisitionCostMinor==null?"Not recorded":propertyPortfolioMoneyMinor(item.acquisitionCostMinor))+" · Operating costs "+propertyPortfolioMoneyMinor(item?.annualOperatingCostMinor),"small");
     detail.append(facts);
     if(latest){
       const evidenceCopy=latest.reportEvidenceReady?" · report evidence "+String(latest.reportEvidence?.displayName||"linked and ready"):" · signed report evidence not linked/ready";
