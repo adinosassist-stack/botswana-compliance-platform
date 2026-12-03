@@ -159,7 +159,8 @@
       .money-invoices-toolbar,.money-invoices-pagination{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
       .money-invoices-toolbar label{display:grid;gap:4px;min-width:0;font-size:12px;font-weight:650}
       .money-invoices-toolbar label:first-child{flex:1 1 200px}
-      .money-invoices :is(button,input,select){box-sizing:border-box;max-width:100%;min-height:44px;font:inherit}
+      .money-invoices :is(button,input,select){box-sizing:border-box;max-width:100%;font:inherit}
+      #${ROOT_ID} #${MOUNT_ID} .money-invoices :is(button,input,select){min-height:44px!important}
       .money-invoices-toolbar :is(input,select){width:100%;border:1px solid #aeb4ba;border-radius:4px;background:#fff;color:#282d32;padding:7px}
       .money-invoices p{font-size:12px;color:var(--muted,#6b7176);margin:8px 0}
       .money-invoices-list{display:grid;margin:8px 0}

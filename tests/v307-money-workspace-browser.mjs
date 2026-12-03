@@ -13,13 +13,14 @@ try{
   const context=await browser.newContext({viewport:{width:390,height:844},screen:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:2});
   const page=await context.newPage();
   const errors=[];page.on('pageerror',error=>errors.push(String(error?.stack||error)));
+  const workspaceStyles=fs.readFileSync('public/assets/workspace-ui-consolidation-20261010.css','utf8');
   await page.setContent(`<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="style-src 'self'; style-src-elem 'self' 'nonce-workspace-style-test'; style-src-attr 'unsafe-inline'"><style nonce="workspace-style-test">
     :root{--line:#e3e6e8;--muted:#6b7176;--ink:#131516}*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif}.view{display:none}.view.active{display:block}.btn{padding:8px 11px}.hub-hero{padding:12px}.outcome-status-strip,.outcome-grid,.notice{margin:8px}.property-calculator-v224{width:280px;height:160px}.thebe-ai-dock{position:fixed;width:320px;height:500px}
-  </style></head><body>
+  </style><style id="productionWorkspaceStyles" nonce="workspace-style-test" media="not all">${workspaceStyles}</style></head><body><main id="appShell">
     <section id="moneyhub" class="view active simplified-hub money-hub"><div class="hub-hero"><div><b>Money</b><h2>See the money picture first.</h2></div><button class="btn">Ask Thebe about money</button></div><div class="outcome-status-strip">Legacy status</div><div class="outcome-grid">Legacy cards</div><div class="notice">Legacy source boundary</div></section>
     <section id="propertyintelligence"><div class="property-calculator-v224" id="protectedPropertyCalculator">Protected calculator</div></section>
     <aside id="thebeAiDock" class="thebe-ai-dock"></aside><button id="thebeAiDockPill" hidden>AI</button>
-  </body></html>`);
+  </main></body></html>`);
   await page.evaluate(()=>{
     globalThis.__moneyFetchMode='ready';
     globalThis.__moneyExplainPrompt='';
@@ -83,6 +84,16 @@ try{
   await page.getByText('Invoice register',{exact:true}).tap();
   const register=page.locator('.money-invoices');
   await register.getByText('Overdue · part paid',{exact:true}).waitFor();
+  const productionStyles=page.locator('#productionWorkspaceStyles');
+  await productionStyles.evaluate(style=>{style.media='all'});
+  for(const name of ['Find invoice','Status']){
+    const {height,minHeight}=await register.getByLabel(name,{exact:true}).evaluate(control=>({
+      height:control.getBoundingClientRect().height,
+      minHeight:Number.parseFloat(getComputedStyle(control).minHeight)
+    }));
+    assert(minHeight>=44&&height>=43.99,`Invoice register ${name} measured ${height}px with a ${minHeight}px minimum under production shell styles`);
+  }
+  await productionStyles.evaluate(style=>{style.media='not all'});
   assert.match(await register.innerText(),/P2,000/);
   assert.equal(await register.getByRole('button',{name:'Copy reminder'}).count(),1);
   await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
