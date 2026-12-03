@@ -46,6 +46,8 @@ const css=[
  ".qcp-commercial-editor .qcp-costing{padding:10px 0;border-top:1px solid #c9cdd1;color:#343a40;font-weight:650}",
  "@container(max-width:780px){.qcp-commercial-editor .qcp-line-head{display:none}.qcp-commercial-editor .qcp-line-row{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px 0}.qcp-commercial-editor .qcp-line-row label>span{position:static;width:auto;height:auto;clip-path:none;white-space:normal}.qcp-commercial-editor .qcp-line-row label:nth-child(3){grid-column:1/-1}.qcp-commercial-editor .qcp-line-row :is(input,select,button){min-height:44px}}",
  "@media print{.qcp-commercial-editor .qcp-mode{display:none!important}.qcp-commercial-editor .qcp-stage[hidden]{display:block}}",
+ ".qcp-item-options{display:none}",
+ "@container(max-width:780px){.qcp-item-options{display:block;min-height:44px}.qcp-items-grid:not(.qcp-show-item-options) .qcp-optional-item-field{display:none}.qcp-commercial-editor .qcp-line-row{padding:6px 0}}",
  ".qcp-line-row input{width:100%;min-width:0}",
  ".qcp-line-row button{padding:5px 3px}",
  ".qcp-shell button{cursor:pointer;padding:8px 10px;border-radius:7px;background:#fff;border:1px solid #afbdc9;color:#182735;font:inherit}",
@@ -313,9 +315,13 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
     qty.inputMode="numeric";price.inputMode="decimal";
     const amount=elt("output","qcp-line-amount","—");
     amount.setAttribute("aria-label","Line amount "+(index+1));lineAmounts.push(amount);
-    row.append(itemField("group","Group"),labelled("Type",kind),labelled("Description",desc),
-     labelled("Qty",qty),itemField("unit","Unit"),labelled("Price (P)",price),
-     itemField("unitCost","Cost (P)",true),amount,remove);
+    const group=itemField("group","Group");
+    const type=labelled("Type",kind);
+    const unit=itemField("unit","Unit");
+    const cost=itemField("unitCost","Cost (P)",true);
+    for(const field of [group,type,unit,cost])field.classList.add("qcp-optional-item-field");
+    row.append(group,type,labelled("Description",desc),
+     labelled("Qty",qty),unit,labelled("Price (P)",price),cost,amount,remove);
    }else row.append(desc,qty,price,remove);
    itemsRoot.append(row);
   });
@@ -352,7 +358,15 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
    drawItemInputs();refresh();
   });
   const toolbar=elt("div","qcp-actions");toolbar.append(templates,apply);
-  itemsSection.content.append(toolbar,itemsRoot,groupTotals,add);
+  const itemOptions=elt("button","qcp-item-options","Show item options");
+  itemOptions.type="button";
+  itemOptions.setAttribute("aria-expanded","false");
+  itemOptions.addEventListener("click",()=>{
+   const open=itemsRoot.classList.toggle("qcp-show-item-options");
+   itemOptions.setAttribute("aria-expanded",String(open));
+   itemOptions.textContent=open?"Hide item options":"Show item options";
+  });
+  itemsSection.content.append(toolbar,itemOptions,itemsRoot,groupTotals,add);
   if(!onDraftChange)itemsSection.content.append(costing);
  }else itemsSection.content.append(elt("p","qcp-hint","Description · quantity · price (P) · remove"),itemsRoot,add);
  const copySection=details("Customize ALL document wording");
