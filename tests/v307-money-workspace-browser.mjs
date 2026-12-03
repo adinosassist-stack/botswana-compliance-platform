@@ -87,8 +87,11 @@ try{
   const productionStyles=page.locator('#productionWorkspaceStyles');
   await productionStyles.evaluate(style=>{style.media='all'});
   for(const name of ['Find invoice','Status']){
-    const bounds=await register.getByLabel(name,{exact:true}).boundingBox();
-    assert(bounds?.height>=44,`Invoice register ${name} must stay at least 44 px with production shell styles`);
+    const {height,minHeight}=await register.getByLabel(name,{exact:true}).evaluate(control=>({
+      height:control.getBoundingClientRect().height,
+      minHeight:Number.parseFloat(getComputedStyle(control).minHeight)
+    }));
+    assert(minHeight>=44&&height>=43.99,`Invoice register ${name} measured ${height}px with a ${minHeight}px minimum under production shell styles`);
   }
   await productionStyles.evaluate(style=>{style.media='not all'});
   assert.match(await register.innerText(),/P2,000/);
