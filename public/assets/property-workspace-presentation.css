@@ -206,3 +206,11 @@
     grid-template-columns: repeat(4,minmax(0,1fr));
   }
 }
+
+#propertyintelligence :is(.property-category-cover,.property-category-examples)[hidden]{display:none!important}
+#propertyintelligence .property-category-cover{margin:0 0 8px;min-width:0;overflow:hidden;border-radius:4px;background:var(--bg,#f6f7f8)}
+#propertyintelligence .property-category-cover img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;max-height:180px}
+#propertyintelligence .property-category-cover figcaption{padding:4px 8px;color:var(--muted,#6b7176);font-size:11px;line-height:1.4}
+#propertyintelligence .property-category-examples h4{margin:8px 0;font-size:14px}
+#propertyintelligence .property-category-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+@media(min-width:900px){#propertyintelligence .property-category-grid{grid-template-columns:repeat(4,minmax(0,1fr))}#propertyintelligence #propertyPortfolioList>.item>.property-category-cover{max-width:300px}}
