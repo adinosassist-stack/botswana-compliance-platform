@@ -70,7 +70,15 @@ for(const [label,pane] of [["Today","today"],["Properties","properties"],["Analy
 assert.match(visibility,/PROPERTY_PANES=new Set\(\["today","properties","analyse","operations","optimise","compare"\]\)/);
 assert.match(visibility,/view\.dataset\.propertyActivePane=pane/);
 assert.match(visibility,/property-overview-v261/);
-assert.match(visibility,/Gross annual yield/);
+// Today now shows recorded portfolio data; scenario yield remains in Analyse.
+assert.match(visibility,/Recorded professional value/);
+assert.match(visibility,/Annual net operating income/);
+assert.match(visibility,/propertyPortfolioRecordedValue/);
+assert.match(visibility,/propertyPortfolioAnnualRent/);
+assert.match(visibility,/propertyPortfolioNoi/);
+assert.match(visibility,/No properties recorded/);
+assert.match(visibility,/Portfolio data is not available yet/);
+assert.match(visibility,/Highest entered gross yield/);
 assert.match(visibility,/snapshot\.grossYield/);
 assert.match(visibility,/propertyPortfolioWorkspace/);
 assert.match(visibility,/propertyValuationServicePanel/);
