@@ -3115,27 +3115,36 @@
     assetGrid.style.marginTop="12px";
     assetGrid.append(
       propertyPortfolioField("Property name",propertyPortfolioInput("portfolioAssetName",{placeholder:"e.g. Phakalane rental house",maxLength:160})),
-      propertyPortfolioField("Asset code",propertyPortfolioInput("portfolioAssetCode",{placeholder:"Optional internal reference",maxLength:80})),
       propertyPortfolioField("Property type",propertyPortfolioSelect("portfolioAssetType",[
         ["residential","Residential"],["commercial","Commercial"],["industrial","Industrial"],["land","Land"],["mixed_use","Mixed use"],["other","Other"]
       ])),
+      propertyPortfolioField("Location",propertyPortfolioInput("portfolioAssetLocation",{placeholder:"Town / area / plot description",maxLength:240}))
+    );
+    const advancedDetails=document.createElement("details");
+    advancedDetails.className="property-form-advanced";
+    advancedDetails.id="propertyAssetAdvancedDetails";
+    advancedDetails.append(text("summary","Additional ownership and financial details"));
+    const advancedGrid=document.createElement("div");advancedGrid.className="formgrid property-form";
+    advancedGrid.append(
+      propertyPortfolioField("Asset code",propertyPortfolioInput("portfolioAssetCode",{placeholder:"Optional internal reference",maxLength:80})),
       propertyPortfolioField("Tenure",propertyPortfolioSelect("portfolioAssetTenure",[
         ["freehold","Freehold"],["leasehold","Leasehold"],["customary","Customary"],["state","State"],["other","Other"],["unknown","Unknown"]
       ])),
-      propertyPortfolioField("Location",propertyPortfolioInput("portfolioAssetLocation",{placeholder:"Town / area / plot description",maxLength:240})),
       propertyPortfolioField("Acquisition date",propertyPortfolioInput("portfolioAssetAcquisitionDate",{type:"date"})),
       propertyPortfolioField("Acquisition cost (P)",propertyPortfolioInput("portfolioAssetAcquisitionCost",{type:"number",min:0,step:"0.01",placeholder:"Optional"})),
       propertyPortfolioField("Annual rent (P)",propertyPortfolioInput("portfolioAssetAnnualRent",{type:"number",min:0,step:"0.01",placeholder:"0"})),
       propertyPortfolioField("Annual operating costs (P)",propertyPortfolioInput("portfolioAssetAnnualOpex",{type:"number",min:0,step:"0.01",placeholder:"0"})),
       propertyPortfolioField("Debt balance (P)",propertyPortfolioInput("portfolioAssetDebt",{type:"number",min:0,step:"0.01",placeholder:"0"}))
     );
+    advancedDetails.append(advancedGrid);
+    assetGrid.append(advancedDetails);
     const assetStatusWrap=propertyPortfolioField("Record status",propertyPortfolioSelect("portfolioAssetStatus",[["active","Active"],["archived","Archived"]]));
     assetStatusWrap.id="portfolioAssetStatusWrap";
     assetStatusWrap.hidden=true;
     const archiveReasonWrap=propertyPortfolioField("Archive reason",propertyPortfolioInput("portfolioAssetArchiveReason",{placeholder:"Required when archiving",maxLength:500}));
     archiveReasonWrap.id="portfolioAssetArchiveReasonWrap";
     archiveReasonWrap.hidden=true;
-    assetGrid.append(assetStatusWrap,archiveReasonWrap);
+    advancedGrid.append(assetStatusWrap,archiveReasonWrap);
     const assetActions=document.createElement("div");
     assetActions.className="actions";
     assetActions.style.marginTop="12px";
@@ -3335,6 +3344,7 @@
 
   function resetPropertyAssetForm(){
     propertyAssetEditingId=null;
+    const advanced=q("#propertyAssetAdvancedDetails");if(advanced)advanced.open=false;
     for(const id of ["portfolioAssetName","portfolioAssetCode","portfolioAssetLocation","portfolioAssetAcquisitionDate","portfolioAssetAcquisitionCost","portfolioAssetAnnualRent","portfolioAssetAnnualOpex","portfolioAssetDebt","portfolioAssetArchiveReason"]){
       const node=q("#"+id);if(node)node.value="";
     }
@@ -3352,6 +3362,7 @@
   function editPropertyAsset(item){
     if(!item)return;
     propertyAssetEditingId=String(item.id||"");
+    const advanced=q("#propertyAssetAdvancedDetails");if(advanced)advanced.open=true;
     const values={
       portfolioAssetName:item.name||"",
       portfolioAssetCode:item.assetCode||"",
