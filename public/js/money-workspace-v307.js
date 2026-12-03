@@ -154,6 +154,27 @@
       .money-v307-metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:13px 0}.money-v307-metric{padding:10px;border-radius:12px;background:#f7f9f8;border:1px solid #e8ece9;min-width:0}.money-v307-metric span{display:block;color:var(--muted,#6b7176);font-size:10.5px;line-height:1.25}.money-v307-metric b{display:block;margin-top:4px;font-size:15px;line-height:1.2;overflow-wrap:anywhere}
       .money-v307-detail{margin-top:auto;border-top:1px solid var(--line,#e3e6e8);padding-top:10px}.money-v307-detail>summary{cursor:pointer;list-style:none;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:760}.money-v307-detail>summary::-webkit-details-marker{display:none}.money-v307-detail>summary:after{content:'+';font-size:17px;color:var(--muted,#6b7176)}.money-v307-detail[open]>summary:after{content:'−'}
       .money-v307-list{display:grid;gap:7px;padding:4px 0}.money-v307-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;padding:9px 0;border-top:1px solid #edf0ee}.money-v307-row:first-child{border-top:0}.money-v307-row b{display:block;font-size:12.5px;line-height:1.3;overflow-wrap:anywhere}.money-v307-row span{display:block;margin-top:2px;color:var(--muted,#6b7176);font-size:11.5px;line-height:1.35}.money-v307-row>strong{font-size:12.5px;text-align:right;white-space:nowrap}.money-v307-empty{padding:10px 0;color:var(--muted,#6b7176);font-size:12px;line-height:1.45}
+      .money-invoices{background:#fff;border:1px solid var(--line,#e3e6e8);border-radius:5px;padding:12px 15px;min-width:0}
+      .money-invoices summary{cursor:pointer;min-height:44px;align-content:center;font-weight:700}
+      .money-invoices-toolbar,.money-invoices-pagination{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
+      .money-invoices-toolbar label{display:grid;gap:4px;min-width:0;font-size:12px;font-weight:650}
+      .money-invoices-toolbar label:first-child{flex:1 1 200px}
+      .money-invoices :is(button,input,select){box-sizing:border-box;max-width:100%;min-height:44px;font:inherit}
+      .money-invoices-toolbar :is(input,select){width:100%;border:1px solid #aeb4ba;border-radius:4px;background:#fff;color:#282d32;padding:7px}
+      .money-invoices p{font-size:12px;color:var(--muted,#6b7176);margin:8px 0}
+      .money-invoices-list{display:grid;margin:8px 0}
+      .money-invoices-line{display:grid;grid-template-columns:minmax(120px,1.6fr) minmax(90px,1fr) minmax(100px,1fr) repeat(2,minmax(76px,.8fr)) minmax(120px,1fr);gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line,#e3e6e8)}
+      .money-invoices-line>*{min-width:0;overflow-wrap:anywhere}
+      .money-invoices-head{font-weight:700;color:#444b50}
+      .money-invoices-amount{text-align:right;font-variant-numeric:tabular-nums}
+      .money-invoices-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+      @media(max-width:800px){
+        .money-invoices-head{display:none}
+        .money-invoices-line{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}
+        .money-invoices-line>:first-child{grid-column:1/-1}
+        .money-invoices-label{position:static;width:auto;height:auto;clip-path:none;white-space:normal;display:block;color:var(--muted,#6b7176);font-size:11px}
+        .money-invoices-amount{text-align:left}
+      }
       .money-v307-source{padding:11px 12px;border:1px solid #dfe5e1;border-radius:12px;background:#fafbfa;color:var(--muted,#6b7176);font-size:11.7px;line-height:1.5}.money-v307-source b{color:var(--ink,#131516)}
       .money-v307-unavailable{padding:17px;border:1px solid #ead4cf;border-radius:15px;background:#fff9f7}.money-v307-unavailable b{display:block;font-size:15px}.money-v307-unavailable p{margin:5px 0 12px;color:var(--muted,#6b7176);font-size:12.5px;line-height:1.5}
       .money-v307-shell button:focus-visible,.money-v307-shell summary:focus-visible{outline:3px solid rgba(11,102,214,.28);outline-offset:2px}
@@ -239,6 +260,95 @@
       `${row.overdue?'Overdue':'Due'} ${row.dueOn||'date not recorded'}`,
       moneyMinor(row.outstandingMinor)
     )));
+  }
+
+  function invoiceRegister(){
+    const pageSize=15;
+    let items=[],page=0,loaded=false,pending=false,loadedAt=0;
+    const search=createElement('input',{attrs:{type:'search','aria-label':'Find invoice',placeholder:'Invoice number or customer'}});
+    const filter=createElement('select',{attrs:{'aria-label':'Status'}});
+    for(const [value,label] of [['all','All statuses'],['overdue','Overdue'],['open','Open'],['paid','Paid'],['cancelled','Cancelled']]){
+      filter.append(createElement('option',{text:label,attrs:{value}}));
+    }
+    const refreshButton=createElement('button',{className:'btn alt',text:'Refresh invoices',attrs:{type:'button'}});
+    const toolbar=createElement('div',{className:'money-invoices-toolbar'},[
+      createElement('label',{text:'Find invoice'},[search]),
+      createElement('label',{text:'Status'},[filter]),refreshButton
+    ]);
+    const status=createElement('p',{attrs:{role:'status'}}),feedback=createElement('p',{attrs:{role:'status'}});
+    const list=createElement('div',{className:'money-invoices-list'});
+    const previous=createElement('button',{className:'btn alt',text:'Previous',attrs:{type:'button'}});
+    const next=createElement('button',{className:'btn alt',text:'Next',attrs:{type:'button'}});
+    const pagination=createElement('div',{className:'money-invoices-pagination'},[previous,next]);
+    const details=createElement('details',{className:'money-invoices'},[
+      textElement('summary','','Invoice register'),toolbar,status,list,pagination,feedback
+    ]);
+    function cell(label,value,amount=false){
+      return createElement('div',{className:amount?'money-invoices-amount':''},[
+        textElement('span','money-invoices-label',label),textElement('span','',value)
+      ]);
+    }
+    function invoiceLine(invoice){
+      const lifecycle=invoice.lifecycleStatus||invoice.status;
+      const label=invoice.overdue&&invoice.partiallyPaid?'Overdue · part paid':String(lifecycle||'unknown').replaceAll('_',' ').replace(/^./,letter=>letter.toUpperCase());
+      const copy=createElement('button',{className:'btn alt',text:'Copy reminder',attrs:{type:'button'}});
+      copy.addEventListener('click',async()=>{
+        if(!loaded||pending||Date.now()-loadedAt>STALE_AFTER_MS){
+          feedback.textContent='Refresh invoices to check the current balance before copying.';return;
+        }
+        const message=`Hello ${invoice.customerName||'there'}, a reminder that invoice ${invoice.invoiceNumber} has a balance of ${moneyMinor(invoice.outstandingMinor)}. Due date: ${formatBusinessDate(invoice.dueOn)}. Please let us know if payment has already been made. Thank you.`;
+        try{await navigator.clipboard.writeText(message);feedback.textContent='Reminder copied. Review it before sending.'}
+        catch{feedback.textContent='Could not copy the reminder.'}
+      });
+      return createElement('div',{className:'money-invoices-line'},[
+        createElement('details',{},[
+          textElement('summary','',`${invoice.invoiceNumber||'Invoice'} · ${invoice.customerName||'Customer'}`),
+          textElement('p','',`Issued ${formatBusinessDate(invoice.issuedOn)} · Allocated ${moneyMinor(invoice.allocatedMinor)}`),
+          invoice.description?textElement('p','',invoice.description):null
+        ]),
+        cell('Status',label),
+        cell('Due',formatBusinessDate(invoice.dueOn)),
+        cell('Total',moneyMinor(invoice.totalMinor),true),
+        cell('Outstanding',moneyMinor(invoice.outstandingMinor),true),
+        invoice.reminderEligible===true&&Number.isSafeInteger(invoice.outstandingMinor)&&invoice.outstandingMinor>0?copy:null
+      ]);
+    }
+    function renderRows(){
+      if(!loaded)return;
+      const q=search.value.trim().toLowerCase(),scope=filter.value;
+      const matches=items.filter(invoice=>{
+        const state=invoice.lifecycleStatus||invoice.status;
+        const statusMatches=scope==='all'||scope==='overdue'&&invoice.overdue===true||
+          scope==='open'&&invoice.outstandingMinor>0&&invoice.status==='issued'||scope===state;
+        return statusMatches&&(!q||[invoice.invoiceNumber,invoice.customerName].some(value=>String(value??'').toLowerCase().includes(q)));
+      });
+      const start=page*pageSize,end=Math.min(start+pageSize,matches.length);
+      status.textContent=`${matches.length?start+1:0}–${end} of ${matches.length} matches${items.length===100?' in the latest 100 invoices':''}.`;
+      previous.disabled=page===0;next.disabled=end>=matches.length;
+      list.replaceChildren();
+      if(!matches.length){list.append(emptyState(items.length?'No invoices match your filters.':'No invoices recorded.'));return}
+      list.append(createElement('div',{className:'money-invoices-line money-invoices-head',attrs:{'aria-hidden':'true'}},
+        ['Invoice and customer','Status','Due date','Total','Outstanding','Follow-up'].map(label=>textElement('span','',label))));
+      list.append(...matches.slice(start,end).map(invoiceLine));
+    }
+    async function load(){
+      if(pending)return;
+      pending=true;loaded=false;refreshButton.disabled=true;
+      previous.disabled=next.disabled=true;list.replaceChildren();feedback.textContent='';
+      status.textContent='Loading invoices…';
+      try{
+        const response=await financeApiClient().request('/api/finance/invoices',{method:'GET'});
+        if(response?.authority?.canonical!==true||!Array.isArray(response.items))throw Error('invoice_register_unavailable');
+        items=response.items;loaded=true;loadedAt=Date.now();page=0;renderRows();
+      }catch{status.textContent='Invoice register unavailable. Try Refresh invoices.'}
+      finally{pending=false;refreshButton.disabled=false}
+    }
+    for(const [control,event] of [[search,'input'],[filter,'change']])control.addEventListener(event,()=>{page=0;renderRows()});
+    previous.addEventListener('click',()=>{page--;renderRows()});
+    next.addEventListener('click',()=>{page++;renderRows()});
+    refreshButton.addEventListener('click',load);
+    details.addEventListener('toggle',()=>{if(details.open&&(!loaded||Date.now()-loadedAt>STALE_AFTER_MS))load()});
+    return details;
   }
 
   function payableRows(payables){
@@ -360,7 +470,7 @@
       attrs:{'aria-label':'Money work'}
     },[cashLane,collectionsLane,payablesLane]);
 
-    body.replaceChildren(statusGrid,workGrid,sourceBoundary());
+    body.replaceChildren(statusGrid,invoiceRegister(),workGrid,sourceBoundary());
     root.dataset.moneyV307State='ready';
     delete root.dataset.moneyV307Error;
     lastLoadedAt=Date.now();
