@@ -125,17 +125,22 @@ def verify_main(token, sha):
 
 def preflight(client):
     get = lambda path: client.request("GET", path)
+    print("ingress: preflight zone", flush=True)
     zone = get(deploy.ZONE_PATH)
     checks.require(zone.get("id") == q.ZONE and zone.get("name") == q.ZONE_NAME
                    and zone.get("status") == "active"
                    and zone.get("account", {}).get("id") == q.ACCOUNT, "Zone differs")
+    print("ingress: preflight Access inventory", flush=True)
     apps = get(ACCESS + "/apps")
     policies = get(ACCESS + "/policies")
     idps = get(ACCESS + "/identity_providers")
     checks.require(len(apps) == len(policies) == len(idps) == 1, "Access inventory differs")
     checks.verify_access(apps[0], policies[0], idps[0], get(ACCESS + "/organizations"))
+    print("ingress: preflight probe integrity", flush=True)
     checks.verify_probe(get(VERSION + "?include=modules"), get(SCRIPT_VERSION))
+    print("ingress: preflight rollback and ingress inventory", flush=True)
     checks.verify_rollback(active_deployments(client), get(SUBDOMAIN), get(DOMAINS), get(ROUTES), get(DNS))
+    print("ingress: preflight D1 recovery bookmark", flush=True)
     bookmark = get(deploy.ACCOUNT_PATH + "/d1/database/" + q.D1 + "/time_travel/bookmark")
     checks.require(isinstance(bookmark.get("bookmark"), str) and bool(bookmark["bookmark"]),
                    "D1 recovery bookmark unavailable")
@@ -269,7 +274,9 @@ def main():
     parser.add_argument("--reviewer", type=int, required=True)
     args = parser.parse_args()
     try:
+        print("ingress: authorization verification", flush=True)
         authorize(args, os.environ)
+        print("ingress: authorization passed", flush=True)
         client = Cloudflare(os.environ.get("MANAGER_PRIVATE_INGRESS_TEST_TOKEN", ""))
         operation = recover if args.mode == "recover" else run
         result = operation(client, lambda: verify_main(os.environ["GH_TOKEN"], args.sha))
