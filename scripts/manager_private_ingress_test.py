@@ -76,9 +76,13 @@ class Cloudflare:
             method=method,
         )
         value = read_response(request)
-        checks.require(value.get("success") is True
-                       and (value.get("result_info") or {}).get("total_pages", 1) <= 1,
-                       "Cloudflare verification failed")
+        pagination = value.get("result_info") or {}
+        # The active deployment is the first row of page one. Older history is irrelevant.
+        if read and path == deploy.DEPLOY_PATH:
+            complete = pagination.get("page", 1) == 1
+        else:
+            complete = pagination.get("total_pages", 1) <= 1
+        checks.require(value.get("success") is True and complete, "Cloudflare verification failed")
         return value.get("result")
 
 

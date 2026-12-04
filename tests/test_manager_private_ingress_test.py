@@ -138,6 +138,20 @@ class IngressTests(unittest.TestCase):
             client.request("DELETE", runner.DOMAINS + "/" + runner.RECOVERY_DOMAIN)
         self.assertEqual(read.call_args.args[0].method, "DELETE")
 
+    def test_only_first_deployment_history_page_may_be_incomplete(self):
+        client = runner.Cloudflare("synthetic-token-has-24-characters")
+        history = {"deployments": [{"id": runner.checks.ROLLBACK_DEPLOYMENT}]}
+        envelope = {"success": True, "result": history,
+                    "result_info": {"page": 1, "total_pages": 2}}
+        with patch.object(runner, "read_response", return_value=envelope):
+            self.assertEqual(runner.active_deployments(client), history["deployments"])
+            for path in (runner.DOMAINS, runner.ROUTES, runner.DNS):
+                with self.subTest(path=path), self.assertRaisesRegex(ValueError, "verification failed"):
+                    client.request("GET", path)
+            envelope["result_info"] = {"page": 2, "total_pages": 2}
+            with self.assertRaisesRegex(ValueError, "verification failed"):
+                runner.active_deployments(client)
+
     def test_response_evidence_redacts_untrusted_values(self):
         headers = {"CF-Ray": "a64c9eb0cda85c61-CGK", "Server": "cloudflare",
                    "cf-mitigated": "challenge", "Location": "https://example.invalid/secret",
