@@ -3,12 +3,12 @@ import argparse
 import importlib.util
 import json
 import os
+import signal
 import socket
 import subprocess
 from pathlib import Path
 import re
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -219,34 +219,26 @@ def response_evidence(status, headers):
 
 
 def check_anonymous(path):
-    opener = urllib.request.build_opener(NoRedirect())
     url = "https://" + checks.HOST + path
-    outcome = "unknown"
-    for attempt in range(8):
-        try:
-            with opener.open(urllib.request.Request(url), timeout=8) as response:
-                print('ingress: response ' + response_evidence(response.status, response.headers), flush=True)
-                if access_intercepts(response.status, response.headers):
-                    return
-                outcome = f"unexpected-http-{response.status}"
-        except urllib.error.HTTPError as response:
-            with response:
-                print('ingress: response ' + response_evidence(response.code, response.headers), flush=True)
-                if access_intercepts(response.code, response.headers):
-                    return
-                outcome = f"unexpected-http-{response.code}"
-        except (urllib.error.URLError, TimeoutError) as error:
-            cause = getattr(error, "reason", error)
-            if isinstance(cause, socket.gaierror):
-                outcome = "dns-error"
-            elif isinstance(cause, TimeoutError):
-                outcome = "timeout"
-            else:
-                outcome = "transport-error"
-        if attempt < 7:
-            time.sleep(3)
-    print(f"ingress: anonymous Access check failed ({outcome})", flush=True)
-    raise ValueError("Cloudflare Access redirect not verified")
+    script = Path(__file__).with_name("manager_private_ingress_chromium.mjs")
+    browser_env = {key: os.environ[key] for key in (
+        "HOME", "PATH", "TMPDIR", "PLAYWRIGHT_BROWSERS_PATH", "MANAGER_BROWSER_ENGINE_ROOT"
+    ) if key in os.environ}
+    try:
+        result = subprocess.run(["node", str(script), url], capture_output=True, text=True,
+                                timeout=25, check=True, env=browser_env)
+        response = json.loads(result.stdout)
+        status, headers = response["status"], response["headers"]
+    except subprocess.TimeoutExpired:
+        raise ValueError("Chromium navigation timed out") from None
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError):
+        raise ValueError("Chromium navigation failed") from None
+    checks.require(type(status) is int and 100 <= status <= 599
+                   and isinstance(headers, dict) and all(isinstance(v, str) for v in headers.values()),
+                   "Invalid Chromium response evidence")
+    print("ingress: Chromium response " + response_evidence(status, headers), flush=True)
+    checks.require(access_intercepts(status, headers), "Cloudflare Access redirect not verified")
+
 
 def teardown(client, attachment_attempted, probe_deployment_attempted, expected_domain=None):
     domains = client.request("GET", DOMAINS)
@@ -295,6 +287,9 @@ def run(client, verify_current, check_path=check_anonymous, check_dns=wait_dns_r
             check_path(path)
             print(f"ingress: anonymous path {index} intercepted", flush=True)
     finally:
+        for signum in (signal.SIGINT, signal.SIGTERM):
+            if signal.getsignal(signum) == interrupt_probe:
+                signal.signal(signum, signal.SIG_IGN)
         print("ingress: teardown started", flush=True)
         teardown(client, attachment_attempted, probe_deployment_attempted=True)
         print("ingress: teardown verified", flush=True)
@@ -316,6 +311,10 @@ def recover(client, verify_current):
             "access_evidence": "NOT_VERIFIED", "recovery_only": True}
 
 
+def interrupt_probe(signum, frame):
+    raise RuntimeError("Ingress execution interrupted")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("test", "recover"), default="test")
@@ -329,6 +328,9 @@ def main():
         print("ingress: authorization passed", flush=True)
         client = Cloudflare(os.environ.get("MANAGER_PRIVATE_INGRESS_TEST_TOKEN", ""))
         operation = recover if args.mode == "recover" else run
+        if args.mode == "test":
+            signal.signal(signal.SIGINT, interrupt_probe)
+            signal.signal(signal.SIGTERM, interrupt_probe)
         result = operation(client, lambda: verify_main(os.environ["GH_TOKEN"], args.sha))
     except (RuntimeError, ValueError, TypeError, KeyError, OSError):
         raise SystemExit("Ingress test failed or teardown is uncertain. Verify isolated inventory before retrying.") from None

@@ -143,6 +143,36 @@ class IngressTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "reached"):
             runner.access_intercepts(404, {"X-Thebe-Manager-Staging-Probe": "inert-origin"})
 
+    def test_chromium_verifies_redirect_without_inheriting_tokens(self):
+        location = "https://" + runner.checks.ACCESS_ORIGIN + "/cdn-cgi/access/login/" + runner.checks.HOST
+        response = {"status": 302, "headers": {"Location": location}}
+        with patch.dict(runner.os.environ, {"GH_TOKEN": "secret",
+                                            "MANAGER_PRIVATE_INGRESS_TEST_TOKEN": "secret"}):
+            with patch.object(runner.subprocess, "run") as browser:
+                browser.return_value.stdout = runner.json.dumps(response)
+                runner.check_anonymous("/auth")
+        self.assertEqual(browser.call_args.args[0][-1], "https://" + runner.checks.HOST + "/auth")
+        self.assertFalse(any("TOKEN" in k for k in browser.call_args.kwargs["env"]))
+
+    def test_chromium_failures_restore_worker_and_remove_ingress(self):
+        cases = (
+            (None, "redirect not verified"),
+            (runner.subprocess.CalledProcessError(1, "node", stderr="sensitive"), "navigation failed"),
+            (runner.subprocess.TimeoutExpired("node", 25, stderr="sensitive"), "navigation timed out"),
+        )
+        for error, message in cases:
+            with self.subTest(message=message):
+                remote = Remote()
+                with patch.object(runner, "preflight"), patch.object(runner.subprocess, "run") as browser:
+                    browser.side_effect = error
+                    browser.return_value.stdout = '{"status":403,"headers":{}}'
+                    with self.assertRaisesRegex(ValueError, message) as failure:
+                        runner.run(remote, lambda: None, check_dns=lambda _: None)
+                self.assertIsNone(failure.exception.__cause__)
+                self.assertEqual(remote.domains, [])
+                self.assertEqual(remote.version, runner.checks.ROLLBACK_VERSION)
+                self.assertEqual([x[0] for x in remote.writes], ["POST", "PUT", "DELETE", "POST"])
+
     @staticmethod
     def reject_path(path):
         raise ValueError("validation failed")
