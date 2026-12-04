@@ -207,6 +207,17 @@ def wait_dns_ready(client):
     raise ValueError("DNS readiness not verified")
 
 
+def response_evidence(status, headers):
+    # Allowlisted metadata only: never emit raw headers, Location, cookies or body.
+    ray = headers.get("CF-Ray", "")
+    ray = ray if re.fullmatch(r"[a-fA-F0-9]{16,32}(?:-[A-Z]{3})?", ray) else "unavailable"
+    mitigation = headers.get("cf-mitigated", "").lower() == "challenge"
+    edge = headers.get("Server", "").lower() == "cloudflare"
+    origin = headers.get("X-Thebe-Manager-Staging-Probe") is not None
+    return (f"http={status} ray={ray} cloudflare-server={int(edge)} "
+            f"challenge={int(mitigation)} probe-origin={int(origin)}")
+
+
 def check_anonymous(path):
     opener = urllib.request.build_opener(NoRedirect())
     url = "https://" + checks.HOST + path
@@ -214,11 +225,13 @@ def check_anonymous(path):
     for attempt in range(8):
         try:
             with opener.open(urllib.request.Request(url), timeout=8) as response:
+                print('ingress: response ' + response_evidence(response.status, response.headers), flush=True)
                 if access_intercepts(response.status, response.headers):
                     return
                 outcome = f"unexpected-http-{response.status}"
         except urllib.error.HTTPError as response:
             with response:
+                print('ingress: response ' + response_evidence(response.code, response.headers), flush=True)
                 if access_intercepts(response.code, response.headers):
                     return
                 outcome = f"unexpected-http-{response.code}"
