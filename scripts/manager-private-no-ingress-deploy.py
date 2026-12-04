@@ -56,7 +56,7 @@ def rows(value, label):
     raise Denied("Unknown " + label + " inventory")
 
 
-def github_get(token, path):
+def github_get(token, path, *, response_type=dict):
     need(path.startswith("/") and ".." not in path, "Unexpected GitHub path")
     request = urllib.request.Request(
         GH_API + path, method="GET",
@@ -67,7 +67,7 @@ def github_get(token, path):
         value = previous._read_json(request)
     except previous.ProtectedRunnerError:
         raise Denied("GitHub verification unavailable") from None
-    need(isinstance(value, dict), "Invalid GitHub read")
+    need(isinstance(value, response_type), "Invalid GitHub read")
     return value
 
 

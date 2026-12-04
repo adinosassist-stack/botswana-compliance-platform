@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'scripts/manager_private_ingress_*.py'
+      - 'scripts/manager-private-no-ingress-deploy.py'
       - 'scripts/manager_private_ingress_chromium.mjs'
       - 'tests/manager-private-ingress-chromium.test.mjs'
       - 'tests/test_manager_private_ingress_*.py'
@@ -13,7 +14,7 @@ on:
       mode:
         required: true
         type: choice
-        options: [test, recover]
+        options: [test, interactive, recover]
         default: test
       exact_main_sha:
         required: true
@@ -63,11 +64,11 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-node@v4
-        if: inputs.mode == 'test'
+        if: inputs.mode != 'recover'
         with:
           node-version: '22'
       - name: Install pinned Chromium test engine
-        if: inputs.mode == 'test'
+        if: inputs.mode != 'recover'
         run: |
           npm install --prefix "$RUNNER_TEMP/manager-browser-engine" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
           "$RUNNER_TEMP/manager-browser-engine/node_modules/.bin/playwright" install --with-deps chromium

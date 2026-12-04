@@ -1,8 +1,9 @@
 """Offline tests for the temporary Access probe and teardown sequence."""
 from pathlib import Path
+from types import SimpleNamespace
 import sys
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import manager_private_ingress_test as runner
@@ -199,6 +200,74 @@ class IngressTests(unittest.TestCase):
                 self.assertEqual(remote.domains, [])
                 self.assertEqual(remote.version, runner.checks.ROLLBACK_VERSION)
                 self.assertEqual([x[0] for x in remote.writes], ["POST", "PUT", "DELETE", "POST"])
+
+    def test_interactive_mode_rejects_anonymous_only_approvals(self):
+        sha = "a" * 40
+        args = SimpleNamespace(mode="interactive", sha=sha, owner=1, reviewer=2)
+        env = {
+            "GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": runner.q.REPO,
+            "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_ACTOR": "adinosassist-stack",
+            "GITHUB_REF": "refs/heads/main", "GITHUB_SHA": sha, "GH_TOKEN": "synthetic",
+            "GITHUB_WORKFLOW_REF": runner.q.REPO + "/" + runner.WORKFLOW + "@refs/heads/main",
+        }
+        common = "\n".join((runner.q.NO_PRODUCTION, sha, runner.checks.HOST, runner.checks.PROBE_VERSION,
+                            runner.checks.PROBE_SHA256, runner.checks.ROLLBACK_VERSION,
+                            runner.checks.ROLLBACK_DEPLOYMENT, runner.q.ACCOUNT, runner.q.ZONE,
+                            runner.q.WORKER_ID, runner.q.D1))
+
+        def response(token, path):
+            if path == "/branches/main":
+                return {"commit": {"sha": sha}}
+            actor = runner.OWNER_REVIEWER[int(path.rsplit("/", 1)[-1]) - 1]
+            return {"user": {"login": actor}, "issue_url": runner.deploy.GH_API + "/issues/2599",
+                    "body": header + "\n" + common}
+
+        header = runner.ACTION + "\nANONYMOUS_PROBE_AND_TEARDOWN_ONLY"
+        with patch.object(runner.deploy, "github_get", side_effect=response):
+            with self.assertRaisesRegex(ValueError, "Approval differs"):
+                runner.authorize(args, env)
+            header = (runner.INTERACTIVE_ACTION + "\nINERT_PROBE_INTERACTIVE_AND_TEARDOWN_ONLY"
+                      "\nINTERACTIVE_WINDOW_480_SECONDS")
+            runner.authorize(args, env)
+
+    def test_interactive_receipts_require_both_authors_and_the_current_attempt(self):
+        sha = "a" * 40
+        body = (f"MANAGER_INERT_ACCESS_WITNESSED 42/2 {sha}\n"
+                "ALLOWLISTED_TESTER_REACHED_INERT_PROBE\nUNLISTED_TEST_IDENTITY_DENIED")
+        owner = {"user": {"login": "adinosassist-stack"},
+                 "issue_url": runner.deploy.GH_API + "/issues/2599",
+                 "created_at": "2026-12-04T20:00:00Z", "body": body}
+        reviewer = {**owner, "user": {"login": "thusico"}}
+        old = {**reviewer, "created_at": "2026-12-04T19:59:59Z"}
+        wrong_attempt = {**reviewer, "body": body.replace("42/2", "42/1")}
+        check_main = Mock()
+        now = runner.datetime(2026, 12, 4, 20, 0, tzinfo=runner.timezone.utc)
+        with patch.object(runner, "datetime") as clock, patch.object(runner.time, "sleep") as wait:
+            clock.now.return_value = now
+            with patch.object(runner.deploy, "github_get",
+                              side_effect=[[owner, old, wrong_attempt], [owner, reviewer]]):
+                runner.wait_interactive_evidence("synthetic", sha, "42", "2", check_main)
+        self.assertEqual(check_main.call_count, 2)
+        wait.assert_called_once()
+
+    def test_interactive_timeout_removes_ingress_and_restores_worker(self):
+        remote = Remote()
+        checked = []
+
+        def evidence():
+            self.assertEqual(tuple(checked), runner.PATHS)
+            self.assertEqual(remote.version, runner.checks.PROBE_VERSION)
+            self.assertEqual(len(remote.domains), 1)
+            with patch.object(runner.time, "monotonic", side_effect=[0, 481]):
+                runner.wait_interactive_evidence("synthetic", "a" * 40, "42", "2", Mock())
+
+        with patch.object(runner, "preflight"):
+            with self.assertRaisesRegex(ValueError, "receipts missing"):
+                runner.run(remote, lambda: None, checked.append, lambda _: None,
+                           interactive_evidence=evidence)
+        self.assertEqual(remote.domains, [])
+        self.assertEqual(remote.version, runner.checks.ROLLBACK_VERSION)
+        self.assertEqual([method for method, _ in remote.writes], ["POST", "PUT", "DELETE", "POST"])
 
     @staticmethod
     def reject_path(path):
