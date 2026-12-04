@@ -74,6 +74,19 @@ class IngressTests(unittest.TestCase):
         self.assertEqual([x[0] for x in remote.writes], ["POST", "PUT", "DELETE", "POST"])
         self.assertEqual(remote.version, runner.checks.ROLLBACK_VERSION)
 
+    def test_teardown_waits_for_restored_version_without_republishing(self):
+        remote = Remote()
+        remote.version = runner.checks.PROBE_VERSION
+        remote.domains = [{**runner.DOMAIN, "id": remote.mapping_id}]
+        with patch.object(runner, "active_version", side_effect=[
+            runner.checks.PROBE_VERSION, runner.checks.PROBE_VERSION, runner.checks.ROLLBACK_VERSION
+        ]), patch.object(runner.time, "sleep") as wait:
+            runner.teardown(remote, True, True)
+        wait.assert_called_once_with(3)
+        self.assertEqual(remote.version, runner.checks.ROLLBACK_VERSION)
+        self.assertEqual(remote.domains, [])
+        self.assertEqual([method for method, _ in remote.writes], ["DELETE", "POST"])
+
     def test_foreign_mapping_blocks_rollback(self):
         remote = Remote()
         remote.version = runner.checks.PROBE_VERSION

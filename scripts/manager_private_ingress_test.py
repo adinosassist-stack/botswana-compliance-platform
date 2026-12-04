@@ -259,9 +259,16 @@ def teardown(client, attachment_attempted, probe_deployment_attempted, expected_
     subdomain = client.request("GET", SUBDOMAIN)
     checks.require(subdomain.get("enabled") is False and subdomain.get("previews_enabled") is False,
                    "Unexpected public or preview endpoint before rollback")
-    if probe_deployment_attempted and active_version(client) == checks.PROBE_VERSION:
+    current = active_version(client)
+    if probe_deployment_attempted and current == checks.PROBE_VERSION:
         client.request("POST", deploy.DEPLOY_PATH, deployment_payload(checks.ROLLBACK_VERSION))
-    checks.require(active_version(client) == checks.ROLLBACK_VERSION, "Rollback version differs")
+        # The deployment inventory may briefly still report the inert version after publication.
+        for _ in range(8):
+            current = active_version(client)
+            if current != checks.PROBE_VERSION:
+                break
+            time.sleep(3)
+    checks.require(current == checks.ROLLBACK_VERSION, "Rollback version differs")
 
 
 def run(client, verify_current, check_path=check_anonymous, check_dns=wait_dns_ready):
