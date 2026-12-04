@@ -77,9 +77,10 @@
     status.setAttribute("role","status");
     const metrics=document.createElement("div");
     metrics.className="property-overview-metrics-v261";
-    metrics.append(createMetric("Recorded professional value","property-recorded-value"),createMetric("Annual rent","property-recorded-rent"),createMetric("Annual net operating income","property-recorded-noi"));
+    metrics.append(createMetric("Recorded professional value","property-recorded-value"),createMetric("Monthly rent (average)","property-recorded-monthly"),createMetric("Annual rent","property-recorded-rent"),createMetric("Annual net operating income","property-recorded-noi"));
     const covers=document.createElement("div");covers.className="property-today-covers";covers.hidden=true;
-    summary.append(heading,status,covers,metrics);
+    const body=document.createElement("div");body.className="property-today-summary-body";
+    body.append(covers,metrics);summary.append(heading,status,body);
     const attention=document.createElement("section");
     attention.className="property-attention";
     attention.setAttribute("aria-label","Needs attention");
@@ -157,7 +158,8 @@
     if(covers){
       let entries=Array.from(portfolio?.querySelectorAll(".property-category-cover[data-cover-key]")||[]).slice(0,4).map(figure=>({
         key:figure.dataset.coverKey,
-        name:figure.closest(".item")?.querySelector(".property-card-name")?.textContent||"Property example"
+        name:figure.closest(".item")?.querySelector(".property-card-name")?.textContent||"Property example",
+        detail:figure.closest(".item")?.querySelector(".property-card-identity .muted")?.textContent||""
       })).filter(entry=>["residential","cottage","commercial","mixed-use"].includes(entry.key));
       if(!entries.length)entries=[{key:"residential",name:"Residential example"},{key:"commercial",name:"Commercial example"}];
       const signature=JSON.stringify(entries);
@@ -171,13 +173,20 @@
           image.addEventListener("load",()=>{if(image.naturalWidth>0){image.hidden=false;fallback.hidden=true}},{once:true});
           image.addEventListener("error",()=>{image.hidden=true;fallback.hidden=false;fallback.textContent="Illustrative image unavailable"},{once:true});
           const caption=document.createElement("figcaption");caption.textContent=entry.name+" · illustrative image";
-          figure.append(image,fallback,caption);image.src=propertyAssetUrl("/assets/property-cover-"+entry.key+".webp");
+          figure.append(image,fallback,caption);
+          if(entry.detail){const detail=document.createElement("div");detail.className="property-today-identity";detail.textContent=entry.detail;figure.append(detail);}
+          image.src=propertyAssetUrl("/assets/property-cover-"+entry.key+".webp");
           return figure;
         }));
       }
     }
     const metrics=overview.querySelector(".property-overview-metrics-v261");
     if(metrics)metrics.hidden=!hasRecords;
+    const monthly=overview.querySelector(".property-recorded-monthly");
+    const annualText=document.getElementById("propertyPortfolioAnnualRent")?.textContent.trim()||"—";
+    const annual=Number(annualText.replace(/[^0-9.-]/g,""));
+    const monthlyValue=hasRecords&&/\d/.test(annualText)&&Number.isFinite(annual)?`P${(annual/12).toLocaleString("en-BW",{minimumFractionDigits:2,maximumFractionDigits:2})}`:"—";
+    if(monthly&&monthly.textContent!==monthlyValue)monthly.textContent=monthlyValue;
     for(const [selector,id] of [[".property-recorded-value","propertyPortfolioRecordedValue"],[".property-recorded-rent","propertyPortfolioAnnualRent"],[".property-recorded-noi","propertyPortfolioNoi"]]){
       const target=overview.querySelector(selector);
       const value=hasRecords?(document.getElementById(id)?.textContent.trim()||"—"):"—";
@@ -660,7 +669,7 @@
       }else view.prepend(nav);
     }
     const calculator=view.querySelector(".property-calculator-v224");
-    if(calculator)calculator.dataset.propertyPane="analyse";
+    if(calculator&&calculator.dataset.propertyPane!=="analyse")calculator.dataset.propertyPane="analyse";
     if(!view.querySelector(".property-analysis-tools-v272")){
       const tools=document.createElement("div");
       tools.className="property-analysis-tools-v272";
