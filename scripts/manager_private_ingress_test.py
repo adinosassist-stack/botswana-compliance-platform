@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 import socket
+import subprocess
 from pathlib import Path
 import re
 import time
@@ -173,6 +174,39 @@ def access_intercepts(status, headers):
             + checks.HOST)
 
 
+def wait_dns_ready(client):
+    # Only the inert, zero-binding probe is attached during this bounded wait.
+    # Check the zone's authoritative servers and the runner's ordinary resolver.
+    # No custom DNS records, resolver overrides, or origin bypass are allowed.
+    servers = client.request("GET", deploy.ZONE_PATH).get("name_servers")
+    checks.require(isinstance(servers, list) and len(servers) == 2
+                   and all(isinstance(s, str) and re.fullmatch(r"[a-z0-9-]+\.ns\.cloudflare\.com", s)
+                           for s in servers), "Unexpected authoritative DNS servers")
+    deadline = time.monotonic() + 180
+    outcome = "authoritative-dns-not-ready"
+    while time.monotonic() < deadline:
+        ready = True
+        for server in servers:
+            answer = subprocess.run(
+                ["dig", "+time=2", "+tries=1", "+short", "@" + server, checks.HOST, "A"],
+                capture_output=True, text=True, timeout=5, check=False)
+            if answer.returncode != 0 or not any(
+                    re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", row.strip())
+                    for row in answer.stdout.splitlines()):
+                ready = False
+        if ready:
+            outcome = "runner-dns-not-ready"
+            try:
+                if socket.getaddrinfo(checks.HOST, 443, type=socket.SOCK_STREAM):
+                    print("ingress: authoritative and runner DNS ready", flush=True)
+                    return
+            except socket.gaierror:
+                pass
+        time.sleep(5)
+    print(f"ingress: DNS readiness failed ({outcome})", flush=True)
+    raise ValueError("DNS readiness not verified")
+
+
 def check_anonymous(path):
     opener = urllib.request.build_opener(NoRedirect())
     url = "https://" + checks.HOST + path
@@ -225,7 +259,7 @@ def teardown(client, attachment_attempted, probe_deployment_attempted, expected_
     checks.require(active_version(client) == checks.ROLLBACK_VERSION, "Rollback version differs")
 
 
-def run(client, verify_current, check_path=check_anonymous):
+def run(client, verify_current, check_path=check_anonymous, check_dns=wait_dns_ready):
     preflight(client)
     verify_current()
     print("ingress: preflight passed", flush=True)
@@ -240,6 +274,9 @@ def run(client, verify_current, check_path=check_anonymous):
         checks.require(exact_mapping(result) and result.get("enabled") is True
                        and result.get("previews_enabled") is False, "Staging hostname attachment unverified")
         print("ingress: exact temporary hostname attached", flush=True)
+        print("ingress: waiting for DNS readiness", flush=True)
+        check_dns(client)
+        verify_current()
         for index, path in enumerate(PATHS, start=1):
             print(f"ingress: checking anonymous path {index}", flush=True)
             check_path(path)
