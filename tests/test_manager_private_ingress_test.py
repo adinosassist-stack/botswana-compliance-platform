@@ -125,6 +125,16 @@ class IngressTests(unittest.TestCase):
             client.request("DELETE", runner.DOMAINS + "/" + runner.RECOVERY_DOMAIN)
         self.assertEqual(read.call_args.args[0].method, "DELETE")
 
+    def test_response_evidence_redacts_untrusted_values(self):
+        headers = {"CF-Ray": "a64c9eb0cda85c61-CGK", "Server": "cloudflare",
+                   "cf-mitigated": "challenge", "Location": "https://example.invalid/secret",
+                   "Set-Cookie": "secret-token"}
+        result = runner.response_evidence(403, headers)
+        self.assertEqual(result, "http=403 ray=a64c9eb0cda85c61-CGK cloudflare-server=1 challenge=1 probe-origin=0")
+        self.assertNotIn("secret", result)
+        self.assertIn("ray=unavailable", runner.response_evidence(403, {"CF-Ray": "secret\nvalue"}))
+        self.assertFalse(runner.access_intercepts(403, headers))
+
     def test_only_pinned_access_intercept_passes(self):
         location = "https://" + runner.checks.ACCESS_ORIGIN + "/cdn-cgi/access/login/" + runner.checks.HOST
         self.assertTrue(runner.access_intercepts(302, {"Location": location}))
