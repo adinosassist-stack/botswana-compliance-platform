@@ -36,7 +36,7 @@ concurrency:
 jobs:
   offline:
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,7 +55,7 @@ jobs:
       - run: python3 -m unittest discover -s tests -p 'test_manager_private_ingress_*.py' -v
   ingress:
     if: github.event_name == 'workflow_dispatch' && github.actor == 'adinosassist-stack' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     environment: manager-private-ingress-test-protected
     steps:
@@ -80,4 +80,4 @@ jobs:
           SHA: ${{ inputs.exact_main_sha }}
           OWNER: ${{ inputs.owner_comment_id }}
           REVIEWER: ${{ inputs.reviewer_comment_id }}
-        run: python3 scripts/manager_private_ingress_test.py --mode "$MODE" --sha "$SHA" --owner "$OWNER" --reviewer "$REVIEWER"
+        run: exec python3 scripts/manager_private_ingress_test.py --mode "$MODE" --sha "$SHA" --owner "$OWNER" --reviewer "$REVIEWER"
