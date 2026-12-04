@@ -623,6 +623,7 @@
       target.focus({preventScroll:true});
     }
     view.dataset.propertyPaneReady="true";
+    if(pane==="today"){updatePropertyOverview();updatePropertyAttention(view);}
     return true;
   }
 
@@ -824,6 +825,11 @@
     updatePropertyWorkspace();
   }
 
+  global.addEventListener("thebe:property-portfolio-rendered",()=>{
+    updatePropertyOverview();
+    const view=document.getElementById("propertyintelligence");
+    if(view)updatePropertyAttention(view);
+  });
   document.addEventListener("click",markPropertyAiSource,true);
   document.addEventListener("input",event=>{
     if(event.target?.closest?.("#propertyintelligence"))updatePropertyWorkspace();
