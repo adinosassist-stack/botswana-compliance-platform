@@ -3524,6 +3524,7 @@
     propertyPortfolioBusy=true;
     const list=q("#propertyPortfolioList");
     if(list)list.replaceChildren(text("div","Reading canonical property records…","muted small"));
+    global.dispatchEvent(new Event("thebe:property-portfolio-rendered"));
     try{
       const portfolio=await propertyRead("/api/property/portfolio");
       if(!current())return;
@@ -3546,6 +3547,7 @@
           const notice=text("div","Property records are not available yet. Retry the secure portfolio read.","notice bad");
           list.replaceChildren(notice,button("Retry",()=>void renderPropertyPortfolio(true),"btn soft"));
         }
+        global.dispatchEvent(new Event("thebe:property-portfolio-rendered"));
         return;
       }
       set("propertyPortfolioAssetCount",String(Number(portfolio.assetCount||0)));set("propertyAssetVisual",String(Number(portfolio.assetCount||0)));
@@ -3591,6 +3593,7 @@
           list.replaceChildren(...items.map(item=>propertyPortfolioAssetCard(item,portfolio.businessDate)));
         }
       }
+      global.dispatchEvent(new Event("thebe:property-portfolio-rendered"));
       // Canonical records are visible before optional evidence and service reads settle.
       const [evidencePayload,valuationServices,valuationOperationsStatus]=await Promise.all([
         propertyRead("/api/evidence").catch(()=>({items:[]})),
@@ -3613,6 +3616,7 @@
         const notice=text("div","Property portfolio unavailable: "+String(error?.message||"secure read failed").slice(0,180)+". No value has been inferred.","notice bad");
         list.replaceChildren(notice,button("Retry",()=>void renderPropertyPortfolio(true),"btn soft"));
       }
+      global.dispatchEvent(new Event("thebe:property-portfolio-rendered"));
     }finally{
       if(seq===propertyPortfolioSequence)propertyPortfolioBusy=false;
     }

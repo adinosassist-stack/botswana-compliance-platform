@@ -47,6 +47,21 @@ try{
  await page.locator('#propertyPortfolioList').evaluate(list=>{list.innerHTML=list.dataset.fixture;});
  await page.waitForFunction(()=>document.querySelector('.property-recorded-status')?.textContent.includes('Recorded portfolio'));
 
+ // Canonical completion must synchronize immediately even when the workspace is inactive.
+ await page.evaluate(()=>{
+   const view=document.getElementById('propertyintelligence'),list=document.getElementById('propertyPortfolioList');
+   view.classList.remove('active');
+   list.textContent='Property portfolio unavailable';
+   window.dispatchEvent(new Event('thebe:property-portfolio-rendered'));
+   if(!document.querySelector('.property-recorded-status').textContent.includes('not available'))throw Error('Unavailable state not synchronized');
+   list.innerHTML=list.dataset.fixture;
+   window.dispatchEvent(new Event('thebe:property-portfolio-rendered'));
+   if(!document.querySelector('.property-recorded-status').textContent.includes('Recorded portfolio'))throw Error('Canonical completion not synchronized');
+   if(document.querySelector('.property-overview-metrics-v261').hidden)throw Error('Recorded metrics not restored');
+   view.classList.add('active');
+ });
+ assert.match(await page.locator('.property-today-covers').innerText(),/Phakalane House/);
+ assert.match(await page.locator('.property-recorded-monthly').innerText(),/P5,000.00/);
  assert.equal(await page.locator('.property-calculator-v224').isVisible(),false,'Today must not leak the Analyse calculator');
  await page.getByRole('tab',{name:'Analyse',exact:true}).click();
  assert.equal(await page.locator('.property-calculator-v224').isVisible(),true);
