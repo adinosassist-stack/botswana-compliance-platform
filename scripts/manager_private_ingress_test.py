@@ -3,6 +3,7 @@ import argparse
 import importlib.util
 import json
 import os
+import socket
 from pathlib import Path
 import re
 import time
@@ -170,21 +171,30 @@ def access_intercepts(status, headers):
 def check_anonymous(path):
     opener = urllib.request.build_opener(NoRedirect())
     url = "https://" + checks.HOST + path
+    outcome = "unknown"
     for attempt in range(8):
         try:
             with opener.open(urllib.request.Request(url), timeout=8) as response:
                 if access_intercepts(response.status, response.headers):
                     return
+                outcome = f"unexpected-http-{response.status}"
         except urllib.error.HTTPError as response:
             with response:
                 if access_intercepts(response.code, response.headers):
                     return
-        except (urllib.error.URLError, TimeoutError):
-            pass
+                outcome = f"unexpected-http-{response.code}"
+        except (urllib.error.URLError, TimeoutError) as error:
+            cause = getattr(error, "reason", error)
+            if isinstance(cause, socket.gaierror):
+                outcome = "dns-error"
+            elif isinstance(cause, TimeoutError):
+                outcome = "timeout"
+            else:
+                outcome = "transport-error"
         if attempt < 7:
             time.sleep(3)
+    print(f"ingress: anonymous Access check failed ({outcome})", flush=True)
     raise ValueError("Cloudflare Access redirect not verified")
-
 
 def teardown(client, attachment_attempted, probe_deployment_attempted, expected_domain=None):
     domains = client.request("GET", DOMAINS)
