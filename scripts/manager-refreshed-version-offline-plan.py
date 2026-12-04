@@ -15,16 +15,23 @@ HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("transport", HERE / "manager-standalone-inert-version-transport.py")
 transport = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(transport)
-ARTIFACT = 15519451721
-SOURCE = "26249419342a176fe9d59e87bfc81184206460fc"
-ARCHIVE = "d19c31e9b9ff632b83c47fdf83846fef0d98d44b2f4136b592172964e97d640b"
-WORKER = "dd2ced113e54e640218f98662cc577025de55982b51245856c3bfa801f8ee3bd"
-MANIFEST = "e2c95b8c90373c64e267ac40c8097c4b08a854d09f1fcaf75d500b81ee649054"
+ARTIFACT = 15889293452
+SOURCE = "ad2df9b9500647cd3dea2d801f4a5c58cf20541e"
+ARCHIVE = "babb39990d27258446b507f32b8ab905097f12c76e9bd02a521525c725f9ea84"
+WORKER = "c9fb7806fb0d25bce39072ba902a2d98fd8bdbd36a30d5ccbf6c4c529c478bf8"
+MANIFEST = "c6c848d45982fc49420c02ef123c39e1e210a3771c0e30d8f6a7a1164f74e30a"
 ACCOUNT = "f585813fa376f7c71c7d4a79254168fa"
 DB = "1a2fc702-2592-491c-9f55-80e032a56dd8"
 WORKER_ID = "a83242df903d4fb7b4ad5ea9e5a1a509"
 HOST = "manager-staging.thebedesk-test.win"
-BASELINE = {"cc509d3c-75d4-450a-acb1-e2ecdcb245d7","b4c61970-0a0b-4c63-bc37-1b067e215a6d"}
+ROLLBACK_VERSION = "89f74c38-6b18-4fa1-947a-a3f9c1defd50"
+ROLLBACK_DEPLOYMENT = "9b9576fe-094a-47cb-8c4f-9a46d232eeac"
+FUNCTIONAL_FLAGS = (
+    "MANAGER_INVITATIONS_PRIVATE_STAGING_ENABLED",
+    "MANAGER_INVITATIONS_SCHEMA_READY",
+    "MANAGER_INVITATIONS_ACCESS_READY",
+    "MANAGER_ACCESS_REQUESTS_ENABLED",
+)
 ZIP_FILES = {"ARTIFACT-SHA256SUMS","ASSETS-SHA256SUMS","BUILD-REFERENCE.txt","BUNDLE-SHA256SUMS","REVIEW-ONLY-CONFIG.toml","SCHEMA-REVIEW-SHA256SUMS","bundle/README.md","bundle/worker.js","bundle/worker.js.map","public.tar"}
 OUTER = {"ASSETS-SHA256SUMS","BUILD-REFERENCE.txt","BUNDLE-SHA256SUMS","REVIEW-ONLY-CONFIG.toml","SCHEMA-REVIEW-SHA256SUMS","public.tar"}
 BUNDLE = {"bundle/README.md","bundle/worker.js","bundle/worker.js.map"}
@@ -68,7 +75,7 @@ def verify_archive(path, target):
         expected[key]="false"
     need(c["vars"]==expected,"Activation or environment flags differ")
     asset_checks=checks(values["ASSETS-SHA256SUMS"])
-    need(len(asset_checks)==289,"Asset count mismatch")
+    need(len(asset_checks)==294,"Asset count mismatch")
     target=Path(target)
     need(not target.exists(),"Preparation directory must be new")
     target.mkdir(parents=True)
@@ -89,15 +96,19 @@ def verify_archive(path, target):
             destination.write_bytes(b)
             seen.add(name)
     need(seen==set(asset_checks),"Missing asset")
-    manifest=transport.offline.immutable.build_manifest(target/"public",expected_count=289)
+    manifest=transport.offline.immutable.build_manifest(target/"public",expected_count=294)
     need(transport._hash_manifest(manifest)==MANIFEST,"Cloudflare asset manifest digest mismatch")
     (target/"worker.js").write_bytes(values["bundle/worker.js"])
     return c,manifest
 
 def plan(config,manifest):
     bindings=[{"type":"d1","name":"DB","database_id":DB},{"type":"assets","name":"ASSETS"}]
-    bindings.extend({"type":"plain_text","name":k,"text":v} for k,v in sorted(config["vars"].items()))
-    return {"status":"PREPARED_OFFLINE_NO_UPLOAD","artifact_id":ARTIFACT,"source":SOURCE,"archive_sha256":ARCHIVE,"worker_sha256":WORKER,"manifest_sha256":MANIFEST,"assets":len(manifest),"account":ACCOUNT,"database":DB,"worker_id":WORKER_ID,"required_existing_undeployed_versions":sorted(BASELINE),"allowed_upload_paths":["POST "+transport.BASE+"/workers/scripts/"+transport.WORKER+"/assets-upload-session","POST "+transport.BASE+"/workers/assets/upload?base64=true","POST "+transport.BASE+"/workers/workers/"+WORKER_ID+"/versions?deploy=false"],"bindings":bindings,"deploy":False,"activation":False,"ingress":False,"credentials":False}
+    bindings.append({"type": "secret_text", "name": "SESSION_SECRET"})
+    bindings.extend(
+        {"type": "plain_text", "name": key, "text": "true" if key in FUNCTIONAL_FLAGS else value}
+        for key, value in sorted(config["vars"].items())
+    )
+    return {"status":"PREPARED_OFFLINE_NO_UPLOAD","artifact_id":ARTIFACT,"source":SOURCE,"archive_sha256":ARCHIVE,"worker_sha256":WORKER,"manifest_sha256":MANIFEST,"assets":len(manifest),"account":ACCOUNT,"database":DB,"worker_id":WORKER_ID,"rollback_version":ROLLBACK_VERSION,"rollback_deployment":ROLLBACK_DEPLOYMENT,"allowed_upload_paths":["POST "+transport.BASE+"/workers/scripts/"+transport.WORKER+"/assets-upload-session","POST "+transport.BASE+"/workers/assets/upload?base64=true","POST "+transport.BASE+"/workers/workers/"+WORKER_ID+"/versions?deploy=false"],"bindings":bindings,"deploy":False,"activation":False,"ingress":False,"staging_session_secret_required_for_upload":True}
 
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
