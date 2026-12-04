@@ -3409,26 +3409,25 @@
   function propertyCategoryCover(key){
     if(!["residential","cottage","commercial","mixed-use"].includes(key))return null;
     const figure=document.createElement("figure");
-    figure.className="property-category-cover";figure.hidden=true;
+    figure.className="property-category-cover";figure.dataset.coverKey=key;
     const image=document.createElement("img");
-    image.alt="";image.loading="lazy";image.decoding="async";
+    image.alt="";image.loading="eager";image.decoding="async";
     image.width=800;image.height=450;
-    image.addEventListener("load",()=>{if(image.naturalWidth>0)figure.hidden=false},{once:true});
-    image.addEventListener("error",()=>{figure.hidden=true},{once:true});
-    figure.append(image,text("figcaption","Illustrative image · not this property's photograph"));
-    image.src="/assets/property-cover-"+key+".webp";
+    const fallback=text("div","Illustrative image loading…","property-cover-fallback");
+    image.hidden=true;
+    image.addEventListener("load",()=>{if(image.naturalWidth>0){image.hidden=false;fallback.hidden=true}},{once:true});
+    image.addEventListener("error",()=>{image.hidden=true;fallback.hidden=false;fallback.textContent="Illustrative image unavailable"},{once:true});
+    figure.append(image,fallback,text("figcaption","Illustrative image · not this property's photograph"));
+    const release=document.querySelector('meta[name="thebe-assets-release"]')?.content||"";
+    image.src="/assets/property-cover-"+key+".webp"+(/^[0-9a-f]{40}$/.test(release)?"?release="+release:"");
     return figure;
   }
   function propertyCategoryExamples(){
     const section=document.createElement("section");
-    section.className="property-category-examples";section.hidden=true;
+    section.className="property-category-examples";
     section.append(text("h4","Property examples"));
     const grid=document.createElement("div");grid.className="property-category-grid";
-    for(const key of ["residential","cottage","commercial","mixed-use"]){
-      const cover=propertyCategoryCover(key);
-      cover.querySelector("img").addEventListener("load",()=>{section.hidden=false},{once:true});
-      grid.append(cover);
-    }
+    for(const key of ["residential","cottage","commercial","mixed-use"])grid.append(propertyCategoryCover(key));
     section.append(grid);
     return section;
   }
@@ -3440,7 +3439,7 @@
     const top=document.createElement("div");
     top.className="between row";
     const identity=document.createElement("div");
-    const title=text("b",item?.name||"Property");
+    const title=text("b",item?.name||"Property","property-card-name");
     const meta=[
       item?.assetCode||null,
       String(item?.propertyType||"other").replaceAll("_"," "),
@@ -3448,6 +3447,7 @@
       item?.location||null,
       item?.status==="archived"?"archived":null
     ].filter(Boolean).join(" · ");
+    identity.className="property-card-identity";
     identity.append(title,text("div",meta||"Registered property","muted small"));
     const latest=item?.latestProfessionalValuation||null;
     let badgeLabel="Valuation missing",badgeClass="badge warn";
@@ -3524,6 +3524,7 @@
     propertyPortfolioBusy=true;
     const list=q("#propertyPortfolioList");
     if(list)list.replaceChildren(text("div","Reading canonical property records…","muted small"));
+    global.dispatchEvent(new Event("thebe:property-portfolio-rendered"));
     try{
       const portfolio=await propertyRead("/api/property/portfolio");
       if(!current())return;
@@ -3546,6 +3547,7 @@
           const notice=text("div","Property records are not available yet. Retry the secure portfolio read.","notice bad");
           list.replaceChildren(notice,button("Retry",()=>void renderPropertyPortfolio(true),"btn soft"));
         }
+        global.dispatchEvent(new Event("thebe:property-portfolio-rendered"));
         return;
       }
       set("propertyPortfolioAssetCount",String(Number(portfolio.assetCount||0)));set("propertyAssetVisual",String(Number(portfolio.assetCount||0)));
@@ -3591,6 +3593,7 @@
           list.replaceChildren(...items.map(item=>propertyPortfolioAssetCard(item,portfolio.businessDate)));
         }
       }
+      global.dispatchEvent(new Event("thebe:property-portfolio-rendered"));
       // Canonical records are visible before optional evidence and service reads settle.
       const [evidencePayload,valuationServices,valuationOperationsStatus]=await Promise.all([
         propertyRead("/api/evidence").catch(()=>({items:[]})),
@@ -3613,6 +3616,7 @@
         const notice=text("div","Property portfolio unavailable: "+String(error?.message||"secure read failed").slice(0,180)+". No value has been inferred.","notice bad");
         list.replaceChildren(notice,button("Retry",()=>void renderPropertyPortfolio(true),"btn soft"));
       }
+      global.dispatchEvent(new Event("thebe:property-portfolio-rendered"));
     }finally{
       if(seq===propertyPortfolioSequence)propertyPortfolioBusy=false;
     }
@@ -4712,9 +4716,12 @@
         ensurePropertyPortfolioShell();
         void renderPropertyPortfolio(false);
       }
-      new MutationObserver(records=>{
-        if(!propertyView.classList.contains("active"))return;
-        const activated=records.some(record=>record.type==="attributes"&&record.attributeName==="class");
+      let wasActive=propertyView.classList.contains("active");
+      new MutationObserver(()=>{
+        const active=propertyView.classList.contains("active");
+        const activated=active&&!wasActive;
+        wasActive=active;
+        if(!active)return;
         const missingShell=!q("#propertyPortfolioWorkspace",propertyView);
         // Ignore unrelated child insertions such as construction tools; they are not new portfolio reads.
         if(!activated&&!missingShell)return;

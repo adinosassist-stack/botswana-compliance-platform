@@ -9,7 +9,7 @@ const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES?path.join(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES,'playwright'):'playwright-core');
 const html=fs.readFileSync('public/index.html','utf8');
 const propertyStart=html.indexOf('  <section id="propertyintelligence"');
-const property=html.slice(propertyStart,html.indexOf('</section>',propertyStart)+10).replace('class="view simplified-hub','class="view active simplified-hub').replace('</section>','<section id="propertyPortfolioWorkspace"><span id="propertyPortfolioRecordedValue">P1,000,000</span><span id="propertyPortfolioAnnualRent">P60,000</span><span id="propertyPortfolioNoi">P48,000</span><p id="propertyPortfolioRenewalStatus" class="notice warn">1 valuation review is due.</p><div id="propertyPortfolioList"><div class="item"><div><div>Phakalane House</div></div></div><div class="item"><div><div>Maun Cottage</div></div></div></div><details id="propertyValuationServicePanel"><summary>Professional valuation</summary><button id="propertyValuationServiceRequestButton">Request valuation</button></details><details id="propertyAssetFormPanel"><summary>Add property</summary></details></section></section>');
+const property=html.slice(propertyStart,html.indexOf('</section>',propertyStart)+10).replace('class="view simplified-hub','class="view active simplified-hub').replace('</section>','<section id="propertyPortfolioWorkspace"><span id="propertyPortfolioRecordedValue">P1,000,000</span><span id="propertyPortfolioAnnualRent">P60,000</span><span id="propertyPortfolioNoi">P48,000</span><p id="propertyPortfolioRenewalStatus" class="notice warn">1 valuation review is due.</p><div id="propertyPortfolioList"><div class="item"><figure class="property-category-cover" data-cover-key="residential"><figcaption>Illustrative image</figcaption></figure><div><div class="property-card-identity"><b class="property-card-name">Phakalane House</b></div></div></div><div class="item"><figure class="property-category-cover" data-cover-key="cottage"><figcaption>Illustrative image</figcaption></figure><div><div class="property-card-identity"><b class="property-card-name">Maun Cottage</b></div></div></div></div><details id="propertyValuationServicePanel"><summary>Professional valuation</summary><button id="propertyValuationServiceRequestButton">Request valuation</button></details><details id="propertyAssetFormPanel"><summary>Add property</summary></details></section></section>');
 let fixture=externalizeWorkspaceHeadStyles('<!doctype html>'+html.slice(html.indexOf('<html'),html.indexOf('</head>')+7)+'<body><section id="marketingGate" class="hidden" style="display:none"></section><section id="appShell" class="shell"><aside id="workspaceSidebar"><button>Home</button></aside><main id="mainContent"><div class="top"><h1 id="pageTitle">Property</h1></div>'+property+'</main></section></body></html>');
 fixture=injectOwnerCommandCentreAssets(fixture);
 fixture=versionReleaseAssets(fixture,'9'.repeat(40),{includeWorkspaceFixes:true});
@@ -35,6 +35,9 @@ try{
  assert.match(await page.locator('.property-recorded-summary').innerText(),/P1,000,000/);
  assert.match(await page.locator('.property-recorded-summary').innerText(),/P60,000/);
  assert.match(await page.locator('.property-recorded-summary').innerText(),/P48,000/);
+  await page.waitForFunction(()=>{const images=[...document.querySelectorAll('.property-today-covers img')];return images.length===2&&images.every(img=>img.complete&&img.naturalWidth>0&&!img.hidden)});
+  assert.equal(await page.locator('.property-today-covers img:visible').count(),2);
+  assert.match(await page.locator('.property-today-covers').innerText(),/illustrative image/);
  await page.locator('#propertyPortfolioList').evaluate(list=>{list.dataset.fixture=list.innerHTML;list.textContent='Property portfolio unavailable';});
  await page.waitForFunction(()=>document.querySelector('.property-recorded-status')?.textContent.includes('not available'));
  assert.equal(await page.locator('.property-recorded-summary .property-overview-metrics-v261').isVisible(),false);
@@ -44,6 +47,21 @@ try{
  await page.locator('#propertyPortfolioList').evaluate(list=>{list.innerHTML=list.dataset.fixture;});
  await page.waitForFunction(()=>document.querySelector('.property-recorded-status')?.textContent.includes('Recorded portfolio'));
 
+ // Canonical completion must synchronize immediately even when the workspace is inactive.
+ await page.evaluate(()=>{
+   const view=document.getElementById('propertyintelligence'),list=document.getElementById('propertyPortfolioList');
+   view.classList.remove('active');
+   list.textContent='Property portfolio unavailable';
+   window.dispatchEvent(new Event('thebe:property-portfolio-rendered'));
+   if(!document.querySelector('.property-recorded-status').textContent.includes('not available'))throw Error('Unavailable state not synchronized');
+   list.innerHTML=list.dataset.fixture;
+   window.dispatchEvent(new Event('thebe:property-portfolio-rendered'));
+   if(!document.querySelector('.property-recorded-status').textContent.includes('Recorded portfolio'))throw Error('Canonical completion not synchronized');
+   if(document.querySelector('.property-overview-metrics-v261').hidden)throw Error('Recorded metrics not restored');
+   view.classList.add('active');
+ });
+ assert.match(await page.locator('.property-today-covers').innerText(),/Phakalane House/);
+ assert.match(await page.locator('.property-recorded-monthly').innerText(),/P5,000.00/);
  assert.equal(await page.locator('.property-calculator-v224').isVisible(),false,'Today must not leak the Analyse calculator');
  await page.getByRole('tab',{name:'Analyse',exact:true}).click();
  assert.equal(await page.locator('.property-calculator-v224').isVisible(),true);
@@ -66,8 +84,8 @@ try{
  await page.getByRole('tab',{name:'Properties',exact:true}).click();
  assert.equal(await page.locator('#propertyPortfolioWorkspace').isVisible(),true);
  await page.getByPlaceholder('Name, location or code').fill('Maun');
- assert.equal(await page.getByText('Phakalane House').isVisible(),false);
- assert.equal(await page.getByText('Maun Cottage').isVisible(),true);
+ assert.equal(await page.locator('#propertyPortfolioList').getByText('Phakalane House',{exact:true}).isVisible(),false);
+ assert.equal(await page.locator('#propertyPortfolioList').getByText('Maun Cottage',{exact:true}).isVisible(),true);
  assert.equal(await page.locator('#propertyValuationServicePanel').isVisible(),false,'valuation stays scoped to Operations');
  assert.equal(await page.evaluate(()=>typeof window.ThebePropertyVisibility.repair),'undefined','retired Property repair API must stay absent');
  await page.evaluate(()=>window.ThebePropertyVisibility.setPane('operations'));

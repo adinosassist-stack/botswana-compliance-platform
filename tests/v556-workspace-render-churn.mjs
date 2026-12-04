@@ -29,6 +29,17 @@ assert.match(readiness,/window\.addEventListener\("thebe:workspace-view-change",
 assert.match(readiness,/\["propertyintelligence","industryintel"\]\.includes/);
 assert.doesNotMatch(readiness,/whenThebeWorkspaceReady\(loadPropertyConstruction\)/,"Property tools should not initialize on unrelated authenticated pages");
 assert.match(owner,/if\(propertyView\.classList\.contains\("active"\)\)\{\s*ensurePropertyPortfolioShell\(\)/,"Property shell should only mount on the visible view");
-assert.match(owner,/const activated=records\.some\(record=>record\.type==="attributes"/);
+assert.match(owner,/let wasActive=propertyView\.classList\.contains\("active"\)/);
+assert.match(owner,/const activated=active&&!wasActive;\s*wasActive=active;\s*if\(!active\)return;/);
+const observerStart=owner.indexOf('let wasActive=propertyView.classList.contains("active")');
+const observerEnd=owner.indexOf('}).observe(propertyView,',observerStart);
+assert(observerStart>=0&&observerEnd>observerStart);
+let active=true,reads=0,missing=false,callback;
+const observerContext=vm.createContext({propertyView:{classList:{contains:()=>active}},MutationObserver:class{constructor(fn){callback=fn}},q:()=>missing?null:{},ensurePropertyPortfolioShell:()=>{missing=false},renderPropertyPortfolio:()=>{reads++}});
+vm.runInContext(owner.slice(observerStart,observerEnd)+'});',observerContext);
+callback();callback();assert.equal(reads,0,"same active class must not retrigger reads");
+active=false;callback();assert.equal(reads,0,"hidden Property must not read");
+active=true;callback();callback();assert.equal(reads,1,"one read per actual activation");
+missing=true;callback();assert.equal(reads,2,"missing shell is recovered");
 assert.match(owner,/if\(!activated&&!missingShell\)return;/,"unrelated Property DOM changes must not retrigger portfolio reads");
 console.log("PASS: unchanged company renders skip DOM mutation, only one navigation animation, and Property work is view-scoped.");

@@ -214,3 +214,22 @@
 #propertyintelligence .property-category-examples h4{margin:8px 0;font-size:14px}
 #propertyintelligence .property-category-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 @media(min-width:900px){#propertyintelligence .property-category-grid{grid-template-columns:repeat(4,minmax(0,1fr))}#propertyintelligence #propertyPortfolioList>.item>.property-category-cover{max-width:300px}}
+
+#propertyintelligence .property-today-covers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}
+#propertyintelligence .property-today-covers[hidden],#propertyintelligence .property-category-cover [hidden]{display:none!important}
+#propertyintelligence .property-today-covers:has(>figure:only-child){grid-template-columns:minmax(0,1fr)}
+#propertyintelligence .property-cover-fallback{display:grid;place-items:center;aspect-ratio:16/9;max-height:180px;padding:8px;color:var(--muted,#6b7176);font-size:12px;background:var(--bg,#f6f7f8)}
+@media(min-width:900px){#propertyintelligence .property-today-covers{grid-template-columns:repeat(4,minmax(0,1fr))}#propertyintelligence .property-today-covers:has(>figure:only-child){grid-template-columns:minmax(0,320px)}}
+
+/* Today: illustrations and portfolio totals share one compact responsive row. */
+#propertyintelligence .property-today-summary-body{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+#propertyintelligence .property-today-summary-body:has(.property-overview-metrics-v261[hidden]){grid-template-columns:minmax(0,1fr)}
+#propertyintelligence .property-today-summary-body .property-today-covers{margin:0;min-width:0;grid-template-columns:repeat(2,minmax(0,1fr))}
+#propertyintelligence .property-today-summary-body .property-today-covers:has(>figure:only-child){grid-template-columns:minmax(0,1fr)}
+#propertyintelligence .property-today-summary-body .property-category-cover{margin:0}
+#propertyintelligence .property-today-summary-body .property-category-cover img{max-height:240px}
+#propertyintelligence .property-today-identity{padding:0 8px 6px;font-size:12px;color:var(--muted,#6b7176);overflow-wrap:anywhere}
+#propertyintelligence .property-today-summary-body .property-overview-metrics-v261{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;min-width:0}
+#propertyintelligence .property-today-summary-body .property-overview-metrics-v261[hidden]{display:none!important}
+#propertyintelligence.property-compact-v260[data-property-active-pane="today"] .property-calculator-v224,#propertyintelligence.property-compact-v260[data-property-active-pane="today"] .property-analysis-tools-v272{display:none!important}
+@media(min-width:768px){#propertyintelligence .property-today-summary-body{grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:center}}
