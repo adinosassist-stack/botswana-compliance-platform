@@ -48,7 +48,7 @@ class IngressTests(unittest.TestCase):
             observed.append(path)
 
         with patch.object(runner, "preflight"):
-            result = runner.run(remote, lambda: None, check)
+            result = runner.run(remote, lambda: None, check, check_dns=lambda _: None)
         self.assertEqual(tuple(observed), runner.PATHS)
         self.assertTrue(result["hostname_removed"])
         self.assertEqual(remote.version, runner.checks.ROLLBACK_VERSION)
@@ -58,8 +58,21 @@ class IngressTests(unittest.TestCase):
         remote = Remote()
         with patch.object(runner, "preflight"):
             with self.assertRaisesRegex(ValueError, "validation failed"):
-                runner.run(remote, lambda: None, self.reject_path)
+                runner.run(remote, lambda: None, self.reject_path, check_dns=lambda _: None)
         self.assertEqual([x[0] for x in remote.writes], ["POST", "PUT", "DELETE", "POST"])
+
+    def test_dns_failure_still_tears_down_without_http_probe(self):
+        remote = Remote()
+        def fail_dns(client):
+            self.assertEqual(client.version, runner.checks.PROBE_VERSION)
+            self.assertEqual(len(client.domains), 1)
+            raise ValueError("DNS readiness not verified")
+        with patch.object(runner, "preflight"), patch.object(runner, "check_anonymous") as http:
+            with self.assertRaisesRegex(ValueError, "DNS readiness"):
+                runner.run(remote, lambda: None, http, check_dns=fail_dns)
+            http.assert_not_called()
+        self.assertEqual([x[0] for x in remote.writes], ["POST", "PUT", "DELETE", "POST"])
+        self.assertEqual(remote.version, runner.checks.ROLLBACK_VERSION)
 
     def test_foreign_mapping_blocks_rollback(self):
         remote = Remote()
