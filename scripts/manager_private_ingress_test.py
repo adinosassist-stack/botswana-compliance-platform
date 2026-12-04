@@ -1,5 +1,6 @@
 """Run a temporary anonymous Access probe and restore the isolated Worker."""
 import argparse
+from datetime import datetime, timezone
 import importlib.util
 import json
 import os
@@ -22,6 +23,9 @@ spec.loader.exec_module(deploy)
 q = deploy.q
 
 ACTION = "APPROVE_MANAGER_PRIVATE_INGRESS_TEST_ONLY"
+INTERACTIVE_ACTION = "APPROVE_MANAGER_PRIVATE_INTERACTIVE_ACCESS_ONLY"
+INTERACTIVE_WINDOW_SECONDS = 480
+OWNER_REVIEWER = ("adinosassist-stack", "thusico")
 RECOVERY_ACTION = "APPROVE_MANAGER_PRIVATE_INGRESS_RECOVERY_ONLY"
 RECOVERY_DOMAIN = "5bf124cfebd0c9ac5c5c4e324c7e4f52b33c0d7d"
 RECOVERY_RUN = "46948156995"
@@ -110,6 +114,10 @@ def authorize(args, env):
         action = RECOVERY_ACTION
         required += (RECOVERY_DOMAIN, RECOVERY_RUN, RECOVERY_ORIGINAL_DEPLOYMENT,
                      "REMOVE_MAPPING_AND_RESTORE_ONLY")
+    elif args.mode == "interactive":
+        action = INTERACTIVE_ACTION
+        required += (checks.ROLLBACK_DEPLOYMENT, "INERT_PROBE_INTERACTIVE_AND_TEARDOWN_ONLY",
+                     "INTERACTIVE_WINDOW_480_SECONDS")
     else:
         required += (checks.ROLLBACK_DEPLOYMENT, "ANONYMOUS_PROBE_AND_TEARDOWN_ONLY")
     for cid, actor in ((args.owner, "adinosassist-stack"), (args.reviewer, "thusico")):
@@ -275,7 +283,40 @@ def teardown(client, attachment_attempted, probe_deployment_attempted, expected_
     checks.require(current == checks.ROLLBACK_VERSION, "Rollback version differs")
 
 
-def run(client, verify_current, check_path=check_anonymous, check_dns=wait_dns_ready):
+def wait_interactive_evidence(token, sha, run_id, attempt, verify_current):
+    checks.require(re.fullmatch(r"[0-9]+", run_id) and re.fullmatch(r"[0-9]+", attempt),
+                   "Invalid interactive run identity")
+    started = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    query = urllib.parse.urlencode({"since": started, "per_page": 100})
+    endpoint = "/issues/2599/comments?" + query
+    receipt = (
+        f"MANAGER_INERT_ACCESS_WITNESSED {run_id}/{attempt} {sha}\n"
+        "ALLOWLISTED_TESTER_REACHED_INERT_PROBE\n"
+        "UNLISTED_TEST_IDENTITY_DENIED"
+    )
+    deadline = time.monotonic() + INTERACTIVE_WINDOW_SECONDS
+    print(f"ingress: interactive window open for up to {INTERACTIVE_WINDOW_SECONDS} seconds", flush=True)
+    print("ingress: owner and reviewer receipt on issue #2599 after both observations:", flush=True)
+    print(receipt, flush=True)
+    while time.monotonic() < deadline:
+        verify_current()
+        comments = deploy.github_get(token, endpoint, response_type=list)
+        checks.require(len(comments) < 100, "Interactive receipt inventory incomplete")
+        witnessed = {
+            entry.get("user", {}).get("login") for entry in comments
+            if entry.get("issue_url") == deploy.GH_API + "/issues/2599"
+            and (entry.get("created_at") or "") >= started
+            and (entry.get("body") or "").strip() == receipt
+        }
+        if set(OWNER_REVIEWER) <= witnessed and time.monotonic() < deadline:
+            print("ingress: owner and reviewer interactive receipts verified", flush=True)
+            return
+        time.sleep(min(10, max(0, deadline - time.monotonic())))
+    raise ValueError("Interactive Access receipts missing at deadline")
+
+
+def run(client, verify_current, check_path=check_anonymous, check_dns=wait_dns_ready,
+        *, interactive_evidence=None):
     preflight(client)
     verify_current()
     print("ingress: preflight passed", flush=True)
@@ -297,6 +338,8 @@ def run(client, verify_current, check_path=check_anonymous, check_dns=wait_dns_r
             print(f"ingress: checking anonymous path {index}", flush=True)
             check_path(path)
             print(f"ingress: anonymous path {index} intercepted", flush=True)
+        if interactive_evidence is not None:
+            interactive_evidence()
     finally:
         for signum in (signal.SIGINT, signal.SIGTERM):
             if signal.getsignal(signum) == interrupt_probe:
@@ -305,7 +348,8 @@ def run(client, verify_current, check_path=check_anonymous, check_dns=wait_dns_r
         teardown(client, attachment_attempted, probe_deployment_attempted=True)
         print("ingress: teardown verified", flush=True)
     return {"anonymous_paths_verified": len(PATHS), "hostname_removed": True,
-            "rollback_version": checks.ROLLBACK_VERSION, "authenticated_paths_verified": False}
+            "rollback_version": checks.ROLLBACK_VERSION, "authenticated_paths_verified": False,
+            "interactive_inert_access_attested": interactive_evidence is not None}
 
 
 def recover(client, verify_current):
@@ -328,7 +372,7 @@ def interrupt_probe(signum, frame):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("test", "recover"), default="test")
+    parser.add_argument("--mode", choices=("test", "interactive", "recover"), default="test")
     parser.add_argument("--sha", required=True)
     parser.add_argument("--owner", type=int, required=True)
     parser.add_argument("--reviewer", type=int, required=True)
@@ -338,11 +382,31 @@ def main():
         authorize(args, os.environ)
         print("ingress: authorization passed", flush=True)
         client = Cloudflare(os.environ.get("MANAGER_PRIVATE_INGRESS_TEST_TOKEN", ""))
-        operation = recover if args.mode == "recover" else run
-        if args.mode == "test":
+        token = os.environ["GH_TOKEN"]
+
+        def verify_current():
+            verify_main(token, args.sha)
+
+        if args.mode == "recover":
+            result = recover(client, verify_current)
+        else:
             signal.signal(signal.SIGINT, interrupt_probe)
             signal.signal(signal.SIGTERM, interrupt_probe)
-        result = operation(client, lambda: verify_main(os.environ["GH_TOKEN"], args.sha))
+            interactive_evidence = None
+            if args.mode == "interactive":
+                run_id = os.environ["GITHUB_RUN_ID"]
+                attempt = os.environ["GITHUB_RUN_ATTEMPT"]
+
+                def interactive_evidence():
+                    # Bound API reads as well as the poll loop. Disarm before teardown.
+                    signal.signal(signal.SIGALRM, interrupt_probe)
+                    signal.alarm(INTERACTIVE_WINDOW_SECONDS)
+                    try:
+                        wait_interactive_evidence(token, args.sha, run_id, attempt, verify_current)
+                    finally:
+                        signal.alarm(0)
+
+            result = run(client, verify_current, interactive_evidence=interactive_evidence)
     except (RuntimeError, ValueError, TypeError, KeyError, OSError):
         raise SystemExit("Ingress test failed or teardown is uncertain. Verify isolated inventory before retrying.") from None
     print(json.dumps(result, sort_keys=True))
