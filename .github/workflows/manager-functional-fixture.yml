@@ -1,0 +1,69 @@
+name: Manager Functional Fixture — Protected Staging
+on:
+  pull_request:
+    paths:
+      - .github/workflows/manager-functional-fixture.yml
+      - scripts/manager-functional-*.mjs
+      - tests/manager-invitations-http-lifecycle.test.mjs
+  workflow_dispatch:
+    inputs:
+      operation:
+        type: choice
+        options: [seed, cleanup]
+        required: true
+      exact_main_sha:
+        type: string
+        required: true
+      owner_comment_id:
+        type: string
+        required: true
+      reviewer_comment_id:
+        type: string
+        required: true
+      fixture_json:
+        type: string
+        required: false
+        description: Exact synthetic identity JSON from the successful seed for cleanup only
+permissions:
+  contents: read
+  issues: read
+concurrency:
+  group: manager-isolated-review-schema-one-shot
+  cancel-in-progress: false
+jobs:
+  offline:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --check scripts/manager-functional-d1-dispatch.mjs
+      - run: node --test tests/manager-invitations-http-lifecycle.test.mjs
+  fixture:
+    if: github.event_name == 'workflow_dispatch' && github.actor == 'adinosassist-stack' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: manager-isolated-review-schema-protected
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run one narrowly scoped fixture operation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OPERATION: ${{ inputs.operation }}
+          EXACT_MAIN: ${{ inputs.exact_main_sha }}
+          OWNER_ID: ${{ inputs.owner_comment_id }}
+          REVIEWER_ID: ${{ inputs.reviewer_comment_id }}
+          FIXTURE_JSON: ${{ inputs.fixture_json }}
+          MANAGER_REVIEW_SCHEMA_D1_TOKEN: ${{ secrets.MANAGER_REVIEW_SCHEMA_D1_TOKEN }}
+          MANAGER_HOSTED_FIXTURE_PASSWORD: ${{ inputs.operation == 'seed' && secrets.MANAGER_HOSTED_FIXTURE_PASSWORD || '' }}
+        run: node scripts/manager-functional-d1-dispatch.mjs

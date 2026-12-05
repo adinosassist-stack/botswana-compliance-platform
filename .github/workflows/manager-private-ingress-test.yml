@@ -14,7 +14,7 @@ on:
       mode:
         required: true
         type: choice
-        options: [test, interactive, recover]
+        options: [test, interactive, recover, functional]
         default: test
       exact_main_sha:
         required: true
@@ -26,7 +26,14 @@ on:
         required: true
         type: string
 
+      fixture_id:
+        required: false
+        type: string
+      fixture_seed_run:
+        required: false
+        type: string
 permissions:
+  actions: read
   contents: read
   issues: read
 
@@ -78,7 +85,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MANAGER_PRIVATE_INGRESS_TEST_TOKEN: ${{ secrets.MANAGER_PRIVATE_INGRESS_TEST_TOKEN }}
           MODE: ${{ inputs.mode }}
+          FIXTURE_ID: ${{ inputs.fixture_id }}
+          FIXTURE_SEED_RUN: ${{ inputs.fixture_seed_run }}
           SHA: ${{ inputs.exact_main_sha }}
           OWNER: ${{ inputs.owner_comment_id }}
           REVIEWER: ${{ inputs.reviewer_comment_id }}
-        run: exec python3 scripts/manager_private_ingress_test.py --mode "$MODE" --sha "$SHA" --owner "$OWNER" --reviewer "$REVIEWER"
+        run: exec python3 scripts/manager_private_ingress_test.py --mode "$MODE" --sha "$SHA" --owner "$OWNER" --reviewer "$REVIEWER" --fixture "$FIXTURE_ID" --seed-run "$FIXTURE_SEED_RUN"
