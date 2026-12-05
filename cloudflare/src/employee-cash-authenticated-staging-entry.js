@@ -23,6 +23,8 @@ const allowed = new Set([
   "POST /public/employee/logout",
   "GET /public/employee/me",
   "GET /public/employee/cash",
+  "GET /public/employee/reports",
+  "POST /public/employee/reports",
   "POST /public/employee/cash/expenses",
   "POST /public/employee/cash/counts",
   "POST /api/employee-self-service/invitations",
@@ -119,6 +121,9 @@ export function createEmployeeCashStagingEntry(application = app) {
         return error("employee_cash_staging_database_unqualified", 503);
       }
 
+      if (url.pathname === "/public/employee/reports" && env.STAFF_STAGING_REPORTS_ENABLED !== "true") {
+        return error("not_found", 404);
+      }
       if (url.pathname.startsWith("/api/employee-self-service/")) {
         return handleSyntheticManager(request, url, env);
       }

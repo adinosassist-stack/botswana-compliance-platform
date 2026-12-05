@@ -8,6 +8,10 @@ on:
       - 'cloudflare/src/employee-cash-*staging*.js'
   workflow_dispatch:
     inputs:
+      include_reporting:
+        description: Include synthetic report persistence and concurrent corrections
+        type: boolean
+        default: false
       expected_main_sha:
         description: Exact reviewed current main SHA
         required: true
@@ -76,6 +80,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
           RELEASE_MODE: ${{ inputs.authorization }}
+          INCLUDE_REPORTING: ${{ inputs.include_reporting }}
           DEPLOY_MODE: preflight
           AUTHORIZATION: PREFLIGHT_ONLY
           CLOUDFLARE_ACCOUNT_ID: ddd23cab31928a4bb3d4998df9b26d1d
@@ -163,6 +168,16 @@ jobs:
             assert.equal(absent.status, 404);
             assert.ok((await absent.json()).errors?.some(error => Number(error.code) === 10007));
           }
+          if (process.env.INCLUDE_REPORTING === "true") {
+            const schema = await fetch(root + "/d1/database/" + STAGING_D1 + "/query", {
+              method: "POST", headers: { ...headers, "Content-Type": "application/json" },
+              redirect: "error", signal: AbortSignal.timeout(15000),
+              body: JSON.stringify({ sql: "SELECT COUNT(*) AS count FROM sqlite_master WHERE name IN ('audit_events','operating_locations','employee_reporting_access','daily_employee_reports','daily_report_revisions','daily_employee_reports_revision_snapshot','daily_report_revisions_report_revision_uq')" }),
+            });
+            assert.equal(schema.ok, true);
+            const payload = await schema.json();
+            assert.equal(payload.result?.[0]?.results?.[0]?.count, 7, "Isolated reporting schema is incomplete");
+          }
           const response = await fetch(root + "/d1/database/" + STAGING_D1 + "/query", {
             method: "POST", headers: { ...headers, "Content-Type": "application/json" },
             redirect: "error", signal: AbortSignal.timeout(15000),
@@ -177,6 +192,7 @@ jobs:
           JS
       - name: Deploy the qualified private staging Workers
         env:
+          INCLUDE_REPORTING: ${{ inputs.include_reporting }}
           EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
           RELEASE_MODE: ${{ inputs.authorization }}
           CLOUDFLARE_ACCOUNT_ID: ddd23cab31928a4bb3d4998df9b26d1d
@@ -187,14 +203,16 @@ jobs:
           umask 077
           secret_file=$(mktemp)
           trap 'rm -f "$secret_file"' EXIT
-          node -e 'process.stdout.write(JSON.stringify({SESSION_SECRET: require("node:crypto").randomBytes(48).toString("hex")}))' > "$secret_file"
+          node -e 'const secret = () => require("node:crypto").randomBytes(48).toString("hex"); process.stdout.write(JSON.stringify({SESSION_SECRET: secret(), ...(process.env.INCLUDE_REPORTING === "true" ? {AUDIT_INTEGRITY_SECRET: secret()} : {})}))' > "$secret_file"
           npx --no-install wrangler deploy --config cloudflare/wrangler.employee-cash-authenticated-staging.toml \
             --var "STAFF_STAGING_SOURCE_SHA:$EXPECTED_MAIN_SHA" \
             --var THEBE_STAFF_PORTAL_ENABLED:true --var THEBE_EMPLOYEE_CASH_ENABLED:true \
+            --var "STAFF_STAGING_REPORTS_ENABLED:$INCLUDE_REPORTING" \
             --secrets-file "$secret_file"
           npx --no-install wrangler deploy --config cloudflare/wrangler.employee-cash-staging-acceptance.toml
       - name: Run one private hosted acceptance instance
         env:
+          INCLUDE_REPORTING: ${{ inputs.include_reporting }}
           CLOUDFLARE_ACCOUNT_ID: ddd23cab31928a4bb3d4998df9b26d1d
           CLOUDFLARE_API_TOKEN: ${{ secrets.STAFF_STAGING_WORKERS_DEPLOY_TOKEN }}
         run: |
@@ -222,13 +240,19 @@ jobs:
           }
 
           console.log("Private acceptance instance: " + id);
-          await call(endpoint, { instance_id: id });
+          const reporting = process.env.INCLUDE_REPORTING === "true";
+          await call(endpoint, { instance_id: id, params: { reporting } });
           for (let attempt = 0; attempt < 36; attempt++) {
             const result = await call(endpoint + "/" + id);
             if (result.status === "complete") {
               assert.equal(result.output?.result, "PASS", "Hosted checks did not return PASS");
               for (const field of ["employeeSession", "managerSession", "cashFlow", "tenantIsolation"]) {
                 assert.equal(result.output[field], true, "Missing hosted evidence: " + field);
+              }
+              if (reporting) {
+                assert.equal(result.output.reportPersistence, true);
+                assert.equal(result.output.reportConcurrency, true);
+                console.log("Hosted reports persisted after login and rejected the stale concurrent revision.");
               }
               console.log("Hosted employee and manager sessions, cash flow and tenant isolation passed.");
               process.exit(0);

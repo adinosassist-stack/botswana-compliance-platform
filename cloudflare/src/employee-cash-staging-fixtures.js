@@ -16,7 +16,7 @@ async function passwordHash(password) {
   return `pbkdf2$100000$${encode(salt)}$${encode(new Uint8Array(bits))}`;
 }
 
-export async function runWithEmployeeCashFixtures(env) {
+export async function runWithEmployeeCashFixtures(env, { reporting = false } = {}) {
   if (env.APP_ENV !== "staging" || env.STAFF_STAGING_D1_ID !== database ||
       !env.DB || !env.EMPLOYEE_CASH_STAGING) throw Error("Private acceptance bindings required");
 
@@ -28,6 +28,13 @@ export async function runWithEmployeeCashFixtures(env) {
     throw Error("Isolated staging database required");
   }
 
+  if (reporting) {
+    const required = ["audit_events", "operating_locations", "employee_reporting_access", "daily_employee_reports",
+      "daily_report_revisions", "daily_employee_reports_revision_snapshot", "daily_report_revisions_report_revision_uq"];
+    const schema = await db.prepare("SELECT name FROM sqlite_master WHERE name IN (?, ?, ?, ?, ?, ?, ?)").bind(...required).all();
+    if (schema.results.length !== required.length) throw Error("Reporting staging schema required");
+  }
+  const reportLocation = reporting ? crypto.randomUUID() : null;
   const tenantId = crypto.randomUUID();
   const otherTenantId = crypto.randomUUID();
   const manager = account("manager", tenantId);
@@ -44,14 +51,25 @@ export async function runWithEmployeeCashFixtures(env) {
       bound("INSERT INTO memberships(user_id, tenant_id, role, status) VALUES (?, ?, 'manager', 'active')", item.id, item.tenantId),
     ]),
     bound("INSERT INTO employees(id, tenant_id, full_name, status) VALUES (?, ?, ?, 'active')", employee.id, tenantId, "Synthetic Employee"),
+    ...(reportLocation ? [
+      bound("INSERT INTO operating_locations(id, tenant_id, name) VALUES (?, ?, ?)", reportLocation, tenantId, "Synthetic reporting branch"),
+      bound("INSERT INTO employee_reporting_access(id, tenant_id, employee_id, location_id, token_hash, expires_at) VALUES (?, ?, ?, ?, ?, datetime('now', '+1 day'))", crypto.randomUUID(), tenantId, employee.id, reportLocation, crypto.randomUUID()),
+    ] : []),
   ]);
 
   try {
     return await runEmployeeCashStagingAcceptance(env.EMPLOYEE_CASH_STAGING, {
-      manager, otherManager, employee, date: new Date().toISOString().slice(0, 10),
+      manager, otherManager, employee, reportLocation, date: new Date().toISOString().slice(0, 10),
     });
   } finally {
     await db.batch([
+      ...(reportLocation ? [
+        bound("DELETE FROM audit_events WHERE tenant_id = ?", tenantId),
+        bound("DELETE FROM daily_report_revisions WHERE tenant_id = ?", tenantId),
+        bound("DELETE FROM daily_employee_reports WHERE tenant_id = ? AND employee_id = ?", tenantId, employee.id),
+        bound("DELETE FROM employee_reporting_access WHERE tenant_id = ? AND employee_id = ?", tenantId, employee.id),
+        bound("DELETE FROM operating_locations WHERE tenant_id = ? AND id = ?", tenantId, reportLocation),
+      ] : []),
       bound("DELETE FROM employee_cash_events WHERE tenant_id = ? AND employee_id = ?", tenantId, employee.id),
       bound("DELETE FROM employee_cash_entries WHERE tenant_id = ? AND employee_id = ?", tenantId, employee.id),
       bound("DELETE FROM employee_cash_counts WHERE tenant_id = ? AND employee_id = ?", tenantId, employee.id),
@@ -64,5 +82,16 @@ export async function runWithEmployeeCashFixtures(env) {
       bound("DELETE FROM users WHERE id IN (?, ?)", manager.id, otherManager.id),
       bound("DELETE FROM tenants WHERE id IN (?, ?)", tenantId, otherTenantId),
     ]);
+    if (reportLocation) {
+      const remaining = await db.prepare(`SELECT
+        (SELECT count(*) FROM tenants WHERE id IN (?, ?)) +
+        (SELECT count(*) FROM daily_employee_reports WHERE tenant_id = ?) +
+        (SELECT count(*) FROM daily_report_revisions WHERE tenant_id = ?) +
+        (SELECT count(*) FROM employee_reporting_access WHERE tenant_id = ?) +
+        (SELECT count(*) FROM operating_locations WHERE tenant_id = ?) +
+        (SELECT count(*) FROM audit_events WHERE tenant_id = ?) AS total`)
+        .bind(tenantId, otherTenantId, tenantId, tenantId, tenantId, tenantId, tenantId).first();
+      if (remaining?.total !== 0) throw Error("Reporting fixtures were not fully removed");
+    }
   }
 }
