@@ -4,6 +4,7 @@ import {randomBytes} from 'node:crypto';
 import {createManagerFixtures, managerFixtureCleanup} from '../scripts/manager-functional-fixtures.mjs';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
+import {seedManagerFixture, removeManagerFixture} from '../scripts/manager-functional-d1-plan.mjs';
 import worker from '../cloudflare/src/worker.js';
 test('synthetic Manager lifecycle and fixture cleanup through Worker HTTP', async t => {
   const sql=new DatabaseSync(':memory:');
@@ -24,8 +25,8 @@ test('synthetic Manager lifecycle and fixture cleanup through Worker HTTP', asyn
   const host = 'https://manager-staging.thebedesk-test.win';
   const passwd = randomBytes(24).toString('hex');
   const fixture = createManagerFixtures(passwd);
-  const {ownerEmail, managerEmail, foreignTenant: foreign, assigned, foreignLocation: other, seed} = fixture;
-  await DB.batch(seed.map(({sql: query, params}) => DB.prepare(query).bind(...params)));
+  const {ownerEmail, managerEmail, foreignTenant: foreign, assigned, foreignLocation: other} = fixture;
+  await seedManagerFixture(DB, fixture);
   const env={DB,APP_ENV:'staging',SESSION_SECRET:randomBytes(32).toString('hex'),PUBLIC_ORIGIN:host,PUBLIC_APP_URL:host,MANAGER_INVITATIONS_PRIVATE_STAGING_ENABLED:'true',MANAGER_INVITATIONS_SCHEMA_READY:'true',MANAGER_INVITATIONS_ACCESS_READY:'true',MANAGER_ACCESS_REQUESTS_ENABLED:'true',MANAGER_ACCESS_PROVISIONING_ENABLED:'false'};
   const ctx={waitUntil(p){p.catch(()=>{});},passThroughOnException(){}};
   async function request(path,{data,session}={}){
@@ -64,7 +65,10 @@ test('synthetic Manager lifecycle and fixture cleanup through Worker HTTP', asyn
   const cleanup = managerFixtureCleanup(fixture);
   await DB.batch(cleanup.map(({sql: query, params}) => DB.prepare(query).bind(...params)));
   assert.equal(sql.prepare('SELECT name FROM tenants WHERE id = ?').get('unrelated').name, 'Unrelated fixture');
+  await assert.rejects(removeManagerFixture(DB, fixture), /Unexpected application rows/);
   sql.prepare('DELETE FROM tenants WHERE id = ?').run('unrelated');
+  const cleanupEvidence = await removeManagerFixture(DB, fixture);
+  assert.ok(cleanupEvidence.rateLimitRows > 0);
   // Only this disposable in-memory database has no prior rate-limit state.
   sql.exec('DELETE FROM auth_rate_limits;');
   for (const table of ['auth_rate_limits','audit_events','sessions','workspace_manager_location_grants',

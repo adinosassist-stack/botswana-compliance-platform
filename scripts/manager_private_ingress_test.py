@@ -23,6 +23,8 @@ spec.loader.exec_module(deploy)
 q = deploy.q
 
 ACTION = "APPROVE_MANAGER_PRIVATE_INGRESS_TEST_ONLY"
+FUNCTIONAL_ACTION = "APPROVE_MANAGER_HOSTED_SYNTHETIC_ACCEPTANCE_ONLY"
+FUNCTIONAL_ROLLBACK = "9b9576fe-094a-47cb-8c4f-9a46d232eeac"
 INTERACTIVE_ACTION = "APPROVE_MANAGER_PRIVATE_INTERACTIVE_ACCESS_ONLY"
 INTERACTIVE_WINDOW_SECONDS = 480
 OWNER_REVIEWER = ("adinosassist-stack", "thusico")
@@ -46,6 +48,22 @@ READS = {DOMAINS, SUBDOMAIN, ROUTES, DNS, deploy.DEPLOY_PATH, deploy.ZONE_PATH,
          VERSION + "?include=modules", SCRIPT_VERSION, ACCESS + "/apps",
          ACCESS + "/policies", ACCESS + "/identity_providers", ACCESS + "/organizations",
          deploy.ACCOUNT_PATH + "/d1/database/" + q.D1 + "/time_travel/bookmark"}
+
+
+FIXTURE_D1_QUERY = deploy.ACCOUNT_PATH + "/d1/database/" + q.D1 + "/query"
+FIXTURE_OWNER_SQL = (
+    "SELECT u.id FROM users u JOIN memberships m ON m.user_id=u.id "
+    "WHERE u.id=? AND u.email=? AND m.role='owner' AND m.status='active' "
+    "AND (SELECT COUNT(*) FROM users)=1 AND (SELECT COUNT(*) FROM tenants)=2 "
+    "AND (SELECT COUNT(*) FROM operating_locations)=2 "
+    "AND (SELECT COUNT(*) FROM sessions)=0 AND (SELECT COUNT(*) FROM workspace_manager_invites)=0"
+)
+
+
+def fixture_query(fixture_id):
+    checks.require(re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", fixture_id or ""),
+                   "Exact synthetic fixture ID required")
+    return {"sql": FIXTURE_OWNER_SQL, "params": [fixture_id, f"manager-owner-{fixture_id}@example.invalid"]}
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -78,7 +96,12 @@ class Cloudflare:
             publish = publish or payload == deployment_payload(CANDIDATE)
         detach = (method == "DELETE" and payload is None and
                   re.fullmatch(re.escape(DOMAINS) + r"/(?:[0-9a-f]{32}|[0-9a-f]{40})", path))
-        checks.require(read or attach or publish or detach, "Cloudflare operation denied")
+        fixture_read = False
+        if self._functional and method == "POST" and path == FIXTURE_D1_QUERY and isinstance(payload, dict):
+            params = payload.get("params")
+            fixture_read = (isinstance(params, list) and len(params) == 2
+                            and isinstance(params[0], str) and payload == fixture_query(params[0]))
+        checks.require(read or attach or publish or detach or fixture_read, "Cloudflare operation denied")
         request = urllib.request.Request(
             deploy.previous.API + path,
             data=json.dumps(payload).encode() if payload is not None else None,
@@ -120,6 +143,16 @@ def authorize(args, env):
         action = RECOVERY_ACTION
         required += (RECOVERY_DOMAIN, RECOVERY_RUN, RECOVERY_ORIGINAL_DEPLOYMENT,
                      "REMOVE_MAPPING_AND_RESTORE_ONLY")
+    elif args.mode == "functional":
+        from manager_private_functional_preflight import CANDIDATE, UPLOAD_RUN, UPLOAD_ATTEMPT, upload
+        checks.require(re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", args.fixture or ""),
+                       "Exact synthetic fixture ID required")
+        action = FUNCTIONAL_ACTION
+        required += (CANDIDATE, upload.WORKER, upload.MANIFEST, f"{UPLOAD_RUN}/{UPLOAD_ATTEMPT}",
+                     FUNCTIONAL_ROLLBACK, args.fixture, "SYNTHETIC_FIXTURE_AND_TEARDOWN_ONLY")
+        seed_run = getattr(args, "seed_run", "")
+        checks.require(re.fullmatch(r"[1-9][0-9]*", seed_run), "Exact fixture seed run required")
+        required += (f"SEED_RUN {seed_run}",)
     elif args.mode == "interactive":
         action = INTERACTIVE_ACTION
         required += (checks.ROLLBACK_DEPLOYMENT, "INERT_PROBE_INTERACTIVE_AND_TEARDOWN_ONLY",
@@ -392,12 +425,26 @@ def wait_functional_evidence(token, sha, run_id, attempt, verify_current, fixtur
     wait_for_witnesses(token, run_id, attempt, verify_current, receipt)
     return dict.fromkeys(FUNCTIONAL_CHECKS, True)
 
+
+def verify_fixture_seed(client, token, sha, seed_run, fixture_id):
+    receipt = deploy.github_get(token, "/actions/runs/" + seed_run)
+    checks.require(receipt.get("conclusion") == "success"
+                   and receipt.get("status") == "completed"
+                   and receipt.get("head_sha") == sha
+                   and receipt.get("event") == "workflow_dispatch"
+                   and receipt.get("actor", {}).get("login") == "adinosassist-stack"
+                   and receipt.get("path") == ".github/workflows/manager-functional-fixture.yml",
+                   "Protected fixture seed run could not be verified")
+    rows = client.request("POST", FIXTURE_D1_QUERY, fixture_query(fixture_id))
+    checks.require(isinstance(rows, list) and len(rows) == 1 and rows[0].get("success") is True
+                   and rows[0].get("results") == [{"id": fixture_id}],
+                   "Hosted synthetic fixture does not match the empty-session baseline")
+
 def run_functional(client, verify_current, verify_fixtures, accept,
                    *, check_path=check_anonymous, check_dns=wait_dns_ready):
     """Run inside a protected caller that authorizes and owns the synthetic fixture lifecycle."""
     from manager_private_functional_preflight import CANDIDATE, verify_candidate
-    rollback = "9b9576fe-094a-47cb-8c4f-9a46d232eeac"
-    preflight(client, rollback_deployment=rollback)
+    preflight(client, rollback_deployment=FUNCTIONAL_ROLLBACK)
     verify_candidate(client.request("GET", functional_version_path()))
     verify_fixtures()
     verify_current()
@@ -455,16 +502,19 @@ def interrupt_probe(signum, frame):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mode", choices=("test", "interactive", "recover"), default="test")
+    parser.add_argument("--mode", choices=("test", "interactive", "recover", "functional"), default="test")
     parser.add_argument("--sha", required=True)
     parser.add_argument("--owner", type=int, required=True)
     parser.add_argument("--reviewer", type=int, required=True)
+    parser.add_argument("--fixture", default="")
+    parser.add_argument("--seed-run", default="")
     args = parser.parse_args()
     try:
         print("ingress: authorization verification", flush=True)
         authorize(args, os.environ)
         print("ingress: authorization passed", flush=True)
-        client = Cloudflare(os.environ.get("MANAGER_PRIVATE_INGRESS_TEST_TOKEN", ""))
+        client = Cloudflare(os.environ.get("MANAGER_PRIVATE_INGRESS_TEST_TOKEN", ""),
+                            functional=args.mode == "functional")
         token = os.environ["GH_TOKEN"]
 
         def verify_current():
@@ -489,7 +539,23 @@ def main():
                     finally:
                         signal.alarm(0)
 
-            result = run(client, verify_current, interactive_evidence=interactive_evidence)
+            if args.mode == "functional":
+                def accept():
+                    signal.signal(signal.SIGALRM, interrupt_probe)
+                    signal.alarm(INTERACTIVE_WINDOW_SECONDS)
+                    try:
+                        return wait_functional_evidence(token, args.sha, os.environ["GITHUB_RUN_ID"],
+                                                        os.environ["GITHUB_RUN_ATTEMPT"], verify_current,
+                                                        args.fixture)
+                    finally:
+                        signal.alarm(0)
+
+                result = run_functional(client, verify_current,
+                                        lambda: verify_fixture_seed(client, token, args.sha,
+                                                                    args.seed_run, args.fixture),
+                                        accept)
+            else:
+                result = run(client, verify_current, interactive_evidence=interactive_evidence)
     except (RuntimeError, ValueError, TypeError, KeyError, OSError):
         raise SystemExit("Ingress test failed or teardown is uncertain. Verify isolated inventory before retrying.") from None
     print(json.dumps(result, sort_keys=True))

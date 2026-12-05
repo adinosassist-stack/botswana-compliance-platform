@@ -158,6 +158,19 @@ class IngressTests(unittest.TestCase):
         self.assertEqual(set(receipt[3:]), runner.FUNCTIONAL_CHECKS)
         self.assertTrue(all(result.values()))
 
+    def test_functional_fixture_query_accepts_only_exact_fixed_read(self):
+        fixture = "6b13a958-788a-478a-ba99-ea01d14a5a84"
+        body = runner.fixture_query(fixture)
+        reply = {"success": True, "result": [{"success": True, "results": [{"id": fixture}]}]}
+        client = runner.Cloudflare("synthetic-test-token-not-real", functional=True)
+        with patch.object(runner, "read_response", return_value=reply) as send:
+            self.assertEqual(client.request("POST", runner.FIXTURE_D1_QUERY, body), reply["result"])
+            with self.assertRaisesRegex(ValueError, "operation denied"):
+                client.request("POST", runner.FIXTURE_D1_QUERY, {**body, "sql": "DELETE FROM users"})
+            with self.assertRaisesRegex(ValueError, "operation denied"):
+                runner.Cloudflare("synthetic-test-token-not-real").request("POST", runner.FIXTURE_D1_QUERY, body)
+            send.assert_called_once()
+
     def test_foreign_mapping_blocks_rollback(self):
         remote = Remote()
         remote.version = runner.checks.PROBE_VERSION
@@ -298,6 +311,39 @@ class IngressTests(unittest.TestCase):
                 runner.authorize(args, env)
             header = (runner.INTERACTIVE_ACTION + "\nINERT_PROBE_INTERACTIVE_AND_TEARDOWN_ONLY"
                       "\nINTERACTIVE_WINDOW_480_SECONDS")
+            runner.authorize(args, env)
+
+    def test_functional_approval_requires_exact_fixture_and_candidate(self):
+        from manager_private_functional_preflight import CANDIDATE, UPLOAD_RUN, UPLOAD_ATTEMPT, upload
+
+        sha = "a" * 40
+        fixture = "6b13a958-788a-478a-ba99-ea01d14a5a84"
+        args = SimpleNamespace(mode="functional", sha=sha, owner=1, reviewer=2, fixture=fixture, seed_run="123")
+        env = {
+            "GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": runner.q.REPO,
+            "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_ACTOR": "adinosassist-stack",
+            "GITHUB_REF": "refs/heads/main", "GITHUB_SHA": sha, "GH_TOKEN": "synthetic",
+            "GITHUB_WORKFLOW_REF": runner.q.REPO + "/" + runner.WORKFLOW + "@refs/heads/main",
+        }
+        required = (runner.FUNCTIONAL_ACTION, sha, runner.q.NO_PRODUCTION, runner.checks.HOST,
+                    runner.checks.PROBE_VERSION, runner.checks.PROBE_SHA256,
+                    runner.checks.ROLLBACK_VERSION, runner.q.ACCOUNT, runner.q.ZONE,
+                    runner.q.WORKER_ID, runner.q.D1, CANDIDATE, upload.WORKER, upload.MANIFEST,
+                    f"{UPLOAD_RUN}/{UPLOAD_ATTEMPT}", runner.FUNCTIONAL_ROLLBACK,
+                    "SYNTHETIC_FIXTURE_AND_TEARDOWN_ONLY", "SEED_RUN 123")
+        body = "\n".join(required)
+
+        def response(_token, path):
+            if path == "/branches/main":
+                return {"commit": {"sha": sha}}
+            actor = runner.OWNER_REVIEWER[int(path.rsplit("/", 1)[-1]) - 1]
+            return {"user": {"login": actor}, "issue_url": runner.deploy.GH_API + "/issues/2599",
+                    "body": body}
+
+        with patch.object(runner.deploy, "github_get", side_effect=response):
+            with self.assertRaisesRegex(ValueError, "Approval differs"):
+                runner.authorize(args, env)
+            body += "\n" + fixture
             runner.authorize(args, env)
 
     def test_interactive_receipts_require_both_authors_and_the_current_attempt(self):
