@@ -153,12 +153,12 @@ jobs:
             await verifyRemote(process.env, { verifyWorker: async ({ status, body }) => {
               assert.equal(status, 200);
               assert.equal(body.success, true);
-              const bindings = await verifyPrivate(application, "07719049-e7a1-4300-9cda-212b03105614", body.result);
-              assert.equal(bindings.STAFF_STAGING_SOURCE_SHA?.text, "3428914ad7a2fdcb2f502aeae4663faad19327be");
+              const bindings = await verifyPrivate(application, "fba5cee9-e5e7-4267-af60-d15b1481c8c0", body.result);
+              assert.equal(bindings.STAFF_STAGING_SOURCE_SHA?.text, "bdf42b9d35510a54299f588d9a85cda6f81104dd");
               assert.equal(bindings.DEPLOYMENT_PROFILE?.text, "employee-cash-authenticated-staging");
             } });
             const settings = await read(workerPath(runner) + "/settings");
-            const bindings = await verifyPrivate(runner, "76d0593c-63dd-4198-b972-27a17437b84d", settings);
+            const bindings = await verifyPrivate(runner, "8f52b8b4-3aca-4ec8-9f60-d52b223ecc8a", settings);
             assert.deepEqual(Object.keys(bindings).sort(), ["ACCEPTANCE", "APP_ENV", "DB", "EMPLOYEE_CASH_STAGING", "STAFF_STAGING_D1_ID"]);
             assert.equal(bindings.EMPLOYEE_CASH_STAGING?.service, application);
             assert.equal(bindings.ACCEPTANCE?.workflow_name, runner);
@@ -172,11 +172,11 @@ jobs:
             const schema = await fetch(root + "/d1/database/" + STAGING_D1 + "/query", {
               method: "POST", headers: { ...headers, "Content-Type": "application/json" },
               redirect: "error", signal: AbortSignal.timeout(15000),
-              body: JSON.stringify({ sql: "SELECT COUNT(*) AS count FROM sqlite_master WHERE name IN ('audit_events','operating_locations','employee_reporting_access','daily_employee_reports','daily_report_revisions','daily_employee_reports_revision_snapshot','daily_report_revisions_report_revision_uq')" }),
+              body: JSON.stringify({ sql: "SELECT COUNT(*) AS count FROM sqlite_master WHERE name IN ('audit_events','operating_locations','employee_reporting_access','daily_employee_reports','daily_report_revisions','daily_employee_reports_revision_snapshot','daily_report_revisions_report_revision_uq','subscriptions','entitlement_overrides','plan_entitlements')" }),
             });
             assert.equal(schema.ok, true);
             const payload = await schema.json();
-            assert.equal(payload.result?.[0]?.results?.[0]?.count, 7, "Isolated reporting schema is incomplete");
+            assert.equal(payload.result?.[0]?.results?.[0]?.count, 10, "Isolated reporting schema is incomplete");
           }
           const response = await fetch(root + "/d1/database/" + STAGING_D1 + "/query", {
             method: "POST", headers: { ...headers, "Content-Type": "application/json" },
