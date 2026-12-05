@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/employee-cash-staging-authentication-migration.yml'
       - 'scripts/employee-cash-staging-authentication-apply.mjs'
+      - 'scripts/employee-reporting-staging-schema-apply.mjs'
       - 'cloudflare/staging/employee-cash-authentication.sql'
   workflow_dispatch:
     inputs:
@@ -13,7 +14,7 @@ on:
         required: true
         type: string
       expected_migration_sha256:
-        description: Approved staging authentication SQL SHA-256
+        description: Approved isolated staging SQL SHA-256
         required: true
         type: string
       expected_database_id:
@@ -28,6 +29,7 @@ on:
         options:
           - DO_NOT_RUN
           - APPLY_EMPLOYEE_CASH_STAGING_AUTH
+          - APPLY_EMPLOYEE_REPORTING_STAGING_SCHEMA
       recovery_acceptance:
         description: Accept staging-only Time Travel as the manual recovery method
         type: choice
@@ -58,6 +60,7 @@ jobs:
           package-manager-cache: false
       - run: |
           node --check scripts/employee-cash-staging-authentication-apply.mjs
+          node scripts/employee-reporting-staging-schema-apply.mjs --checksum
           node --test tests/employee-cash.test.mjs tests/employee-cash-protected-staging-preflight.test.mjs
           node scripts/employee-cash-protected-staging-preflight.mjs --offline
 
@@ -70,7 +73,8 @@ jobs:
       github.triggering_actor == 'adinosassist-stack' &&
       github.run_attempt == '1' &&
       inputs.expected_main_sha == github.sha &&
-      inputs.authorization == 'APPLY_EMPLOYEE_CASH_STAGING_AUTH' &&
+      (inputs.authorization == 'APPLY_EMPLOYEE_CASH_STAGING_AUTH' ||
+      inputs.authorization == 'APPLY_EMPLOYEE_REPORTING_STAGING_SCHEMA') &&
       inputs.recovery_acceptance == 'ACCEPT_STAGING_TIME_TRAVEL_RECOVERY'
     environment: employee-self-service-staging-protected
     runs-on: ubuntu-24.04
@@ -98,4 +102,8 @@ jobs:
           STAFF_STAGING_D1_WRITE_TOKEN: ${{ secrets.STAFF_STAGING_D1_WRITE_TOKEN }}
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_MAIN_SHA"
-          node scripts/employee-cash-staging-authentication-apply.mjs
+          if [[ "$MIGRATION_AUTHORIZATION" == APPLY_EMPLOYEE_REPORTING_STAGING_SCHEMA ]]; then
+            node scripts/employee-reporting-staging-schema-apply.mjs
+          else
+            node scripts/employee-cash-staging-authentication-apply.mjs
+          fi
