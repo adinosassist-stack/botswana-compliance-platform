@@ -4,7 +4,7 @@ import entry from "../cloudflare/src/company-logo-browser-staging-entry.js";
 
 import authEntry from "../cloudflare/src/company-logo-browser-staging-auth-entry.js";
 
-const origin = "https://company-logo-staging.thebedesk-test.win";
+const origin = "https://company-logo-staging.thebedesk.com";
 const first = "11111111-1111-4111-8111-111111111111";
 const second = "22222222-2222-4222-8222-222222222222";
 const csrf = "synthetic-csrf-token";
