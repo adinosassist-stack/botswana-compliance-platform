@@ -42,9 +42,9 @@ try{
     await page.waitForSelector('#thebeAiDock',{state:'attached'});
     if(workspace)await page.locator('#thebeAiDockPill').click();
     const dock=page.locator('#thebeAiDock'),input=page.locator('#thebeAiDockInput');
-    const audio=dock.locator('.thebe-ai-conversation-voice'),send=dock.locator('.thebe-ai-send'),plus=dock.locator('.thebe-ai-attach');
+    const audio=dock.locator('.thebe-ai-header-voice'),send=dock.locator('.thebe-ai-send'),plus=dock.locator('.thebe-ai-attach');
     await dock.waitFor({state:'visible'});
-    if(!workspace)assert(await dock.locator('.thebe-ai-quick').isVisible(),'public shortcuts remain available');
+    if(!workspace)assert(await dock.locator('.thebe-ai-quick').isHidden(),'chat home keeps the message lane clear');
     if(workspace){
       const presets=dock.locator('.thebe-ai-quick');
       assert.equal(await presets.isVisible(),false,'workspace dock must not show preset question tiles');
@@ -96,7 +96,7 @@ try{
     await input.fill('');
     assert.equal(await dock.locator('.thebe-ai-audio').count(),0,'duplicate composer microphone removed');assert(await audio.isVisible(),'idle voice is available');assert(await send.isHidden(),'idle send hidden');
     assert.equal(await plus.isVisible(),workspace,'files restricted to workspace');
-    await input.fill('a');assert(await send.isVisible(),'one character offers send');assert(await audio.isHidden());
+    await input.fill('a');assert(await send.isVisible(),'one character offers send');assert(await audio.isVisible(),'voice entry remains available while drafting');
     await input.fill('');assert(await audio.isVisible(),'clearing restores voice');
     await page.evaluate(()=>{window.voiceStarts=[];window.ThebeLiveVoice={status:()=>({state:'idle'}),start:async options=>{window.voiceStarts.push(options)},stop:()=>{}}});
     await audio.click();
@@ -148,7 +148,7 @@ try{
 
       const file={name:'sales.txt',mimeType:'text/plain',buffer:Buffer.from('Sales total: P1200')};
       await dock.locator('input[type=file]').setInputFiles(file);
-      assert(await send.isVisible(),'file-only draft offers send');assert(await audio.isHidden());
+      assert(await send.isVisible(),'file-only draft offers send');assert(await audio.isVisible(),'voice entry remains available while drafting');
       assert(await dock.locator('.thebe-ai-attachments').isVisible());
       await dock.locator('.thebe-ai-attachments button').click();assert(await audio.isVisible(),'removing last file restores audio');
       await dock.locator('input[type=file]').setInputFiles(file);
@@ -207,7 +207,7 @@ try{
       await dock.locator('input[type=file]').setInputFiles(file);
       await page.evaluate(()=>{document.querySelector('#appShell').style.display='none';document.querySelector('#appShell').style.visibility='hidden';document.querySelector('#marketingGate').style.display='block';document.querySelector('#marketingGate').classList.remove('hidden')});
       await page.waitForFunction(()=>!window.ThebeAiDock.state().workspaceVisible);
-      assert(await dock.locator('.thebe-ai-quick').isVisible(),'public shortcuts return after workspace exit');
+      assert(await dock.locator('.thebe-ai-quick').isHidden(),'public chat remains free of preset tiles after workspace exit');
       assert(await dock.locator('.thebe-ai-attachments').isHidden(),'leaving workspace clears files');assert(await plus.isHidden());
       await page.evaluate(()=>{document.querySelector('#appShell').style.display='';document.querySelector('#appShell').style.visibility='visible';document.querySelector('#marketingGate').style.display='none';document.querySelector('#marketingGate').classList.add('hidden')});
       await page.waitForFunction(()=>window.ThebeAiDock.state().workspaceVisible);

@@ -656,3 +656,20 @@ html body #thebeAiDock[data-surface="workspace"] .thebe-ai-compose:focus-within{
 html body #thebeAiDock[data-surface="workspace"] .thebe-ai-compose :is(textarea,input,button):focus-visible{
  outline:2px solid #d4d4d4!important;outline-offset:2px!important;box-shadow:none!important;
 }
+
+/* The composer owns text focus on every viewport; keep button focus independent. */
+html body #thebeAiDock[data-surface] .thebe-ai-compose textarea,
+html body #thebeAiDock[data-surface] .thebe-ai-compose textarea:focus-visible{
+  box-sizing:border-box!important;
+  min-width:0!important;
+  max-width:100%!important;
+  border:0!important;
+  outline:none!important;
+  box-shadow:none!important;
+}
+@media (forced-colors:active){
+  html body #thebeAiDock[data-surface] .thebe-ai-compose:has(textarea:focus-visible){
+    outline:2px solid Highlight!important;
+    outline-offset:2px!important;
+  }
+}

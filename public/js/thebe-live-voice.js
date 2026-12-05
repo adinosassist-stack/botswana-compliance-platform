@@ -588,7 +588,7 @@
   let dock=null,pill=null,pillOpen=null,pillLabel=null,pillSync=()=>{},orb=null,voiceLabel=null,voiceSub=null,transcriptBox=null,responseBox=null,scrollRegion=null,input=null,sendButton=null,attentionButton=null,quick=null,foot=null,mascot=null,missionRail=null,missionLabel=null,missionMeta=null,missionAction=null,contextBar=null,contextLabel=null,modeRail=null,clearButton=null,latestResponseButton=null;
   let audioButton=null,dictationStatus=null,dictationSession=null;
   let conversationVoiceButton=null,attachButton=null,fileInput=null,attachmentTray=null,pendingFiles=[];
-  let conversationHistory=null,immersiveGreeting=null,immersiveMute=null;
+  let conversationHistory=null,immersiveGreeting=null,immersiveMute=null,chatGreeting=null;
   let closeChatNavigation=()=>{};
   let voiceScreen=null,voiceScreenStatus=null,voiceScreenOrb=null,voiceScreenTranscript=null,voiceReturnFocus=null;
   let textBusy=false,savedThreadBusy=false,voiceInput="",voiceOutput="",voicePhase="idle",mascotState="idle",mascotContext="general",mascotFocus="ambient",ownerCommandState=null,persistentObjectiveState=null,collapsed=false,assistantMode="ask",lastAnswer="",lastGoal="",lastAdvisorTrust="neutral",autoFollowResponse=true,responseScrollLock=false,textRunId=0,textAbortController=null;
@@ -703,7 +703,7 @@
     const scrollWidth=scroll?.getBoundingClientRect?.().width||0;
     const orbRect=orbButton?.getBoundingClientRect?.();
     const workspaceSurface=dock.dataset.surface==="workspace";
-    const desktopWorkspaceOrbHealthy=!workspaceSurface||mobileDockMode()||(!orbButton?false:Math.abs((orbRect?.width||0)-82)<=1&&Math.abs((orbRect?.height||0)-82)<=1);
+    const desktopWorkspaceOrbHealthy=(dock.dataset.chatStyle==="light"&&!document.body.classList.contains("thebe-voice-active"))||!workspaceSurface||mobileDockMode()||(!orbButton?false:Math.abs((orbRect?.width||0)-82)<=1&&Math.abs((orbRect?.height||0)-82)<=1);
     const viewportWidth=Math.max(0,Number(global.innerWidth||document.documentElement?.clientWidth||0));
     const structuralWidth=Math.max(220,dockWidth*.72);
     const healthy=
@@ -961,6 +961,7 @@
     textBusy=false;
     voiceInput="";voiceOutput="";lastAnswer="";lastGoal="";lastAdvisorTrust="neutral";
     dock.dataset.conversation="false";
+    dock.dataset.home="true";
     renderVoiceTranscript();
     responseMessage("Ready when you are. Ask about this screen, request a brief, or choose a priority action.");
     if(input)input.value="";
@@ -1229,12 +1230,17 @@
       const profileName=clean(user.firstName||user.displayName||user.name,100);
       const firstName=profileName.includes("@")?"":clean(profileName.split(/\s+/)[0],32);
       immersiveGreeting.textContent=firstName?"Hello "+firstName:"Hello";
+      if(chatGreeting){
+        const day=new Intl.DateTimeFormat(undefined,{weekday:"long"}).format(new Date());
+        chatGreeting.textContent=firstName?"Hello, "+firstName:"Happy "+day;
+      }
     }
     if(voicePhase==="idle"&&dock.dataset.conversation!=="true"){
       if(workspace)setPhase("idle","Talk to Thebe","What would you like to get done?");
       else if(surface==="public")setPhase("idle","Talk to Thebe","Ask about Thebe Desk or tap the particles to sample voice");
     }
     if(input)input.placeholder=(dock?.dataset.expanded==="true"||document.body.classList.contains("thebe-voice-active"))?(mobile?"Ask…":"Ask anything…"):workspace?modeCopy[assistantMode].placeholder:"Ask about Thebe Desk…";
+    if(input&&dock.dataset.chatStyle==="light"&&!document.body.classList.contains("thebe-voice-active"))input.placeholder="Work with Thebe";
     const planMode=modeRail?.querySelector('[data-thebe-mode="goal_plan"]');
     if(planMode)planMode.hidden=!workspace||!["owner","manager"].includes(commandCentreRole());
     syncContextBar();
@@ -1392,7 +1398,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(stopSession)global.ThebeLiveVoice?.stop?.();
     if(voiceScreen?.open)voiceScreen.close();
     document.body.classList.remove("thebe-voice-active");
-    if(input)input.placeholder=dock?.dataset.expanded==="true"?"Ask anything…":shellVisible()?modeCopy[assistantMode].placeholder:"Ask about Thebe Desk…";
+    if(input)input.placeholder=dock?.dataset.chatStyle==="light"?"Work with Thebe":dock?.dataset.expanded==="true"?"Ask anything…":shellVisible()?modeCopy[assistantMode].placeholder:"Ask about Thebe Desk…";
     if(immersiveMute){
       immersiveMute.setAttribute("aria-pressed","false");
       immersiveMute.setAttribute("aria-label","Mute microphone");
@@ -1441,6 +1447,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(last?.role===role&&last.content===content)return;
     voiceCompletedTurns.push({role,content});
     if(dock)dock.dataset.conversation="true";
+      dock.dataset.home="false";
     if(voiceCompletedTurns.length>VOICE_TURN_LIMIT)voiceCompletedTurns.splice(0,voiceCompletedTurns.length-VOICE_TURN_LIMIT);
     syncVoiceChatActivity();
   }
@@ -1472,6 +1479,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(!user&&!assistant){transcriptBox.hidden=true;return}
     if(dock){
       dock.dataset.conversation="true";
+      dock.dataset.home="false";
       syncWorkspaceVisualInvariants();
     }
     transcriptBox.hidden=false;
@@ -1614,6 +1622,8 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     sendButton.disabled=textBusy||!draft||savedThreadBusy;
     if(input)input.readOnly=savedThreadBusy;
     if(audioButton)audioButton.disabled=textBusy||savedThreadBusy;
+    const headerVoice=dock?.querySelector(".thebe-ai-header-voice");
+    if(headerVoice)headerVoice.disabled=textBusy||savedThreadBusy;
     sendButton.setAttribute("aria-disabled",String(sendButton.disabled));
     if(conversationVoiceButton){conversationVoiceButton.hidden=draft||textBusy;conversationVoiceButton.disabled=textBusy||savedThreadBusy}
     if(attachButton){attachButton.hidden=!shellVisible();attachButton.disabled=textBusy||savedThreadBusy}
@@ -1691,6 +1701,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(state==="thinking")setMascotState("thinking");
     else if(state==="error")setMascotState("error");
     if(!responseBox)return;
+    responseBox.dataset.idle=String(state==="ready"&&message==="Ready when you are. Ask about this screen, request a brief, or choose a priority action.");
     responseBox.dataset.state=state;
     responseBox.setAttribute("aria-busy",String(state==="thinking"));
     if(state!=="ready")lastAnswer="";
@@ -2049,6 +2060,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       restoreSavedAdvisorContext(data.items);
       openedSavedThread=id;
       dock.dataset.conversation="true";
+      dock.dataset.home="false";
       status.textContent="Saved chat opened. Stored text only; original research source links are not restored.";
     }));
     function change(method){
@@ -2146,6 +2158,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     const priorTurns=advisorPriorTurns();
     if(mode==="ask")mode=chooseAutomaticAiRoute(q,{enabled:automaticAiAvailable(),researchEnabled:webResearchAvailable(),hasContext:!!(files.length||pendingFiles.length||priorTurns.length||lastAnswer||conversationHistory?.children.length)});
     dock.dataset.conversation="true";
+      dock.dataset.home="false";
     archiveCurrentAnswer();
     appendConversationTurn("user",q);
     syncWorkspaceVisualInvariants();
@@ -2300,7 +2313,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(!document.getElementById("thebeAuraImmersiveStyle")){
       const sheet=document.createElement("link");
       sheet.id="thebeAuraImmersiveStyle";sheet.rel="stylesheet";
-      sheet.href="/assets/thebe-ai-immersive-v1.css?v=20261124-aura-refinement-01";
+      sheet.href="/assets/thebe-ai-immersive-v1.css?v=20261205-chat-home-01";
       document.head.append(sheet);
     }
     const storedCollapse=safeSessionGet(STORE_KEY);
@@ -2311,6 +2324,8 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     dock.id="thebeAiDock";
     dock.setAttribute("aria-label","Thebe AI assistant");
     dock.dataset.conversation="false";
+    dock.dataset.chatStyle="light";
+    dock.dataset.home="true";
     dock.hidden=true;
 
     const head=el("div","thebe-ai-dock-head");
@@ -2558,6 +2573,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     findPanel.append(findInputRow,findStatus);
     const findActions=el("div","thebe-ai-find-actions");
     findWrap.append(findPanel);
+    let shortcutMore=null;
     const navigation=el("aside","thebe-ai-chat-navigation");
     navigation.id="thebeAiChatNavigation";navigation.hidden=true;
     navigation.setAttribute("role","dialog");navigation.setAttribute("aria-modal","true");
@@ -2565,6 +2581,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     const menuButton=el("button","thebe-ai-icon-btn thebe-ai-chat-menu");
     menuButton.type="button";menuButton.setAttribute("aria-label","Open chat menu");
     menuButton.setAttribute("aria-controls",navigation.id);menuButton.setAttribute("aria-expanded","false");
+    let navigationReturnFocus=menuButton;
     appendControlIcon(menuButton,["M4 6h16M4 12h16M4 18h10"]);
     const menuClose=el("button","thebe-ai-navigation-close","Close chat menu");
     menuClose.type="button";
@@ -2576,12 +2593,15 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       const wasOpen=!navigation.hidden;
       navigation.hidden=true;menuBackdrop.hidden=true;
       menuButton.setAttribute("aria-expanded","false");
-      if(wasOpen&&restoreFocus)menuButton.focus({preventScroll:true});
+      shortcutMore?.setAttribute("aria-expanded","false");
+      if(wasOpen&&restoreFocus)navigationReturnFocus?.focus({preventScroll:true});
     };
     menuButton.addEventListener("click",()=>{
       if(!navigation.hidden){closeChatNavigation(true);return}
+      navigationReturnFocus=document.activeElement;
       navigation.hidden=false;menuBackdrop.hidden=false;
       menuButton.setAttribute("aria-expanded","true");
+      shortcutMore?.setAttribute("aria-expanded","true");
       menuClose.focus({preventScroll:true});
     });
     menuClose.addEventListener("click",()=>closeChatNavigation(true));
@@ -2612,12 +2632,15 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     researchButton.hidden=!webResearchAvailable();
     researchButton.addEventListener("click",()=>{
       if(!webResearchAvailable()||textBusy||savedThreadBusy||pendingFiles.length)return;
+      closeChatNavigation();
       const q=input?.value.trim();
-      if(!q){input?.focus();return;}
+      input?.focus({preventScroll:true});
+      if(!q)return;
       input.value="";syncComposerHeight();syncComposerState();
       void ask("web_research",q);
     });
-    findActions.append(researchButton);
+    researchButton.append(document.createTextNode("Search the web"));
+    navigation.append(researchButton);
     head.prepend(findActions);
     let findIndex=-1,findTargets=[],findHighlighted=null;
     // Keep the selected match visible without replacing text or injecting HTML.
@@ -2696,7 +2719,10 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     findPrevious.addEventListener("click",()=>navigateFind(-1));
     findNext.addEventListener("click",()=>navigateFind(1));
     findClose.addEventListener("click",closeFind);
-    scroll.append(contextBar,modeRail,voiceCard,quick,findWrap,conversationHistory,voiceChatActivity,responseBox);
+    const chatWelcome=el("div","thebe-ai-chat-welcome");
+    chatGreeting=el("p","thebe-ai-chat-greeting","Hello");
+    chatWelcome.append(chatGreeting,el("h2","thebe-ai-chat-question","What’s the plan today?"));
+    scroll.append(chatWelcome,contextBar,modeRail,voiceCard,quick,findWrap,conversationHistory,voiceChatActivity,responseBox);
 
     latestResponseButton=el("button","thebe-ai-latest-response","Latest response ↓");
     latestResponseButton.type="button";
@@ -2747,11 +2773,22 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     const composeHint=el("div","thebe-ai-compose-hint","Enter to send · Shift+Enter for a new line · Alt+T opens Thebe");
     composeBody.append(input,composeHint);
     sendButton=el("button","thebe-ai-send","↑");sendButton.type="submit";sendButton.setAttribute("aria-label","Send to Thebe");sendButton.title="Send to Thebe";
+    const headerVoice=el("button","thebe-ai-icon-btn thebe-ai-header-voice");
+    headerVoice.type="button";headerVoice.setAttribute("aria-label","Open Thebe voice");
+    headerVoice.title="Talk to Thebe";
+    appendControlIcon(headerVoice,["M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"]);
+    headerVoice.addEventListener("click",()=>{
+      if(textBusy||savedThreadBusy)return;
+      dock.dataset.home="false";
+      orbButton.click();
+    });
+    headActions.prepend(headerVoice);
+    dock.dataset.dictationSupported=String(!!(global.SpeechRecognition||global.webkitSpeechRecognition));
     compose.append(attachButton,fileInput,composeBody,audioButton,conversationVoiceButton,sendButton);
     compose.addEventListener("submit",event=>{event.preventDefault();const value=input.value,files=[...pendingFiles];if(textBusy||savedThreadBusy||(!clean(value,MAX_QUESTION).length&&!files.length))return;stopDictation();input.value="";syncComposerHeight();syncComposerState();void ask(assistantMode,value,files)});
     input.addEventListener("input",()=>{if(dictationSession)stopDictation();syncComposerHeight();syncComposerState()});
     input.setAttribute("enterkeyhint",mobileDockMode()?"enter":"send");
-    input.addEventListener("focus",()=>setMascotFocus("compose"));
+    input.addEventListener("focus",()=>{dock.dataset.home="false";setMascotFocus("compose")});
     input.addEventListener("blur",()=>setMascotFocus("ambient"));
     // Desktop Enter sends; mobile virtual keyboards keep Enter for multiline drafting.
     input.addEventListener("keydown",event=>{
@@ -2763,7 +2800,47 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     syncComposerState();
 
     foot=el("div","thebe-ai-foot","Thebe can analyse, brief and prepare next steps. Governed actions remain behind the existing approval controls.");
-    dock.append(head,menuBackdrop,navigation,scroll,latestResponseButton,attachmentTray,dictationStatus,compose,foot);
+    const shortcuts=el("nav","thebe-ai-shortcuts");
+    shortcuts.setAttribute("aria-label","Thebe navigation");
+    const home=el("button","thebe-ai-shortcut");home.type="button";home.dataset.destination="home";
+    home.setAttribute("aria-label","Home");
+    appendControlIcon(home,["M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"]);
+    home.append(el("span","","Home"));
+    const ai=el("button","thebe-ai-shortcut");ai.type="button";ai.dataset.destination="ai";
+    ai.setAttribute("aria-label","Thebe AI");
+    appendControlIcon(ai,["M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"]);
+    ai.append(el("span","","Thebe AI"));
+    shortcutMore=el("button","thebe-ai-shortcut");shortcutMore.type="button";
+    shortcutMore.setAttribute("aria-label","More");shortcutMore.setAttribute("aria-controls",navigation.id);
+    shortcutMore.setAttribute("aria-expanded","false");
+    appendControlIcon(shortcutMore,["M9 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM21 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM21 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"]);
+    shortcutMore.append(el("span","","More"));
+    const syncShortcuts=()=>{
+      home.setAttribute("aria-pressed",String(dock.dataset.home==="true"));
+      ai.setAttribute("aria-pressed",String(dock.dataset.home!=="true"));
+    };
+    new MutationObserver(syncShortcuts).observe(dock,{attributes:true,attributeFilter:["data-home"]});
+    syncShortcuts();
+    home.addEventListener("click",()=>{closeChatNavigation();closeVoiceScreen(true);dock.dataset.home="true";home.focus({preventScroll:true})});
+    ai.addEventListener("click",()=>{closeChatNavigation();closeVoiceScreen(true);dock.dataset.home="false";input.focus({preventScroll:true})});
+    shortcutMore.addEventListener("click",()=>menuButton.click());
+    const addFiles=el("button","thebe-ai-tools-files","Add files");addFiles.type="button";
+    addFiles.addEventListener("click",()=>{closeChatNavigation();attachButton.click()});
+    const workspaceLink=el("button","thebe-ai-tools-workspace","Business workspace");workspaceLink.type="button";
+    workspaceLink.addEventListener("click",()=>{
+      closeChatNavigation();closeVoiceScreen(true);
+      if(shellVisible()){setExpanded(false);setCollapsed(true)}
+      else global.location.assign("/auth/?mode=login&next=%2Fapp%2F");
+    });
+    const syncTools=()=>{
+      addFiles.hidden=!shellVisible();addFiles.disabled=textBusy||savedThreadBusy;
+      workspaceLink.textContent=shellVisible()?"Business workspace":"Sign in to workspace";
+    };
+    navigation.append(addFiles,workspaceLink);
+    // Sync availability immediately before either entry point opens the same menu.
+    menuButton.addEventListener("click",syncTools);syncTools();
+    shortcuts.append(home,ai,shortcutMore);
+    dock.append(head,menuBackdrop,navigation,scroll,latestResponseButton,attachmentTray,dictationStatus,compose,shortcuts,foot);
 
     // #2813: the compact launcher is a group of independent, accessible controls.
     // Keep the grab handle separate from both chat and microphone actions.

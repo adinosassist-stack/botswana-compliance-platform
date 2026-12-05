@@ -71,10 +71,11 @@ try {
       spheres:dock.querySelectorAll('.thebe-aura-sphere').length
     };
   });
-  assert.equal(await page.locator('#thebeAiDock').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(32, 33, 36)','Aura uses the approved charcoal surface');
+  assert.equal(await page.locator('#thebeAiDock').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(248, 248, 248)','chat uses the reference light surface');
   assert.equal(await page.locator('.thebe-ai-expand').isVisible(),false,'redundant restore control is hidden');
   assert.equal(await page.locator('.thebe-ai-minimize svg').count(),1,'close is an encoding-independent icon');
-  assert(initial.orb>=160,'fullscreen shows the large orb instead of compact pill');
+  assert.equal(initial.orb,0,'chat home leaves the blue orb to live voice');
+  assert(await page.getByRole('button',{name:'Open Thebe voice',exact:true}).isVisible(),'header offers voice');
   assert.equal(initial.greeting,'Hello Tester');
   assert.equal(initial.ribbons,0,'the approved orb has no dominant ribbon');
   assert.equal(initial.spheres,1,'one clean blue sphere is mounted');
@@ -87,9 +88,10 @@ try {
   assert(await navigation.isHidden(),'closing chat navigation restores the fullscreen welcome');
   await page.locator('.thebe-ai-dock-scroll').focus();
   await capture('welcome-390');
-  const voiceButton=page.getByRole('button',{name:'Start voice conversation with Thebe'});
+  const voiceButton=page.getByRole('button',{name:'Open Thebe voice',exact:true});
   await voiceButton.click();
   await page.locator('body.thebe-voice-active').waitFor();
+  assert(await page.locator('.thebe-ai-orb-button').evaluate(el=>el.getBoundingClientRect().width>=160),'voice restores the large blue orb');
   await page.locator('#thebeVoiceScreen').waitFor({state:'hidden'});
   const mute=page.getByRole('button',{name:'Mute microphone',exact:true});
   assert.equal(await mute.locator('svg').count(),1,'mute uses a compact icon');

@@ -35,7 +35,7 @@ try{
  await page.locator('#thebeAiDockPill').click();
  await page.waitForSelector('#thebeAiDock');
 
-  assert(await page.locator('#thebeAiDock .thebe-ai-conversation-voice').isVisible(),'empty composer offers voice');
+  assert(await page.locator('#thebeAiDock .thebe-ai-header-voice').isVisible(),'empty composer offers voice');
   assert(await page.locator('#thebeAiDock .thebe-ai-send').isHidden(),'empty composer hides send');
   await page.locator('#thebeAiDockInput').fill('Review this workspace');
   const desktop=await page.evaluate(()=>{
@@ -78,25 +78,22 @@ try{
     };
   });
 
-  assert.equal(desktop.dockBackground,'rgb(25, 25, 25)','workspace uses the user-selected charcoal surface');
-  assert.equal(desktop.dockColor,'rgb(244, 244, 244)','workspace text contrasts with the charcoal surface');
+  assert.equal(desktop.dockBackground,'rgb(248, 248, 248)','workspace uses the reference light surface');
+  assert.equal(desktop.dockColor,'rgb(24, 24, 24)','workspace text contrasts with the light surface');
   for(const item of desktop.hiddenChrome)assert(!item.present||item.display==='none',`${item.selector} must stay visually removed in V292`);
   assert.equal(desktop.quickTotal,0,'workspace does not render preset questions');
   assert.equal(desktop.quickVisible,0,'workspace dock hides preset question shortcuts');
   assert.equal(desktop.quickRadius,null,'hidden shortcuts have no visible pill geometry');
-  assert.ok(['rgb(36, 36, 36)','rgb(37, 37, 37)','rgb(53, 53, 53)'].includes(desktop.composeBackground),'composer retains charcoal contrast, including its keyboard surface cue');
+  assert.equal(desktop.composeBackground,'rgb(255, 255, 255)','reference white composer contrasts with light canvas');
   assert.deepEqual(await page.locator('.thebe-ai-compose').evaluate(el=>{const s=getComputedStyle(el);return {border:parseFloat(s.borderWidth),outline:s.outlineStyle}}),{border:0,outline:'none'},'composer boundary remains invisible');
-  assert.equal(desktop.composeRadius,'24px','composer keeps GPT-style rounded geometry');
-  assert.equal(desktop.composeShadow,'none','composer stays visually flat');
+  assert.equal(desktop.composeRadius,'30px','composer follows the reference rounded geometry');
+  assert(!desktop.composeShadow.includes('rgb(11, 102, 214)'), 'composer has no blue glow');
   assert(Math.round(desktop.sendWidth)>=44,'send control provides a 44px horizontal target');
   assert(Math.round(desktop.sendHeight)>=44,'send control provides a 44px vertical target');
   assert.equal(desktop.sendRadius,'50%','send control remains a simple circular action');
-  assert.equal(Math.round(desktop.orbWidth),68,'voice recovery target remains 68px');
-  assert.equal(Math.round(desktop.orbHeight),68,'voice recovery target remains 68px vertically');
-  assert(desktop.coreWidth>=18&&desktop.coreWidth<=24,`voice visual core stays intentionally small: ${desktop.coreWidth}px`);
-  assert(desktop.coreHeight>=18&&desktop.coreHeight<=24,`voice visual core stays intentionally small vertically: ${desktop.coreHeight}px`);
-  assert(desktop.coreWidth<desktop.orbWidth*.4&&desktop.coreHeight<desktop.orbHeight*.4,'voice visual remains much smaller than its recovery target');
-  assert.equal(desktop.particleAfterDisplay,'none','decorative secondary voice ring stays removed');
+  assert.equal(desktop.orbWidth,0,'chat home reserves the orb for live voice');
+  const voiceTarget=await page.getByRole('button',{name:'Open Thebe voice',exact:true}).boundingBox();
+  assert(voiceTarget.width>=44&&voiceTarget.height>=44,'header voice remains a usable target');
 
   await page.getByRole('button',{name:'Expand Thebe panel',exact:true}).click();
   const expanded=await page.evaluate(()=>{
@@ -131,8 +128,8 @@ try{
       hiddenChrome:['.thebe-ai-presence','.thebe-ai-context-bar','.thebe-ai-mode-rail','.thebe-ai-foot','.thebe-ai-response-title'].every(selector=>{const element=dock.querySelector(selector);return !element||getComputedStyle(element).display==='none';})
     };
   });
-  assert.equal(mobile.dockBackground,'rgb(25, 25, 25)','mobile retains the charcoal workspace surface');
-  assert.ok(['rgb(36, 36, 36)','rgb(37, 37, 37)','rgb(53, 53, 53)'].includes(mobile.composeBackground),'mobile keeps the same charcoal composer hierarchy and keyboard cue');
+  assert.equal(mobile.dockBackground,'rgb(248, 248, 248)','mobile retains the reference light surface');
+  assert.equal(mobile.composeBackground,'rgb(255, 255, 255)','mobile keeps the reference white composer');
   assert(mobile.sendWidth>0&&mobile.sendHeight>0,'mobile retains a visible compact send action');
   assert(mobile.hiddenChrome,'mobile also keeps legacy dock chrome hidden');
   assert.deepEqual(errors,[],'V292 visual contract produces no browser errors');
