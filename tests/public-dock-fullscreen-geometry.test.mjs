@@ -3,7 +3,7 @@ import {readFileSync} from "node:fs";
 import vm from "node:vm";
 
 const source=readFileSync("public/js/market-thebe-gemini-narrow-v274.js","utf8");
-function exercise(expanded){
+function exercise(expanded,width=1440,keyboard=false){
   const pending=[];
   function style(){
     const map=new Map();
@@ -15,11 +15,11 @@ function exercise(expanded){
       removeProperty:key=>map.delete(key)
     };
   }
-  const dock={id:"thebeAiDock",hidden:false,dataset:{surface:"public",expanded:String(expanded)},style:style(),getAttribute:()=>null};
+  const dock={id:"thebeAiDock",hidden:false,dataset:{surface:"public",expanded:String(expanded),keyboard:String(keyboard)},style:style(),getAttribute:()=>null};
   const gate={style:style()};
   const body={classList:{contains:key=>key==="thebe-ai-expanded"&&expanded}};
   const document={body,documentElement:body,readyState:"complete",getElementById:id=>id==="thebeAiDock"?dock:id==="marketingGate"?gate:null};
-  const window={innerWidth:1440,addEventListener:()=>{}};
+  const window={innerWidth:width,addEventListener:()=>{}};
   const ctx={window,document,getComputedStyle:()=>({display:"flex",visibility:"visible",contentVisibility:"visible"}),requestAnimationFrame:cb=>{pending.push(cb);return pending.length}};
   vm.runInNewContext(source,ctx,{filename:"market-thebe-gemini-narrow-v274.js"});
   assert.equal(pending.length,1);
@@ -38,4 +38,13 @@ const compact=exercise(false);
 assert.equal(compact.get(compact.dock,"width"),"403px");
 assert.equal(compact.get(compact.dock,"right"),"16px");
 assert.equal(compact.get(compact.gate,"padding-right"),"435px");
-console.log("public fullscreen and compact Dock geometry passed");
+
+for(const width of [320,390,768,1024]){
+ const mobile=exercise(true,width);
+ assert.equal(mobile.get(mobile.dock,"width"),"100vw");
+ assert.equal(mobile.get(mobile.dock,"height"),"100dvh");
+ assert.equal(mobile.get(mobile.dock,"border-radius"),"0px");
+}
+const keyboard=exercise(true,390,true);
+assert.equal(keyboard.get(keyboard.dock,"height"),"var(--thebe-visible-height,100dvh)");
+console.log("public fullscreen, compact and keyboard Dock geometry passed");

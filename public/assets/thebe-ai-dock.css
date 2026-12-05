@@ -2364,3 +2364,21 @@ html body.thebe-voice-active #thebeAiDock .thebe-ai-find-actions .thebe-ai-web-s
 #thebeAiDock .thebe-ai-suggestions .thebe-ai-action b{font-size:13px}
 #thebeAiDock .thebe-ai-suggestions .thebe-ai-action span{font-size:12px;color:#c0c8d3}
 #thebeAiDock :is(.thebe-ai-run-summary,.thebe-ai-suggestions)>summary:focus-visible{outline:2px solid #ddd;outline-offset:-2px}
+
+/* Shared chat navigation keeps conversation management out of the message lane. */
+html body #thebeAiDock .thebe-ai-chat-navigation{position:absolute;inset:0 auto 0 0;z-index:31;box-sizing:border-box;width:min(300px,calc(100% - 16px));padding:12px;display:flex;flex-direction:column;gap:8px;overflow:auto;overscroll-behavior:contain;background:#202124;color:#e5e7eb;box-shadow:4px 0 16px #0004;border:0;border-radius:0}
+html body #thebeAiDock .thebe-ai-navigation-backdrop{position:absolute;inset:0;z-index:30;width:100%;height:100%;padding:0;border:0;border-radius:0;background:#0006;cursor:default}
+html body #thebeAiDock :is(.thebe-ai-chat-navigation,.thebe-ai-navigation-backdrop)[hidden]{display:none!important}
+html body #thebeAiDock .thebe-ai-chat-navigation :is(button,input,select,summary){box-sizing:border-box;min-height:44px;max-width:100%;font:inherit;font-size:14px;color:inherit}
+html body #thebeAiDock .thebe-ai-chat-navigation button{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:0;border-radius:8px;background:transparent;text-align:left;cursor:pointer}
+html body #thebeAiDock .thebe-ai-chat-navigation button:hover{background:#35373b}
+html body #thebeAiDock .thebe-ai-chat-navigation :is(button,input,select,summary):focus-visible{outline:2px solid #ddd;outline-offset:-2px}
+html body #thebeAiDock .thebe-ai-chat-navigation .thebe-ai-find-toggle{width:100%;height:auto;max-width:none;justify-content:flex-start}
+html body #thebeAiDock .thebe-ai-chat-navigation svg{width:20px;height:20px;flex:none}
+html body #thebeAiDock .thebe-ai-saved-threads{min-width:0}
+html body #thebeAiDock .thebe-ai-saved-threads[hidden]{display:none!important}
+html body #thebeAiDock .thebe-ai-saved-threads summary{padding:12px;cursor:pointer}
+html body #thebeAiDock .thebe-ai-saved-threads :is(input,select){display:block;width:100%;margin:8px 0;padding:8px;background:#292a2d;border:1px solid #555;border-radius:6px}
+html body #thebeAiDock .thebe-ai-saved-threads option{padding:8px;white-space:normal;overflow-wrap:anywhere}
+html body #thebeAiDock .thebe-ai-saved-threads [role="status"]{font-size:12px;overflow-wrap:anywhere}
+@media(max-width:767px){html body #thebeAiDock .thebe-ai-chat-navigation{padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom))}}

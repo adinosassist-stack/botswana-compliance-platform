@@ -589,6 +589,7 @@
   let audioButton=null,dictationStatus=null,dictationSession=null;
   let conversationVoiceButton=null,attachButton=null,fileInput=null,attachmentTray=null,pendingFiles=[];
   let conversationHistory=null,immersiveGreeting=null,immersiveMute=null;
+  let closeChatNavigation=()=>{};
   let voiceScreen=null,voiceScreenStatus=null,voiceScreenOrb=null,voiceScreenTranscript=null,voiceReturnFocus=null;
   let textBusy=false,savedThreadBusy=false,voiceInput="",voiceOutput="",voicePhase="idle",mascotState="idle",mascotContext="general",mascotFocus="ambient",ownerCommandState=null,persistentObjectiveState=null,collapsed=false,assistantMode="ask",lastAnswer="",lastGoal="",lastAdvisorTrust="neutral",autoFollowResponse=true,responseScrollLock=false,textRunId=0,textAbortController=null;
 
@@ -945,6 +946,7 @@
     lastAnswer="";
   }
   function clearConversation(){
+    closeChatNavigation();
     stopDictation();
     stopReadAloud();
     if(!dock)return;
@@ -1184,6 +1186,7 @@
     }
     lastDockMobileMode=mobile;
     const surface=surfaceMode(),visible=surface!=="hidden",workspace=surface==="workspace",yielded=dockShouldYield(),isCollapsed=effectiveCollapsed();
+    if(!visible||isCollapsed)closeChatNavigation();
     dock.hidden=!visible||isCollapsed;
     dock.style.setProperty("display",visible&&!isCollapsed?"flex":"none","important");
     pillOpen?.setAttribute("aria-expanded",String(visible&&!isCollapsed));
@@ -1324,6 +1327,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     document.head.append(style);
   }
   function openVoiceScreen(){
+    closeChatNavigation();
     stopDictation();
     stopReadAloud();
     mountFloatingVoiceStyles();
@@ -1963,6 +1967,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     search.setAttribute("aria-label","Search saved chat titles");
     const list=el("select");
     list.setAttribute("aria-label","Saved chat");
+    list.size=6;
     const title=el("input");
     title.setAttribute("aria-label","New chat title");
     title.maxLength=120;
@@ -2552,8 +2557,54 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     findInputRow.append(findInput,findPrevious,findNext,findClose);
     findPanel.append(findInputRow,findStatus);
     const findActions=el("div","thebe-ai-find-actions");
-    findActions.append(findToggle);
-    findWrap.append(findPanel,mountSavedThreads());
+    findWrap.append(findPanel);
+    const navigation=el("aside","thebe-ai-chat-navigation");
+    navigation.id="thebeAiChatNavigation";navigation.hidden=true;
+    navigation.setAttribute("role","dialog");navigation.setAttribute("aria-modal","true");
+    navigation.setAttribute("aria-label","Chat navigation");
+    const menuButton=el("button","thebe-ai-icon-btn thebe-ai-chat-menu");
+    menuButton.type="button";menuButton.setAttribute("aria-label","Open chat menu");
+    menuButton.setAttribute("aria-controls",navigation.id);menuButton.setAttribute("aria-expanded","false");
+    appendControlIcon(menuButton,["M4 6h16M4 12h16M4 18h10"]);
+    const menuClose=el("button","thebe-ai-navigation-close","Close chat menu");
+    menuClose.type="button";
+    const newChat=el("button","thebe-ai-new-chat","New chat");newChat.type="button";
+    const menuBackdrop=el("button","thebe-ai-navigation-backdrop");
+    menuBackdrop.type="button";menuBackdrop.tabIndex=-1;menuBackdrop.hidden=true;
+    menuBackdrop.setAttribute("aria-label","Dismiss chat menu");
+    closeChatNavigation=(restoreFocus=false)=>{
+      const wasOpen=!navigation.hidden;
+      navigation.hidden=true;menuBackdrop.hidden=true;
+      menuButton.setAttribute("aria-expanded","false");
+      if(wasOpen&&restoreFocus)menuButton.focus({preventScroll:true});
+    };
+    menuButton.addEventListener("click",()=>{
+      if(!navigation.hidden){closeChatNavigation(true);return}
+      navigation.hidden=false;menuBackdrop.hidden=false;
+      menuButton.setAttribute("aria-expanded","true");
+      menuClose.focus({preventScroll:true});
+    });
+    menuClose.addEventListener("click",()=>closeChatNavigation(true));
+    menuBackdrop.addEventListener("click",()=>closeChatNavigation(true));
+    dock.addEventListener("keydown",event=>{
+      if(event.key==="Tab"&&!navigation.hidden){
+        const controls=[...navigation.querySelectorAll("button,input,select,summary")].filter(node=>!node.disabled&&node.getClientRects().length);
+        const first=controls[0],last=controls.at(-1);
+        if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus()}
+        else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus()}
+      }
+      if(event.key==="Escape"&&!navigation.hidden){
+        event.preventDefault();event.stopPropagation();closeChatNavigation(true);
+      }
+    });
+    newChat.addEventListener("click",()=>{
+      if(savedThreadBusy)return;
+      if((input?.value.trim()||pendingFiles.length)&&!global.confirm("Discard the unsent draft and attachments?"))return;
+      closeVoiceScreen(true);clearConversation();input?.focus({preventScroll:true});
+    });
+    findToggle.append(document.createTextNode("Find in chat"));
+    navigation.append(menuClose,newChat,findToggle,mountSavedThreads());
+    findActions.append(menuButton);
     const researchButton=el("button","thebe-ai-web-search thebe-ai-open-full");
     researchButton.setAttribute("aria-label","Search the web");
     appendControlIcon(researchButton,["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM2 12h20M12 2a16 16 0 0 1 0 20 16 16 0 0 1 0-20Z"]);
@@ -2617,7 +2668,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       findInput.value="";findTargets=[];findIndex=-1;
       findPrevious.disabled=findNext.disabled=true;
       findStatus.textContent="Enter a word to search this chat";
-      findToggle.focus({preventScroll:true});
+      menuButton.focus({preventScroll:true});
     };
     resetConversationFind=()=>{
       clearFindHighlight();
@@ -2628,6 +2679,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     };
     findToggle.addEventListener("click",()=>{
       if(!findPanel.hidden){closeFind();return}
+      closeChatNavigation();
       findPanel.hidden=false;findToggle.setAttribute("aria-expanded","true");
       syncConversationFind();findInput.focus({preventScroll:true});
     });
@@ -2711,7 +2763,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     syncComposerState();
 
     foot=el("div","thebe-ai-foot","Thebe can analyse, brief and prepare next steps. Governed actions remain behind the existing approval controls.");
-    dock.append(head,scroll,latestResponseButton,attachmentTray,dictationStatus,compose,foot);
+    dock.append(head,menuBackdrop,navigation,scroll,latestResponseButton,attachmentTray,dictationStatus,compose,foot);
 
     // #2813: the compact launcher is a group of independent, accessible controls.
     // Keep the grab handle separate from both chat and microphone actions.
@@ -2904,7 +2956,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     input?.addEventListener("blur",syncKeyboard,{passive:true});
     syncKeyboard();
     dock.addEventListener("keydown",event=>{
-      if(event.key!=="Escape")return;
+      if(event.key!=="Escape"||event.defaultPrevented)return;
       event.preventDefault();
       if(dock.dataset.expanded==="true"){
         dock.dataset.expanded="false";
