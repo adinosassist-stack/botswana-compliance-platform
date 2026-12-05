@@ -20,6 +20,12 @@ function deny(status = 404) {
   return new Response(null, { status, headers: { "cache-control": "no-store" } });
 }
 
+function activeTestWindow(env) {
+  const expires = Date.parse(env.LOGO_BROWSER_STAGING_EXPIRES_AT ?? "");
+  const remaining = expires - Date.now();
+  return remaining > 0 && remaining <= 15 * 60 * 1000;
+}
+
 function authorizedTenants(env) {
   const ids = (env.LOGO_BROWSER_STAGING_TENANTS ?? "").split(",");
   return ids.length === 2 && new Set(ids).size === 2 &&
@@ -125,7 +131,7 @@ export default {
     const tenants = authorizedTenants(env);
     if (url.origin !== stagingOrigin || env.APP_ENV !== "staging" ||
         env.LOGO_STAGING_D1_ID !== database || env.LOGO_STAGING_BUCKET !== bucket ||
-        env.THEBE_COMPANY_LOGO_ENABLED !== "true" || !tenants ||
+        env.THEBE_COMPANY_LOGO_ENABLED !== "true" || !activeTestWindow(env) || !tenants ||
         !env.STAGING_AUTH || !env.ASSETS || !env.DB || !env.COMPANY_LOGOS ||
         !env.PUBLIC_RATE_LIMITER) return deny();
 
