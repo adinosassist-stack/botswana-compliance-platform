@@ -16,7 +16,9 @@ assert.match(js,/viewportWidth>=1200[\s\S]*?if\(expanded\)[\s\S]*?width:560[\s\S
 assert.match(js,/viewportWidth>=1024[\s\S]*?if\(expanded\)[\s\S]*?width:460[\s\S]*?maxWidth:460/,'runtime medium desktop must preserve the 460px expanded width');
 assert.match(js,/dock\.dataset\.expanded==="true"\|\|document\.body\?\.classList\.contains\("thebe-ai-expanded"\)/,'runtime must read the same expanded state used by the dock control');
 assert.match(js,/geometry\(window\.innerWidth,expanded\)/,'runtime geometry must receive expanded state instead of reapplying compact width');
-assert.match(js,/attributeFilter:\["hidden","aria-hidden","data-surface","data-expanded","class","style"\]/,'runtime observer must react directly to data-expanded changes');
+const observedAttributes=js.match(/attributeFilter:\s*\[([^\]]*)\]/)?.[1];
+assert.match(observedAttributes??'',/"data-expanded"/,'runtime observer must react directly to data-expanded changes');
+assert.match(observedAttributes??'',/"data-keyboard"/,'runtime observer must react to keyboard changes');
 assert.doesNotMatch(js,/const size=geometry\(window\.innerWidth\);/,'runtime must never ignore expanded state');
 
 console.log('PUBLIC_DOCK_WIDTH_CONTRACT_PASS: CSS and runtime agree on compact mode, 560px wide expansion, 460px medium expansion, reserved lane and mobile containment');

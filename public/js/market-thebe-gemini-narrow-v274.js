@@ -88,7 +88,7 @@
 
     const expanded=dock.dataset.expanded==="true"||document.body?.classList.contains("thebe-ai-expanded");
     const size=geometry(window.innerWidth,expanded);
-    if(dock.dataset.surface!=="public"||!size){
+    if(dock.dataset.surface!=="public"||(!size&&!expanded)){
       releaseDesktopGeometry(dock,gate);
       return true;
     }
@@ -107,9 +107,10 @@
       setImportant(dock,"width","100vw");
       setImportant(dock,"min-width","0");
       setImportant(dock,"max-width","none");
-      setImportant(dock,"height","100dvh");
+      const fullHeight=window.innerWidth<1024&&dock.dataset.keyboard==="true"?"var(--thebe-visible-height,100dvh)":"100dvh";
+      setImportant(dock,"height",fullHeight);
       setImportant(dock,"min-height","0");
-      setImportant(dock,"max-height","100dvh");
+      setImportant(dock,"max-height",fullHeight);
       setImportant(dock,"border-radius","0px");
       setImportant(dock,"box-sizing","border-box");
       setImportant(gate,"padding-right","0px");
@@ -166,7 +167,7 @@
       childList:true,
       subtree:true,
       attributes:true,
-      attributeFilter:["hidden","aria-hidden","data-surface","data-expanded","class","style"]
+      attributeFilter:["hidden","aria-hidden","data-surface","data-expanded","data-keyboard","class","style"]
     });
   }
 

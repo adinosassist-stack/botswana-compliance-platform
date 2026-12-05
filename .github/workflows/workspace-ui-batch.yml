@@ -8,9 +8,12 @@ on:
       - 'public/assets/thebe-ai-dock.css'
       - 'public/js/workspace-infographics-v309.js'
       - 'public/js/thebe-live-voice.js'
+      - 'public/js/market-thebe-gemini-narrow-v274.js'
+      - 'tests/public-dock-fullscreen-geometry.test.mjs'
       - 'tests/v309-workspace-infographics-browser.mjs'
       - 'tests/v314-workspace-mobile-readability-browser.mjs'
       - 'tests/dock-composer-browser.mjs'
+      - 'tests/dock-chat-navigation-browser.mjs'
       - 'tests/v292-dock-visual-contract-browser.mjs'
       - 'public/assets/delivery-reminder-notifications.css'
       - 'public/js/delivery-reminders-manager.js'
@@ -40,6 +43,7 @@ jobs:
           package-manager-cache: false
       - name: Verify navigation and Property contracts
         run: |
+          node tests/public-dock-fullscreen-geometry.test.mjs
           node --check public/js/thebe-live-voice.js
           node --check public/js/workspace-infographics-v309.js
           npm run test:workspace-navigation-performance
@@ -52,6 +56,7 @@ jobs:
           failed=0
           for check in \
             tests/dock-composer-browser.mjs \
+            tests/dock-chat-navigation-browser.mjs \
             tests/v292-dock-visual-contract-browser.mjs \
             tests/v309-workspace-infographics-browser.mjs \
             tests/v314-workspace-mobile-readability-browser.mjs \

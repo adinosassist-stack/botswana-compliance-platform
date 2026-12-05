@@ -79,7 +79,12 @@ try {
   assert.equal(initial.ribbons,0,'the approved orb has no dominant ribbon');
   assert.equal(initial.spheres,1,'one clean blue sphere is mounted');
   assert.equal(await page.locator('.thebe-ai-find').evaluate(el=>getComputedStyle(el).display),'contents','closed search leaves no empty body strip');
-  assert.equal(await page.locator('.thebe-ai-find-toggle').evaluate(el=>!!el.closest('.thebe-ai-dock-head')),true,'find lives in the compact header');
+  const chatMenu=page.getByRole('button',{name:'Open chat menu',exact:true});
+  const navigation=page.getByRole('dialog',{name:'Chat navigation'});
+  await chatMenu.click();
+  await navigation.getByRole('button',{name:'Find in chat',exact:true}).waitFor();
+  await navigation.getByRole('button',{name:'Close chat menu',exact:true}).click();
+  assert(await navigation.isHidden(),'closing chat navigation restores the fullscreen welcome');
   await page.locator('.thebe-ai-dock-scroll').focus();
   await capture('welcome-390');
   const voiceButton=page.getByRole('button',{name:'Start voice conversation with Thebe'});
