@@ -282,3 +282,17 @@ body.thebe-voice-active #thebeAiDock .thebe-ai-header-voice{display:none!importa
 @media(max-width:767px){html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-dock-head{padding:12px max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left))!important}html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-expand{display:none!important}}
 @media(max-height:480px){html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-chat-welcome{min-height:64px;padding:8px 0}html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-compose{margin-top:4px!important;margin-bottom:8px!important}}
 @media(forced-colors:active){html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-compose:has(textarea:focus-visible){outline:2px solid Highlight!important;outline-offset:2px!important}html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"]) button:focus-visible{outline-color:Highlight!important}}
+
+/* Bottom navigation changes views without deleting the current chat or draft. */
+#thebeAiDock .thebe-ai-shortcuts{display:flex;align-items:center;justify-content:space-around;align-self:center;flex:0 0 auto;box-sizing:border-box;width:100%;max-width:760px;min-height:70px;padding:4px 16px max(8px,env(safe-area-inset-bottom));background:#f8f8f8;color:#181818}
+html body #thebeAiDock .thebe-ai-shortcuts .thebe-ai-shortcut{display:flex!important;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:76px;min-height:56px;padding:6px 14px;border:0!important;border-radius:28px;background:transparent;color:inherit;font:inherit;font-size:10px;cursor:pointer}
+#thebeAiDock .thebe-ai-shortcut svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round}
+#thebeAiDock .thebe-ai-shortcut[aria-pressed="true"],#thebeAiDock .thebe-ai-shortcut[aria-expanded="true"]{background:#eaeaea!important}
+#thebeAiDock .thebe-ai-shortcut:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+body.thebe-voice-active #thebeAiDock .thebe-ai-shortcuts{background:#202124;color:#eee}
+body.thebe-voice-active #thebeAiDock .thebe-ai-shortcut[aria-pressed="true"]{background:#444!important}
+html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-compose{margin-bottom:8px!important}
+html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"])[data-home="true"] .thebe-ai-chat-welcome{display:flex!important}
+html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"])[data-home="true"] :is(.thebe-aura-history,.thebe-ai-response,.thebe-ai-voice-chat-activity){display:none!important}
+html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"])[data-home="true"][data-busy="true"] .thebe-ai-chat-welcome{display:none!important}
+html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"])[data-home="true"][data-busy="true"] .thebe-ai-response{display:block!important}
