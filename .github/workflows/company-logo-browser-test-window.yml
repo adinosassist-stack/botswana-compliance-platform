@@ -1,0 +1,83 @@
+name: Company Logo - protected browser test window
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/company-logo-browser-test-window.yml'
+      - 'scripts/company-logo-browser-test-window.py'
+      - 'tests/company-logo-browser-test-window.test.py'
+      - 'cloudflare/src/company-logo-browser-staging-entry.js'
+  workflow_dispatch:
+    inputs:
+      expected_main_sha:
+        description: Exact reviewed current main SHA
+        required: true
+        type: string
+      authorization:
+        description: Open and retire one Company Logo synthetic browser test window
+        required: true
+        type: choice
+        default: DO_NOT_RUN
+        options:
+          - DO_NOT_RUN
+          - OPEN_AND_RETIRE_PRIVATE_COMPANY_LOGO_BROWSER_TEST
+
+permissions:
+  contents: read
+
+concurrency:
+  group: company-logo-private-staging-acceptance
+  cancel-in-progress: false
+
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: '.nvmrc'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: |
+          python3 -m py_compile scripts/company-logo-browser-test-window.py
+          python3 tests/company-logo-browser-test-window.test.py
+          node --test tests/company-logo-browser-staging-entry.test.mjs
+          npx --no-install wrangler deploy --dry-run --config cloudflare/wrangler.company-logo-browser-staging.toml
+
+  private-browser-test:
+    needs: offline
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'adinosassist-stack' &&
+      github.triggering_actor == 'adinosassist-stack' &&
+      github.run_attempt == '1' &&
+      inputs.expected_main_sha == github.sha &&
+      inputs.authorization == 'OPEN_AND_RETIRE_PRIVATE_COMPANY_LOGO_BROWSER_TEST'
+    environment: corporate-assets-staging-protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: '.nvmrc'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - name: Open and retire the synthetic browser test window
+        env:
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_WORKERS_DEPLOY_TOKEN }}
+          COMPANY_LOGO_STAGING_READ_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_READ_TOKEN }}
+          COMPANY_LOGO_STAGING_ACCESS_DNS_READ_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_ACCESS_DNS_READ_TOKEN }}
+          COMPANY_LOGO_STAGING_D1_WRITE_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_D1_WRITE_TOKEN }}
+          COMPANY_LOGO_STAGING_R2_CLEANUP_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_R2_CLEANUP_TOKEN }}
+        run: python3 -u scripts/company-logo-browser-test-window.py

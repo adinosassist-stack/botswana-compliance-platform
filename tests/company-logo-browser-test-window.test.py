@@ -1,0 +1,39 @@
+from importlib.util import module_from_spec, spec_from_file_location
+from io import BytesIO
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+
+script = Path(__file__).resolve().parents[1] / "scripts" / "company-logo-browser-test-window.py"
+spec = spec_from_file_location("company_logo_browser_window", script)
+window = module_from_spec(spec)
+spec.loader.exec_module(window)
+
+class Response(BytesIO):
+    def __init__(self, payload, status=200):
+        super().__init__(payload)
+        self.status = status
+
+class TestWindowReadiness(unittest.TestCase):
+    def test_accepts_empty_no_content_on_delete_only(self):
+        for status in (200, 204):
+            with patch.object(window.OPENER, "open", return_value=Response(b"", status)):
+                self.assertEqual(window.request("https://example.test", "redacted", "detach", "DELETE"),
+                                 {"success": True, "result": None})
+        with patch.object(window.OPENER, "open", return_value=Response(b"", 204)):
+            with self.assertRaises(ValueError):
+                window.request("https://example.test", "redacted", "read")
+
+    def test_waits_for_positive_public_dns_answer(self):
+        with patch.object(window.OPENER, "open", return_value=Response(b'{"Status":3}')):
+            self.assertFalse(window.public_dns_ready())
+        with patch.object(window.OPENER, "open", return_value=Response(
+            b'{"Status":0,"Answer":[{"type":1,"data":"192.0.2.1"}]}'
+        )) as called:
+            self.assertTrue(window.public_dns_ready())
+            req = called.call_args.args[0]
+            self.assertEqual(req.get_header("Accept"), "application/dns-json")
+            self.assertIn("name=" + window.HOST, req.full_url)
+
+if __name__ == "__main__":
+    unittest.main()

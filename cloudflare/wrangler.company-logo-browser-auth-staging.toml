@@ -1,0 +1,29 @@
+# Private service binding only. Protected deployment supplies a staging SESSION_SECRET.
+name = "bw-company-logo-browser-auth-staging"
+main = "src/company-logo-browser-staging-auth-entry.js"
+account_id = "ddd23cab31928a4bb3d4998df9b26d1d"
+compatibility_date = "2026-09-03"
+workers_dev = false
+preview_urls = false
+keep_vars = false
+
+[vars]
+APP_ENV = "staging"
+LOGO_STAGING_D1_ID = "5373c42d-940f-4dcc-9f1e-32acebfd0f1b"
+PUBLIC_ORIGIN = "https://company-logo-staging.thebedesk.com"
+PUBLIC_APP_URL = "https://company-logo-staging.thebedesk.com"
+REGISTRATION_MODE = "hold"
+PAYMENT_PROVIDER = "none"
+THEBE_GENERAL_AI_ENABLED = "false"
+THEBE_INTERNAL_AUTONOMY_ENABLED = "false"
+EVIDENCE_UPLOADS_ENABLED = "false"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "bw-company-logo-isolated-staging"
+database_id = "5373c42d-940f-4dcc-9f1e-32acebfd0f1b"
+
+[[ratelimits]]
+name = "PUBLIC_RATE_LIMITER"
+namespace_id = "26720001"
+simple = { limit = 20, period = 60 }

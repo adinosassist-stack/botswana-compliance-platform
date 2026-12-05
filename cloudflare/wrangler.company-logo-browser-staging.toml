@@ -1,0 +1,38 @@
+# No ingress. A protected deployment and reviewed Access policy are separate.
+# The logo flag and the synthetic identity allowlists are supplied only for a qualified test.
+name = "bw-company-logo-browser-staging"
+main = "src/company-logo-browser-staging-entry.js"
+account_id = "ddd23cab31928a4bb3d4998df9b26d1d"
+compatibility_date = "2026-09-03"
+workers_dev = false
+preview_urls = false
+keep_vars = false
+
+[vars]
+APP_ENV = "staging"
+LOGO_STAGING_D1_ID = "5373c42d-940f-4dcc-9f1e-32acebfd0f1b"
+LOGO_STAGING_BUCKET = "bw-company-logo-private-staging"
+THEBE_COMPANY_LOGO_ENABLED = "false"
+
+[assets]
+directory = "../public"
+binding = "ASSETS"
+run_worker_first = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "bw-company-logo-isolated-staging"
+database_id = "5373c42d-940f-4dcc-9f1e-32acebfd0f1b"
+
+[[r2_buckets]]
+binding = "COMPANY_LOGOS"
+bucket_name = "bw-company-logo-private-staging"
+
+[[services]]
+binding = "STAGING_AUTH"
+service = "bw-company-logo-browser-auth-staging"
+
+[[ratelimits]]
+name = "PUBLIC_RATE_LIMITER"
+namespace_id = "26720002"
+simple = { limit = 20, period = 60 }

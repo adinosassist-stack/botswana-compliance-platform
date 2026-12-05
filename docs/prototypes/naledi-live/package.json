@@ -1,0 +1,15 @@
+{
+  "name": "thebe-naledi-private-staging-client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild liveavatar-client-entry.mjs --bundle --platform=browser --format=esm --minify --outfile=dist/naledi/assets/naledi-client.js"
+  },
+  "dependencies": {
+    "@heygen/liveavatar-web-sdk": "0.0.20"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

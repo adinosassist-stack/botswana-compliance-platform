@@ -1,0 +1,23 @@
+name = "thebe-naledi-private-staging"
+main = "src/naledi-private-staging-worker.js"
+compatibility_date = "2026-12-05"
+workers_dev = false
+preview_urls = false
+
+[assets]
+directory = "../docs/prototypes/naledi-live/dist"
+binding = "NALEDI_ASSETS"
+run_worker_first = true
+
+[vars]
+APP_ENV = "naledi-private-staging"
+NALEDI_SANDBOX_ENABLED = "false"
+NALEDI_PRIVATE_ORIGIN = "https://naledi-staging.thebedesk.com"
+
+[[durable_objects.bindings]]
+name = "NALEDI_SESSIONS"
+class_name = "NalediSandboxSession"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["NalediSandboxSession"]

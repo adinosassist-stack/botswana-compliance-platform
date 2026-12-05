@@ -1,0 +1,212 @@
+name: Company Logo - private staging acceptance
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/company-logo-private-staging-acceptance.yml'
+      - 'cloudflare/wrangler.company-logo-staging-acceptance.toml'
+      - 'cloudflare/src/company-logo-staging-acceptance*.js'
+      - 'tests/company-logo-staging-acceptance.test.mjs'
+  workflow_dispatch:
+    inputs:
+      expected_main_sha:
+        description: Exact reviewed current main SHA
+        required: true
+        type: string
+      authorization:
+        description: Deploy the private logo runner and execute one synthetic acceptance instance
+        required: true
+        type: choice
+        default: DO_NOT_RUN
+        options:
+          - DO_NOT_RUN
+          - DEPLOY_PRIVATE_COMPANY_LOGO_STAGING_AND_TEST
+
+permissions:
+  contents: read
+
+concurrency:
+  group: company-logo-private-staging-acceptance
+  cancel-in-progress: false
+
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: '.nvmrc'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: node --experimental-sqlite --test tests/company-logo-staging-acceptance.test.mjs
+      - run: npx --no-install wrangler deploy --dry-run --config cloudflare/wrangler.company-logo-staging-acceptance.toml
+
+  hosted:
+    needs: offline
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'adinosassist-stack' &&
+      github.triggering_actor == 'adinosassist-stack' &&
+      github.run_attempt == '1' &&
+      inputs.expected_main_sha == github.sha &&
+      inputs.authorization == 'DEPLOY_PRIVATE_COMPANY_LOGO_STAGING_AND_TEST'
+    environment: corporate-assets-staging-protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: '.nvmrc'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - name: Verify scope, deploy the route-free Worker and run acceptance
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          LOGO_STAGING_READ_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_READ_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_WORKERS_DEPLOY_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import time
+          import tomllib
+          import urllib.error
+          import urllib.request
+          from pathlib import Path
+
+          account = "ddd23cab31928a4bb3d4998df9b26d1d"
+          name = "bw-company-logo-staging-acceptance"
+          database = "5373c42d-940f-4dcc-9f1e-32acebfd0f1b"
+          bucket = "bw-company-logo-private-staging"
+          config_path = "cloudflare/wrangler.company-logo-staging-acceptance.toml"
+          source = os.environ["EXPECTED_MAIN_SHA"]
+          read_token = os.environ["LOGO_STAGING_READ_TOKEN"]
+          deploy_token = os.environ["CLOUDFLARE_API_TOKEN"]
+          assert read_token and deploy_token
+          assert re.fullmatch("[a-f0-9]{40}", source)
+          assert subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() == source
+
+          class CloudflareNotFound(RuntimeError):
+              pass
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          opener = urllib.request.build_opener(NoRedirect)
+
+          def request(url, token, label, body=None):
+              headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+              if body is not None:
+                  headers["Content-Type"] = "application/json"
+              req = urllib.request.Request(url, headers=headers, data=None if body is None else json.dumps(body).encode())
+              try:
+                  with opener.open(req, timeout=20) as response:
+                      return json.load(response)
+              except urllib.error.HTTPError as error:
+                  if url.startswith(cf) and error.code == 404:
+                      payload = json.load(error)
+                      if any(str(item.get("code")) == "10007" for item in payload.get("errors", [])):
+                          raise CloudflareNotFound(label) from None
+                  raise RuntimeError(f"{label} failed (HTTP {error.code})") from None
+
+          def check_main():
+              branch = request(
+                  "https://api.github.com/repos/adinosassist-stack/botswana-compliance-platform/branches/main",
+                  os.environ["GITHUB_TOKEN"], "GitHub main readback",
+              )
+              assert branch["commit"]["sha"] == source, "Main advanced"
+
+          cf = f"https://api.cloudflare.com/client/v4/accounts/{account}"
+
+          def cloudflare(path, token=read_token, body=None):
+              response = request(cf + path, token, "Cloudflare " + path, body)
+              assert response.get("success") is True, "Cloudflare request rejected"
+              return response["result"]
+
+          config = tomllib.loads(Path(config_path).read_text())
+          assert set(config) == {"name", "account_id", "main", "compatibility_date", "workers_dev",
+                                 "preview_urls", "keep_vars", "vars", "d1_databases", "r2_buckets", "workflows"}
+          assert (config["account_id"], config["name"], config["main"]) == (
+              account, name, "src/company-logo-staging-acceptance-entry.js")
+          assert all(config[key] is False for key in ("workers_dev", "preview_urls", "keep_vars"))
+          assert config["vars"] == {"APP_ENV": "staging", "LOGO_STAGING_D1_ID": database, "LOGO_STAGING_BUCKET": bucket}
+          assert config["d1_databases"] == [
+              {"binding": "DB", "database_name": "bw-company-logo-isolated-staging", "database_id": database}]
+          assert config["r2_buckets"] == [{"binding": "COMPANY_LOGOS", "bucket_name": bucket}]
+          assert config["workflows"] == [{"name": name, "binding": "ACCEPTANCE", "class_name": "CompanyLogoAcceptance"}]
+
+          d1 = f"/d1/database/{database}"
+          storage = f"/r2/buckets/{bucket}"
+          worker = f"/workers/scripts/{name}"
+          workflow = f"/workflows/{name}/instances"
+          counts = ("SELECT (SELECT count(*) FROM tenants) AS tenants, "
+                    "(SELECT count(*) FROM quotation_logo_assets) AS assets, "
+                    "(SELECT count(*) FROM quotation_logo_settings) AS settings")
+          empty = [{"tenants": 0, "assets": 0, "settings": 0}]
+
+          def check_data():
+              assert cloudflare(d1)["uuid"] == database
+              assert cloudflare(d1 + "/query", body={"sql": counts})[0]["results"] == empty
+              assert cloudflare(storage + "/domains/custom")["domains"] == []
+              assert cloudflare(storage + "/domains/managed")["enabled"] is False
+
+          check_data()
+          # This workflow qualifies the first deployment. An existing Worker must be
+          # reconciled independently before any later deployment attempt.
+          try:
+              cloudflare(worker + "/settings")
+          except CloudflareNotFound:
+              pass
+          else:
+              raise RuntimeError("Company Logo Worker already exists")
+          check_main()
+          deploy_env = {key: value for key, value in os.environ.items()
+                        if key not in {"GITHUB_TOKEN", "LOGO_STAGING_READ_TOKEN"}}
+          subprocess.run(["npx", "--no-install", "wrangler", "deploy", "--config", config_path],
+                         env=deploy_env, check=True)
+          settings = cloudflare(worker + "/settings")
+          bindings = {binding["name"]: binding for binding in settings["bindings"]}
+          assert set(bindings) == {"APP_ENV", "LOGO_STAGING_D1_ID", "LOGO_STAGING_BUCKET",
+                                   "DB", "COMPANY_LOGOS", "ACCEPTANCE"}
+          assert bindings["DB"]["type"] == "d1" and bindings["DB"]["id"] == database
+          assert bindings["COMPANY_LOGOS"]["type"] == "r2_bucket" and bindings["COMPANY_LOGOS"]["bucket_name"] == bucket
+          assert bindings["ACCEPTANCE"]["type"] == "workflow" and bindings["ACCEPTANCE"]["workflow_name"] == name
+          for key, value in config["vars"].items():
+              assert bindings[key]["type"] == "plain_text" and bindings[key]["text"] == value
+          subdomain = cloudflare(worker + "/subdomain")
+          assert subdomain["enabled"] is False and subdomain["previews_enabled"] is False
+          assert cloudflare("/workers/domains?service=" + name) == []
+          check_data()
+          check_main()
+
+          instance = "github-" + os.environ["GITHUB_RUN_ID"]
+          assert re.fullmatch("github-[0-9]+", instance)
+          print("Private Company Logo acceptance instance:", instance, flush=True)
+          cloudflare(workflow, deploy_token, {"instance_id": instance})
+          for _ in range(36):
+              result = cloudflare(workflow + "/" + instance, deploy_token)
+              if result["status"] == "complete":
+                  assert result.get("output") == dict.fromkeys(
+                      ("storage", "settingsReload", "tenantIsolation", "cleanup"), "PASS")
+                  check_data()
+                  print("Hosted logo storage, settings reload, tenant isolation and cleanup passed")
+                  break
+              assert result["status"] in {"queued", "running", "waiting", "waitingForPause"}, (
+                  "Company Logo acceptance ended without PASS; inspect the private instance")
+              time.sleep(5)
+          else:
+              raise RuntimeError("Company Logo acceptance did not finish; inspect the private instance")
+          PY
