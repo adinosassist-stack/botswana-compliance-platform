@@ -961,6 +961,7 @@
     textBusy=false;
     voiceInput="";voiceOutput="";lastAnswer="";lastGoal="";lastAdvisorTrust="neutral";
     dock.dataset.conversation="false";
+    dock.dataset.home="true";
     renderVoiceTranscript();
     responseMessage("Ready when you are. Ask about this screen, request a brief, or choose a priority action.");
     if(input)input.value="";
@@ -1397,7 +1398,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(stopSession)global.ThebeLiveVoice?.stop?.();
     if(voiceScreen?.open)voiceScreen.close();
     document.body.classList.remove("thebe-voice-active");
-    if(input)input.placeholder=dock?.dataset.expanded==="true"?"Ask anything…":shellVisible()?modeCopy[assistantMode].placeholder:"Ask about Thebe Desk…";
+    if(input)input.placeholder=dock?.dataset.chatStyle==="light"?"Work with Thebe":dock?.dataset.expanded==="true"?"Ask anything…":shellVisible()?modeCopy[assistantMode].placeholder:"Ask about Thebe Desk…";
     if(immersiveMute){
       immersiveMute.setAttribute("aria-pressed","false");
       immersiveMute.setAttribute("aria-label","Mute microphone");
