@@ -1,6 +1,6 @@
 import application from "./worker.js";
 
-const origin = "https://company-logo-staging.thebedesk-test.win";
+const origin = "https://company-logo-staging.thebedesk.com";
 const database = "5373c42d-940f-4dcc-9f1e-32acebfd0f1b";
 const allowed = new Set(["POST /__thebe_api/auth/login", "GET /__thebe_api/auth/me"]);
 
