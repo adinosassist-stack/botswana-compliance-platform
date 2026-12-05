@@ -15,11 +15,11 @@ HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("transport", HERE / "manager-standalone-inert-version-transport.py")
 transport = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(transport)
-ARTIFACT = 15889293452
-SOURCE = "ad2df9b9500647cd3dea2d801f4a5c58cf20541e"
-ARCHIVE = "babb39990d27258446b507f32b8ab905097f12c76e9bd02a521525c725f9ea84"
+ARTIFACT = 15928565365
+SOURCE = "c088f4ecfdbe8e4870625f00f306f15e9102da73"
+ARCHIVE = "20f8a1f4964a5b1dacccd3731c8120cfd24051674d9065d0edb3fccfa66b997c"
 WORKER = "c9fb7806fb0d25bce39072ba902a2d98fd8bdbd36a30d5ccbf6c4c529c478bf8"
-MANIFEST = "c6c848d45982fc49420c02ef123c39e1e210a3771c0e30d8f6a7a1164f74e30a"
+MANIFEST = "208e6de0a941dafc85452451811e094ba2f1481a2922ee7d70915675f0730829"
 ACCOUNT = "f585813fa376f7c71c7d4a79254168fa"
 DB = "1a2fc702-2592-491c-9f55-80e032a56dd8"
 WORKER_ID = "a83242df903d4fb7b4ad5ea9e5a1a509"

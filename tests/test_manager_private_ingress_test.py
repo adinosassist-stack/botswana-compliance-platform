@@ -314,7 +314,7 @@ class IngressTests(unittest.TestCase):
             runner.authorize(args, env)
 
     def test_functional_approval_requires_exact_fixture_and_candidate(self):
-        from manager_private_functional_preflight import CANDIDATE, UPLOAD_RUN, UPLOAD_ATTEMPT, upload
+        from manager_private_functional_preflight import CANDIDATE, CANDIDATE_ASSET_MANIFEST, UPLOAD_RUN, UPLOAD_ATTEMPT, upload
 
         sha = "a" * 40
         fixture = "6b13a958-788a-478a-ba99-ea01d14a5a84"
@@ -328,7 +328,7 @@ class IngressTests(unittest.TestCase):
         required = (runner.FUNCTIONAL_ACTION, sha, runner.q.NO_PRODUCTION, runner.checks.HOST,
                     runner.checks.PROBE_VERSION, runner.checks.PROBE_SHA256,
                     runner.checks.ROLLBACK_VERSION, runner.q.ACCOUNT, runner.q.ZONE,
-                    runner.q.WORKER_ID, runner.q.D1, CANDIDATE, upload.WORKER, upload.MANIFEST,
+                    runner.q.WORKER_ID, runner.q.D1, CANDIDATE, upload.WORKER, CANDIDATE_ASSET_MANIFEST,
                     f"{UPLOAD_RUN}/{UPLOAD_ATTEMPT}", runner.FUNCTIONAL_ROLLBACK,
                     "SYNTHETIC_FIXTURE_AND_TEARDOWN_ONLY", "SEED_RUN 123")
         body = "\n".join(required)
