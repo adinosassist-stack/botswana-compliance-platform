@@ -11,25 +11,42 @@ const ROLLBACK = '89f74c38-6b18-4fa1-947a-a3f9c1defd50';
 const ROOT = `/accounts/${ACCOUNT}`;
 const D1_PATH = `${ROOT}/d1/database/${DATABASE}`;
 
+export class FixtureProviderError extends Error {
+  constructor(check, status) {
+    super("Protected fixture provider check failed");
+    this.check = check;
+    this.status = status;
+  }
+}
+
 function isolatedTransport(token, fetcher) {
   assert.ok(typeof token === 'string' && token.length >= 24, 'Dedicated staging credential missing');
 
-  async function call(path, body) {
-    const response = await fetcher('https://api.cloudflare.com/client/v4' + path, {
+  async function call(check, path, body) {
+    let response;
+    try {
+      response = await fetcher('https://api.cloudflare.com/client/v4' + path, {
       method: body ? 'POST' : 'GET',
       headers: {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'},
       body: body ? JSON.stringify(body) : undefined,
       redirect: 'error',
       signal: AbortSignal.timeout(30_000),
-    });
-    assert.ok(response.ok, 'Cloudflare fixture request failed');
-    const reply = await response.json();
-    assert.equal(reply.success, true, 'Cloudflare fixture request rejected');
-    return reply;
+      });
+    } catch {
+      throw new FixtureProviderError(check, "transport");
+    }
+    if (!response.ok) throw new FixtureProviderError(check, response.status);
+    try {
+      const reply = await response.json();
+      if (reply.success === true) return reply;
+    } catch {
+      // The response body may contain sensitive provider details.
+    }
+    throw new FixtureProviderError(check, "invalid-response");
   }
 
   async function execute(body, expected) {
-    const {result} = await call(D1_PATH + '/query', body);
+    const {result} = await call(body.batch ? 'fixture-batch' : 'fixture-read', D1_PATH + '/query', body);
     assert.ok(Array.isArray(result) && result.length === expected &&
       result.every(row => row.success === true), 'D1 fixture result unverified');
     return result;
@@ -53,9 +70,10 @@ function isolatedTransport(token, fetcher) {
   async function proveIsolated() {
     const script = ROOT + '/workers/scripts/' + WORKER;
     const [metadata, bookmark, deployments, subdomain, domains, routes, dns] = await Promise.all([
-      call(D1_PATH), call(D1_PATH + '/time_travel/bookmark'), call(script + '/deployments'),
-      call(script + '/subdomain'), call(ROOT + '/workers/domains'), call('/zones/' + ZONE + '/workers/routes'),
-      call('/zones/' + ZONE + '/dns_records'),
+      call('database-metadata', D1_PATH), call('recovery-bookmark', D1_PATH + '/time_travel/bookmark'),
+      call('worker-deployments', script + '/deployments'), call('worker-subdomain', script + '/subdomain'),
+      call('worker-domains', ROOT + '/workers/domains'), call('zone-routes', '/zones/' + ZONE + '/workers/routes'),
+      call('zone-dns', '/zones/' + ZONE + '/dns_records'),
     ]);
     const db = metadata.result;
     assert.equal(db.uuid, DATABASE);
