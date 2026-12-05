@@ -1,0 +1,161 @@
+name: Company Logo - isolated browser auth schema
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/company-logo-browser-auth-schema.yml'
+      - 'cloudflare/staging/company-logo-browser-authentication.sql'
+  workflow_dispatch:
+    inputs:
+      expected_main_sha:
+        description: Exact reviewed current main SHA
+        required: true
+        type: string
+      expected_sql_sha256:
+        description: Approved SHA-256 of the isolated authentication SQL
+        required: true
+        type: string
+      authorization:
+        description: Apply schema only to the isolated Company Logo database
+        required: true
+        type: choice
+        default: DO_NOT_RUN
+        options:
+          - DO_NOT_RUN
+          - APPLY_PRIVATE_COMPANY_LOGO_BROWSER_AUTH_SCHEMA
+
+permissions:
+  contents: read
+
+concurrency:
+  group: company-logo-private-staging-acceptance
+  cancel-in-progress: false
+
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Rehearse the isolated schema
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import sqlite3
+
+          db = sqlite3.connect(":memory:")
+          db.executescript("PRAGMA foreign_keys=ON; CREATE TABLE tenants(id TEXT PRIMARY KEY, name TEXT NOT NULL);")
+          db.executescript(Path("cloudflare/staging/company-logo-browser-authentication.sql").read_text())
+          assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+          assert db.execute("SELECT database_id FROM company_logo_browser_staging_identity").fetchall() == [
+              ("5373c42d-940f-4dcc-9f1e-32acebfd0f1b",)]
+          for table in ("users", "memberships", "sessions"):
+              assert db.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
+          PY
+
+  apply-isolated-staging:
+    needs: offline
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'adinosassist-stack' &&
+      github.triggering_actor == 'adinosassist-stack' &&
+      github.run_attempt == '1' &&
+      inputs.expected_main_sha == github.sha &&
+      inputs.authorization == 'APPLY_PRIVATE_COMPANY_LOGO_BROWSER_AUTH_SCHEMA'
+    environment: corporate-assets-staging-protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check isolation and capture recovery evidence before applying schema
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          EXPECTED_SQL_SHA256: ${{ inputs.expected_sql_sha256 }}
+          LOGO_STAGING_READ_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_READ_TOKEN }}
+          LOGO_STAGING_D1_WRITE_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_D1_WRITE_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          from datetime import datetime, timezone
+          from pathlib import Path
+          import hashlib
+          import json
+          import os
+          import re
+          import subprocess
+          import urllib.error
+          import urllib.request
+
+          database = "5373c42d-940f-4dcc-9f1e-32acebfd0f1b"
+          base = "https://api.cloudflare.com/client/v4/accounts/ddd23cab31928a4bb3d4998df9b26d1d/d1/database/" + database
+          source = os.environ["EXPECTED_MAIN_SHA"]
+          read_token = os.environ["LOGO_STAGING_READ_TOKEN"]
+          write_token = os.environ["LOGO_STAGING_D1_WRITE_TOKEN"]
+          assert read_token and write_token
+          assert re.fullmatch("[a-f0-9]{40}", source)
+          assert subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() == source
+          sql = Path("cloudflare/staging/company-logo-browser-authentication.sql").read_bytes()
+          checksum = hashlib.sha256(sql).hexdigest()
+          assert checksum == os.environ["EXPECTED_SQL_SHA256"], "SQL checksum differs"
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          opener = urllib.request.build_opener(NoRedirect)
+
+          def request(url, token, label, data=None):
+              headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+              if data is not None:
+                  headers["Content-Type"] = "application/json"
+              req = urllib.request.Request(url, headers=headers, data=data)
+              try:
+                  with opener.open(req, timeout=30) as response:
+                      return json.load(response)
+              except urllib.error.HTTPError as error:
+                  raise RuntimeError(f"{label} failed (HTTP {error.code})") from None
+
+          def cloudflare(path, token=read_token, statement=None):
+              payload = None if statement is None else json.dumps({"sql": statement}).encode()
+              result = request(base + path, token, "Isolated logo D1 " + path, payload)
+              assert result.get("success") is True, "Isolated logo D1 rejected the request"
+              if statement is not None:
+                  assert result["result"] and all(row.get("success") is True for row in result["result"])
+              return result["result"]
+
+          def query(statement):
+              return [item["results"] for item in cloudflare("/query", statement=statement)]
+
+          assert cloudflare("")["uuid"] == database
+          baseline = query(
+              "SELECT (SELECT count(*) FROM tenants) AS tenants, "
+              "(SELECT count(*) FROM quotation_logo_assets) AS assets, "
+              "(SELECT count(*) FROM quotation_logo_settings) AS settings; "
+              "SELECT name FROM sqlite_master WHERE name IN "
+              "('users','memberships','sessions','company_logo_browser_staging_identity'); "
+              "PRAGMA foreign_key_check")
+          assert baseline == [[{"tenants": 0, "assets": 0, "settings": 0}], [], []], "Unexpected isolated baseline"
+          branch = request(
+              "https://api.github.com/repos/adinosassist-stack/botswana-compliance-platform/branches/main",
+              os.environ["GITHUB_TOKEN"], "GitHub main readback")
+          assert branch["commit"]["sha"] == source, "Main advanced"
+          recovery_timestamp = datetime.now(timezone.utc).isoformat()
+          bookmark = cloudflare("/time_travel/bookmark")["bookmark"]
+          assert isinstance(bookmark, str) and bookmark, "D1 Time Travel bookmark unavailable"
+          print(json.dumps({"phase": "before_write", "database": database,
+                            "recoveryTimestamp": recovery_timestamp, "checksum": checksum}), flush=True)
+          cloudflare("/query", write_token, sql.decode())
+          after = query(
+              "SELECT database_id FROM company_logo_browser_staging_identity; "
+              "SELECT (SELECT count(*) FROM users) AS users, "
+              "(SELECT count(*) FROM memberships) AS memberships, "
+              "(SELECT count(*) FROM sessions) AS sessions; PRAGMA foreign_key_check")
+          assert after == [[{"database_id": database}], [{"users": 0, "memberships": 0, "sessions": 0}], []]
+          print(json.dumps({"phase": "verified", "database": database, "sourceSha": source, "checksum": checksum}))
+          PY
