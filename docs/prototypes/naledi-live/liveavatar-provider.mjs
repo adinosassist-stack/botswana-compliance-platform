@@ -21,7 +21,8 @@ export function createSandboxProvider({ apiKey, avatarId, voiceId, contextId, fe
           "Content-Type": "application/json",
         },
         body: body === undefined ? undefined : JSON.stringify(body),
-        redirect: "error",
+        // workerd requires manual redirect handling. Non-2xx responses fail below.
+        redirect: "manual",
         signal: AbortSignal.timeout(10000),
       });
     } catch {
