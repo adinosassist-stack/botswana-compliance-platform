@@ -10,8 +10,8 @@ keep_vars = false
 [vars]
 APP_ENV = "staging"
 LOGO_STAGING_D1_ID = "5373c42d-940f-4dcc-9f1e-32acebfd0f1b"
-PUBLIC_ORIGIN = "https://company-logo-staging.thebedesk-test.win"
-PUBLIC_APP_URL = "https://company-logo-staging.thebedesk-test.win"
+PUBLIC_ORIGIN = "https://company-logo-staging.thebedesk.com"
+PUBLIC_APP_URL = "https://company-logo-staging.thebedesk.com"
 REGISTRATION_MODE = "hold"
 PAYMENT_PROVIDER = "none"
 THEBE_GENERAL_AI_ENABLED = "false"

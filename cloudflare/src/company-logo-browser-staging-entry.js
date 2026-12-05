@@ -3,7 +3,7 @@ import { normalizedCompanyLogoRequest } from "./production-entry.js";
 
 const database = "5373c42d-940f-4dcc-9f1e-32acebfd0f1b";
 const bucket = "bw-company-logo-private-staging";
-const stagingOrigin = "https://company-logo-staging.thebedesk-test.win";
+const stagingOrigin = "https://company-logo-staging.thebedesk.com";
 const authPaths = new Set(["/api/auth/me", "/__thebe_api/auth/me"]);
 const signInPage = "/app/settings/company-logo/sign-in";
 const signInApi = "/api/auth/login";
