@@ -300,6 +300,39 @@ class IngressTests(unittest.TestCase):
                       "\nINTERACTIVE_WINDOW_480_SECONDS")
             runner.authorize(args, env)
 
+    def test_functional_approval_requires_exact_fixture_and_candidate(self):
+        from manager_private_functional_preflight import CANDIDATE, UPLOAD_RUN, UPLOAD_ATTEMPT, upload
+
+        sha = "a" * 40
+        fixture = "6b13a958-788a-478a-ba99-ea01d14a5a84"
+        args = SimpleNamespace(mode="functional", sha=sha, owner=1, reviewer=2, fixture=fixture)
+        env = {
+            "GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": runner.q.REPO,
+            "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_ACTOR": "adinosassist-stack",
+            "GITHUB_REF": "refs/heads/main", "GITHUB_SHA": sha, "GH_TOKEN": "synthetic",
+            "GITHUB_WORKFLOW_REF": runner.q.REPO + "/" + runner.WORKFLOW + "@refs/heads/main",
+        }
+        required = (runner.FUNCTIONAL_ACTION, sha, runner.q.NO_PRODUCTION, runner.checks.HOST,
+                    runner.checks.PROBE_VERSION, runner.checks.PROBE_SHA256,
+                    runner.checks.ROLLBACK_VERSION, runner.q.ACCOUNT, runner.q.ZONE,
+                    runner.q.WORKER_ID, runner.q.D1, CANDIDATE, upload.WORKER, upload.MANIFEST,
+                    f"{UPLOAD_RUN}/{UPLOAD_ATTEMPT}", runner.FUNCTIONAL_ROLLBACK,
+                    "SYNTHETIC_FIXTURE_AND_TEARDOWN_ONLY")
+        body = "\n".join(required)
+
+        def response(_token, path):
+            if path == "/branches/main":
+                return {"commit": {"sha": sha}}
+            actor = runner.OWNER_REVIEWER[int(path.rsplit("/", 1)[-1]) - 1]
+            return {"user": {"login": actor}, "issue_url": runner.deploy.GH_API + "/issues/2599",
+                    "body": body}
+
+        with patch.object(runner.deploy, "github_get", side_effect=response):
+            with self.assertRaisesRegex(ValueError, "Approval differs"):
+                runner.authorize(args, env)
+            body += "\n" + fixture
+            runner.authorize(args, env)
+
     def test_interactive_receipts_require_both_authors_and_the_current_attempt(self):
         sha = "a" * 40
         body = (f"MANAGER_INERT_ACCESS_WITNESSED 42/2 {sha}\n"

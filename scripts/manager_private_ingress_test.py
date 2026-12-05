@@ -23,6 +23,8 @@ spec.loader.exec_module(deploy)
 q = deploy.q
 
 ACTION = "APPROVE_MANAGER_PRIVATE_INGRESS_TEST_ONLY"
+FUNCTIONAL_ACTION = "APPROVE_MANAGER_HOSTED_SYNTHETIC_ACCEPTANCE_ONLY"
+FUNCTIONAL_ROLLBACK = "9b9576fe-094a-47cb-8c4f-9a46d232eeac"
 INTERACTIVE_ACTION = "APPROVE_MANAGER_PRIVATE_INTERACTIVE_ACCESS_ONLY"
 INTERACTIVE_WINDOW_SECONDS = 480
 OWNER_REVIEWER = ("adinosassist-stack", "thusico")
@@ -120,6 +122,13 @@ def authorize(args, env):
         action = RECOVERY_ACTION
         required += (RECOVERY_DOMAIN, RECOVERY_RUN, RECOVERY_ORIGINAL_DEPLOYMENT,
                      "REMOVE_MAPPING_AND_RESTORE_ONLY")
+    elif args.mode == "functional":
+        from manager_private_functional_preflight import CANDIDATE, UPLOAD_RUN, UPLOAD_ATTEMPT, upload
+        checks.require(re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", args.fixture or ""),
+                       "Exact synthetic fixture ID required")
+        action = FUNCTIONAL_ACTION
+        required += (CANDIDATE, upload.WORKER, upload.MANIFEST, f"{UPLOAD_RUN}/{UPLOAD_ATTEMPT}",
+                     FUNCTIONAL_ROLLBACK, args.fixture, "SYNTHETIC_FIXTURE_AND_TEARDOWN_ONLY")
     elif args.mode == "interactive":
         action = INTERACTIVE_ACTION
         required += (checks.ROLLBACK_DEPLOYMENT, "INERT_PROBE_INTERACTIVE_AND_TEARDOWN_ONLY",
@@ -396,8 +405,7 @@ def run_functional(client, verify_current, verify_fixtures, accept,
                    *, check_path=check_anonymous, check_dns=wait_dns_ready):
     """Run inside a protected caller that authorizes and owns the synthetic fixture lifecycle."""
     from manager_private_functional_preflight import CANDIDATE, verify_candidate
-    rollback = "9b9576fe-094a-47cb-8c4f-9a46d232eeac"
-    preflight(client, rollback_deployment=rollback)
+    preflight(client, rollback_deployment=FUNCTIONAL_ROLLBACK)
     verify_candidate(client.request("GET", functional_version_path()))
     verify_fixtures()
     verify_current()
