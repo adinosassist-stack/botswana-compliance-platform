@@ -92,7 +92,7 @@ async function signIn(request, env, tenants) {
     }
     const { email, password } = JSON.parse(serialized + decoder.decode());
     if (typeof email !== "string" ||
-        !/^company-logo-[a-f0-9-]{36}@example\\.test$/.test(email) ||
+        !/^company-logo-[a-f0-9-]{36}@example\.test$/.test(email) ||
         typeof password !== "string" || password.length < 12 || password.length > 128) return deny(401);
     const userId = email.slice("company-logo-".length, -"@example.test".length);
     const userIds = (env.LOGO_BROWSER_STAGING_USERS ?? "").split(",");
