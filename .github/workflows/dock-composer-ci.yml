@@ -20,6 +20,7 @@ on:
       - 'tests/dock-composer-browser.mjs'
       - 'tests/dock-composer-focus-browser.mjs'
       - 'tests/dock-chat-home-browser.mjs'
+      - 'tests/dock-chat-navigation-browser.mjs'
       - 'tests/advisor-attachments-integration.mjs'
       - 'tests/v292-dock-visual-contract-browser.mjs'
       - 'tests/public-dock-width-contract.mjs'
@@ -56,6 +57,7 @@ jobs:
           node tests/workspace-dock-cascade-browser.mjs
           node tests/dock-composer-focus-browser.mjs
           node tests/dock-chat-home-browser.mjs
+          node tests/dock-chat-navigation-browser.mjs
           node tests/dock-composer-browser.mjs
           node tests/v292-dock-visual-contract-browser.mjs
           node tests/thebe-aura-fullscreen.mjs
