@@ -17,6 +17,8 @@ on:
       - 'cloudflare/migrations/20261119_company_logo_private_storage.sql'
       - 'cloudflare/src/company-logo-settings.js'
       - 'cloudflare/src/company-logo-browser-staging-entry.js'
+      - 'cloudflare/wrangler.company-logo-browser-*-staging.toml'
+      - 'cloudflare/wrangler.company-logo-browser-staging.toml'
       - 'public/js/company-logo-settings.mjs'
       - 'public/js/company-logo-business-link.js'
       - 'public/js/api-client.js'
@@ -46,6 +48,10 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Run Company Logo staging storage acceptance offline
         run: node --experimental-sqlite --test tests/company-logo-staging-acceptance.test.mjs
+      - name: Bundle private Company Logo browser and auth Workers
+        run: |
+          npx --no-install wrangler deploy --dry-run --config cloudflare/wrangler.company-logo-browser-auth-staging.toml
+          npx --no-install wrangler deploy --dry-run --config cloudflare/wrangler.company-logo-browser-staging.toml
       - name: Syntax-check quotation logo modules
         run: |
           node --check public/js/quotation-logo-layout.mjs
