@@ -1,0 +1,139 @@
+name: Naledi - private staging Worker bootstrap
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/naledi-private-staging-bootstrap.yml'
+      - 'cloudflare/wrangler.naledi-private-staging.toml'
+      - 'cloudflare/src/naledi-private-staging-worker.js'
+      - 'docs/prototypes/naledi-live/**'
+  workflow_dispatch:
+    inputs:
+      expected_main_sha:
+        description: Exact independently reviewed main SHA
+        required: true
+        type: string
+      authorization:
+        description: Deploy the disabled, route-free Naledi staging Worker
+        required: true
+        type: choice
+        default: DO_NOT_RUN
+        options:
+          - DO_NOT_RUN
+          - BOOTSTRAP_PRIVATE_NALEDI_STAGING
+
+permissions:
+  contents: read
+
+concurrency:
+  group: naledi-private-staging-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --prefix docs/prototypes/naledi-live
+      - run: npm run build --prefix docs/prototypes/naledi-live
+      - run: npx --no-install wrangler deploy --dry-run --config cloudflare/wrangler.naledi-private-staging.toml
+
+  bootstrap:
+    needs: package
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'adinosassist-stack' &&
+      github.triggering_actor == 'adinosassist-stack' &&
+      github.run_attempt == '1' &&
+      inputs.expected_main_sha == github.sha &&
+      inputs.authorization == 'BOOTSTRAP_PRIVATE_NALEDI_STAGING'
+    environment: naledi-live-staging-protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts --prefix docs/prototypes/naledi-live
+      - run: npm run build --prefix docs/prototypes/naledi-live
+      - name: Verify the disabled route-free staging configuration
+        env:
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_MAIN_SHA"
+          python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+
+          config = tomllib.loads(Path("cloudflare/wrangler.naledi-private-staging.toml").read_text())
+          assert config == {
+              "name": "thebe-naledi-private-staging",
+              "main": "src/naledi-private-staging-worker.js",
+              "compatibility_date": "2026-12-05",
+              "workers_dev": False,
+              "preview_urls": False,
+              "assets": {
+                  "directory": "../docs/prototypes/naledi-live/dist",
+                  "binding": "NALEDI_ASSETS",
+                  "run_worker_first": True,
+              },
+              "vars": {
+                  "APP_ENV": "naledi-private-staging",
+                  "NALEDI_SANDBOX_ENABLED": "false",
+                  "NALEDI_PRIVATE_ORIGIN": "https://naledi-staging.thebedesk.com",
+              },
+              "durable_objects": {"bindings": [
+                  {"name": "NALEDI_SESSIONS", "class_name": "NalediSandboxSession"}
+              ]},
+              "migrations": [{"tag": "v1", "new_sqlite_classes": ["NalediSandboxSession"]}],
+          }, "Naledi bootstrap requires the reviewed disabled, route-free configuration"
+          PY
+      - name: Deploy the initial disabled Worker
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ddd23cab31928a4bb3d4998df9b26d1d
+          CLOUDFLARE_API_TOKEN: ${{ secrets.NALEDI_STAGING_WORKERS_DEPLOY_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, request, response, code, message, headers, url):
+                  return None
+
+          account = os.environ["CLOUDFLARE_ACCOUNT_ID"]
+          token = os.environ["CLOUDFLARE_API_TOKEN"]
+          if not token:
+              raise SystemExit("The protected Naledi staging deployment token is missing")
+          request = urllib.request.Request(
+              f"https://api.cloudflare.com/client/v4/accounts/{account}/workers/scripts/"
+              "thebe-naledi-private-staging/settings",
+              headers={"Authorization": f"Bearer {token}"},
+          )
+          try:
+              with urllib.request.build_opener(NoRedirect).open(request, timeout=15):
+                  raise SystemExit("Naledi staging Worker already exists. Bootstrap is create-only.")
+          except urllib.error.HTTPError as error:
+              if error.code != 404:
+                  raise SystemExit(f"Worker existence check failed with HTTP {error.code}") from None
+              if not any(item.get("code") == 10007 for item in json.load(error).get("errors", [])):
+                  raise SystemExit("Cloudflare did not confirm the staging Worker is absent") from None
+          PY
+          npx --no-install wrangler deploy --config cloudflare/wrangler.naledi-private-staging.toml
