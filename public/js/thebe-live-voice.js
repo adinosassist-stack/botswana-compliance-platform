@@ -588,7 +588,7 @@
   let dock=null,pill=null,pillOpen=null,pillLabel=null,pillSync=()=>{},orb=null,voiceLabel=null,voiceSub=null,transcriptBox=null,responseBox=null,scrollRegion=null,input=null,sendButton=null,attentionButton=null,quick=null,foot=null,mascot=null,missionRail=null,missionLabel=null,missionMeta=null,missionAction=null,contextBar=null,contextLabel=null,modeRail=null,clearButton=null,latestResponseButton=null;
   let audioButton=null,dictationStatus=null,dictationSession=null;
   let conversationVoiceButton=null,attachButton=null,fileInput=null,attachmentTray=null,pendingFiles=[];
-  let conversationHistory=null,immersiveGreeting=null,immersiveMute=null;
+  let conversationHistory=null,immersiveGreeting=null,immersiveMute=null,chatGreeting=null;
   let closeChatNavigation=()=>{};
   let voiceScreen=null,voiceScreenStatus=null,voiceScreenOrb=null,voiceScreenTranscript=null,voiceReturnFocus=null;
   let textBusy=false,savedThreadBusy=false,voiceInput="",voiceOutput="",voicePhase="idle",mascotState="idle",mascotContext="general",mascotFocus="ambient",ownerCommandState=null,persistentObjectiveState=null,collapsed=false,assistantMode="ask",lastAnswer="",lastGoal="",lastAdvisorTrust="neutral",autoFollowResponse=true,responseScrollLock=false,textRunId=0,textAbortController=null;
@@ -703,7 +703,7 @@
     const scrollWidth=scroll?.getBoundingClientRect?.().width||0;
     const orbRect=orbButton?.getBoundingClientRect?.();
     const workspaceSurface=dock.dataset.surface==="workspace";
-    const desktopWorkspaceOrbHealthy=!workspaceSurface||mobileDockMode()||(!orbButton?false:Math.abs((orbRect?.width||0)-82)<=1&&Math.abs((orbRect?.height||0)-82)<=1);
+    const desktopWorkspaceOrbHealthy=(dock.dataset.chatStyle==="light"&&!document.body.classList.contains("thebe-voice-active"))||!workspaceSurface||mobileDockMode()||(!orbButton?false:Math.abs((orbRect?.width||0)-82)<=1&&Math.abs((orbRect?.height||0)-82)<=1);
     const viewportWidth=Math.max(0,Number(global.innerWidth||document.documentElement?.clientWidth||0));
     const structuralWidth=Math.max(220,dockWidth*.72);
     const healthy=
@@ -1229,12 +1229,17 @@
       const profileName=clean(user.firstName||user.displayName||user.name,100);
       const firstName=profileName.includes("@")?"":clean(profileName.split(/\s+/)[0],32);
       immersiveGreeting.textContent=firstName?"Hello "+firstName:"Hello";
+      if(chatGreeting){
+        const day=new Intl.DateTimeFormat(undefined,{weekday:"long"}).format(new Date());
+        chatGreeting.textContent=firstName?"Hello, "+firstName:"Happy "+day;
+      }
     }
     if(voicePhase==="idle"&&dock.dataset.conversation!=="true"){
       if(workspace)setPhase("idle","Talk to Thebe","What would you like to get done?");
       else if(surface==="public")setPhase("idle","Talk to Thebe","Ask about Thebe Desk or tap the particles to sample voice");
     }
     if(input)input.placeholder=(dock?.dataset.expanded==="true"||document.body.classList.contains("thebe-voice-active"))?(mobile?"Ask…":"Ask anything…"):workspace?modeCopy[assistantMode].placeholder:"Ask about Thebe Desk…";
+    if(input&&dock.dataset.chatStyle==="light"&&!document.body.classList.contains("thebe-voice-active"))input.placeholder="Work with Thebe";
     const planMode=modeRail?.querySelector('[data-thebe-mode="goal_plan"]');
     if(planMode)planMode.hidden=!workspace||!["owner","manager"].includes(commandCentreRole());
     syncContextBar();
@@ -1614,6 +1619,8 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     sendButton.disabled=textBusy||!draft||savedThreadBusy;
     if(input)input.readOnly=savedThreadBusy;
     if(audioButton)audioButton.disabled=textBusy||savedThreadBusy;
+    const headerVoice=dock?.querySelector(".thebe-ai-header-voice");
+    if(headerVoice)headerVoice.disabled=textBusy||savedThreadBusy;
     sendButton.setAttribute("aria-disabled",String(sendButton.disabled));
     if(conversationVoiceButton){conversationVoiceButton.hidden=draft||textBusy;conversationVoiceButton.disabled=textBusy||savedThreadBusy}
     if(attachButton){attachButton.hidden=!shellVisible();attachButton.disabled=textBusy||savedThreadBusy}
@@ -1691,6 +1698,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(state==="thinking")setMascotState("thinking");
     else if(state==="error")setMascotState("error");
     if(!responseBox)return;
+    responseBox.dataset.idle=String(state==="ready"&&message==="Ready when you are. Ask about this screen, request a brief, or choose a priority action.");
     responseBox.dataset.state=state;
     responseBox.setAttribute("aria-busy",String(state==="thinking"));
     if(state!=="ready")lastAnswer="";
@@ -2300,7 +2308,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(!document.getElementById("thebeAuraImmersiveStyle")){
       const sheet=document.createElement("link");
       sheet.id="thebeAuraImmersiveStyle";sheet.rel="stylesheet";
-      sheet.href="/assets/thebe-ai-immersive-v1.css?v=20261124-aura-refinement-01";
+      sheet.href="/assets/thebe-ai-immersive-v1.css?v=20261205-chat-home-01";
       document.head.append(sheet);
     }
     const storedCollapse=safeSessionGet(STORE_KEY);
@@ -2311,6 +2319,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     dock.id="thebeAiDock";
     dock.setAttribute("aria-label","Thebe AI assistant");
     dock.dataset.conversation="false";
+    dock.dataset.chatStyle="light";
     dock.hidden=true;
 
     const head=el("div","thebe-ai-dock-head");
@@ -2617,7 +2626,8 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       input.value="";syncComposerHeight();syncComposerState();
       void ask("web_research",q);
     });
-    findActions.append(researchButton);
+    researchButton.append(document.createTextNode("Search the web"));
+    navigation.append(researchButton);
     head.prepend(findActions);
     let findIndex=-1,findTargets=[],findHighlighted=null;
     // Keep the selected match visible without replacing text or injecting HTML.
@@ -2696,7 +2706,10 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     findPrevious.addEventListener("click",()=>navigateFind(-1));
     findNext.addEventListener("click",()=>navigateFind(1));
     findClose.addEventListener("click",closeFind);
-    scroll.append(contextBar,modeRail,voiceCard,quick,findWrap,conversationHistory,voiceChatActivity,responseBox);
+    const chatWelcome=el("div","thebe-ai-chat-welcome");
+    chatGreeting=el("p","thebe-ai-chat-greeting","Hello");
+    chatWelcome.append(chatGreeting,el("h2","thebe-ai-chat-question","What’s the plan today?"));
+    scroll.append(chatWelcome,contextBar,modeRail,voiceCard,quick,findWrap,conversationHistory,voiceChatActivity,responseBox);
 
     latestResponseButton=el("button","thebe-ai-latest-response","Latest response ↓");
     latestResponseButton.type="button";
@@ -2747,6 +2760,16 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     const composeHint=el("div","thebe-ai-compose-hint","Enter to send · Shift+Enter for a new line · Alt+T opens Thebe");
     composeBody.append(input,composeHint);
     sendButton=el("button","thebe-ai-send","↑");sendButton.type="submit";sendButton.setAttribute("aria-label","Send to Thebe");sendButton.title="Send to Thebe";
+    const headerVoice=el("button","thebe-ai-icon-btn thebe-ai-header-voice");
+    headerVoice.type="button";headerVoice.setAttribute("aria-label","Open Thebe voice");
+    headerVoice.title="Talk to Thebe";
+    appendControlIcon(headerVoice,["M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"]);
+    headerVoice.addEventListener("click",()=>{
+      if(textBusy||savedThreadBusy)return;
+      orbButton.click();
+    });
+    headActions.prepend(headerVoice);
+    dock.dataset.dictationSupported=String(!!(global.SpeechRecognition||global.webkitSpeechRecognition));
     compose.append(attachButton,fileInput,composeBody,audioButton,conversationVoiceButton,sendButton);
     compose.addEventListener("submit",event=>{event.preventDefault();const value=input.value,files=[...pendingFiles];if(textBusy||savedThreadBusy||(!clean(value,MAX_QUESTION).length&&!files.length))return;stopDictation();input.value="";syncComposerHeight();syncComposerState();void ask(assistantMode,value,files)});
     input.addEventListener("input",()=>{if(dictationSession)stopDictation();syncComposerHeight();syncComposerState()});
