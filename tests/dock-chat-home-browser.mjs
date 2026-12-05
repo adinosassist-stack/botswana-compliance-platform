@@ -51,6 +51,8 @@ try{
    assert.match(await dock.locator('.thebe-ai-chat-greeting').innerText(),/^Happy |^Hello,/);
    assert.equal(await dock.locator('.thebe-ai-chat-question').innerText(),'What’s the plan today?');
    assert(await dock.locator('.thebe-ai-orb-button').isHidden(),'orb is reserved for voice');
+   assert(await dock.locator('.thebe-aura-mute').isHidden(),'idle chat hides voice-session mute');
+   assert(await dock.locator('.thebe-aura-end').isHidden(),'idle chat hides voice-session stop');
    const form=await dock.locator('.thebe-ai-compose').boundingBox();
    assert(form.y>=0&&form.y+form.height<=height,'composer clears viewport and keyboard');
    for(const label of ['Open chat menu','Open Thebe voice','Dictate a message']){
@@ -95,6 +97,7 @@ try{
    await page.getByRole('button',{name:'End voice conversation',exact:true}).click();
    assert.equal(await dock.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(248, 248, 248)','ending voice restores light chat');
    await page.evaluate(()=>window.ThebeAiDock.clear());
+   assert.equal(await input.getAttribute('placeholder'),'Work with Thebe','ending voice restores the chat composer wording');
    if(process.env.THEBE_AURA_SCREENSHOT_DIR){
     fs.mkdirSync(process.env.THEBE_AURA_SCREENSHOT_DIR,{recursive:true});
     await page.screenshot({path:path.join(process.env.THEBE_AURA_SCREENSHOT_DIR,`chat-home-${workspace?'workspace':'market'}-${width}x${height}.png`)});
