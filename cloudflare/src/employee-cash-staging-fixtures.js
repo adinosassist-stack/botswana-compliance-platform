@@ -30,8 +30,10 @@ export async function runWithEmployeeCashFixtures(env, { reporting = false } = {
 
   if (reporting) {
     const required = ["audit_chain_state", "audit_events", "operating_locations", "employee_reporting_access", "daily_employee_reports",
-      "daily_report_revisions", "daily_employee_reports_revision_snapshot", "daily_report_revisions_report_revision_uq"];
-    const schema = await db.prepare("SELECT name FROM sqlite_master WHERE name IN (?, ?, ?, ?, ?, ?, ?, ?)").bind(...required).all();
+      "daily_report_revisions", "daily_employee_reports_revision_snapshot", "daily_report_revisions_report_revision_uq",
+      "subscriptions", "entitlement_overrides", "plan_entitlements"];
+    const placeholders = required.map(() => "?").join(", ");
+    const schema = await db.prepare(`SELECT name FROM sqlite_master WHERE name IN (${placeholders})`).bind(...required).all();
     if (schema.results.length !== required.length) throw Error("Reporting staging schema required");
   }
   const reportLocation = reporting ? crypto.randomUUID() : null;
@@ -52,6 +54,7 @@ export async function runWithEmployeeCashFixtures(env, { reporting = false } = {
     ]),
     bound("INSERT INTO employees(id, tenant_id, full_name, status) VALUES (?, ?, ?, 'active')", employee.id, tenantId, "Synthetic Employee"),
     ...(reportLocation ? [
+      bound("INSERT INTO entitlement_overrides(tenant_id, feature_key, enabled) VALUES (?, 'operating_locations', 1)", tenantId),
       bound("INSERT INTO operating_locations(id, tenant_id, name) VALUES (?, ?, ?)", reportLocation, tenantId, "Synthetic reporting branch"),
       bound("INSERT INTO employee_reporting_access(id, tenant_id, employee_id, location_id, token_hash, expires_at) VALUES (?, ?, ?, ?, ?, datetime('now', '+1 day'))", crypto.randomUUID(), tenantId, employee.id, reportLocation, crypto.randomUUID()),
     ] : []),
@@ -64,6 +67,7 @@ export async function runWithEmployeeCashFixtures(env, { reporting = false } = {
   } finally {
     await db.batch([
       ...(reportLocation ? [
+        bound("DELETE FROM entitlement_overrides WHERE tenant_id = ?", tenantId),
         bound("DELETE FROM audit_events WHERE tenant_id = ?", tenantId),
         bound("DELETE FROM audit_chain_state WHERE tenant_id = ?", tenantId),
         bound("DELETE FROM daily_report_revisions WHERE tenant_id = ?", tenantId),
@@ -91,8 +95,9 @@ export async function runWithEmployeeCashFixtures(env, { reporting = false } = {
         (SELECT count(*) FROM employee_reporting_access WHERE tenant_id = ?) +
         (SELECT count(*) FROM operating_locations WHERE tenant_id = ?) +
         (SELECT count(*) FROM audit_events WHERE tenant_id = ?) +
-        (SELECT count(*) FROM audit_chain_state WHERE tenant_id = ?) AS total`)
-        .bind(tenantId, otherTenantId, tenantId, tenantId, tenantId, tenantId, tenantId, tenantId).first();
+        (SELECT count(*) FROM audit_chain_state WHERE tenant_id = ?) +
+        (SELECT count(*) FROM entitlement_overrides WHERE tenant_id = ?) AS total`)
+        .bind(tenantId, otherTenantId, tenantId, tenantId, tenantId, tenantId, tenantId, tenantId, tenantId).first();
       if (remaining?.total !== 0) throw Error("Reporting fixtures were not fully removed");
     }
   }
