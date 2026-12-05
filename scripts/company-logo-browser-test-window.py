@@ -15,6 +15,7 @@ ZONE = "33e363d52b69c4a64dbb8a0891dbb3a9"
 HOST = "company-logo-staging.thebedesk.com"
 ACCESS_ID = "4dcb4a98-86c0-4a4a-bf0f-6049bba71064"
 ACCESS_TEAM = "patient-night-bd34.cloudflareaccess.com"
+DNS_READY_SECONDS = 300
 QUOTATION_HOST = "quotation-commercial-staging.thebedesk.com"
 BROWSER = "bw-company-logo-browser-staging"
 AUTH = "bw-company-logo-browser-auth-staging"
@@ -57,7 +58,10 @@ def request(url, token, label, method="GET", body=None):
                                  data=None if body is None else json.dumps(body).encode())
     try:
         with OPENER.open(req, timeout=20) as response:
-            return json.load(response)
+            raw = response.read()
+            if method == "DELETE" and response.status in {200, 204} and not raw:
+                return {"success": True, "result": None}
+            return json.loads(raw)
     except urllib.error.HTTPError as error:
         raise RuntimeError(f"{label} HTTP {error.code}") from None
 
@@ -136,6 +140,16 @@ def fixture_baseline(token):
     require(result == [[{"database_id": DB}], expected,
                        [{"tenants": 2, "users": 2, "memberships": 2, "sessions": 0, "assets": 0, "settings": 0}], []],
             "Synthetic fixture baseline differs")
+
+def public_dns_ready():
+    # Consult public DNS before the first HTTPS check to avoid caching NXDOMAIN
+    # in the runner resolver while the new Worker custom domain propagates.
+    query = urllib.parse.urlencode({"name": HOST, "type": "A"})
+    req = urllib.request.Request("https://cloudflare-dns.com/dns-query?" + query,
+                                 headers={"Accept": "application/dns-json"})
+    with OPENER.open(req, timeout=10) as response:
+        payload = json.load(response)
+    return payload.get("Status") == 0 and any(row.get("type") == 1 for row in payload.get("Answer", []))
 
 def anonymous_denied():
     for path in ("/app/settings/company-logo/sign-in", "/app/settings/company-logo", "/api/quotation/logo"):
@@ -230,7 +244,9 @@ def run():
         })["result"]
         require(result.get("hostname") == HOST and result.get("service") == BROWSER and result.get("id"),
                 "Worker domain attachment differs")
-        wait_until(anonymous_denied, 90)
+        print("Waiting for public staging DNS and anonymous Access redirects; logo access remains disabled.", flush=True)
+        wait_until(lambda: public_dns_ready() and anonymous_denied(), DNS_READY_SECONDS)
+        print("Public staging DNS and anonymous Access redirects verified.", flush=True)
         exact_policy(policy)
         current_main(source, github)
         expiry = datetime.now(timezone.utc) + timedelta(minutes=10)

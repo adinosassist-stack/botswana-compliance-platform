@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/company-logo-browser-test-window.yml'
       - 'scripts/company-logo-browser-test-window.py'
+      - 'tests/company-logo-browser-test-window.test.py'
       - 'cloudflare/src/company-logo-browser-staging-entry.js'
   workflow_dispatch:
     inputs:
@@ -43,6 +44,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: |
           python3 -m py_compile scripts/company-logo-browser-test-window.py
+          python3 tests/company-logo-browser-test-window.test.py
           node --test tests/company-logo-browser-staging-entry.test.mjs
           npx --no-install wrangler deploy --dry-run --config cloudflare/wrangler.company-logo-browser-staging.toml
 
