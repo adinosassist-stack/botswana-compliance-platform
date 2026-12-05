@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { runProtectedManagerFixture } from './manager-functional-d1-transport.mjs';
+import { FixtureProviderError, runProtectedManagerFixture } from './manager-functional-d1-transport.mjs';
 
 const repository = 'adinosassist-stack/botswana-compliance-platform';
 const workflow = '.github/workflows/manager-functional-fixture.yml';
 const database = '1a2fc702-2592-491c-9f55-80e032a56dd8';
 const candidate = '6b13a958-788a-478a-ba99-ea01d14a5a83';
+
+let stage = "dispatch-context";
 
 async function main(env) {
   const {OPERATION: operation, EXACT_MAIN: sha, OWNER_ID: owner, REVIEWER_ID: reviewer} = env;
@@ -52,7 +54,11 @@ async function main(env) {
     }
   }
 
+  stage = "approval-and-main";
   await verifyAuthority();
+  stage = "fixture-password-format";
+  if (operation === "seed") assert.match(env.MANAGER_HOSTED_FIXTURE_PASSWORD ?? "", /^[a-f0-9]{48}$/);
+  stage = "isolated-fixture-operation";
   const result = await runProtectedManagerFixture({
     token: env.MANAGER_REVIEW_SCHEMA_D1_TOKEN, operation, fixture,
     ownerPassword: env.MANAGER_HOSTED_FIXTURE_PASSWORD, verifyAuthority,
@@ -63,7 +69,12 @@ async function main(env) {
 
 try {
   await main(process.env);
-} catch {
-  console.error('Protected Manager fixture action denied or result uncertain. Inspect isolated inventory before retrying.');
+} catch (error) {
+  const evidence = {status: "denied-or-uncertain", stage};
+  if (error instanceof FixtureProviderError) {
+    evidence.check = error.check;
+    evidence.providerStatus = error.status;
+  }
+  console.error(JSON.stringify(evidence));
   process.exitCode = 1;
 }
