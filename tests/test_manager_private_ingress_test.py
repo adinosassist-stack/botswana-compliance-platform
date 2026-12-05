@@ -158,6 +158,19 @@ class IngressTests(unittest.TestCase):
         self.assertEqual(set(receipt[3:]), runner.FUNCTIONAL_CHECKS)
         self.assertTrue(all(result.values()))
 
+    def test_functional_fixture_query_accepts_only_exact_fixed_read(self):
+        fixture = "6b13a958-788a-478a-ba99-ea01d14a5a84"
+        body = runner.fixture_query(fixture)
+        reply = {"success": True, "result": [{"success": True, "results": [{"id": fixture}]}]}
+        client = runner.Cloudflare("synthetic-test-token-not-real", functional=True)
+        with patch.object(runner, "read_response", return_value=reply) as send:
+            self.assertEqual(client.request("POST", runner.FIXTURE_D1_QUERY, body), reply["result"])
+            with self.assertRaisesRegex(ValueError, "operation denied"):
+                client.request("POST", runner.FIXTURE_D1_QUERY, {**body, "sql": "DELETE FROM users"})
+            with self.assertRaisesRegex(ValueError, "operation denied"):
+                runner.Cloudflare("synthetic-test-token-not-real").request("POST", runner.FIXTURE_D1_QUERY, body)
+            send.assert_called_once()
+
     def test_foreign_mapping_blocks_rollback(self):
         remote = Remote()
         remote.version = runner.checks.PROBE_VERSION
@@ -305,7 +318,7 @@ class IngressTests(unittest.TestCase):
 
         sha = "a" * 40
         fixture = "6b13a958-788a-478a-ba99-ea01d14a5a84"
-        args = SimpleNamespace(mode="functional", sha=sha, owner=1, reviewer=2, fixture=fixture)
+        args = SimpleNamespace(mode="functional", sha=sha, owner=1, reviewer=2, fixture=fixture, seed_run="123")
         env = {
             "GITHUB_ACTIONS": "true", "GITHUB_REPOSITORY": runner.q.REPO,
             "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_ACTOR": "adinosassist-stack",
@@ -317,7 +330,7 @@ class IngressTests(unittest.TestCase):
                     runner.checks.ROLLBACK_VERSION, runner.q.ACCOUNT, runner.q.ZONE,
                     runner.q.WORKER_ID, runner.q.D1, CANDIDATE, upload.WORKER, upload.MANIFEST,
                     f"{UPLOAD_RUN}/{UPLOAD_ATTEMPT}", runner.FUNCTIONAL_ROLLBACK,
-                    "SYNTHETIC_FIXTURE_AND_TEARDOWN_ONLY")
+                    "SYNTHETIC_FIXTURE_AND_TEARDOWN_ONLY", "SEED_RUN 123")
         body = "\n".join(required)
 
         def response(_token, path):
