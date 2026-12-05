@@ -14,6 +14,7 @@ function setup(tenantId = first) {
   const env = {
     APP_ENV: "staging",
     THEBE_COMPANY_LOGO_ENABLED: "true",
+    LOGO_BROWSER_STAGING_EXPIRES_AT: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
     LOGO_STAGING_D1_ID: "5373c42d-940f-4dcc-9f1e-32acebfd0f1b",
     LOGO_STAGING_BUCKET: "bw-company-logo-private-staging",
     LOGO_BROWSER_STAGING_TENANTS: first + "," + second,
@@ -112,4 +113,15 @@ test("the private auth entry blocks unrelated paths and unqualified staging data
   assert.equal(lookups, 0);
   assert.equal((await authEntry.fetch(request("/__thebe_api/auth/me"), env)).status, 404);
   assert.equal(lookups, 1);
+});
+
+test("staging browser routes close before auth when the test window has expired", async () => {
+  const { env, calls } = setup();
+  for (const expires of ["", "invalid", new Date(Date.now() - 1000).toISOString(),
+    new Date(Date.now() + 20 * 60 * 1000).toISOString()]) {
+    assert.equal((await entry.fetch(request("/app/settings/company-logo"), {
+      ...env, LOGO_BROWSER_STAGING_EXPIRES_AT: expires,
+    })).status, 404);
+  }
+  assert.deepEqual(calls, []);
 });
