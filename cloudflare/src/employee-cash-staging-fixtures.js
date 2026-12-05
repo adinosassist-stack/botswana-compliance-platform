@@ -29,9 +29,9 @@ export async function runWithEmployeeCashFixtures(env, { reporting = false } = {
   }
 
   if (reporting) {
-    const required = ["audit_events", "operating_locations", "employee_reporting_access", "daily_employee_reports",
+    const required = ["audit_chain_state", "audit_events", "operating_locations", "employee_reporting_access", "daily_employee_reports",
       "daily_report_revisions", "daily_employee_reports_revision_snapshot", "daily_report_revisions_report_revision_uq"];
-    const schema = await db.prepare("SELECT name FROM sqlite_master WHERE name IN (?, ?, ?, ?, ?, ?, ?)").bind(...required).all();
+    const schema = await db.prepare("SELECT name FROM sqlite_master WHERE name IN (?, ?, ?, ?, ?, ?, ?, ?)").bind(...required).all();
     if (schema.results.length !== required.length) throw Error("Reporting staging schema required");
   }
   const reportLocation = reporting ? crypto.randomUUID() : null;
@@ -65,6 +65,7 @@ export async function runWithEmployeeCashFixtures(env, { reporting = false } = {
     await db.batch([
       ...(reportLocation ? [
         bound("DELETE FROM audit_events WHERE tenant_id = ?", tenantId),
+        bound("DELETE FROM audit_chain_state WHERE tenant_id = ?", tenantId),
         bound("DELETE FROM daily_report_revisions WHERE tenant_id = ?", tenantId),
         bound("DELETE FROM daily_employee_reports WHERE tenant_id = ? AND employee_id = ?", tenantId, employee.id),
         bound("DELETE FROM employee_reporting_access WHERE tenant_id = ? AND employee_id = ?", tenantId, employee.id),
@@ -89,8 +90,9 @@ export async function runWithEmployeeCashFixtures(env, { reporting = false } = {
         (SELECT count(*) FROM daily_report_revisions WHERE tenant_id = ?) +
         (SELECT count(*) FROM employee_reporting_access WHERE tenant_id = ?) +
         (SELECT count(*) FROM operating_locations WHERE tenant_id = ?) +
-        (SELECT count(*) FROM audit_events WHERE tenant_id = ?) AS total`)
-        .bind(tenantId, otherTenantId, tenantId, tenantId, tenantId, tenantId, tenantId).first();
+        (SELECT count(*) FROM audit_events WHERE tenant_id = ?) +
+        (SELECT count(*) FROM audit_chain_state WHERE tenant_id = ?) AS total`)
+        .bind(tenantId, otherTenantId, tenantId, tenantId, tenantId, tenantId, tenantId, tenantId).first();
       if (remaining?.total !== 0) throw Error("Reporting fixtures were not fully removed");
     }
   }
