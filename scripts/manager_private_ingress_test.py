@@ -61,15 +61,21 @@ def read_response(request):
 
 
 class Cloudflare:
-    def __init__(self, token):
+    def __init__(self, token, *, functional=False):
         checks.require(len(token) >= 24, "Dedicated staging token missing")
         self._token = token
+        self._functional = functional
 
     def request(self, method, path, payload=None):
         read = method == "GET" and path in READS and payload is None
+        if self._functional and method == "GET" and payload is None:
+            read = read or path == functional_version_path()
         attach = method == "PUT" and path == DOMAINS and payload == DOMAIN
         publish = method == "POST" and path == deploy.DEPLOY_PATH and payload in (
             deployment_payload(checks.PROBE_VERSION), deployment_payload(checks.ROLLBACK_VERSION))
+        if self._functional and method == "POST" and path == deploy.DEPLOY_PATH:
+            from manager_private_functional_preflight import CANDIDATE
+            publish = publish or payload == deployment_payload(CANDIDATE)
         detach = (method == "DELETE" and payload is None and
                   re.fullmatch(re.escape(DOMAINS) + r"/(?:[0-9a-f]{32}|[0-9a-f]{40})", path))
         checks.require(read or attach or publish or detach, "Cloudflare operation denied")
@@ -136,7 +142,7 @@ def verify_main(token, sha):
                    "Main moved")
 
 
-def preflight(client):
+def preflight(client, *, rollback_deployment=None):
     get = lambda path: client.request("GET", path)
     print("ingress: preflight zone", flush=True)
     zone = get(deploy.ZONE_PATH)
@@ -152,7 +158,8 @@ def preflight(client):
     print("ingress: preflight probe integrity", flush=True)
     checks.verify_probe(get(VERSION + "?include=modules"), get(SCRIPT_VERSION))
     print("ingress: preflight rollback and ingress inventory", flush=True)
-    checks.verify_rollback(active_deployments(client), get(SUBDOMAIN), get(DOMAINS), get(ROUTES), get(DNS))
+    checks.verify_rollback(active_deployments(client), get(SUBDOMAIN), get(DOMAINS), get(ROUTES), get(DNS),
+                           deployment_id=rollback_deployment)
     print("ingress: preflight D1 recovery bookmark", flush=True)
     bookmark = get(deploy.ACCOUNT_PATH + "/d1/database/" + q.D1 + "/time_travel/bookmark")
     checks.require(isinstance(bookmark.get("bookmark"), str) and bool(bookmark["bookmark"]),
@@ -252,7 +259,9 @@ def check_anonymous(path):
     checks.require(access_intercepts(status, headers), "Cloudflare Access redirect not verified")
 
 
-def teardown(client, attachment_attempted, probe_deployment_attempted, expected_domain=None):
+def teardown(client, attachment_attempted, probe_deployment_attempted, expected_domain=None,
+             *, temporary_versions=None):
+    temporary_versions = temporary_versions or {checks.PROBE_VERSION}
     domains = client.request("GET", DOMAINS)
     if domains:
         checks.require(attachment_attempted and len(domains) == 1 and exact_mapping(domains[0])
@@ -272,28 +281,32 @@ def teardown(client, attachment_attempted, probe_deployment_attempted, expected_
     checks.require(subdomain.get("enabled") is False and subdomain.get("previews_enabled") is False,
                    "Unexpected public or preview endpoint before rollback")
     current = active_version(client)
-    if probe_deployment_attempted and current == checks.PROBE_VERSION:
+    if probe_deployment_attempted and current in temporary_versions:
         client.request("POST", deploy.DEPLOY_PATH, deployment_payload(checks.ROLLBACK_VERSION))
         # The deployment inventory may briefly still report the inert version after publication.
         for _ in range(8):
             current = active_version(client)
-            if current != checks.PROBE_VERSION:
+            if current == checks.ROLLBACK_VERSION:
                 break
             time.sleep(3)
     checks.require(current == checks.ROLLBACK_VERSION, "Rollback version differs")
 
 
 def wait_interactive_evidence(token, sha, run_id, attempt, verify_current):
-    checks.require(re.fullmatch(r"[0-9]+", run_id) and re.fullmatch(r"[0-9]+", attempt),
-                   "Invalid interactive run identity")
-    started = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-    query = urllib.parse.urlencode({"since": started, "per_page": 100})
-    endpoint = "/issues/2599/comments?" + query
     receipt = (
         f"MANAGER_INERT_ACCESS_WITNESSED {run_id}/{attempt} {sha}\n"
         "ALLOWLISTED_TESTER_REACHED_INERT_PROBE\n"
         "UNLISTED_TEST_IDENTITY_DENIED"
     )
+    wait_for_witnesses(token, run_id, attempt, verify_current, receipt)
+
+
+def wait_for_witnesses(token, run_id, attempt, verify_current, receipt):
+    checks.require(re.fullmatch(r"[0-9]+", run_id) and re.fullmatch(r"[0-9]+", attempt),
+                   "Invalid interactive run identity")
+    started = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    query = urllib.parse.urlencode({"since": started, "per_page": 100})
+    endpoint = "/issues/2599/comments?" + query
     deadline = time.monotonic() + INTERACTIVE_WINDOW_SECONDS
     print(f"ingress: interactive window open for up to {INTERACTIVE_WINDOW_SECONDS} seconds", flush=True)
     print("ingress: owner and reviewer receipt on issue #2599 after both observations:", flush=True)
@@ -351,6 +364,76 @@ def run(client, verify_current, check_path=check_anonymous, check_dns=wait_dns_r
             "rollback_version": checks.ROLLBACK_VERSION, "authenticated_paths_verified": False,
             "interactive_inert_access_attested": interactive_evidence is not None}
 
+
+
+def functional_version_path():
+    from manager_private_functional_preflight import CANDIDATE
+    return deploy.VERSION_PATH + "/" + CANDIDATE + "?include=modules"
+
+
+
+FUNCTIONAL_CHECKS = frozenset((
+    "owner_invitation", "activation", "replay_denial", "manager_login",
+    "assigned_dashboard", "foreign_workspace_denial", "branch_revocation",
+    "suspension", "suspended_login_denial",
+))
+
+
+def wait_functional_evidence(token, sha, run_id, attempt, verify_current, fixture_id):
+    from manager_private_functional_preflight import CANDIDATE
+
+    checks.require(re.fullmatch(r"[a-f0-9-]{36}", fixture_id), "Invalid synthetic fixture identity")
+    receipt = "\n".join((
+        f"MANAGER_HOSTED_ACCEPTANCE_WITNESSED {run_id}/{attempt} {sha}",
+        f"CANDIDATE {CANDIDATE}",
+        f"FIXTURE {fixture_id}",
+        *sorted(FUNCTIONAL_CHECKS),
+    ))
+    wait_for_witnesses(token, run_id, attempt, verify_current, receipt)
+    return dict.fromkeys(FUNCTIONAL_CHECKS, True)
+
+def run_functional(client, verify_current, verify_fixtures, accept,
+                   *, check_path=check_anonymous, check_dns=wait_dns_ready):
+    """Run inside a protected caller that authorizes and owns the synthetic fixture lifecycle."""
+    from manager_private_functional_preflight import CANDIDATE, verify_candidate
+    rollback = "9b9576fe-094a-47cb-8c4f-9a46d232eeac"
+    preflight(client, rollback_deployment=rollback)
+    verify_candidate(client.request("GET", functional_version_path()))
+    verify_fixtures()
+    verify_current()
+    attachment_attempted = False
+    mapping_id = None
+    try:
+        client.request("POST", deploy.DEPLOY_PATH, deployment_payload(checks.PROBE_VERSION))
+        checks.require(active_version(client) == checks.PROBE_VERSION, "Inert probe not active")
+        verify_current()
+        attachment_attempted = True
+        mapping = client.request("PUT", DOMAINS, DOMAIN)
+        checks.require(exact_mapping(mapping) and mapping.get("enabled") is True
+                       and mapping.get("previews_enabled") is False, "Unexpected temporary mapping")
+        mapping_id = mapping.get("id")
+        checks.require(isinstance(mapping_id, str) and re.fullmatch(r"(?:[0-9a-f]{32}|[0-9a-f]{40})", mapping_id),
+                       "Mapping ID missing")
+        check_dns(client)
+        for path in PATHS:
+            check_path(path)
+        verify_current()
+        checks.require(active_version(client) == checks.PROBE_VERSION, "Inert deployment moved")
+        client.request("POST", deploy.DEPLOY_PATH, deployment_payload(CANDIDATE))
+        checks.require(active_version(client) == CANDIDATE, "Functional candidate not active")
+        for path in PATHS:
+            check_path(path)
+        verify_current()
+        acceptance = accept()
+        checks.require(isinstance(acceptance, dict)
+                       and set(acceptance) == FUNCTIONAL_CHECKS
+                       and all(status is True for status in acceptance.values()),
+                       "Hosted synthetic acceptance evidence incomplete")
+    finally:
+        teardown(client, attachment_attempted, probe_deployment_attempted=True,
+                 expected_domain=mapping_id, temporary_versions={checks.PROBE_VERSION, CANDIDATE})
+    return {"candidate": CANDIDATE, "hosted_acceptance_verified": True,
+            "hostname_removed": True, "rollback_version": checks.ROLLBACK_VERSION}
 
 def recover(client, verify_current):
     checks.require(active_version(client) == checks.PROBE_VERSION,
