@@ -9,6 +9,31 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import manager_private_ingress_test as runner
 
 
+
+class FixtureSeedTests(unittest.TestCase):
+    def test_pinned_seed_attempt_and_live_fixture_baseline(self):
+        fixture = runner.FUNCTIONAL_FIXTURE
+        client = Mock()
+        client.request.return_value = [{"success": True, "results": [{"id": fixture}]}]
+        receipt = {
+            "conclusion": "success", "status": "completed", "head_sha": runner.FUNCTIONAL_SEED_SHA,
+            "run_attempt": 3, "event": "workflow_dispatch", "actor": {"login": "adinosassist-stack"},
+            "path": ".github/workflows/manager-functional-fixture.yml",
+        }
+        with patch.object(runner.deploy, "github_get", return_value=receipt) as github:
+            runner.verify_fixture_seed(client, "token", runner.FUNCTIONAL_SEED_RUN, fixture)
+            github.assert_called_once_with("token", f"/actions/runs/{runner.FUNCTIONAL_SEED_RUN}/attempts/3")
+            with self.assertRaisesRegex(ValueError, "Unexpected protected fixture"):
+                runner.verify_fixture_seed(client, "token", runner.FUNCTIONAL_SEED_RUN, "wrong-fixture")
+            receipt["head_sha"] = "wrong-sha"
+            with self.assertRaisesRegex(ValueError, "seed run could not be verified"):
+                runner.verify_fixture_seed(client, "token", runner.FUNCTIONAL_SEED_RUN, fixture)
+            receipt["head_sha"] = runner.FUNCTIONAL_SEED_SHA
+            client.request.return_value = [{"success": True, "results": []}]
+            with self.assertRaisesRegex(ValueError, "empty-session baseline"):
+                runner.verify_fixture_seed(client, "token", runner.FUNCTIONAL_SEED_RUN, fixture)
+
+
 class Remote:
     def __init__(self):
         self.version = runner.checks.ROLLBACK_VERSION
