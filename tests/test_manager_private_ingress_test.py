@@ -152,16 +152,19 @@ class IngressTests(unittest.TestCase):
         def fail_acceptance():
             self.assertEqual(remote.version, CANDIDATE)
             if raises:
-                raise ValueError("Synthetic acceptance failed")
+                raise runner.WitnessDeadlineExceeded("Synthetic acceptance failed")
             return {"manager_login": True}
 
         with patch.object(runner, "preflight"), patch(
             "manager_private_functional_preflight.verify_candidate"
-        ):
+        ), patch("builtins.print") as report:
             message = "Synthetic acceptance failed" if raises else "acceptance evidence incomplete"
             with self.assertRaisesRegex(ValueError, message):
                 runner.run_functional(remote, lambda: None, lambda: None, fail_acceptance,
                                       check_path=observe, check_dns=lambda _: None)
+        if raises:
+            report.assert_any_call("ingress: functional witness deadline elapsed without both receipts", flush=True)
+        report.assert_any_call("ingress: functional teardown verified", flush=True)
         self.assertEqual(observed, [
             (version, path)
             for version in (runner.checks.PROBE_VERSION, CANDIDATE)

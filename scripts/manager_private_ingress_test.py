@@ -24,7 +24,7 @@ q = deploy.q
 
 ACTION = "APPROVE_MANAGER_PRIVATE_INGRESS_TEST_ONLY"
 FUNCTIONAL_ACTION = "APPROVE_MANAGER_HOSTED_SYNTHETIC_ACCEPTANCE_ONLY"
-FUNCTIONAL_ROLLBACK = "4595df14-1f79-49b8-a3a1-af986f454a04"
+FUNCTIONAL_ROLLBACK = "eaa20e98-f5ac-4684-88ec-460c7e7d7baf"
 FUNCTIONAL_SEED_RUN = "47531019521"
 FUNCTIONAL_SEED_ATTEMPT = 3
 FUNCTIONAL_SEED_SHA = "a94c825047a84dc6c9f4320a786e963c272fe2ed"
@@ -338,6 +338,10 @@ def wait_interactive_evidence(token, sha, run_id, attempt, verify_current):
     wait_for_witnesses(token, run_id, attempt, verify_current, receipt)
 
 
+class WitnessDeadlineExceeded(ValueError):
+    pass
+
+
 def wait_for_witnesses(token, run_id, attempt, verify_current, receipt):
     checks.require(re.fullmatch(r"[0-9]+", run_id) and re.fullmatch(r"[0-9]+", attempt),
                    "Invalid interactive run identity")
@@ -362,7 +366,7 @@ def wait_for_witnesses(token, run_id, attempt, verify_current, receipt):
             print("ingress: owner and reviewer interactive receipts verified", flush=True)
             return
         time.sleep(min(10, max(0, deadline - time.monotonic())))
-    raise ValueError("Interactive Access receipts missing at deadline")
+    raise WitnessDeadlineExceeded("Interactive Access receipts missing at deadline")
 
 
 def run(client, verify_current, check_path=check_anonymous, check_dns=wait_dns_ready,
@@ -484,9 +488,14 @@ def run_functional(client, verify_current, verify_fixtures, accept,
                        and set(acceptance) == FUNCTIONAL_CHECKS
                        and all(status is True for status in acceptance.values()),
                        "Hosted synthetic acceptance evidence incomplete")
+    except WitnessDeadlineExceeded:
+        print("ingress: functional witness deadline elapsed without both receipts", flush=True)
+        raise
     finally:
+        print("ingress: functional teardown started", flush=True)
         teardown(client, attachment_attempted, probe_deployment_attempted=True,
                  expected_domain=mapping_id, temporary_versions={checks.PROBE_VERSION, CANDIDATE})
+        print("ingress: functional teardown verified", flush=True)
     return {"candidate": CANDIDATE, "hosted_acceptance_verified": True,
             "hostname_removed": True, "rollback_version": checks.ROLLBACK_VERSION}
 
@@ -505,6 +514,8 @@ def recover(client, verify_current):
 
 
 def interrupt_probe(signum, frame):
+    if signum == signal.SIGALRM:
+        raise WitnessDeadlineExceeded("Interactive Access receipts missing at deadline")
     raise RuntimeError("Ingress execution interrupted")
 
 
