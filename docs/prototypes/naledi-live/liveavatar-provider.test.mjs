@@ -21,7 +21,7 @@ test("denied eligibility never contacts LiveAvatar", async () => {
 test("mints a bounded sandbox token and projects only session data", async () => {
   const provider = createSandboxProvider({ ...config, fetchImpl: async (url, options) => {
     assert.equal(url, "https://api.liveavatar.com/v1/sessions/token");
-    assert.equal(options.redirect, "error");
+    assert.equal(options.redirect, "manual");
     assert.equal(options.headers["X-API-KEY"], config.apiKey);
     assert.deepEqual(JSON.parse(options.body), {
       mode: "FULL", avatar_id: id, avatar_persona: { voice_id: id, context_id: id },
