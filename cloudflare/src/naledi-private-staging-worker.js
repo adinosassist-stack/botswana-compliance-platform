@@ -2,8 +2,12 @@ import { createAccessProtectedGateway } from "../../server/quotation-commercial-
 import { createQuotationPrivateD1SessionVerifier } from "../../server/quotation-private-d1-session-verifier.mjs";
 import { createNalediStagingHandler } from "../../docs/prototypes/naledi-live/liveavatar-staging.mjs";
 
+import { renderNalediStagingPage } from "../../docs/prototypes/naledi-live/liveavatar-page.mjs";
+
 const origin = "https://naledi-staging.thebedesk.com";
 const path = "/api/naledi/session";
+const pagePath = "/naledi/";
+const assetPath = "/naledi/assets/naledi-client.js";
 const denied = () => new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
 
 function isEnabled(env) {
@@ -13,8 +17,9 @@ function isEnabled(env) {
 
 function isSessionRoute(request) {
   const url = new URL(request.url);
-  return url.origin === origin && url.pathname === path && !url.search &&
-    (request.method === "POST" || request.method === "DELETE");
+  if (url.origin !== origin || url.search) return false;
+  if (request.method === "GET") return [pagePath, assetPath].includes(url.pathname);
+  return url.pathname === path && (request.method === "POST" || request.method === "DELETE");
 }
 
 // Standalone staging entry point. Only the Access-verified gateway forwards to
@@ -56,6 +61,21 @@ export class NalediSandboxSession {
         sessionSecret: env.NALEDI_SESSION_SECRET,
         expectedTenantId: env.NALEDI_SYNTHETIC_TENANT_ID,
       });
+      const actor = await verifier.readVerifiedBrowserSession({ request });
+      if (!actor || actor.role !== "owner" || actor.userId !== env.NALEDI_SYNTHETIC_OWNER_ID) return denied();
+
+      if (request.method === "GET") {
+        if (new URL(request.url).pathname === pagePath) return renderNalediStagingPage(actor.csrfToken);
+        const asset = await env.NALEDI_ASSETS.fetch(new Request(origin + assetPath));
+        if (!asset.ok || !/^(text|application)\/javascript\b/i.test(asset.headers.get("Content-Type") || "")) {
+          return denied();
+        }
+        return new Response(asset.body, {
+          headers: { "Content-Type": "text/javascript; charset=utf-8",
+            "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" },
+        });
+      }
+
       const handler = createNalediStagingHandler({
         config: {
           enabled: true,
@@ -68,9 +88,7 @@ export class NalediSandboxSession {
         },
         storage: this.state.storage,
         authenticate: async incoming => {
-          const actor = await verifier.readVerifiedBrowserSession({ request: incoming });
-          if (!actor || actor.role !== "owner" || actor.userId !== env.NALEDI_SYNTHETIC_OWNER_ID ||
-              !await verifier.verifyMutation({ request: incoming, actor, companyId: actor.tenantId })) {
+          if (!await verifier.verifyMutation({ request: incoming, actor, companyId: actor.tenantId })) {
             return null;
           }
           return {
