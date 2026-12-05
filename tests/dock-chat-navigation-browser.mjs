@@ -9,7 +9,8 @@ const {chromium}=require(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES?path.joi
 const html=fs.readFileSync('public/index.html','utf8');
 let fixture=externalizeWorkspaceHeadStyles(html.slice(0,html.indexOf('</head>')+7)+`<body><section id="marketingGate"></section><section id="appShell" style="display:none"><main id="mainContent"></main></section></body></html>`);
 fixture=versionReleaseAssets(injectOwnerCommandCentreAssets(fixture),'a'.repeat(40),{includeWorkspaceFixes:true});
-const executablePath=process.env.CHROMIUM_EXECUTABLE_PATH;
+const executablePath=[process.env.CHROMIUM_EXECUTABLE_PATH,'/usr/bin/google-chrome','/usr/bin/chromium']
+  .filter(Boolean).find(candidate=>fs.existsSync(candidate));
 const browser=await chromium.launch({headless:true,executablePath,args:['--no-sandbox','--disable-dev-shm-usage']});
 try{
  for(const workspace of [false,true]){
