@@ -1,0 +1,58 @@
+name: Manager Functional Candidate Preflight
+on:
+  pull_request:
+    paths:
+      - .github/workflows/manager-functional-candidate-preflight.yml
+      - scripts/manager_private_functional_preflight.py
+  workflow_dispatch:
+    inputs:
+      exact_main_sha:
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  offline:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/manager_private_functional_preflight.py --help
+  preflight:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: manager-private-version-only-protected
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify current main and exact upload attempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXACT_MAIN: ${{ inputs.exact_main_sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$EXACT_MAIN"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$EXACT_MAIN"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47429884554/attempts/4" |
+            jq -e '.conclusion == "success" and
+              .head_sha == "ecc3f0d8976e9c970fb729173214dede04b99f47" and
+              .event == "workflow_dispatch" and .actor.login == "adinosassist-stack" and
+              .path == ".github/workflows/manager-refreshed-version-upload.yml"' >/dev/null
+      - name: Read and verify the undeployed isolated candidate
+        env:
+          CF_TOKEN: ${{ secrets.MANAGER_STANDALONE_WORKER_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          receipt="$(mktemp)"
+          trap 'rm -f "$receipt"' EXIT
+          curl --fail --silent --show-error --max-time 35 --proto '=https' \
+            --header "Authorization: Bearer $CF_TOKEN" \
+            'https://api.cloudflare.com/client/v4/accounts/f585813fa376f7c71c7d4a79254168fa/workers/workers/a83242df903d4fb7b4ad5ea9e5a1a509/versions/6b13a958-788a-478a-ba99-ea01d14a5a83?include=modules' \
+            --output "$receipt"
+          python3 scripts/manager_private_functional_preflight.py "$receipt"
