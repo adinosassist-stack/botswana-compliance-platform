@@ -367,6 +367,13 @@ def functional_version_path():
     return deploy.VERSION_PATH + "/" + CANDIDATE + "?include=modules"
 
 
+
+FUNCTIONAL_CHECKS = frozenset((
+    "owner_invitation", "activation", "replay_denial", "manager_login",
+    "assigned_dashboard", "foreign_workspace_denial", "branch_revocation",
+    "suspension", "suspended_login_denial",
+))
+
 def run_functional(client, verify_current, verify_fixtures, accept,
                    *, check_path=check_anonymous, check_dns=wait_dns_ready):
     """Run inside a protected caller that authorizes and owns the synthetic fixture lifecycle."""
@@ -399,7 +406,11 @@ def run_functional(client, verify_current, verify_fixtures, accept,
         for path in PATHS:
             check_path(path)
         verify_current()
-        accept()
+        acceptance = accept()
+        checks.require(isinstance(acceptance, dict)
+                       and set(acceptance) == FUNCTIONAL_CHECKS
+                       and all(status is True for status in acceptance.values()),
+                       "Hosted synthetic acceptance evidence incomplete")
     finally:
         teardown(client, attachment_attempted, probe_deployment_attempted=True,
                  expected_domain=mapping_id, temporary_versions={checks.PROBE_VERSION, CANDIDATE})

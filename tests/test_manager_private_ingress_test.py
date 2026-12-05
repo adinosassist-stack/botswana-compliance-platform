@@ -99,6 +99,12 @@ class IngressTests(unittest.TestCase):
         self.assertEqual([method for method, _ in remote.writes], ["DELETE", "POST"])
 
     def test_functional_probe_sequence_and_cleanup_when_acceptance_fails(self):
+        self.assert_functional_cleanup(raises=True)
+
+    def test_functional_rollback_runs_when_acceptance_evidence_is_incomplete(self):
+        self.assert_functional_cleanup(raises=False)
+
+    def assert_functional_cleanup(self, *, raises):
         from manager_private_functional_preflight import CANDIDATE
 
         class FunctionalRemote(Remote):
@@ -120,12 +126,15 @@ class IngressTests(unittest.TestCase):
 
         def fail_acceptance():
             self.assertEqual(remote.version, CANDIDATE)
-            raise ValueError("Synthetic acceptance failed")
+            if raises:
+                raise ValueError("Synthetic acceptance failed")
+            return {"manager_login": True}
 
         with patch.object(runner, "preflight"), patch(
             "manager_private_functional_preflight.verify_candidate"
         ):
-            with self.assertRaisesRegex(ValueError, "Synthetic acceptance failed"):
+            message = "Synthetic acceptance failed" if raises else "acceptance evidence incomplete"
+            with self.assertRaisesRegex(ValueError, message):
                 runner.run_functional(remote, lambda: None, lambda: None, fail_acceptance,
                                       check_path=observe, check_dns=lambda _: None)
         self.assertEqual(observed, [
