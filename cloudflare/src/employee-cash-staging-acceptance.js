@@ -10,7 +10,7 @@ function requireCheck(condition, step) {
 // Call through a private Worker service binding. All fixture identities must use
 // synthetic records and fresh employee IDs provisioned for this acceptance run.
 export async function runEmployeeCashStagingAcceptance(service, fixture) {
-  const { manager, otherManager, employee, date } = fixture;
+  const { manager, otherManager, employee, date, reportLocation } = fixture;
   for (const account of [manager, otherManager, employee]) {
     requireCheck(account.email?.endsWith("@example.test") && uuid.test(account.tenantId), "synthetic fixture");
     requireCheck(typeof account.password === "string" && account.password.length >= 12, "fixture password");
@@ -41,9 +41,9 @@ export async function runEmployeeCashStagingAcceptance(service, fixture) {
         requireCheck(false, "employee invitation password derivation failed");
       }
     }
-    requireCheck(response.status === status, `${route} HTTP ${response.status}`);
+    requireCheck([status].flat().includes(response.status), `${route} HTTP ${response.status}`);
     try {
-      return { body: await response.json(), headers: response.headers };
+      return { body: await response.json(), headers: response.headers, status: response.status };
     } catch {
       throw new Error(`Employee Cash staging check failed: ${route} invalid JSON`);
     }
@@ -106,9 +106,32 @@ export async function runEmployeeCashStagingAcceptance(service, fixture) {
     !otherView.body.counts.some(row => row.id === count.body.id), "cross-tenant read isolation");
 
   await call("POST", "/public/employee/logout", 200, staffSession);
+  if (reportLocation) {
+    const reports = "/public/employee/reports";
+    const first = await signIn("/public/employee/login", employee, "__Host-thebe_staff_session");
+    const initial = await call("GET", reports, 200, first);
+    requireCheck(initial.body.assignedLocations.some(location => location.id === reportLocation), "report location grant");
+    const input = { locationId: reportLocation, reportDate: initial.body.reportDate, expectedRevision: null, workSummary: "Initial synthetic report" };
+    const created = await call("POST", reports, 201, first, input);
+    await call("POST", "/public/employee/logout", 200, first);
+
+    const second = await signIn("/public/employee/login", employee, "__Host-thebe_staff_session");
+    const persisted = await call("GET", reports, 200, second);
+    requireCheck(persisted.body.items.some(row => row.id === created.body.reportId && row.work_summary === input.workSummary && row.revision_count === 0), "report persisted after login");
+    const third = await signIn("/public/employee/login", employee, "__Host-thebe_staff_session");
+    const summaries = ["Synthetic correction A", "Synthetic correction B"];
+    const edits = await Promise.all([second, third].map((session, index) =>
+      call("POST", reports, [200, 409], session, { ...input, expectedRevision: 0, workSummary: summaries[index] })));
+    const winner = edits.findIndex(edit => edit.status === 200);
+    requireCheck(winner >= 0 && edits[1 - winner].status === 409 && edits[winner].body.revision === 1, "one correction and one revision conflict");
+    const final = await call("GET", reports, 200, second);
+    requireCheck(final.body.items.filter(row => row.id === created.body.reportId && row.work_summary === summaries[winner] && row.revision_count === 1).length === 1, "winning revision persisted");
+    await call("POST", "/public/employee/logout", 200, second);
+    await call("POST", "/public/employee/logout", 200, third);
+  }
   await call("POST", "/api/auth/logout", 200, managerSession);
   await call("POST", "/api/auth/logout", 200, otherSession);
-  return { result: "PASS", employeeSession: true, managerSession: true, cashFlow: true, tenantIsolation: true };
+  return { result: "PASS", employeeSession: true, managerSession: true, cashFlow: true, tenantIsolation: true, ...(reportLocation ? { reportPersistence: true, reportConcurrency: true } : {}) };
 }
 
 const uuidInPath = /\/[0-9a-f-]{36}(?=\/)/gi;
