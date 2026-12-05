@@ -5,7 +5,7 @@ import { FixtureProviderError, runProtectedManagerFixture } from './manager-func
 const repository = 'adinosassist-stack/botswana-compliance-platform';
 const workflow = '.github/workflows/manager-functional-fixture.yml';
 const database = '1a2fc702-2592-491c-9f55-80e032a56dd8';
-const candidate = '6b13a958-788a-478a-ba99-ea01d14a5a83';
+const candidate = '26bf9f26-2c0c-47aa-8388-0ed125e9cc86';
 
 let stage = "dispatch-context";
 

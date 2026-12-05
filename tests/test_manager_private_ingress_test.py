@@ -90,7 +90,7 @@ class IngressTests(unittest.TestCase):
 
     def test_teardown_restores_functional_candidate_only_after_removing_mapping(self):
         remote = Remote()
-        candidate = "6b13a958-788a-478a-ba99-ea01d14a5a83"
+        candidate = "26bf9f26-2c0c-47aa-8388-0ed125e9cc86"
         remote.version = candidate
         remote.domains = [{**runner.DOMAIN, "id": remote.mapping_id}]
         runner.teardown(remote, True, True, expected_domain=remote.mapping_id,
@@ -153,7 +153,7 @@ class IngressTests(unittest.TestCase):
                                                      lambda: None, fixture)
         receipt = witnesses.call_args.args[-1].splitlines()
         self.assertEqual(receipt[0], f"MANAGER_HOSTED_ACCEPTANCE_WITNESSED 123/2 {'b' * 40}")
-        self.assertEqual(receipt[1], "CANDIDATE 6b13a958-788a-478a-ba99-ea01d14a5a83")
+        self.assertEqual(receipt[1], "CANDIDATE 26bf9f26-2c0c-47aa-8388-0ed125e9cc86")
         self.assertEqual(receipt[2], f"FIXTURE {fixture}")
         self.assertEqual(set(receipt[3:]), runner.FUNCTIONAL_CHECKS)
         self.assertTrue(all(result.values()))
