@@ -6,10 +6,10 @@ from pathlib import Path
 
 import manager_private_ingress_preflight as ingress
 
-CANDIDATE = "6b13a958-788a-478a-ba99-ea01d14a5a83"
-UPLOAD_RUN = 47429884554
-UPLOAD_ATTEMPT = 4
-CANDIDATE_ASSET_MANIFEST = "c6c848d45982fc49420c02ef123c39e1e210a3771c0e30d8f6a7a1164f74e30a"
+CANDIDATE = "26bf9f26-2c0c-47aa-8388-0ed125e9cc86"
+UPLOAD_RUN = 47511097955
+UPLOAD_ATTEMPT = 1
+CANDIDATE_ASSET_MANIFEST = "208e6de0a941dafc85452451811e094ba2f1481a2922ee7d70915675f0730829"
 
 path = Path(__file__).with_name("manager-refreshed-version-offline-plan.py")
 spec = importlib.util.spec_from_file_location("manager_upload_plan", path)

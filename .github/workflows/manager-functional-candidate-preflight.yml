@@ -47,9 +47,9 @@ jobs:
           set -euo pipefail
           test "$GITHUB_SHA" = "$EXACT_MAIN"
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$EXACT_MAIN"
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47429884554/attempts/4" |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47511097955/attempts/1" |
             jq -e '.conclusion == "success" and
-              .head_sha == "ecc3f0d8976e9c970fb729173214dede04b99f47" and
+              .head_sha == "46a01ff050ff7ed3cc4f7b35cc37bc8702984c93" and
               .event == "workflow_dispatch" and .actor.login == "adinosassist-stack" and
               .path == ".github/workflows/manager-refreshed-version-upload.yml"' >/dev/null
       - name: Read and verify the undeployed isolated candidate
@@ -62,6 +62,6 @@ jobs:
           trap 'rm -f "$receipt"' EXIT
           curl --fail --silent --show-error --max-time 35 --proto '=https' \
             --header "Authorization: Bearer $CF_TOKEN" \
-            'https://api.cloudflare.com/client/v4/accounts/f585813fa376f7c71c7d4a79254168fa/workers/workers/a83242df903d4fb7b4ad5ea9e5a1a509/versions/6b13a958-788a-478a-ba99-ea01d14a5a83?include=modules' \
+            'https://api.cloudflare.com/client/v4/accounts/f585813fa376f7c71c7d4a79254168fa/workers/workers/a83242df903d4fb7b4ad5ea9e5a1a509/versions/26bf9f26-2c0c-47aa-8388-0ed125e9cc86?include=modules' \
             --output "$receipt"
           python3 scripts/manager_private_functional_preflight.py "$receipt"
