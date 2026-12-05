@@ -9,6 +9,7 @@ import manager_private_ingress_preflight as ingress
 CANDIDATE = "6b13a958-788a-478a-ba99-ea01d14a5a83"
 UPLOAD_RUN = 47429884554
 UPLOAD_ATTEMPT = 4
+CANDIDATE_ASSET_MANIFEST = "c6c848d45982fc49420c02ef123c39e1e210a3771c0e30d8f6a7a1164f74e30a"
 
 path = Path(__file__).with_name("manager-refreshed-version-offline-plan.py")
 spec = importlib.util.spec_from_file_location("manager_upload_plan", path)

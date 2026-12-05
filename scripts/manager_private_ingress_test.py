@@ -144,11 +144,11 @@ def authorize(args, env):
         required += (RECOVERY_DOMAIN, RECOVERY_RUN, RECOVERY_ORIGINAL_DEPLOYMENT,
                      "REMOVE_MAPPING_AND_RESTORE_ONLY")
     elif args.mode == "functional":
-        from manager_private_functional_preflight import CANDIDATE, UPLOAD_RUN, UPLOAD_ATTEMPT, upload
+        from manager_private_functional_preflight import CANDIDATE, CANDIDATE_ASSET_MANIFEST, UPLOAD_RUN, UPLOAD_ATTEMPT, upload
         checks.require(re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", args.fixture or ""),
                        "Exact synthetic fixture ID required")
         action = FUNCTIONAL_ACTION
-        required += (CANDIDATE, upload.WORKER, upload.MANIFEST, f"{UPLOAD_RUN}/{UPLOAD_ATTEMPT}",
+        required += (CANDIDATE, upload.WORKER, CANDIDATE_ASSET_MANIFEST, f"{UPLOAD_RUN}/{UPLOAD_ATTEMPT}",
                      FUNCTIONAL_ROLLBACK, args.fixture, "SYNTHETIC_FIXTURE_AND_TEARDOWN_ONLY")
         seed_run = getattr(args, "seed_run", "")
         checks.require(re.fullmatch(r"[1-9][0-9]*", seed_run), "Exact fixture seed run required")
