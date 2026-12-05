@@ -59,7 +59,20 @@ try{
     const box=await target.boundingBox();assert(box.width>=44&&box.height>=44,label+' has a usable target');
    }
    assert.equal(await dock.locator('.thebe-ai-attach').isVisible(),workspace,'attachments retain workspace boundary');
+   const shortcuts=page.getByRole('navigation',{name:'Thebe navigation'});
+   assert.equal(await shortcuts.getByRole('button').count(),3,'only Home, Thebe AI and More are shown');
    await input.fill('Keep my draft');
+   await shortcuts.getByRole('button',{name:'Home',exact:true}).click();
+   assert.equal(await input.inputValue(),'Keep my draft','Home preserves the draft');
+   assert(await welcome.isVisible());
+   await shortcuts.getByRole('button',{name:'Thebe AI',exact:true}).click();
+   assert.equal(await input.inputValue(),'Keep my draft','AI restores the same draft');
+   assert.equal(await shortcuts.getByRole('button',{name:'Thebe AI',exact:true}).getAttribute('aria-pressed'),'true');
+   await shortcuts.getByRole('button',{name:'More',exact:true}).click();
+   const more=page.getByRole('dialog',{name:'Chat navigation'});
+   assert.equal(await more.getByRole('button',{name:'Add files',exact:true}).isVisible(),workspace,'More preserves the file boundary');
+   await more.getByRole('button',{name:'Close chat menu',exact:true}).press('Escape');
+   assert(await shortcuts.getByRole('button',{name:'More',exact:true}).evaluate(el=>el===document.activeElement),'More restores focus on close');
    assert(await page.getByRole('button',{name:'Send to Thebe',exact:true}).isVisible(),'typing reveals Send');
    await page.getByRole('button',{name:'Open chat menu',exact:true}).click();
    const nav=page.getByRole('dialog',{name:'Chat navigation'});
