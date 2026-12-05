@@ -31,6 +31,8 @@ async function request(path, token, sql) {
   return data.result;
 }
 
+let phase = "validate_inputs";
+
 async function apply(env) {
   assert.equal(env.MIGRATION_AUTHORIZATION, "APPLY_EMPLOYEE_REPORTING_STAGING_SCHEMA");
   assert.equal(env.RECOVERY_ACCEPTANCE, "ACCEPT_STAGING_TIME_TRAVEL_RECOVERY");
@@ -38,24 +40,31 @@ async function apply(env) {
   assert.equal(env.EXPECTED_MIGRATION_SHA256, checksum);
   const read = env.STAFF_STAGING_CLOUDFLARE_TOKEN;
   const write = env.STAFF_STAGING_D1_WRITE_TOKEN;
-  assert.ok(read && write);
+  assert.ok(read, "employee_reporting_read_token_missing");
+  assert.ok(write, "employee_reporting_write_token_missing");
+  phase = "verify_protected_environment_and_database";
   await verifyRemote({ ...env, DEPLOY_MODE: "preflight", AUTHORIZATION: "PREFLIGHT_ONLY" }, {
     verifyWorker({ status, body }) {
+      phase = "verify_worker_binding";
       assert.equal(status, 200);
       assert.equal(body.success, true);
       assert.deepEqual(body.result.bindings.filter(item => item.type === "d1").map(item => [item.name, item.id]), [["DB", STAGING_D1]]);
       assert.equal(body.result.bindings.find(item => item.name === "APP_ENV")?.text, "staging");
     },
   });
+  phase = "inspect_database_baseline";
   const before = await request("/query", read, inspect);
   assert.deepEqual(before.map(item => item.results), [[], []]);
   const cash = await request("/query", read, "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('employee_cash_counts','employee_cash_entries','employee_cash_events') ORDER BY name");
   assert.deepEqual(cash[0].results.map(row => row.name), ["employee_cash_counts", "employee_cash_entries", "employee_cash_events"]);
+  phase = "verify_time_travel_bookmark";
   const recoveryTimestamp = new Date().toISOString();
   const recovery = await request("/time_travel/bookmark", read);
   assert.ok(typeof recovery.bookmark === "string" && recovery.bookmark.length);
   console.log(JSON.stringify({ phase: "before_write", recoveryTimestamp, database: STAGING_D1, checksum }));
+  phase = "apply_reviewed_schema";
   await request("/query", write, sql);
+  phase = "verify_schema_after_apply";
   const after = await request("/query", read, inspect);
   assert.deepEqual(after.map(item => item.results.map(row => row.name)), [objects, []]);
   console.log(JSON.stringify({ phase: "verified", database: STAGING_D1, checksum, sourceSha: env.EXPECTED_MAIN_SHA }));
@@ -65,7 +74,9 @@ try {
   if (process.argv[2] === "--checksum") console.log(checksum);
   else await apply(process.env);
 } catch (error) {
-  const status = /^Isolated staging D1 HTTP \d{3}$/.test(error?.message) ? error.message : "";
-  console.error("Employee reporting staging migration stopped. Inspect the last verified phase before retrying.", status);
+  const message = error?.message ?? "";
+  const reason = /^(?:Isolated staging D1 HTTP \d{3}|employee_(?:staging|reporting)_[a-z0-9_]+(?:_TOKEN)?|employee_staging_github_evidence_unavailable: (?:main branch|protected environment|deployment branch policies) \(HTTP \d{3}\))$/.test(message)
+    ? message : "verification_failed";
+  console.error(JSON.stringify({ phase, reason }));
   process.exitCode = 1;
 }
