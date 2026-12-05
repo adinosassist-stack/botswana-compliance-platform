@@ -88,7 +88,7 @@ try {
   assert(await navigation.isHidden(),'closing chat navigation restores the fullscreen welcome');
   await page.locator('.thebe-ai-dock-scroll').focus();
   await capture('welcome-390');
-  const voiceButton=page.getByRole('button',{name:'Start voice conversation with Thebe'});
+  const voiceButton=page.getByRole('button',{name:'Open Thebe voice',exact:true});
   await voiceButton.click();
   await page.locator('body.thebe-voice-active').waitFor();
   assert(await page.locator('.thebe-ai-orb-button').evaluate(el=>el.getBoundingClientRect().width>=160),'voice restores the large blue orb');
