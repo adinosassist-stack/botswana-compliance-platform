@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {createRequire} from 'node:module';
+import path from 'node:path';
+import {injectOwnerCommandCentreAssets,externalizeWorkspaceHeadStyles} from '../cloudflare/src/production-entry.js';
+import {versionReleaseAssets} from '../cloudflare/src/asset-release-identity.js';
+const require=createRequire(import.meta.url);
+const {chromium}=require(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES?path.join(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES,'playwright'):'playwright-core');
+const html=fs.readFileSync('public/index.html','utf8');
+let fixture=externalizeWorkspaceHeadStyles(html.slice(0,html.indexOf('</head>')+7)+`<body><section id="marketingGate"></section><section id="appShell" style="display:none"><main id="mainContent"></main></section></body></html>`);
+fixture=versionReleaseAssets(injectOwnerCommandCentreAssets(fixture),'a'.repeat(40),{includeWorkspaceFixes:true});
+const executablePath=[process.env.CHROMIUM_EXECUTABLE_PATH,'/usr/bin/google-chrome','/usr/bin/chromium']
+  .filter(Boolean).find(candidate=>fs.existsSync(candidate));
+const browser=await chromium.launch({headless:true,executablePath,args:['--no-sandbox','--disable-dev-shm-usage']});
+try{
+ for(const workspace of [false,true]){
+  const page=await browser.newPage();page.setDefaultTimeout(5000);
+  await page.route('http://localhost/**',route=>{
+   const pathname=new URL(route.request().url()).pathname;
+   if(pathname==='/')return route.fulfill({contentType:'text/html',body:workspace?fixture.replace('id="marketingGate"','id="marketingGate" style="display:none"').replace('id="appShell" style="display:none"','id="appShell"'):fixture});
+   if(pathname.endsWith('.js')&&!/thebe-live-voice|thebe-dock-recovery-geometry|market-thebe-gemini-narrow/.test(pathname))return route.fulfill({contentType:'application/javascript',body:''});
+   return fs.existsSync('public'+pathname)?route.fulfill({path:'public'+pathname}):route.fulfill({status:404});
+  });
+  await page.addInitScript(()=>{
+   window.currentWorkspaceRole=()=> 'owner';
+   window.apiJson=async()=>({sessionCreationAllowed:false});
+   window.SpeechRecognition=class {
+    start(){window.dictationStarts=(window.dictationStarts||0)+1}
+    stop(){}
+   };
+  });
+  await page.goto('http://localhost/');
+  if(!workspace){
+   await page.addStyleTag({path:'public/assets/market-thebe-gemini-v273.css'});
+   await page.addScriptTag({path:'public/js/market-thebe-gemini-narrow-v274.js'});
+  }
+  const dock=page.locator('#thebeAiDock'),input=page.locator('#thebeAiDockInput');
+  await dock.waitFor({state:'attached'});
+  await page.waitForFunction(()=>[...document.styleSheets].some(s=>s.href?.includes('thebe-ai-immersive-v1.css')));
+  await page.evaluate(()=>{
+   window.voiceStarts=[];
+   window.ThebeLiveVoice={status:()=>({state:'idle'}),start:async options=>{window.voiceStarts.push(options)},stop(){}};
+  });
+  for(const [width,height] of [[1440,960],[1100,900],[768,900],[390,844],[320,640],[390,430]]){
+   await page.setViewportSize({width,height});
+   await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+   if(await dock.isHidden())await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
+   await page.waitForFunction(()=>getComputedStyle(document.querySelector('#thebeAiDock')).backgroundColor==='rgb(248, 248, 248)');
+   const welcome=dock.locator('.thebe-ai-chat-welcome');
+   assert(await welcome.isVisible(),'empty chat has a centred welcome');
+   assert.match(await dock.locator('.thebe-ai-chat-greeting').innerText(),/^Happy |^Hello,/);
+   assert.equal(await dock.locator('.thebe-ai-chat-question').innerText(),'What’s the plan today?');
+   assert(await dock.locator('.thebe-ai-orb-button').isHidden(),'orb is reserved for voice');
+   const form=await dock.locator('.thebe-ai-compose').boundingBox();
+   assert(form.y>=0&&form.y+form.height<=height,'composer clears viewport and keyboard');
+   for(const label of ['Open chat menu','Open Thebe voice','Dictate a message']){
+    const target=page.getByRole('button',{name:label,exact:true});
+    assert(await target.isVisible(),label+' is visible');
+    const box=await target.boundingBox();assert(box.width>=44&&box.height>=44,label+' has a usable target');
+   }
+   assert.equal(await dock.locator('.thebe-ai-attach').isVisible(),workspace,'attachments retain workspace boundary');
+   await input.fill('Keep my draft');
+   assert(await page.getByRole('button',{name:'Send to Thebe',exact:true}).isVisible(),'typing reveals Send');
+   await page.getByRole('button',{name:'Open chat menu',exact:true}).click();
+   const nav=page.getByRole('dialog',{name:'Chat navigation'});
+   await nav.getByRole('button',{name:'Find in chat',exact:true}).click();
+   assert(await page.getByRole('searchbox',{name:'Search this Thebe conversation'}).isVisible(),'menu opens functional chat search');
+   assert.equal(await input.inputValue(),'Keep my draft');
+   await page.getByRole('button',{name:'Close conversation search',exact:true}).click();
+   await page.getByRole('button',{name:'Open chat menu',exact:true}).click();
+   page.once('dialog',d=>d.accept());
+   await nav.getByRole('button',{name:'New chat',exact:true}).click();
+   assert.equal(await input.inputValue(),'','new chat clears confirmed draft');
+   await page.getByRole('button',{name:'Dictate a message',exact:true}).click();
+   assert(await page.getByRole('button',{name:'Stop dictation',exact:true}).isVisible(),'microphone starts real dictation handler');
+   await page.getByRole('button',{name:'Stop dictation',exact:true}).click();
+   const voiceCount=await page.evaluate(()=>voiceStarts.length);
+   await page.getByRole('button',{name:'Open Thebe voice',exact:true}).click();
+   await page.waitForFunction(n=>voiceStarts.length===n+1,voiceCount);
+   assert(await dock.locator('.thebe-ai-orb-button').isVisible(),'header voice opens existing orb screen');
+   assert.equal(await page.evaluate(()=>voiceStarts.at(-1).mode),workspace?'workspace':'marketing');
+   await page.getByRole('button',{name:'End voice conversation',exact:true}).click();
+   assert.equal(await dock.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(248, 248, 248)','ending voice restores light chat');
+   await page.evaluate(()=>window.ThebeAiDock.clear());
+   if(process.env.THEBE_AURA_SCREENSHOT_DIR){
+    fs.mkdirSync(process.env.THEBE_AURA_SCREENSHOT_DIR,{recursive:true});
+    await page.screenshot({path:path.join(process.env.THEBE_AURA_SCREENSHOT_DIR,`chat-home-${workspace?'workspace':'market'}-${width}x${height}.png`)});
+   }
+  }
+  await page.close();
+ }
+ console.log('Reference chat home passed: light canvas, greeting, menu/search/new chat, dictation, header voice, Send and workspace-only attachments across six viewports.');
+}finally{await browser.close()}
