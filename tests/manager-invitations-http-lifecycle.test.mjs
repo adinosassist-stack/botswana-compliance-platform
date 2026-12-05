@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {pbkdf2Sync,randomBytes,randomUUID} from 'node:crypto';
+import {randomBytes} from 'node:crypto';
+import {createManagerFixtures} from '../scripts/manager-functional-fixtures.mjs';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import worker from '../cloudflare/src/worker.js';
@@ -19,15 +20,11 @@ test('synthetic Manager lifecycle and fixture cleanup through Worker HTTP', asyn
    try{const r=[];for(const x of rows)r.push(sql.prepare(x.query).columns().length?await x.all():await x.run());sql.exec('COMMIT');return r;}
    catch(e){sql.exec('ROLLBACK');throw e;}
   }};
-  const host='https://manager-staging.thebedesk-test.win', passwd=randomBytes(24).toString('hex'), salt=randomBytes(16);
-  const tenant=randomUUID(), owner=randomUUID(), assigned=randomUUID(), foreign=randomUUID(), other=randomUUID();
-  const ownerEmail='synthetic-owner@example.invalid', managerEmail='synthetic-manager@example.invalid';
-  const hash=['pbkdf2','100000',salt.toString('base64'),pbkdf2Sync(passwd,salt,100000,32,'sha256').toString('base64')].join('$');
-  const seed=(q,...p)=>sql.prepare(q).run(...p);
-  seed('INSERT INTO tenants(id,name) VALUES (?,?),(?,?)',tenant,'Synthetic Manager',foreign,'Separate synthetic tenant');
-  seed('INSERT INTO users(id,email,password_hash,onboarding_complete) VALUES (?,?,?,1)',owner,ownerEmail,hash);
-  seed("INSERT INTO memberships(tenant_id,user_id,role) VALUES (?,?,'owner')",tenant,owner);
-  seed("INSERT INTO operating_locations (id,tenant_id,name,town) VALUES (?,?,'Gaborone','Gaborone'),(?,?,'Maun','Maun')",assigned,tenant,other,foreign);
+  const host = 'https://manager-staging.thebedesk-test.win';
+  const passwd = randomBytes(24).toString('hex');
+  const {ownerEmail, managerEmail, foreignTenant: foreign, assigned, foreignLocation: other, seed} =
+    createManagerFixtures(passwd);
+  await DB.batch(seed.map(({sql: query, params}) => DB.prepare(query).bind(...params)));
   const env={DB,APP_ENV:'staging',SESSION_SECRET:randomBytes(32).toString('hex'),PUBLIC_ORIGIN:host,PUBLIC_APP_URL:host,MANAGER_INVITATIONS_PRIVATE_STAGING_ENABLED:'true',MANAGER_INVITATIONS_SCHEMA_READY:'true',MANAGER_INVITATIONS_ACCESS_READY:'true',MANAGER_ACCESS_REQUESTS_ENABLED:'true',MANAGER_ACCESS_PROVISIONING_ENABLED:'false'};
   const ctx={waitUntil(p){p.catch(()=>{});},passThroughOnException(){}};
   async function request(path,{data,session}={}){

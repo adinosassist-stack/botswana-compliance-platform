@@ -88,6 +88,55 @@ class IngressTests(unittest.TestCase):
         self.assertEqual(remote.domains, [])
         self.assertEqual([method for method, _ in remote.writes], ["DELETE", "POST"])
 
+    def test_teardown_restores_functional_candidate_only_after_removing_mapping(self):
+        remote = Remote()
+        candidate = "6b13a958-788a-478a-ba99-ea01d14a5a83"
+        remote.version = candidate
+        remote.domains = [{**runner.DOMAIN, "id": remote.mapping_id}]
+        runner.teardown(remote, True, True, expected_domain=remote.mapping_id,
+                        temporary_versions={runner.checks.PROBE_VERSION, candidate})
+        self.assertEqual(remote.version, runner.checks.ROLLBACK_VERSION)
+        self.assertEqual([method for method, _ in remote.writes], ["DELETE", "POST"])
+
+    def test_functional_probe_sequence_and_cleanup_when_acceptance_fails(self):
+        from manager_private_functional_preflight import CANDIDATE
+
+        class FunctionalRemote(Remote):
+            def request(self, method, path, body=None):
+                if method == "GET" and path == runner.functional_version_path():
+                    return {"id": CANDIDATE}
+                if method == "POST" and body == runner.deployment_payload(CANDIDATE):
+                    assert self.version == runner.checks.PROBE_VERSION and self.domains
+                    self.writes.append((method, path))
+                    self.version = CANDIDATE
+                    return
+                return super().request(method, path, body)
+
+        remote = FunctionalRemote()
+        observed = []
+
+        def observe(path):
+            observed.append((remote.version, path))
+
+        def fail_acceptance():
+            self.assertEqual(remote.version, CANDIDATE)
+            raise ValueError("Synthetic acceptance failed")
+
+        with patch.object(runner, "preflight"), patch(
+            "manager_private_functional_preflight.verify_candidate"
+        ):
+            with self.assertRaisesRegex(ValueError, "Synthetic acceptance failed"):
+                runner.run_functional(remote, lambda: None, lambda: None, fail_acceptance,
+                                      check_path=observe, check_dns=lambda _: None)
+        self.assertEqual(observed, [
+            (version, path)
+            for version in (runner.checks.PROBE_VERSION, CANDIDATE)
+            for path in runner.PATHS
+        ])
+        self.assertEqual([method for method, _ in remote.writes], ["POST", "PUT", "POST", "DELETE", "POST"])
+        self.assertEqual(remote.version, runner.checks.ROLLBACK_VERSION)
+        self.assertFalse(remote.domains)
+
     def test_foreign_mapping_blocks_rollback(self):
         remote = Remote()
         remote.version = runner.checks.PROBE_VERSION

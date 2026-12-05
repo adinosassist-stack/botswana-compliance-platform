@@ -61,9 +61,9 @@ def verify_access(app, policy, idp, organization):
             "Access organization enforcement differs")
 
 
-def verify_rollback(deployments, subdomain, domains, routes, dns):
+def verify_rollback(deployments, subdomain, domains, routes, dns, *, deployment_id=None):
     require(bool(deployments)
-            and deployments[0].get("id") == ROLLBACK_DEPLOYMENT
+            and deployments[0].get("id") == (deployment_id or ROLLBACK_DEPLOYMENT)
             and deployments[0].get("versions") ==
             [{"version_id": ROLLBACK_VERSION, "percentage": 100}],
             "Rollback deployment differs")
