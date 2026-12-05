@@ -1446,6 +1446,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(last?.role===role&&last.content===content)return;
     voiceCompletedTurns.push({role,content});
     if(dock)dock.dataset.conversation="true";
+      dock.dataset.home="false";
     if(voiceCompletedTurns.length>VOICE_TURN_LIMIT)voiceCompletedTurns.splice(0,voiceCompletedTurns.length-VOICE_TURN_LIMIT);
     syncVoiceChatActivity();
   }
@@ -1477,6 +1478,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(!user&&!assistant){transcriptBox.hidden=true;return}
     if(dock){
       dock.dataset.conversation="true";
+      dock.dataset.home="false";
       syncWorkspaceVisualInvariants();
     }
     transcriptBox.hidden=false;
@@ -2057,6 +2059,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       restoreSavedAdvisorContext(data.items);
       openedSavedThread=id;
       dock.dataset.conversation="true";
+      dock.dataset.home="false";
       status.textContent="Saved chat opened. Stored text only; original research source links are not restored.";
     }));
     function change(method){
@@ -2154,6 +2157,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     const priorTurns=advisorPriorTurns();
     if(mode==="ask")mode=chooseAutomaticAiRoute(q,{enabled:automaticAiAvailable(),researchEnabled:webResearchAvailable(),hasContext:!!(files.length||pendingFiles.length||priorTurns.length||lastAnswer||conversationHistory?.children.length)});
     dock.dataset.conversation="true";
+      dock.dataset.home="false";
     archiveCurrentAnswer();
     appendConversationTurn("user",q);
     syncWorkspaceVisualInvariants();
@@ -2320,6 +2324,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     dock.setAttribute("aria-label","Thebe AI assistant");
     dock.dataset.conversation="false";
     dock.dataset.chatStyle="light";
+    dock.dataset.home="true";
     dock.hidden=true;
 
     const head=el("div","thebe-ai-dock-head");
@@ -2567,6 +2572,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     findPanel.append(findInputRow,findStatus);
     const findActions=el("div","thebe-ai-find-actions");
     findWrap.append(findPanel);
+    let shortcutMore=null;
     const navigation=el("aside","thebe-ai-chat-navigation");
     navigation.id="thebeAiChatNavigation";navigation.hidden=true;
     navigation.setAttribute("role","dialog");navigation.setAttribute("aria-modal","true");
@@ -2574,6 +2580,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     const menuButton=el("button","thebe-ai-icon-btn thebe-ai-chat-menu");
     menuButton.type="button";menuButton.setAttribute("aria-label","Open chat menu");
     menuButton.setAttribute("aria-controls",navigation.id);menuButton.setAttribute("aria-expanded","false");
+    let navigationReturnFocus=menuButton;
     appendControlIcon(menuButton,["M4 6h16M4 12h16M4 18h10"]);
     const menuClose=el("button","thebe-ai-navigation-close","Close chat menu");
     menuClose.type="button";
@@ -2585,12 +2592,15 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       const wasOpen=!navigation.hidden;
       navigation.hidden=true;menuBackdrop.hidden=true;
       menuButton.setAttribute("aria-expanded","false");
-      if(wasOpen&&restoreFocus)menuButton.focus({preventScroll:true});
+      shortcutMore?.setAttribute("aria-expanded","false");
+      if(wasOpen&&restoreFocus)navigationReturnFocus?.focus({preventScroll:true});
     };
     menuButton.addEventListener("click",()=>{
       if(!navigation.hidden){closeChatNavigation(true);return}
+      navigationReturnFocus=document.activeElement;
       navigation.hidden=false;menuBackdrop.hidden=false;
       menuButton.setAttribute("aria-expanded","true");
+      shortcutMore?.setAttribute("aria-expanded","true");
       menuClose.focus({preventScroll:true});
     });
     menuClose.addEventListener("click",()=>closeChatNavigation(true));
@@ -2766,6 +2776,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     appendControlIcon(headerVoice,["M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"]);
     headerVoice.addEventListener("click",()=>{
       if(textBusy||savedThreadBusy)return;
+      dock.dataset.home="false";
       orbButton.click();
     });
     headActions.prepend(headerVoice);
@@ -2774,7 +2785,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     compose.addEventListener("submit",event=>{event.preventDefault();const value=input.value,files=[...pendingFiles];if(textBusy||savedThreadBusy||(!clean(value,MAX_QUESTION).length&&!files.length))return;stopDictation();input.value="";syncComposerHeight();syncComposerState();void ask(assistantMode,value,files)});
     input.addEventListener("input",()=>{if(dictationSession)stopDictation();syncComposerHeight();syncComposerState()});
     input.setAttribute("enterkeyhint",mobileDockMode()?"enter":"send");
-    input.addEventListener("focus",()=>setMascotFocus("compose"));
+    input.addEventListener("focus",()=>{dock.dataset.home="false";setMascotFocus("compose")});
     input.addEventListener("blur",()=>setMascotFocus("ambient"));
     // Desktop Enter sends; mobile virtual keyboards keep Enter for multiline drafting.
     input.addEventListener("keydown",event=>{
@@ -2786,7 +2797,47 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     syncComposerState();
 
     foot=el("div","thebe-ai-foot","Thebe can analyse, brief and prepare next steps. Governed actions remain behind the existing approval controls.");
-    dock.append(head,menuBackdrop,navigation,scroll,latestResponseButton,attachmentTray,dictationStatus,compose,foot);
+    const shortcuts=el("nav","thebe-ai-shortcuts");
+    shortcuts.setAttribute("aria-label","Thebe navigation");
+    const home=el("button","thebe-ai-shortcut");home.type="button";home.dataset.destination="home";
+    home.setAttribute("aria-label","Home");
+    appendControlIcon(home,["M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"]);
+    home.append(el("span","","Home"));
+    const ai=el("button","thebe-ai-shortcut");ai.type="button";ai.dataset.destination="ai";
+    ai.setAttribute("aria-label","Thebe AI");
+    appendControlIcon(ai,["M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"]);
+    ai.append(el("span","","Thebe AI"));
+    shortcutMore=el("button","thebe-ai-shortcut");shortcutMore.type="button";
+    shortcutMore.setAttribute("aria-label","More");shortcutMore.setAttribute("aria-controls",navigation.id);
+    shortcutMore.setAttribute("aria-expanded","false");
+    appendControlIcon(shortcutMore,["M9 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM21 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM21 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"]);
+    shortcutMore.append(el("span","","More"));
+    const syncShortcuts=()=>{
+      home.setAttribute("aria-pressed",String(dock.dataset.home==="true"));
+      ai.setAttribute("aria-pressed",String(dock.dataset.home!=="true"));
+    };
+    new MutationObserver(syncShortcuts).observe(dock,{attributes:true,attributeFilter:["data-home"]});
+    syncShortcuts();
+    home.addEventListener("click",()=>{closeChatNavigation();closeVoiceScreen(true);dock.dataset.home="true";home.focus({preventScroll:true})});
+    ai.addEventListener("click",()=>{closeChatNavigation();closeVoiceScreen(true);dock.dataset.home="false";input.focus({preventScroll:true})});
+    shortcutMore.addEventListener("click",()=>menuButton.click());
+    const addFiles=el("button","thebe-ai-tools-files","Add files");addFiles.type="button";
+    addFiles.addEventListener("click",()=>{closeChatNavigation();attachButton.click()});
+    const workspaceLink=el("button","thebe-ai-tools-workspace","Business workspace");workspaceLink.type="button";
+    workspaceLink.addEventListener("click",()=>{
+      closeChatNavigation();closeVoiceScreen(true);
+      if(shellVisible()){setExpanded(false);setCollapsed(true)}
+      else global.location.assign("/auth/?mode=login&next=%2Fapp%2F");
+    });
+    const syncTools=()=>{
+      addFiles.hidden=!shellVisible();addFiles.disabled=textBusy||savedThreadBusy;
+      workspaceLink.textContent=shellVisible()?"Business workspace":"Sign in to workspace";
+    };
+    navigation.append(addFiles,workspaceLink);
+    // Sync availability immediately before either entry point opens the same menu.
+    menuButton.addEventListener("click",syncTools);syncTools();
+    shortcuts.append(home,ai,shortcutMore);
+    dock.append(head,menuBackdrop,navigation,scroll,latestResponseButton,attachmentTray,dictationStatus,compose,shortcuts,foot);
 
     // #2813: the compact launcher is a group of independent, accessible controls.
     // Keep the grab handle separate from both chat and microphone actions.
