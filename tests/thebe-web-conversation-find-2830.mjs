@@ -50,11 +50,17 @@ try{
     await window.ThebeAiDock.ask("Second question","ask");
   });
   assert.equal(await page.locator(".thebe-aura-turn").count(),3,"Previous user and assistant turns are retained");
-  const toggle=dock.locator(".thebe-ai-find-toggle");
+  const menu=dock.getByRole("button",{name:"Open chat menu",exact:true});
+  const navigation=dock.getByRole("dialog",{name:"Chat navigation"});
+  const toggle=navigation.getByRole("button",{name:"Find in chat",exact:true});
+  async function openSearch(){
+    await menu.click();
+    await toggle.click();
+  }
   const panel=dock.locator("#thebeAiFindPanel");
   const field=panel.locator(".thebe-ai-find-input");
-  await toggle.click();
-  assert.equal(await toggle.getAttribute("aria-expanded"),"true");
+  await openSearch();
+  assert.equal(await dock.locator(".thebe-ai-find-toggle").getAttribute("aria-expanded"),"true");
   await field.fill("First question");
   assert.equal(await panel.locator(".thebe-ai-find-status").innerText(),"1 matching messages");
   await field.press("Enter");
@@ -73,7 +79,7 @@ try{
   assert(await panel.locator(".thebe-ai-find-next").isDisabled(),"Empty results have no navigation");
   await field.press("Escape");
   assert.equal(await panel.isHidden(),true);
-  assert.equal(await toggle.getAttribute("aria-expanded"),"false");
+  assert.equal(await dock.locator(".thebe-ai-find-toggle").getAttribute("aria-expanded"),"false");
   assert.equal(await dock.locator(".thebe-ai-find-current").count(),0,"Closing search removes temporary highlights");
 
   const composer=dock.locator("#thebeAiDockInput");
@@ -99,7 +105,7 @@ try{
     [...Object.values(localStorage),...Object.values(sessionStorage)].some(x=>String(x).includes("no-such-message"))),false);
 
   await dock.locator(".thebe-ai-expand").evaluate(button=>button.click());
-  await toggle.click();
+  await openSearch();
   await field.fill("Second question");
   for(const width of [320,375,414,430,768]){
     await page.setViewportSize({width,height:844});
@@ -128,7 +134,7 @@ try{
   await page.evaluate(()=>window.ThebeAiDock.clear());
   assert.equal(await panel.isHidden(),true,"Clearing a chat closes search");
   assert.equal(await field.inputValue(),"","Clearing a chat removes the search phrase");
-  await toggle.click();
+  await openSearch();
   assert(await field.isVisible(),"Search remains available after clearing");
   await field.fill("not in empty chat");
   assert.equal(await panel.locator(".thebe-ai-find-status").innerText(),"No matching messages");
