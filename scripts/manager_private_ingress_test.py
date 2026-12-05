@@ -293,16 +293,20 @@ def teardown(client, attachment_attempted, probe_deployment_attempted, expected_
 
 
 def wait_interactive_evidence(token, sha, run_id, attempt, verify_current):
-    checks.require(re.fullmatch(r"[0-9]+", run_id) and re.fullmatch(r"[0-9]+", attempt),
-                   "Invalid interactive run identity")
-    started = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-    query = urllib.parse.urlencode({"since": started, "per_page": 100})
-    endpoint = "/issues/2599/comments?" + query
     receipt = (
         f"MANAGER_INERT_ACCESS_WITNESSED {run_id}/{attempt} {sha}\n"
         "ALLOWLISTED_TESTER_REACHED_INERT_PROBE\n"
         "UNLISTED_TEST_IDENTITY_DENIED"
     )
+    wait_for_witnesses(token, run_id, attempt, verify_current, receipt)
+
+
+def wait_for_witnesses(token, run_id, attempt, verify_current, receipt):
+    checks.require(re.fullmatch(r"[0-9]+", run_id) and re.fullmatch(r"[0-9]+", attempt),
+                   "Invalid interactive run identity")
+    started = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    query = urllib.parse.urlencode({"since": started, "per_page": 100})
+    endpoint = "/issues/2599/comments?" + query
     deadline = time.monotonic() + INTERACTIVE_WINDOW_SECONDS
     print(f"ingress: interactive window open for up to {INTERACTIVE_WINDOW_SECONDS} seconds", flush=True)
     print("ingress: owner and reviewer receipt on issue #2599 after both observations:", flush=True)
@@ -373,6 +377,20 @@ FUNCTIONAL_CHECKS = frozenset((
     "assigned_dashboard", "foreign_workspace_denial", "branch_revocation",
     "suspension", "suspended_login_denial",
 ))
+
+
+def wait_functional_evidence(token, sha, run_id, attempt, verify_current, fixture_id):
+    from manager_private_functional_preflight import CANDIDATE
+
+    checks.require(re.fullmatch(r"[a-f0-9-]{36}", fixture_id), "Invalid synthetic fixture identity")
+    receipt = "\n".join((
+        f"MANAGER_HOSTED_ACCEPTANCE_WITNESSED {run_id}/{attempt} {sha}",
+        f"CANDIDATE {CANDIDATE}",
+        f"FIXTURE {fixture_id}",
+        *sorted(FUNCTIONAL_CHECKS),
+    ))
+    wait_for_witnesses(token, run_id, attempt, verify_current, receipt)
+    return dict.fromkeys(FUNCTIONAL_CHECKS, True)
 
 def run_functional(client, verify_current, verify_fixtures, accept,
                    *, check_path=check_anonymous, check_dns=wait_dns_ready):

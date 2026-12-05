@@ -146,6 +146,18 @@ class IngressTests(unittest.TestCase):
         self.assertEqual(remote.version, runner.checks.ROLLBACK_VERSION)
         self.assertFalse(remote.domains)
 
+    def test_hosted_receipt_pins_run_attempt_candidate_and_fixture(self):
+        fixture = "6b13a958-788a-478a-ba99-ea01d14a5a84"
+        with patch.object(runner, "wait_for_witnesses") as witnesses:
+            result = runner.wait_functional_evidence("test-read-token", "b" * 40, "123", "2",
+                                                     lambda: None, fixture)
+        receipt = witnesses.call_args.args[-1].splitlines()
+        self.assertEqual(receipt[0], f"MANAGER_HOSTED_ACCEPTANCE_WITNESSED 123/2 {'b' * 40}")
+        self.assertEqual(receipt[1], "CANDIDATE 6b13a958-788a-478a-ba99-ea01d14a5a83")
+        self.assertEqual(receipt[2], f"FIXTURE {fixture}")
+        self.assertEqual(set(receipt[3:]), runner.FUNCTIONAL_CHECKS)
+        self.assertTrue(all(result.values()))
+
     def test_foreign_mapping_blocks_rollback(self):
         remote = Remote()
         remote.version = runner.checks.PROBE_VERSION
