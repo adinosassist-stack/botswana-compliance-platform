@@ -2,10 +2,10 @@ import { WorkflowEntrypoint } from "cloudflare:workers";
 import { runWithEmployeeCashFixtures } from "./employee-cash-staging-fixtures.js";
 
 export class EmployeeCashAcceptance extends WorkflowEntrypoint {
-  async run(_event, step) {
+  async run(event, step) {
     return step.do("Verify isolated Employee Cash", { retries: { limit: 0, delay: "1 second" }, timeout: "2 minutes" }, async () => {
       try {
-        return await runWithEmployeeCashFixtures(this.env);
+        return await runWithEmployeeCashFixtures(this.env, { reporting: event.payload?.reporting === true });
       } catch (error) {
         const message = error?.message ?? "";
         const safe = /^Employee Cash staging check failed: [\w /\-[\]]{1,140}$/.test(message);
