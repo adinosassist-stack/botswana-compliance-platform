@@ -18,6 +18,7 @@ on:
         options:
           - DO_NOT_RUN
           - DEPLOY_PRIVATE_COMPANY_LOGO_BROWSER_WORKERS
+          - REDEPLOY_PRIVATE_COMPANY_LOGO_BROWSER_WORKERS
 
 permissions:
   contents: read
@@ -52,7 +53,8 @@ jobs:
       github.triggering_actor == 'adinosassist-stack' &&
       github.run_attempt == '1' &&
       inputs.expected_main_sha == github.sha &&
-      inputs.authorization == 'DEPLOY_PRIVATE_COMPANY_LOGO_BROWSER_WORKERS'
+      (inputs.authorization == 'DEPLOY_PRIVATE_COMPANY_LOGO_BROWSER_WORKERS' ||
+       inputs.authorization == 'REDEPLOY_PRIVATE_COMPANY_LOGO_BROWSER_WORKERS')
     environment: corporate-assets-staging-protected
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -70,6 +72,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          RELEASE_MODE: ${{ inputs.authorization }}
           LOGO_STAGING_READ_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_READ_TOKEN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_WORKERS_DEPLOY_TOKEN }}
         run: |
@@ -91,6 +94,7 @@ jobs:
           auth = "bw-company-logo-browser-auth-staging"
           browser = "bw-company-logo-browser-staging"
           source = os.environ["EXPECTED_MAIN_SHA"]
+          redeploy = os.environ["RELEASE_MODE"] == "REDEPLOY_PRIVATE_COMPANY_LOGO_BROWSER_WORKERS"
           read_token = os.environ["LOGO_STAGING_READ_TOKEN"]
           assert read_token and os.environ["CLOUDFLARE_API_TOKEN"]
           assert re.fullmatch("[a-f0-9]{40}", source)
@@ -137,6 +141,10 @@ jobs:
               auth: ("auth-staging", "src/company-logo-browser-staging-auth-entry.js"),
               browser: ("staging", "src/company-logo-browser-staging-entry.js"),
           }
+          prior_versions = {
+              auth: "52909dfd-8f59-4d7f-893c-115ce61637e2",
+              browser: "2d6093a7-c0ed-4b57-8ce0-2b2469d4ff84",
+          }
           paths = {}
           for name, (suffix, entry) in names.items():
               path = f"cloudflare/wrangler.company-logo-browser-{suffix}.toml"
@@ -159,12 +167,27 @@ jobs:
                   assert config["r2_buckets"] == [{"binding": "COMPANY_LOGOS", "bucket_name": bucket}]
                   assert config["services"] == [{"binding": "STAGING_AUTH", "service": auth}]
                   assert config["assets"] == {"directory": "../public", "binding": "ASSETS", "run_worker_first": True}
-              try:
-                  cf(f"/workers/scripts/{name}/settings")
-              except MissingWorker:
-                  pass
+              worker_path = f"/workers/scripts/{name}"
+              if redeploy:
+                  prior = {b["name"]: b for b in cf(worker_path + "/settings")["bindings"]}
+                  assert [(b["name"], b["id"]) for b in prior.values() if b["type"] == "d1"] == [("DB", database)]
+                  assert prior["APP_ENV"]["text"] == "staging"
+                  if name == browser:
+                      assert prior["THEBE_COMPANY_LOGO_ENABLED"]["text"] == "false"
+                      assert prior["COMPANY_LOGOS"]["bucket_name"] == bucket
+                      assert prior["STAGING_AUTH"]["service"] == auth
+                  exposure = cf(worker_path + "/subdomain")
+                  assert exposure["enabled"] is False and exposure["previews_enabled"] is False
+                  assert cf("/workers/domains?service=" + name) == []
+                  versions = cf(worker_path + "/deployments")["deployments"][0]["versions"]
+                  assert versions == [{"version_id": prior_versions[name], "percentage": 100}]
               else:
-                  raise RuntimeError(f"{name} already exists; reconcile the private deployment first")
+                  try:
+                      cf(worker_path + "/settings")
+                  except MissingWorker:
+                      pass
+                  else:
+                      raise RuntimeError(f"{name} already exists; reconcile the private deployment first")
 
           d1 = f"/d1/database/{database}"
           assert cf(d1)["uuid"] == database
