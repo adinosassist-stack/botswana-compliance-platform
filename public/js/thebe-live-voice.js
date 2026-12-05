@@ -2631,8 +2631,10 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     researchButton.hidden=!webResearchAvailable();
     researchButton.addEventListener("click",()=>{
       if(!webResearchAvailable()||textBusy||savedThreadBusy||pendingFiles.length)return;
+      closeChatNavigation();
       const q=input?.value.trim();
-      if(!q){input?.focus();return;}
+      input?.focus({preventScroll:true});
+      if(!q)return;
       input.value="";syncComposerHeight();syncComposerState();
       void ask("web_research",q);
     });
