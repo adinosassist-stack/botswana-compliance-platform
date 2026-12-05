@@ -16,6 +16,7 @@ on:
       - 'tests/company-logo-production-schema.test.py'
       - 'cloudflare/migrations/20261119_company_logo_private_storage.sql'
       - 'cloudflare/src/company-logo-settings.js'
+      - 'cloudflare/src/company-logo-browser-staging-entry.js'
       - 'public/js/company-logo-settings.mjs'
       - 'public/js/company-logo-business-link.js'
       - 'public/js/api-client.js'
@@ -73,6 +74,6 @@ jobs:
       - name: Rehearse production-shaped logo schema and cross-tenant isolation offline
         run: python3 tests/company-logo-production-schema.test.py -v
       - name: Validate protected per-tenant company upload and centralized transport
-        run: node --test tests/company-logo-protected-upload.test.mjs tests/company-logo-api-transport.test.mjs
+        run: node --test tests/company-logo-protected-upload.test.mjs tests/company-logo-api-transport.test.mjs tests/company-logo-browser-staging-entry.test.mjs
       - name: Run quotation logo isolation, sizing and PDF tests
         run: node --test $(find tests -maxdepth 1 \( -name 'quotation-logo-*.test.mjs' -o -name 'quotation-draft-*.test.mjs' \) ! -name 'quotation-logo-real-pdf.test.mjs' ! -name 'quotation-logo-real-private-e2e.test.mjs' ! -name 'quotation-logo-web-png-workerd.test.mjs' ! -name 'quotation-draft-real-browser.test.mjs' | sort)
