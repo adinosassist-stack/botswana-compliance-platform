@@ -24,7 +24,11 @@ q = deploy.q
 
 ACTION = "APPROVE_MANAGER_PRIVATE_INGRESS_TEST_ONLY"
 FUNCTIONAL_ACTION = "APPROVE_MANAGER_HOSTED_SYNTHETIC_ACCEPTANCE_ONLY"
-FUNCTIONAL_ROLLBACK = "9b9576fe-094a-47cb-8c4f-9a46d232eeac"
+FUNCTIONAL_ROLLBACK = "4595df14-1f79-49b8-a3a1-af986f454a04"
+FUNCTIONAL_SEED_RUN = "47531019521"
+FUNCTIONAL_SEED_ATTEMPT = 3
+FUNCTIONAL_SEED_SHA = "a94c825047a84dc6c9f4320a786e963c272fe2ed"
+FUNCTIONAL_FIXTURE = "8cec2810-ba52-4b87-ac55-12fc5879e8d2"
 INTERACTIVE_ACTION = "APPROVE_MANAGER_PRIVATE_INTERACTIVE_ACCESS_ONLY"
 INTERACTIVE_WINDOW_SECONDS = 480
 OWNER_REVIEWER = ("adinosassist-stack", "thusico")
@@ -422,15 +426,19 @@ def wait_functional_evidence(token, sha, run_id, attempt, verify_current, fixtur
         f"FIXTURE {fixture_id}",
         *sorted(FUNCTIONAL_CHECKS),
     ))
+    print(f"ingress: functional staging sign-in https://{checks.HOST}/auth", flush=True)
     wait_for_witnesses(token, run_id, attempt, verify_current, receipt)
     return dict.fromkeys(FUNCTIONAL_CHECKS, True)
 
 
-def verify_fixture_seed(client, token, sha, seed_run, fixture_id):
-    receipt = deploy.github_get(token, "/actions/runs/" + seed_run)
+def verify_fixture_seed(client, token, seed_run, fixture_id):
+    checks.require(seed_run == FUNCTIONAL_SEED_RUN and fixture_id == FUNCTIONAL_FIXTURE,
+                   "Unexpected protected fixture seed or fixture identity")
+    receipt = deploy.github_get(token, f"/actions/runs/{seed_run}/attempts/{FUNCTIONAL_SEED_ATTEMPT}")
     checks.require(receipt.get("conclusion") == "success"
                    and receipt.get("status") == "completed"
-                   and receipt.get("head_sha") == sha
+                   and receipt.get("head_sha") == FUNCTIONAL_SEED_SHA
+                   and receipt.get("run_attempt") == FUNCTIONAL_SEED_ATTEMPT
                    and receipt.get("event") == "workflow_dispatch"
                    and receipt.get("actor", {}).get("login") == "adinosassist-stack"
                    and receipt.get("path") == ".github/workflows/manager-functional-fixture.yml",
@@ -551,8 +559,8 @@ def main():
                         signal.alarm(0)
 
                 result = run_functional(client, verify_current,
-                                        lambda: verify_fixture_seed(client, token, args.sha,
-                                                                    args.seed_run, args.fixture),
+                                        lambda: verify_fixture_seed(client, token, args.seed_run,
+                                                                    args.fixture),
                                         accept)
             else:
                 result = run(client, verify_current, interactive_evidence=interactive_evidence)
