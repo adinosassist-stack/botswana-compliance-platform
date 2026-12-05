@@ -44,7 +44,7 @@ try{
     const dock=page.locator('#thebeAiDock'),input=page.locator('#thebeAiDockInput');
     const audio=dock.locator('.thebe-ai-conversation-voice'),send=dock.locator('.thebe-ai-send'),plus=dock.locator('.thebe-ai-attach');
     await dock.waitFor({state:'visible'});
-    if(!workspace)assert(await dock.locator('.thebe-ai-quick').isVisible(),'public shortcuts remain available');
+    if(!workspace)assert(await dock.locator('.thebe-ai-quick').isHidden(),'chat home keeps the message lane clear');
     if(workspace){
       const presets=dock.locator('.thebe-ai-quick');
       assert.equal(await presets.isVisible(),false,'workspace dock must not show preset question tiles');
@@ -207,7 +207,7 @@ try{
       await dock.locator('input[type=file]').setInputFiles(file);
       await page.evaluate(()=>{document.querySelector('#appShell').style.display='none';document.querySelector('#appShell').style.visibility='hidden';document.querySelector('#marketingGate').style.display='block';document.querySelector('#marketingGate').classList.remove('hidden')});
       await page.waitForFunction(()=>!window.ThebeAiDock.state().workspaceVisible);
-      assert(await dock.locator('.thebe-ai-quick').isVisible(),'public shortcuts return after workspace exit');
+      assert(await dock.locator('.thebe-ai-quick').isHidden(),'public chat remains free of preset tiles after workspace exit');
       assert(await dock.locator('.thebe-ai-attachments').isHidden(),'leaving workspace clears files');assert(await plus.isHidden());
       await page.evaluate(()=>{document.querySelector('#appShell').style.display='';document.querySelector('#appShell').style.visibility='visible';document.querySelector('#marketingGate').style.display='none';document.querySelector('#marketingGate').classList.add('hidden')});
       await page.waitForFunction(()=>window.ThebeAiDock.state().workspaceVisible);
