@@ -12,6 +12,14 @@ const cashUnavailable=summarizeBusinessGoalSnapshot("protect_cash",{
 assert.equal(cashUnavailable.metrics.cashPositionAvailable,false);
 assert.equal(cashUnavailable.metrics.cashPositionMinor,null);
 assert.equal(cashUnavailable.code,"cash_position_unavailable");
+const morningCashUnavailable=summarizeBusinessGoalSnapshot("morning_brief",{
+  "financial_position.read":{cashPositionAvailable:false,cashPositionMinor:null},
+  "daily_operations_summary.read":{available:true,metrics:{exceptions:0}},
+  "finance_data_quality.read":{failedImportBatchCount:0,missingSourceFingerprintCount:0}
+});
+assert.equal(morningCashUnavailable.code,"owner_attention");
+assert.equal(morningCashUnavailable.tone,"neutral","missing cash setup is an attention item, not a financial-risk conclusion");
+assert.equal(morningCashUnavailable.metrics.cashPositionAvailable,false);
 
 const cash=summarizeBusinessGoalSnapshot("protect_cash",{
   "financial_position.read":{cashPositionMinor:125000,reconciliationExceptionCount:0,receivablesOverdueMinor:45000},
