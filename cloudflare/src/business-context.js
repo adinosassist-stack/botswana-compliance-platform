@@ -48,7 +48,7 @@ async function firstStatus(env,sql,bindings=[]){
   catch{return frozen({available:false,row:null,observedAt,reason:"read_unavailable"})}
 }
 
-function ownerContextAvailability({tenantRead,stateRead,durableMemory,management=true}={}){
+function ownerContextAvailability({tenantRead,stateRead,durableMemory,management=true,ownerProfilePresent=false}={}){
   const readEntry=(read,recordPresent)=>frozen({
     available:read?.available===true,
     recordPresent:read?.available===true?recordPresent:null,
@@ -56,7 +56,7 @@ function ownerContextAvailability({tenantRead,stateRead,durableMemory,management
     reason:read?.available===true?null:(read?.reason||"read_unavailable")
   });
   const ownerWorkspaceProfile=management
-    ?readEntry(stateRead,!!stateRead?.row)
+    ?readEntry(stateRead,ownerProfilePresent===true)
     :frozen({available:null,restricted:true,recordPresent:null,observedAt:null,reason:"role_restricted"});
   const businessMemory=management
     ?frozen({
@@ -77,6 +77,14 @@ function activeCompany(state){
   const companies=Array.isArray(state?.companies)?state.companies:[];
   const activeId=String(state?.activeCompanyId||"");
   return companies.find(item=>String(item?.id||"")===activeId)||companies[0]||null;
+}
+
+function ownerWorkspaceProfilePresent(state){
+  const company=activeCompany(state);
+  return Boolean(
+    (company?.profile&&typeof company.profile==="object"&&!Array.isArray(company.profile))
+    ||(state?.profile&&typeof state.profile==="object"&&!Array.isArray(state.profile))
+  );
 }
 
 function ownerEnteredMemory(state,tenantName){
@@ -249,7 +257,7 @@ async function buildBusinessContextBase(env,tenantId,{actorRole="owner",now=new 
     management?listBusinessMemory(env,tenantId):Promise.resolve(frozen({schemaReady:true,available:null,recordPresent:null,items:frozen([]),authoritative:false,restricted:true,reason:"role_restricted"}))
   ]);
   const tenant=tenantRead.row,stateRow=stateRead.row,state=safeJson(stateRow?.state_json,{});
-  const ownerAvailability=ownerContextAvailability({tenantRead,stateRead,durableMemory,management});
+  const ownerAvailability=ownerContextAvailability({tenantRead,stateRead,durableMemory,management,ownerProfilePresent:ownerWorkspaceProfilePresent(state)});
   const profileMemory=management?ownerEnteredMemory(state,tenant?.name):frozen({restricted:true,source:"owner_workspace_profile"});
   const memory=management?mergeConfirmedMemory(profileMemory,durableMemory):profileMemory;
   const sales=management?salesMemory(state,{businessDate}):frozen({restricted:true});
@@ -628,6 +636,7 @@ export const __businessContextTest=frozen({
   activeBusinessDate,
   activeMarketMinor,
   ownerEnteredMemory,
+  ownerWorkspaceProfilePresent,
   mergeConfirmedMemory,
   firstStatus,
   ownerContextAvailability,
