@@ -79,6 +79,8 @@ function cashScenario({cashPositionMinor=0,cashPositionAvailable=cashPositionMin
       belowOwnerBuffer:!cashPositionAvailable||assumptions.minimumCashBufferMinor==null?null:ownerEnding<assumptions.minimumCashBufferMinor
     });
   });
+  const weeklyAvailable=cashPositionAvailable===true&&Number.isFinite(cashPositionMinor)&&Number(current.count)>0;
+  const weeklyRunRateScenario=frozen({available:weeklyAvailable,formalForecast:false,basis:"recorded_30_day_run_rate_not_committed_cash_forecast",weeks:frozen(Array.from({length:13},(_,index)=>{const week=index+1,days=week*7;return frozen({week,days,endingCashMinor:weeklyAvailable?Math.round(cashPositionMinor+(dailyInflow-dailyOutflow)*days):null});}))});
   const firstBufferBreach=cashPositionAvailable?horizons.find(row=>row.belowOwnerBuffer===true)?.days||null:null;
   const cashFlowMarginProxyPct=number(current.inflow)>0?(number(current.inflow)-number(current.outflow))/number(current.inflow):null;
   const targetCoveragePct=assumptions.monthlyRevenueTargetMinor?number(current.inflow)/assumptions.monthlyRevenueTargetMinor:null;
@@ -95,6 +97,7 @@ function cashScenario({cashPositionMinor=0,cashPositionAvailable=cashPositionMin
     cashFlowMarginProxyPct:cashFlowMarginProxyPct==null?null:Math.round(cashFlowMarginProxyPct*1000)/1000,
     monthlyRevenueTargetCoveragePct:targetCoveragePct==null?null:Math.round(targetCoveragePct*1000)/1000,
     firstOwnerBufferBreachHorizonDays:firstBufferBreach,
+    weeklyRunRateScenario,
     horizons:frozen(horizons)
   });
 }
