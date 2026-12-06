@@ -2,7 +2,7 @@ import {AGENT_ACTION_CATALOG,THEBE_AGENTS} from "./agent-policy.js";
 import {evaluateAgentRuntimeGuard} from "./agent-runtime-guard.js";
 import {executeAgentReadTool} from "./agent-read-tools.js";
 import {prepareFinanceReconciliationForPrincipal} from "./agentic-finance-reconciliation.js";
-import {buildBusinessContext,buildDailyBusinessBrief,businessBriefText} from "./business-context.js";
+import {buildBusinessContext,buildDailyBusinessBrief,businessBriefText,complianceContext} from "./business-context.js";
 import {loadThebeLanguagePreference,deterministicLanguagePolicy,deterministicLanguageNotice} from "./thebe-language.js";
 
 const MAX_BODY_BYTES=4096;
@@ -375,12 +375,8 @@ async function financeSnapshot(env,tenantId){
 }
 
 async function complianceSnapshot(env,tenantId){
-  const row=await env.DB.prepare(`SELECT
-    SUM(CASE WHEN status NOT IN ('completed','closed') AND due_at<CURRENT_TIMESTAMP THEN 1 ELSE 0 END) overdue_count,
-    SUM(CASE WHEN status NOT IN ('completed','closed') AND due_at>=CURRENT_TIMESTAMP AND due_at<datetime('now','+14 days') THEN 1 ELSE 0 END) due_14d_count,
-    MIN(CASE WHEN status NOT IN ('completed','closed') AND due_at>=CURRENT_TIMESTAMP THEN due_at END) next_due_at
-    FROM compliance_obligations WHERE tenant_id=?`).bind(tenantId).first();
-  return {kind:"compliance_followup",observedAt:new Date().toISOString(),overdueCount:Number(row?.overdue_count||0),due14dCount:Number(row?.due_14d_count||0),nextDueAt:row?.next_due_at||null,sourceRefs:["compliance_obligations"]};
+  const context=await complianceContext(env,tenantId);
+  return {kind:"compliance_followup",observedAt:context.sourceStatus.obligations.observedAt,obligationsAvailable:context.obligationsAvailable,overdueCount:context.overdueCount,due14dCount:context.dueWithin14Days,nextDueAt:context.nextDueAt,ruleCoverageStatus:context.ruleCoverageStatus,publishedRuleCount:context.publishedRuleCount,sourceRefs:["compliance_obligations","regulatory_rules"]};
 }
 
 async function operationsSnapshot(env,tenantId){
@@ -454,14 +450,16 @@ function buildDraft(purpose,snapshot,{date=gaboroneDate(),languagePreference={}}
   if(purpose==="compliance_followup"){
     return setswana?[
       `Thebe Desk · Compliance follow-up · ${date}`,
-      `${Number(snapshot.overdueCount||0)} obligation e fetile nako; ${Number(snapshot.due14dCount||0)} e due mo malatsing a 14.`,
-      snapshot.nextDueAt?`Due date e e latelang e e rekotilweng: ${String(snapshot.nextDueAt).slice(0,10)}.`:"Ga go na upcoming due date e e rekotilweng jaanong.",
+      snapshot.obligationsAvailable===false?"Compliance obligations ga di a kgona go balwa; dipalo ga di itsiwe, ga se zero.":`${Number(snapshot.overdueCount||0)} obligation e fetile nako; ${Number(snapshot.due14dCount||0)} e due mo malatsing a 14.`,
+      snapshot.obligationsAvailable===false?"Due date ga e itsiwe.":snapshot.nextDueAt?`Due date e e latelang e e rekotilweng: ${String(snapshot.nextDueAt).slice(0,10)}.`:"Ga go na upcoming due date e e rekotilweng jaanong.",
+      snapshot.ruleCoverageStatus==="active"?"Published rules di teng; seno ga se netefatso ya compliance.":snapshot.ruleCoverageStatus==="inactive"?"Ga go na published rules tse di active; zero obligations ga se netefatso ya compliance.":"Rule coverage ga e a netefadiwa; sekaseka mo Thebe Desk.",
       "Netefatsa rule e e dirang le supporting evidence pele ga filing kgotsa submission.",
       footer
     ].join("\n"):[
       `Thebe Desk compliance follow-up · ${date}`,
-      `${Number(snapshot.overdueCount||0)} overdue obligation(s); ${Number(snapshot.due14dCount||0)} due within 14 days.`,
-      snapshot.nextDueAt?`Next recorded due date: ${String(snapshot.nextDueAt).slice(0,10)}.`:"No upcoming due date is currently recorded.",
+      snapshot.obligationsAvailable===false?"Compliance obligations unavailable; counts are unknown, not zero.":`${Number(snapshot.overdueCount||0)} overdue obligation(s); ${Number(snapshot.due14dCount||0)} due within 14 days.`,
+      snapshot.obligationsAvailable===false?"Next due date is unknown.":snapshot.nextDueAt?`Next recorded due date: ${String(snapshot.nextDueAt).slice(0,10)}.`:"No upcoming due date is currently recorded.",
+      snapshot.ruleCoverageStatus==="active"?"Published rules exist; this is not compliance assurance.":snapshot.ruleCoverageStatus==="inactive"?"No active published rules are recorded; zero obligations do not establish compliance.":"Regulatory rule coverage could not be verified.",
       "Confirm the applicable rule and supporting evidence before filing or submitting anything.",
       footer
     ].join("\n");
