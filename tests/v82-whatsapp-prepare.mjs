@@ -22,6 +22,12 @@ for(const [purpose,spec] of Object.entries(purposes)){
 const ownerDraft=__whatsappAgenticTest.buildDraft("owner_daily_brief",{cashPositionMinor:123450,financeAccountCount:2,reconciliationExceptions:1,reconciliationExposureMinor:5000,overdueCompliance:2,complianceDue14d:3,pendingWorkflows:4,failedWorkflows:1,criticalPerformanceSignals:1},{date:"2026-09-14"});
 ok(ownerDraft.includes("Recorded cash: P1234.5"),"owner brief carries recorded finance facts");
 ok(ownerDraft.includes("Review in Thebe Desk before sending or acting."),"owner brief requires human review");
+const noCashDraft=__whatsappAgenticTest.buildDraft("owner_daily_brief",{cashPositionAvailable:false,cashPositionMinor:null,financeAccountCount:0},{date:"2026-09-14"});
+ok(noCashDraft.includes("Cash position unavailable"),"owner brief must disclose an unconfigured cash source");
+ok(!noCashDraft.includes("Recorded cash: P0"),"owner brief must not turn missing accounts into P0");
+const noCashRead=__whatsappAgenticTest.buildReadReply("cash_position",{data:{cashPositionAvailable:false,cashPositionMinor:null,activeAccountCount:0}});
+ok(noCashRead.includes("cash position unavailable"),"WhatsApp cash read must disclose an unconfigured cash source");
+ok(!noCashRead.includes("recorded cash position: P0"),"WhatsApp cash read must not invent a zero balance");
 const financeDraft=__whatsappAgenticTest.buildDraft("finance_exception",{exception:{accountName:"Main account",differenceMinor:1250,statementTo:"2026-09-13"}},{date:"2026-09-14"});
 ok(financeDraft.includes("reconciliation difference P12.5"),"finance draft carries recorded reconciliation difference");
 ok(financeDraft.includes("before correcting anything"),"finance draft prevents auto-correction framing");
