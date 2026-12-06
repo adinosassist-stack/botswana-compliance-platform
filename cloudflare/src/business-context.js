@@ -573,9 +573,15 @@ export function businessBriefText(brief){
   if(metrics.ownerWorkspaceProfileAvailable===false)lines.push(setswana
     ?"Owner workspace profile ga e a kgona go balwa; owner-entered assumptions di ka tswa di sa felela."
     :"Owner workspace profile could not be read; owner-entered assumptions may be incomplete.");
+  else if(metrics.ownerWorkspaceProfileAvailable===true&&metrics.ownerWorkspaceProfileRecordPresent===false)lines.push(setswana
+    ?"Ga go na owner workspace profile record e e bonweng; ga go na profile assumptions tse di fopholeditsweng."
+    :"No owner workspace profile record was found; no profile assumptions were inferred.");
   if(metrics.businessMemoryAvailable===false)lines.push(setswana
     ?"Owner-confirmed business memory ga e a kgona go balwa; saved assumptions ga di itsiwe, ga se gore ga di teng."
     :"Owner-confirmed business memory could not be read; saved assumptions are unknown, not absent.");
+  else if(metrics.businessMemoryAvailable===true&&metrics.businessMemoryRecordPresent===false)lines.push(setswana
+    ?"Ga go na active owner-confirmed business memory records; ga go na saved assumptions tse di fopholeditsweng."
+    :"No active owner-confirmed business memory records were found; no saved assumptions were inferred.");
   const spend=brief?.moneyIntelligence?.spendEnvelope;
   if(spend?.ready===true){
     lines.push(setswana
