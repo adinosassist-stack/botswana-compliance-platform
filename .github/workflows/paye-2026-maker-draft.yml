@@ -1,0 +1,52 @@
+name: Botswana PAYE Gazette and draft maker preparation
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type CAPTURE_GAZETTE_AND_CREATE_PAYE_DRAFT
+        type: string
+        required: true
+      expected_main_sha:
+        description: Reviewed workflow commit on main
+        type: string
+        required: true
+      expected_live_source_sha:
+        description: Verified source SHA read from live production
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: regulatory-production-paye-maker-draft
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'adinosassist-stack' &&
+      github.triggering_actor == 'adinosassist-stack' &&
+      inputs.confirmation == 'CAPTURE_GAZETTE_AND_CREATE_PAYE_DRAFT'
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check workflow and live source pins
+        env:
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          EXPECTED_LIVE_SOURCE_SHA: ${{ inputs.expected_live_source_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_MAIN_SHA" =~ ^[0-9a-f]{40}$ && "$EXPECTED_MAIN_SHA" == "$GITHUB_SHA" ]]
+          [[ "$EXPECTED_LIVE_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor 976302f0dfac1e88c2a29d3e663d79c541ba1dd1 "$EXPECTED_LIVE_SOURCE_SHA"
+          command -v pdftotext >/dev/null
+      - name: Capture Gazette and create or verify exact draft
+        env:
+          EXPECTED_LIVE_SOURCE_SHA: ${{ inputs.expected_live_source_sha }}
+          MAKER_EMAIL: ${{ secrets.PLATFORM_REGULATORY_MAKER_EMAIL }}
+          MAKER_PASSWORD: ${{ secrets.PLATFORM_REGULATORY_MAKER_PASSWORD }}
+        run: python3 scripts/prepare-paye-2026-maker-draft.py
