@@ -6604,7 +6604,7 @@ export default {
         if(url.searchParams.has("payePaymentMonth")){
           if(!roleAllowed(a,"owner","manager","reviewer"))return json({error:"forbidden"},403);
           const paymentMonth=url.searchParams.get("payePaymentMonth");
-          const transitionReview=paymentMonth==="2026-07"&&url.searchParams.get("payeTransitionCleared")!=="true";
+          const transitionReview=paymentMonth==="2026-07";
           return json({payePreview:previewPayeRemittance({paymentMonth,transitionReview})});
         }
         const schedules=await env.DB.prepare(`SELECT s.rule_id,r.title rule_title,s.schedule_type,s.config_status,s.missing_fields_json,s.next_due_at,s.last_generated_at,s.details_json FROM statutory_schedule_status s JOIN regulatory_rules r ON r.id=s.rule_id WHERE s.tenant_id=? ORDER BY CASE s.config_status WHEN 'needs_input' THEN 1 WHEN 'ready' THEN 2 ELSE 3 END,s.next_due_at`).bind(a.tenant_id).all();const obligations=await env.DB.prepare(`SELECT o.id,o.rule_id,r.title rule_title,o.obligation_key,o.title,o.description,o.due_at,o.status,o.priority,o.period_key,o.period_start,o.period_end,o.schedule_type,o.deadline_basis_json FROM compliance_obligations o JOIN regulatory_rules r ON r.id=o.rule_id WHERE o.tenant_id=? AND o.schedule_type IS NOT NULL AND o.status NOT IN ('completed','not_applicable') ORDER BY o.due_at,o.priority LIMIT 500`).bind(a.tenant_id).all();return json({schedules:schedules.results||[],obligations:obligations.results||[]})}
