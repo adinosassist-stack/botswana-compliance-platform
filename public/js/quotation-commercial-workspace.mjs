@@ -106,13 +106,13 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
    dialog.showModal();cancel.focus();
   });
  }
- const messages={revision_conflict:'A newer version exists. Open the saved copy before saving again.',quotation_commercial_disabled:'Saved quotations are awaiting activation. Your current editor is still available.',quotation_storage_unavailable:'Saving is temporarily unavailable. Your edits are still here.',complete_customer_amount_bank_and_terms:'Complete the customer, amount, banking details and terms before issuing.',pdf_renderer_unavailable:'Direct PDF download is awaiting activation. Use Print / Save PDF below.',invalid_document_or_schedule:'Complete valid customer details, dates, amounts and payment schedule.',customer_not_found:'Choose an active customer belonging to this business.',synthetic_session_required:'Your private test session has expired. Start a new private test session; your saved documents and banking details are unchanged.',unauthorized:'Your session has expired. Sign in again.'};
+ const messages={invalid_invoice_details:'Choose an active Finance customer and an invoice due date on or after the quotation date.',issued_quote_required:'Open an issued quotation before creating its invoice.',conversion_conflict:'An invoice already exists for this quotation with different customer or due-date details.',forbidden:'Your account does not have permission to convert this quotation.',mutation_denied:'Unable to verify this action. Reload the page and sign in again if needed.',revision_conflict:'A newer version exists. Open the saved copy before saving again.',quotation_commercial_disabled:'Saved quotations are awaiting activation. Your current editor is still available.',quotation_storage_unavailable:'Saving is temporarily unavailable. Your edits are still here.',complete_customer_amount_bank_and_terms:'Complete the customer, amount, banking details and terms before issuing.',pdf_renderer_unavailable:'Direct PDF download is awaiting activation. Use Print / Save PDF below.',invalid_document_or_schedule:'Complete valid customer details, dates, amounts and payment schedule.',customer_not_found:'Choose an active customer belonging to this business.',synthetic_session_required:'Your private test session has expired. Start a new private test session; your saved documents and banking details are unchanged.',unauthorized:'Your session has expired. Sign in again.'};
  async function request(path,method='GET',body){
  const response=await fetchImpl('/api/quotation/'+path,{method,credentials:'same-origin',redirect:'error',cache:'no-store',headers:{'content-type':'application/json','x-csrf-token':csrf},...(body===undefined?{}:{body:JSON.stringify(body)})});
  if(response.status===401)throw Error('Your session has expired. Sign in again. Your saved documents and banking details are unchanged.');
- const data=await response.json();if(!response.ok)throw Error(messages[data.error]||'The action could not be completed. Check your details and retry.');return data;
+ const data=await response.json();if(!response.ok)throw Object.assign(Error(messages[data.error]||'The action could not be completed. Check your details and retry.'),{code:data.error,invoiceId:data.invoiceId});return data;
  }
- async function run(fn){if(busy||disposed)return;const returnFocus=document.activeElement;busy=true;editorHost.inert=true;for(const b of row.querySelectorAll('button'))b.disabled=true;try{await fn()}catch(e){notice(e.message)}finally{busy=false;editorHost.inert=false;if(!disposed){paint();if(returnFocus?.isConnected&&!returnFocus.disabled)returnFocus.focus()}}}
+ async function run(fn){if(busy||disposed)return;const returnFocus=document.activeElement;let errorFocus;busy=true;editorHost.inert=true;for(const b of row.querySelectorAll('button'))b.disabled=true;try{await fn()}catch(e){notice(e.message);errorFocus=e.field}finally{busy=false;editorHost.inert=false;if(!disposed){paint();const target=errorFocus||returnFocus;if(target?.isConnected&&!target.disabled)target.focus()}}}
  const newButton=button(documents,'New quotation',()=>run(async()=>{
   if(editor&&!await confirmAction('Start a new quotation? Save your current edits first.'))return;
   const banking=await request('banking');openNew(banking.banking);notice('New quotation. Company banking defaults are filled in; document edits do not change those defaults.');
@@ -129,10 +129,39 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   if(!await confirmAction('Issue this '+current.kind+'? Its number and contents will be permanent.'))return;
   open(await request('documents/'+current.id+'/issue','POST',{revision:current.revision}));await list();notice('Issued '+current.number+'. The saved copy is locked.');
  }));
- const customer=node('select');customer.setAttribute('aria-label','Invoice customer');const due=node('input');due.type='date';due.setAttribute('aria-label','Invoice due date');invoice.append(customer,due);
+ const customer=node('select');customer.setAttribute('aria-label','Invoice customer');const due=node('input');due.type='date';due.setAttribute('aria-label','Invoice due date');
+ const customerLabel=node('label','Invoice customer'),dueLabel=node('label','Invoice due date'),conversionHelp=node('p');
+ customerLabel.append(customer);dueLabel.append(due);invoice.append(customerLabel,dueLabel,conversionHelp);
+ let customersReady=false;
+ async function loadCustomers(){
+  customersReady=false;customer.disabled=true;
+  const previous=customer.value;customer.replaceChildren();
+  const placeholder=node('option','Choose a Finance customer');placeholder.value='';customer.append(placeholder);
+  try{
+   const response=await fetchImpl('/api/finance/customers',{credentials:'same-origin',cache:'no-store',redirect:'error'});
+   if(response.status===401){conversionHelp.textContent='Your session has expired. Sign in again to load customers.';return}
+   if(!response.ok)throw Error('customer_list_unavailable');
+   const data=await response.json();if(!Array.isArray(data.items))throw Error('customer_list_unavailable');
+   for(const x of data.items){if(x.status&&x.status!=='active')continue;const option=node('option',x.name);option.value=x.id;customer.append(option)}
+   customersReady=customer.options.length>1;customer.disabled=!customersReady;
+   if(Array.from(customer.options).some(option=>option.value===previous))customer.value=previous;
+   conversionHelp.textContent=customersReady?'Choose the Finance customer for this quotation and enter an invoice due date.':'No active Finance customers. Add the quotation customer in Finance, then reload customers.';
+  }catch{conversionHelp.textContent='Customer list unavailable. Retry loading customers before converting.'}
+ }
+ button(invoice,'Reload customers',()=>run(loadCustomers));
  const convertButton=button(invoice,'Create invoice draft',()=>run(async()=>{
   if(!current||current.status!=='issued'||current.kind!=='quote')throw Error('Open an issued quotation first.');
-  open(await request('documents/'+current.id+'/convert','POST',{customerId:customer.value,dueOn:due.value}));await list();notice('Invoice draft created from the issued quotation. Review and issue when ready.');
+  if(!customersReady||!customer.value)throw Object.assign(Error('Choose the Finance customer for this invoice.'),{field:customer});
+  if(!due.value)throw Object.assign(Error('Enter an invoice due date.'),{field:due});
+  if(!due.validity.valid)throw Object.assign(Error('Enter a valid invoice due date.'),{field:due});
+  if(due.value<current.document.issueDate)throw Object.assign(Error('The invoice due date cannot be before the quotation date.'),{field:due});
+  try{
+   open(await request('documents/'+current.id+'/convert','POST',{customerId:customer.value,dueOn:due.value}));await list();notice('Invoice draft created from the issued quotation. Review and issue when ready.');
+  }catch(error){
+   if(error.code!=='conversion_conflict'||!/^inv_[a-f0-9]{64}$/.test(error.invoiceId||''))throw error;
+   if(!await confirmAction('An invoice already exists for this quotation with different customer or due-date details. Open the existing invoice? Its saved details will be preserved.')){notice('Conversion cancelled. The existing invoice is unchanged.');return}
+   open(await request('documents/'+error.invoiceId));await list();notice('Existing invoice opened. No duplicate invoice was created.');
+  }
  }));
  const prepare=button(delivery,'Prepare PDF',()=>run(async()=>{
   if(!current||current.status!=='issued')throw Error('Issue and open the saved document before preparing its PDF.');
@@ -184,7 +213,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   changes.hidden=current?.status==='issued'&&current.kind==='invoice';
   reviseButton.hidden=current?.status!=='issued'||current.kind!=='quote';
   saveButton.hidden=issueButton.hidden=current?.status==='issued';
-  for(const b of row.querySelectorAll('button'))b.disabled=busy;reviseButton.disabled=busy||current?.kind!=='quote'||current?.status!=='issued';saveButton.disabled=busy||current?.status==='issued';issueButton.disabled=busy||!current||current.status==='issued';convertButton.disabled=busy||current?.kind!=='quote'||current?.status!=='issued';prepare.disabled=busy||current?.status!=='issued';download.disabled=busy||!pdfUrl;share.disabled=busy||!prepared;
+  for(const b of row.querySelectorAll('button'))b.disabled=busy;reviseButton.disabled=busy||current?.kind!=='quote'||current?.status!=='issued';saveButton.disabled=busy||current?.status==='issued';issueButton.disabled=busy||!current||current.status==='issued';convertButton.disabled=busy||!customersReady||current?.kind!=='quote'||current?.status!=='issued';prepare.disabled=busy||current?.status!=='issued';download.disabled=busy||!pdfUrl;share.disabled=busy||!prepared;
   const active=primaryAction();
   primary.textContent=active.textContent;
   primary.disabled=active.disabled;
@@ -228,7 +257,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  try{
  const me=await fetchImpl('/api/auth/me',{credentials:'same-origin',cache:'no-store',redirect:'error'});if(!me.ok)throw Error('Your session has expired. Sign in again.');const identity=await me.json();csrf=identity.csrfToken;if(!csrf)throw Error('Unable to verify your session. Sign in again.');
  const bank=await request('banking');bankingRevision=bank.revision;for(const [k,v] of Object.entries(bank.banking||{}))if(fields[k])fields[k].value=v;
- await list();const customers=await fetchImpl('/api/finance/customers',{credentials:'same-origin',cache:'no-store',redirect:'error'});if(customers.ok){const data=await customers.json();for(const x of data.items||[]){if(x.status&&x.status!=='active')continue;const option=node('option',x.name);option.value=x.id;customer.append(option)}}
+ await list();await loadCustomers();
  busy=false;openNew(bank.banking);notice('Ready. Enter customer details and amounts, then save your quotation.');
  }catch(e){notice(e.message);newButton.disabled=true;saveButton.disabled=true;issueButton.disabled=true;convertButton.disabled=true;prepare.disabled=true;download.disabled=true;share.disabled=true;}
  return {destroy(){disposed=true;pendingConfirmation?.(false);editor?.destroy();clearPdf();root.replaceChildren()}};

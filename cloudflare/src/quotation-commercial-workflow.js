@@ -105,7 +105,8 @@ export async function handleQuotationCommercialRequest({request,env,auth}={}){
   await db.prepare("INSERT OR IGNORE INTO quotation_commercial_documents(tenant_id,id,kind,revision,document_json,source_quote_id,finance_customer_id,finance_invoice_id,due_on,total_minor,schedule_json,updated_by) VALUES(?,?,'invoice',1,?,?,?,?,?,?,?,?)")
    .bind(tenant,convertedId,JSON.stringify(document),docId,body.customerId,crypto.randomUUID(),body.dueOn,row.total_minor,row.schedule_json,actor).run();
   const converted=await read(db,tenant,convertedId);
-  if(!converted||converted.source_quote_id!==docId||converted.finance_customer_id!==body.customerId||converted.due_on!==body.dueOn)throw error('conversion_conflict',409);
+  if(!converted||converted.source_quote_id!==docId)throw error('conversion_conflict',409);
+  if(converted.finance_customer_id!==body.customerId||converted.due_on!==body.dueOn)return json({error:'conversion_conflict',invoiceId:converted.id},409);
   return json(receipt(converted));
  }
  if(action!=='issue')throw error('not_found',404);exact(body,['revision']);revision(body.revision);

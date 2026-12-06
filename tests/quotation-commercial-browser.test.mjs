@@ -10,6 +10,7 @@ import {splitSqliteMigrationStatements} from '../scripts/sqlite-migration-statem
 import {handleQuotationCommercialRequest} from '../cloudflare/src/quotation-commercial-workflow.js';
 import {createQuotationCommercialPdfRenderer} from '../server/quotation-commercial-pdf-renderer.mjs';
 import {createQuotationCommercialPrivateStagingHost} from '../server/quotation-commercial-private-staging-host.mjs';
+import {quotationCustomSample} from '../public/js/quotation-customizable-page-model.mjs';
 const {chromium}=createRequire(join(process.env.QUOTATION_BROWSER_ENGINE_ROOT||'/opt/codex/cua_node/lib','commercial-test.cjs'))('playwright');
 let mf,db,browser,server,url,env;
 const actor={tenant_id:'a',user_id:'owner',role:'owner',csrf_token:'test-csrf-token-1234'};
@@ -170,4 +171,63 @@ test('commercial controls reflow at mobile/tablet widths, landscape and 200-perc
  }finally{await context.close()}
  }
  // 640/320 CSS-pixel widths are reflow proxies, not native browser zoom proof.
+});
+
+test('conversion explains unavailable customers, retries loading, and validates inputs before creating an invoice',async()=>{
+ const context=await browser.newContext({viewport:{width:375,height:812}}),page=await context.newPage();
+ const quoteId='conversion-validation',document=quotationCustomSample();
+ Object.assign(document,{quoteNumber:'DRAFT',customerName:'Customer A'});
+ document.copy.bankAccount='00123456789';document.copy.bankAccountHolder='Synthetic Company';
+ async function call(path,method,body){return handleQuotationCommercialRequest({request:new Request(url+'/api/quotation/'+path,{method,headers:{origin:url,'content-type':'application/json','x-csrf-token':actor.csrf_token},body:JSON.stringify(body)}),env,auth:actor})}
+ try{
+  assert.equal((await call('documents/'+quoteId,'PUT',{revision:0,document})).status,200);
+  assert.equal((await call('documents/'+quoteId+'/issue','POST',{revision:1})).status,200);
+  let customerStatus=503,customerItems=[],conversions=0;
+  await page.route('**/api/finance/customers',route=>route.fulfill({status:customerStatus,contentType:'application/json',body:JSON.stringify({items:customerItems})}));
+  page.on('request',request=>{if(request.url().endsWith('/convert'))conversions++});
+  await ready(page);
+  await field(page,'Saved quotations and invoices').selectOption(quoteId);
+  await page.getByRole('button',{name:'Open saved',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  await page.getByText('Customer list unavailable. Retry loading customers before converting.',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Create invoice draft',exact:true}).isEnabled(),false);
+  customerStatus=200;
+  await page.getByRole('button',{name:'Reload customers',exact:true}).click();
+  await page.getByText('No active Finance customers. Add the quotation customer in Finance, then reload customers.',{exact:true}).waitFor();
+  customerItems=[{id:'ca',name:'Customer A',status:'active'},{id:'inactive',name:'Inactive',status:'inactive'}];
+  await page.getByRole('button',{name:'Reload customers',exact:true}).click();
+  await page.getByText('Choose the Finance customer for this quotation and enter an invoice due date.',{exact:true}).waitFor();
+  assert.equal(await field(page,'Invoice customer').locator('option').count(),2);
+  await page.getByRole('button',{name:'Create invoice draft',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Choose the Finance customer for this invoice.'}).waitFor();
+  assert.equal(await field(page,'Invoice customer').evaluate(n=>n===document.activeElement),true);
+  await field(page,'Invoice customer').selectOption('ca');
+  await page.getByRole('button',{name:'Create invoice draft',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Enter an invoice due date.'}).waitFor();
+  await field(page,'Invoice due date').fill('2000-01-01');
+  await page.getByRole('button',{name:'Create invoice draft',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'The invoice due date cannot be before the quotation date.'}).waitFor();
+  assert.equal(conversions,0);
+  await field(page,'Invoice due date').fill('2026-12-30');
+  await page.getByRole('button',{name:'Create invoice draft',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Invoice draft created'}).waitFor();
+  assert.equal(conversions,1);
+  const stored=await db.prepare('SELECT * FROM quotation_commercial_documents WHERE tenant_id=? AND source_quote_id=?').bind('a',quoteId).first();
+  assert.equal(stored.kind,'invoice');assert.equal(stored.status,'draft');
+  await field(page,'Saved quotations and invoices').selectOption(quoteId);
+  await page.getByRole('button',{name:'Open saved',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
+  await field(page,'Invoice due date').fill('2026-12-31');
+  await page.getByRole('button',{name:'Create invoice draft',exact:true}).click();
+  await page.getByRole('dialog').getByText('An invoice already exists',{exact:false}).waitFor();
+  await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Conversion cancelled'}).waitFor();
+  await page.getByRole('button',{name:'Create invoice draft',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Existing invoice opened. No duplicate invoice was created.'}).waitFor();
+  assert.equal(await field(page,'Saved quotations and invoices').inputValue(),stored.id);
+  const invoices=await db.prepare('SELECT * FROM quotation_commercial_documents WHERE tenant_id=? AND source_quote_id=?').bind('a',quoteId).all();
+  assert.equal(invoices.results.length,1);assert.equal(invoices.results[0].due_on,'2026-12-30');
+ }finally{await context.close()}
 });
