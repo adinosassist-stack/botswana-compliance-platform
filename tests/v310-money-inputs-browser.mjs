@@ -29,6 +29,9 @@ try{
  await page.evaluate(()=>{const client=globalThis.BW.api.createClient({getCsrfToken:()=>"test-csrf-token",retries:0});globalThis.apiJson=(path,options)=>client.request(path,options)});
  await page.addScriptTag({path:'public/js/money-workspace-v307.js'});
  await page.waitForFunction(()=>document.getElementById('moneyhub').dataset.moneyV307State==='ready');
+ const unconfiguredCash=await page.locator('#moneyWorkspaceV307').innerText();
+ assert.ok(unconfiguredCash.includes('CASH POSITION')&&unconfiguredCash.includes('Not configured'),'an empty finance-account list must not render a P0 cash position');
+ assert.match(unconfiguredCash,/Add an active Finance Core account and opening balance to confirm cash/);
  assert.equal(await page.getByRole('button',{name:'Add account',exact:true}).count(),0,'baseline dashboard has no input entry action');
  const before=await page.locator('#protectedCalculator').boundingBox();
  await page.addStyleTag({path:'public/assets/money-inputs-v310.css'});await page.addScriptTag({path:'public/js/money-inputs-v310.js'});

@@ -258,10 +258,11 @@ async function buildBusinessContextBase(env,tenantId,{actorRole="owner",now=new 
   ]);
   const tenant=tenantRead.row,stateRow=stateRead.row,state=safeJson(stateRow?.state_json,{});
   const ownerAvailability=ownerContextAvailability({tenantRead,stateRead,durableMemory,management,ownerProfilePresent:ownerWorkspaceProfilePresent(state)});
+  const cashPositionAvailable=finance?.cashPositionAvailable===true||(finance?.cashPositionAvailable==null&&finance?.cashPositionMinor!=null);
   const profileMemory=management?ownerEnteredMemory(state,tenant?.name):frozen({restricted:true,source:"owner_workspace_profile"});
   const memory=management?mergeConfirmedMemory(profileMemory,durableMemory):profileMemory;
   const sales=management?salesMemory(state,{businessDate}):frozen({restricted:true});
-  const moneyIntelligence=management?await buildMoneyIntelligence(env,tenantId,{businessDate,cashPositionMinor:Number(finance?.cashPositionMinor||0),memory,receivables,payables,reconciliationStale:finance?.reconciliation?.stale===true}):frozen({available:false,restricted:true});
+  const moneyIntelligence=management?await buildMoneyIntelligence(env,tenantId,{businessDate,cashPositionMinor:cashPositionAvailable?Number(finance.cashPositionMinor):null,cashPositionAvailable,memory,receivables,payables,reconciliationStale:finance?.reconciliation?.stale===true}):frozen({available:false,restricted:true});
   return frozen({
     version:BUSINESS_CONTEXT_VERSION,
     observedAt:new Date(now).toISOString(),
@@ -297,6 +298,7 @@ async function buildBusinessContextBase(env,tenantId,{actorRole="owner",now=new 
     provenance:frozen({
       authoritative:frozen(["finance_accounts","finance_transactions","finance_reconciliation_runs","finance_invoices","finance_invoice_allocations","finance_suppliers","finance_supplier_aliases","finance_payables","finance_payable_allocations","property_assets","property_professional_valuations","property_valuation_evidence_links","property_operating_snapshots","evidence","daily_operations_summaries","workflow_jobs","performance_insights","compliance_obligations"]),
       availability:frozen({
+        financeCashPosition:frozen({available:cashPositionAvailable,activeAccountCount:Number(finance?.accountCount??finance?.accounts?.length??0)}),
         operations:operations?.sourceStatus||null,
         compliance:compliance?.sourceStatus||null,
         ...ownerAvailability
@@ -341,7 +343,8 @@ function setswanaPriority(item,metrics={},marketCode=DEFAULT_RUNTIME_MARKET_CODE
     supplier_payable_concentration:{title:"Sekaseka supplier payable concentration",detail:"Supplier a le mongwe o emela karolo e kgolo ya outstanding recorded supplier payables."},
     payable_cover_shortfall_14d:{title:"Sekaseka 14-day payable cover shortfall",detail:"Recorded cash ga e lekane recorded overdue le next-14-day supplier payables. Seno ga se full liquidity forecast."},
     payable_cover_tight_14d:{title:"Sekaseka 14-day payable cover",detail:"Recorded cash e kwa gaufi le recorded overdue le next-14-day supplier payables. Seno ga se full liquidity forecast."},
-    weekly_spend_envelope_zero:{title:"Sekaseka 7-day discretionary spend envelope",detail:"Conservative spend envelope ke zero morago ga recorded supplier payables tsa malatsi a 7, full monthly labour reserve le minimum cash buffer tse mong a di tsentseng."}
+    weekly_spend_envelope_zero:{title:"Sekaseka 7-day discretionary spend envelope",detail:"Conservative spend envelope ke zero morago ga recorded supplier payables tsa malatsi a 7, full monthly labour reserve le minimum cash buffer tse mong a di tsentseng."},
+    cash_position_unavailable:{title:"Cash position ga e ise e netefadiwe",detail:"Ga go na active Finance Core account e e rekotilweng. Cash position ga e itsiwe, ga se zero. Tsenya active account le opening balance pele ga cash analysis."}
   };
   return map[item?.key]||{title:item?.title,detail:item?.detail};
 }
@@ -365,14 +368,18 @@ function briefHeadline({finance={},receivables={},compliance={},ops={},language,
     :language?.render==="setswana"
       ?`${Number(ops.failedWorkflowCount||0)} workflow tse di paletsweng`
       :`${Number(ops.failedWorkflowCount||0)} failed workflow(s)`;
+  const cashPositionAvailable=finance.cashPositionAvailable===true||(finance.cashPositionAvailable==null&&finance.cashPositionMinor!=null);
+  const cashHeadline=!cashPositionAvailable
+    ?(language?.render==="setswana"?"Boemo jwa cash ga bo ise bo netefadiwe":"Cash position unavailable")
+    :language?.render==="setswana"?`Madi a a rekotilweng ${money(finance.cashPositionMinor)}`:`Recorded cash ${money(finance.cashPositionMinor)}`;
   if(language?.render==="setswana")return [
-    `Madi a a rekotilweng ${money(finance.cashPositionMinor)}`,
+    cashHeadline,
     `${money(receivables.outstandingMinor)} ya dikoloto tsa bareki`,
     complianceHeadline,
     operationsHeadline
   ].join(" · ");
   return [
-    `Recorded cash ${money(finance.cashPositionMinor)}`,
+    cashHeadline,
     `${money(receivables.outstandingMinor)} customer receivables`,
     complianceHeadline,
     operationsHeadline
@@ -396,6 +403,12 @@ export function deriveBusinessPriorities(context){
     ["finance_invoices","finance_invoice_allocations"],"receivables_summary.read"
   ));
   const payables=finance.payables||{};
+  const cashPositionAvailable=finance.cashPositionAvailable===true||(finance.cashPositionAvailable==null&&finance.cashPositionMinor!=null);
+  if(!cashPositionAvailable)out.push(priority(
+    "cash_position_unavailable","medium","Set up a Finance Core account to confirm cash",
+    "No active Finance Core account is recorded. The cash position is unknown, not zero; add an active account and record its opening balance before relying on cash analysis.",
+    ["finance_accounts"],null
+  ));
   if(Number(payables.overdueMinor||0)>0)out.push(priority(
     "overdue_payables","high","Review overdue supplier payables",
     `${formatMoney(payables.overdueMinor)} is overdue across ${Number(payables.overduePayableCount||0)} recorded payable(s).`,
@@ -488,7 +501,8 @@ export function buildDailyBusinessBrief(context){
   const preference=context?.language||languagePreferenceFromMemory(context?.durableMemory),language=deterministicLanguagePolicy(preference);
   const metrics=frozen({
     currency:market.currency,
-    cashPositionMinor:Number(finance.cashPositionMinor||0),
+    cashPositionAvailable:finance.cashPositionAvailable===true||(finance.cashPositionAvailable==null&&finance.cashPositionMinor!=null),
+    cashPositionMinor:finance.cashPositionAvailable===false||finance.cashPositionMinor==null?null:Number(finance.cashPositionMinor),
     positiveInflowTodayMinor:Number(finance?.today?.positiveInflowMinor||0),
     customerCollectionsTodayMinor:Number(finance?.today?.customerCollectionMinor||0),
     receivablesOutstandingMinor:Number(receivables.outstandingMinor||0),
@@ -528,9 +542,9 @@ export function buildDailyBusinessBrief(context){
     plannedPurchaseMinor:assumptions?.plannedPurchaseMinor==null?null:Number(assumptions.plannedPurchaseMinor),
     cashFlowMarginProxyPct:money?.scenario?.cashFlowMarginProxyPct==null?null:Number(money.scenario.cashFlowMarginProxyPct),
     firstOwnerBufferBreachHorizonDays:money?.scenario?.firstOwnerBufferBreachHorizonDays==null?null:Number(money.scenario.firstOwnerBufferBreachHorizonDays),
-    scenario7EndingCashMinor:Number((money?.scenario?.horizons||[]).find(item=>Number(item?.days)===7)?.ownerAssumptionEndingCashMinor||0),
-    scenario30EndingCashMinor:Number((money?.scenario?.horizons||[]).find(item=>Number(item?.days)===30)?.ownerAssumptionEndingCashMinor||0),
-    scenario90EndingCashMinor:Number((money?.scenario?.horizons||[]).find(item=>Number(item?.days)===90)?.ownerAssumptionEndingCashMinor||0),
+    scenario7EndingCashMinor:money?.scenario?.horizons?.find(item=>Number(item?.days)===7)?.ownerAssumptionEndingCashMinor==null?null:Number(money.scenario.horizons.find(item=>Number(item?.days)===7).ownerAssumptionEndingCashMinor),
+    scenario30EndingCashMinor:money?.scenario?.horizons?.find(item=>Number(item?.days)===30)?.ownerAssumptionEndingCashMinor==null?null:Number(money.scenario.horizons.find(item=>Number(item?.days)===30).ownerAssumptionEndingCashMinor),
+    scenario90EndingCashMinor:money?.scenario?.horizons?.find(item=>Number(item?.days)===90)?.ownerAssumptionEndingCashMinor==null?null:Number(money.scenario.horizons.find(item=>Number(item?.days)===90).ownerAssumptionEndingCashMinor),
     debitConcentrationCount:Array.isArray(money?.debitConcentrations)?money.debitConcentrations.length:0,
     forward7CommittedOutflowMinor:Number(money?.cashCalendar?.next7?.committedOutflowMinor||0),
     forward14CommittedOutflowMinor:Number(money?.cashCalendar?.next14?.committedOutflowMinor||0),
@@ -541,7 +555,7 @@ export function buildDailyBusinessBrief(context){
     supplierSpendIncreaseCount:(money?.supplierSpendTrends||[]).filter(item=>item?.attention==="increase").length,
     topSupplierPayableShare:money?.payableConcentration?.topSupplier?.shareOfOutstanding==null?null:Number(money.payableConcentration.topSupplier.shareOfOutstanding),
     payableCoverage14dRatio:money?.commitmentStress?.coverageRatio==null?null:Number(money.commitmentStress.coverageRatio),
-    payableShortfall14dMinor:Number(money?.commitmentStress?.shortfallMinor||0),
+    payableShortfall14dMinor:money?.commitmentStress?.shortfallMinor==null?null:Number(money.commitmentStress.shortfallMinor),
     weeklySpendEnvelopeReady:money?.spendEnvelope?.ready===true,
     weeklySpendEnvelopeMinor:money?.spendEnvelope?.discretionaryEnvelopeMinor==null?null:Number(money.spendEnvelope.discretionaryEnvelopeMinor),
     weeklySpendAfterPlannedPurchaseMinor:money?.spendEnvelope?.discretionaryAfterPlannedPurchaseMinor==null?null:Number(money.spendEnvelope.discretionaryAfterPlannedPurchaseMinor),
@@ -578,6 +592,9 @@ export function businessBriefText(brief){
   const lines=[setswana?`Thebe Desk · Kakaretso ya kgwebo · ${brief?.businessDate||activeBusinessDate(new Date(),marketCode)}`:`Thebe Desk owner brief · ${brief?.businessDate||activeBusinessDate(new Date(),marketCode)}`,clean(brief?.headline,1000)];
   if(brief?.language?.fallbackNotice)lines.push(clean(brief.language.fallbackNotice,500));
   const metrics=brief?.metrics||{};
+  if(metrics.cashPositionAvailable===false)lines.push(setswana
+    ?"Cash position ga e ise e netefadiwe: ga go na active Finance Core account e e rekotilweng. Seno ga se re cash ke zero; tsenya account le opening balance."
+    :"Cash position unavailable: no active Finance Core account is recorded. This is unknown, not a zero balance; add an account and record its opening balance.");
   if(metrics.ownerWorkspaceProfileAvailable===false)lines.push(setswana
     ?"Owner workspace profile ga e a kgona go balwa; owner-entered assumptions di ka tswa di sa felela."
     :"Owner workspace profile could not be read; owner-entered assumptions may be incomplete.");

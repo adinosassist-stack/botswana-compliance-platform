@@ -92,6 +92,17 @@ const noFinance=buildBusinessAnalytics({
 });
 assert.equal(noFinance.dataQuality.readiness,"limited");
 assert.equal(noFinance.authority.executionAllowed,false);
+const noCashConfigured=buildBusinessAnalytics({
+  finance:{cashPositionAvailable:false,cashPositionMinor:null,reconciliation:{unresolvedCount:0,stale:false},receivables:{},payables:{}},
+  moneyIntelligence:{available:true,scenario:{},commitmentStress:{shortfallMinor:null}},
+  operations:{latestSummaryDate:"2026-09-26"},
+  compliance:{},sales:{}
+});
+assert.equal(noCashConfigured.domains.money.cashPositionAvailable,false);
+assert.equal(noCashConfigured.domains.money.cashPositionMinor,null);
+assert.equal(noCashConfigured.domains.money.payableShortfall14dMinor,null);
+assert.equal(noCashConfigured.dataQuality.readiness,"limited");
+assert.ok(noCashConfigured.signals.some(x=>x.key==="finance_cash_position_unavailable"));
 
 const businessContext=fs.readFileSync("cloudflare/src/business-context.js","utf8");
 const worker=fs.readFileSync("cloudflare/src/worker.js","utf8");
