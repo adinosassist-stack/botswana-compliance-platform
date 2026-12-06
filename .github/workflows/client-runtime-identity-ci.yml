@@ -55,6 +55,12 @@ jobs:
           node --check tests/v335-client-runtime-postdeploy-authority-race.mjs
           node tests/v335-client-runtime-postdeploy-authority-race.mjs
           node tests/v310-finance-inputs-runtime.mjs
+          node tests/v103-agent-read-tools.mjs
+          node tests/v82-whatsapp-prepare.mjs
+          node tests/v156-business-context.mjs
+          node tests/v160-language-parity-money-intelligence.mjs
+          node tests/v173-business-analytics.mjs
+          node tests/v241-goal-outcomes.mjs
           node tests/v310-workspace-input-coverage.mjs
           node tests/v312-property-solid-surfaces.mjs
           node --check public/js/money-workspace-v307.js
