@@ -4146,7 +4146,7 @@ async function recommendIndustryPacks(env,tenantId,{persist=true}={}){
     for(const alias of aliases){
       if(!alias)continue;
       if(industry===alias){confidence=Math.max(confidence,100);basis.push(`exact:${alias}`)}
-      else if(industry&&(industry.includes(alias)||alias.includes(industry))){confidence=Math.max(confidence,85);basis.push(`contains:${alias}`)}
+      else if(industry&&industry.length>=3&&alias.length>=3&&(` ${industry} `.includes(` ${alias} `)||` ${alias} `.includes(` ${industry} `))){confidence=Math.max(confidence,85);basis.push(`contains:${alias}`)}
     }
     if(pack.pack_key==="manufacturing"&&profile.manufacturing){confidence=Math.max(confidence,95);basis.push("profile:manufacturing")}
     if(confidence>0){

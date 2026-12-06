@@ -1,5 +1,5 @@
 import {evaluateAgentRuntimeGuard} from "./agent-runtime-guard.js";
-import {prepareFinanceReconciliationSnapshot} from "./finance-core.js";
+import {prepareFinanceReconciliationSnapshot,parseFinanceMinor} from "./finance-core.js";
 import {handleDailyReportEvidenceRequest} from "./report-evidence-governance-entry-v332.js";
 import {
   authenticate,roleAllowed,originAllowed,csrfAllowed,readJson,requestBodyErrorStatus,safeFirst
@@ -26,8 +26,8 @@ function canonicalRequest(body={}){
     accountId:text(body.accountId,64),
     statementFrom:text(body.statementFrom,10),
     statementTo:text(body.statementTo,10),
-    openingBalanceMinor:Number.isSafeInteger(Number(body.openingBalanceMinor))?Number(body.openingBalanceMinor):body.openingBalanceMinor,
-    closingBalanceMinor:Number.isSafeInteger(Number(body.closingBalanceMinor))?Number(body.closingBalanceMinor):body.closingBalanceMinor
+    openingBalanceMinor:parseFinanceMinor(body.openingBalanceMinor),
+    closingBalanceMinor:parseFinanceMinor(body.closingBalanceMinor)
   });
 }
 

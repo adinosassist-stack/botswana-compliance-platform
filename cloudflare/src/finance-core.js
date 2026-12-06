@@ -19,7 +19,11 @@ const IMPORT_REQUEST_LOCK_ID_PREFIX="finance-request-lock:";
 const MAX_LEGACY_CONTENT_CANDIDATES=100;
 const SECRET_FIELD=/(?:^|_)(?:access_?token|refresh_?token|token|secret|password|api_?key|client_?secret|credentials?)(?:$|_)/i;
 const text=(value,max=240)=>String(value??"").trim().slice(0,max);
-const integer=value=>Number.isSafeInteger(Number(value))?Number(value):null;
+export const parseFinanceMinor=value=>{
+  if(typeof value!=="number"&&(typeof value!=="string"||! /^-?\d+$/.test(value.trim())))return null;
+  const n=Number(value);return Number.isSafeInteger(n)?n:null;
+};
+const integer=parseFinanceMinor;
 
 function validDate(value){
   const v=text(value,10);
@@ -241,7 +245,12 @@ export async function prepareFinanceReconciliationSnapshot({env,tenantId,account
   const account=await env.DB.prepare("SELECT id,name FROM finance_accounts WHERE id=? AND tenant_id=? AND status='active' LIMIT 1").bind(scopedAccount,scopedTenant).first();
   if(!account)return Object.freeze({ok:false,error:"finance_account_not_found",status:404});
   const tx=await env.DB.prepare("SELECT id,posted_on,amount_minor,source_fingerprint FROM finance_transactions WHERE tenant_id=? AND account_id=? AND posted_on>=? AND posted_on<=? ORDER BY posted_on,id").bind(scopedTenant,scopedAccount,from,to).all();
-  const items=tx.results||[],movement=items.reduce((sum,x)=>sum+Number(x.amount_minor||0),0),bookClosing=opening+movement,difference=closing-bookClosing,status=difference===0?"reconciled":"exception";
+  const items=tx.results||[];
+  let movement=0;
+  for(const row of items){const amount=integer(row.amount_minor);if(amount===null||!Number.isSafeInteger(movement+amount))return Object.freeze({ok:false,error:"invalid_ledger_amount_minor",status:409});movement+=amount;}
+  const bookClosing=opening+movement,difference=closing-bookClosing;
+  if(!Number.isSafeInteger(bookClosing)||!Number.isSafeInteger(difference))return Object.freeze({ok:false,error:"statement_balance_out_of_range",status:400});
+  const status=difference===0?"reconciled":"exception";
   const snapshotHash=await sha256Hex(JSON.stringify({accountId:scopedAccount,from,to,opening,closing,items:items.map(x=>[x.id,x.amount_minor,x.source_fingerprint])}));
   return Object.freeze({
     ok:true,

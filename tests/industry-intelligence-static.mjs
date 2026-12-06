@@ -30,3 +30,5 @@ const checks=[
  ["benchmark retention",w.includes("-370 days")]
 ];
 const bad=checks.filter(x=>!x[1]);for(const [n,o] of checks)console.log(`${o?"PASS":"FAIL"} ${n}`);if(bad.length)process.exit(1);
+
+if(!w.includes('industry.length>=3&&alias.length>=3'))throw Error("Industry partial aliases must not match short fragments");
