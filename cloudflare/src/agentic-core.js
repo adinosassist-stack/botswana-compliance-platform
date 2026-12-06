@@ -162,9 +162,12 @@ function workspaceObservationFromContext(context,actorRole){
       },
     performance,
     compliance:{
-      overdueCount:Number(compliance.overdueCount||0),
-      dueWithin14Days:Number(compliance.dueWithin14Days||0),
-      nextDueAt:compliance.nextDueAt||null
+      available:compliance?.obligationsAvailable!==false,
+      unavailable:compliance?.obligationsAvailable===false,
+      sourceStatus:compliance?.sourceStatus||context?.provenance?.availability?.compliance||null,
+      overdueCount:compliance?.obligationsAvailable===false?null:nullableNumber(compliance.overdueCount),
+      dueWithin14Days:compliance?.obligationsAvailable===false?null:nullableNumber(compliance.dueWithin14Days),
+      nextDueAt:compliance?.obligationsAvailable===false?null:(compliance.nextDueAt||null)
     },
     businessContext:{
       version:context?.version,
@@ -194,19 +197,21 @@ function deterministicSimulation(observation){
   const reconciliationExposure=Math.max(0,Number(observation?.finance?.reconciliationExposureMinor||0));
   const pending=nonNegativeKnown(observation?.operations?.pendingWorkflowCount);
   const failed=nonNegativeKnown(observation?.operations?.failedWorkflowCount);
-  const overdue=Math.max(0,Number(observation?.compliance?.overdueCount||0));
+  const overdue=nonNegativeKnown(observation?.compliance?.overdueCount);
+  const complianceAvailable=observation?.compliance?.available!==false&&overdue!==null;
   const critical=nonNegativeKnown(observation?.performance?.criticalSignals);
   const operationalSignalsAvailable=observation?.operations?.restricted!==true&&observation?.performance?.restricted!==true&&observation?.operations?.available!==false&&observation?.performance?.available!==false&&pending!=null&&failed!=null&&critical!=null;
   return {
     type:"deterministic_non_mutating",
     currency:String(observation?.market?.currency||observation?.finance?.currency||""),
     cashStress:{recordedCashMinor:cash,reconciliationExposureMinor:reconciliationExposure,exposureAdjustedCashMinor:cash-reconciliationExposure},
-    operatingLoad:{available:operationalSignalsAvailable,pendingWorkflowCount:pending,failedWorkflowCount:failed,overdueComplianceCount:overdue,criticalPerformanceSignals:critical},
-    pressureScore:operationalSignalsAvailable?Math.min(100,failed*20+overdue*15+critical*15+Math.min(pending,20)*2):null,
+    operatingLoad:{available:operationalSignalsAvailable&&complianceAvailable,operationsAvailable:operationalSignalsAvailable,complianceAvailable,pendingWorkflowCount:pending,failedWorkflowCount:failed,overdueComplianceCount:overdue,criticalPerformanceSignals:critical},
+    pressureScore:operationalSignalsAvailable&&complianceAvailable?Math.min(100,failed*20+overdue*15+critical*15+Math.min(pending,20)*2):null,
     assumptions:[
       "Reconciliation exposure is treated as downside uncertainty, not a forecasted loss.",
       "Pressure score is a deterministic triage aid and not a financial, legal or employment decision.",
       "Unavailable operational sources remain unknown and are never converted into reassuring zeroes.",
+      "Unavailable compliance sources remain unknown and are never converted into reassuring zeroes.",
       "No simulation output changes business records or authorizes execution."
     ]
   };
@@ -216,6 +221,7 @@ function deterministicFallback(observation){
   const actions=[];
   const operationsUnavailable=observation?.operations?.restricted!==true&&observation?.operations?.available===false;
   const performanceUnavailable=observation?.performance?.restricted!==true&&observation?.performance?.available===false;
+  const complianceUnavailable=observation?.compliance?.available===false||observation?.compliance?.overdueCount==null;
   if(operationsUnavailable||performanceUnavailable){
     actions.push({title:"Verify operational data availability",reason:"One or more authoritative operational sources could not be read. Workflow or performance counts are unknown, not zero, until those source reads recover.",priority:"high",sourceRefs:["workflow_jobs","daily_operations_summaries","performance_insights"]});
   }
@@ -231,13 +237,16 @@ function deterministicFallback(observation){
   if(Number(observation?.compliance?.overdueCount||0)>0){
     actions.push({title:"Review overdue compliance obligations",reason:`${observation.compliance.overdueCount} compliance obligation(s) are overdue and require human review.`,priority:"high",sourceRefs:["compliance_obligations"]});
   }
+  if(complianceUnavailable){
+    actions.push({title:"Verify compliance data availability",reason:"The authoritative compliance-obligations source could not be read. Overdue and due-soon counts are unknown, not zero, until the source recovers.",priority:"high",sourceRefs:["compliance_obligations"]});
+  }
   if(observation?.performance?.criticalSignals!=null&&Number(observation.performance.criticalSignals)>0){
     actions.push({title:"Review critical performance signals",reason:`${observation.performance.criticalSignals} critical operating signal(s) are open. Check source reports before acting.`,priority:"high",sourceRefs:["performance_insights"]});
   }
   if(!actions.length){
     actions.push({title:"Review the current owner brief",reason:"No deterministic exception crossed the Stage 1 agent threshold. Review the latest operating signals before choosing the next action.",priority:"low",sourceRefs:["workspace_observation"]});
   }
-  return {answer:"Thebe generated a governed plan from current workspace signals. No autonomous business mutation was performed.",confidence:(operationsUnavailable||performanceUnavailable)?"low":"medium",actions,caveats:["Human approval is required before any consequential action."],sourceRefs:actions.flatMap(x=>x.sourceRefs||[])};
+  return {answer:"Thebe generated a governed plan from current workspace signals. No autonomous business mutation was performed.",confidence:(operationsUnavailable||performanceUnavailable||complianceUnavailable)?"low":"medium",actions,caveats:["Human approval is required before any consequential action."],sourceRefs:actions.flatMap(x=>x.sourceRefs||[])};
 }
 
 function advisorContextDisclosure(data){
