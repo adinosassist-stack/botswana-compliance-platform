@@ -1,11 +1,9 @@
 import hashlib
-import http.cookiejar
 import json
 import os
 import subprocess
 import tempfile
 import urllib.parse
-import urllib.request
 from pathlib import Path
 
 ORIGIN = "https://thebedesk.com"
@@ -14,10 +12,6 @@ PDF_SHA = "8fb24f6a111dd07ad858c3fa36c814695797715a49f368b08051f0266672aede"
 PREFIX = "/api/platform/regulatory"
 KEY = "bw.burs.paye.remittance.deadline"
 TITLE = "Income Tax Act, 2026 (Act No. 13 of 2026) — Gazette and SI 93/2026"
-
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
 
 def require(condition, message):
     if not condition:
@@ -53,18 +47,31 @@ def evidence():
 
 def run():
     content, digest = evidence()
-    opener = urllib.request.build_opener(NoRedirect(), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+    with tempfile.TemporaryDirectory() as folder:
+        prepare_records(content, digest, Path(folder))
+
+def prepare_records(content, digest, folder):
+    jar = folder / "cookies"
+    response_path = folder / "response.json"
     csrf = ""
+
     def api(path, data=None):
-        headers = {"Accept": "application/json"}
+        args = ["curl", "--silent", "--show-error", "--max-time", "30", "--proto", "=https",
+                "--cookie", str(jar), "--cookie-jar", str(jar),
+                "--header", "Accept: application/json",
+                "--output", str(response_path), "--write-out", "%{http_code}"]
+        body = None
         if data is not None:
-            headers.update({"Origin": ORIGIN, "Content-Type": "application/json"})
+            args.extend(["--header", "Origin: " + ORIGIN,
+                         "--header", "Content-Type: application/json", "--data-binary", "@-"])
             if csrf:
-                headers["X-CSRF-Token"] = csrf
-        request = urllib.request.Request(ORIGIN + path,
-                data=json.dumps(data).encode() if data is not None else None, headers=headers)
-        with opener.open(request, timeout=30) as response:
-            return json.load(response)
+                args.extend(["--header", "X-CSRF-Token: " + csrf])
+            body = json.dumps(data).encode()
+        response = subprocess.run([*args, ORIGIN + path], input=body, capture_output=True, check=False)
+        status = response.stdout.decode("ascii", errors="replace")
+        require(response.returncode == 0 and status in {"200", "201"},
+                f"Maker request failed for {path}: HTTP {status}, curl exit {response.returncode}")
+        return json.loads(response_path.read_bytes())
 
     require(api("/api/version").get("sourceSha") == os.environ["EXPECTED_LIVE_SOURCE_SHA"],
             "Live source changed")
