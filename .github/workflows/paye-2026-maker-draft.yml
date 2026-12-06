@@ -42,8 +42,15 @@ jobs:
           set -euo pipefail
           [[ "$EXPECTED_MAIN_SHA" =~ ^[0-9a-f]{40}$ && "$EXPECTED_MAIN_SHA" == "$GITHUB_SHA" ]]
           [[ "$EXPECTED_LIVE_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
-          git merge-base --is-ancestor 976302f0dfac1e88c2a29d3e663d79c541ba1dd1 "$EXPECTED_LIVE_SOURCE_SHA"
-          command -v pdftotext >/dev/null
+          git merge-base --is-ancestor 976302f0dfac1e88c2a29d3e663d79c541ba1dd1 "$EXPECTED_LIVE_SOURCE_SHA" || { echo "Live source does not include the Gazette evidence fix" >&2; exit 1; }
+      - name: Ensure Gazette text extraction is available
+        run: |
+          set -euo pipefail
+          if ! command -v pdftotext >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install --yes --no-install-recommends poppler-utils
+          fi
+          pdftotext -v
       - name: Capture Gazette and create or verify exact draft
         env:
           EXPECTED_LIVE_SOURCE_SHA: ${{ inputs.expected_live_source_sha }}
