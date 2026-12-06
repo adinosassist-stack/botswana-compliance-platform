@@ -136,8 +136,9 @@ function workspaceObservationFromContext(context,actorRole){
     }),
     finance:{
       currency:String(market.currency||finance.currency||""),
-      cashPositionMinor:Number(finance.cashPositionMinor||0),
-      accountCount:Array.isArray(finance.accounts)?finance.accounts.length:0,
+      cashPositionAvailable:finance.cashPositionAvailable===true||(finance.cashPositionAvailable==null&&finance.cashPositionMinor!=null),
+      cashPositionMinor:finance.cashPositionAvailable===false||finance.cashPositionMinor==null?null:Number(finance.cashPositionMinor),
+      accountCount:Number(finance.accountCount??(Array.isArray(finance.accounts)?finance.accounts.length:0)),
       reconciliationExceptions:Number(reconciliation.unresolvedCount||0),
       reconciliationExposureMinor:Number(reconciliation.unresolvedExposureMinor||0),
       latestReconciliationAt:reconciliation?.lastRun?.created_at||null,
@@ -193,7 +194,8 @@ async function observeWorkspace(env,tenantId,actorRole){
 }
 
 function deterministicSimulation(observation){
-  const cash=Number(observation?.finance?.cashPositionMinor||0);
+  const cashPositionAvailable=observation?.finance?.cashPositionAvailable!==false&&observation?.finance?.cashPositionMinor!=null;
+  const cash=cashPositionAvailable?Number(observation.finance.cashPositionMinor):null;
   const reconciliationExposure=Math.max(0,Number(observation?.finance?.reconciliationExposureMinor||0));
   const pending=nonNegativeKnown(observation?.operations?.pendingWorkflowCount);
   const failed=nonNegativeKnown(observation?.operations?.failedWorkflowCount);
@@ -204,7 +206,7 @@ function deterministicSimulation(observation){
   return {
     type:"deterministic_non_mutating",
     currency:String(observation?.market?.currency||observation?.finance?.currency||""),
-    cashStress:{recordedCashMinor:cash,reconciliationExposureMinor:reconciliationExposure,exposureAdjustedCashMinor:cash-reconciliationExposure},
+    cashStress:{available:cashPositionAvailable,recordedCashMinor:cash,reconciliationExposureMinor:reconciliationExposure,exposureAdjustedCashMinor:cash==null?null:cash-reconciliationExposure},
     operatingLoad:{available:operationalSignalsAvailable&&complianceAvailable,operationsAvailable:operationalSignalsAvailable,complianceAvailable,pendingWorkflowCount:pending,failedWorkflowCount:failed,overdueComplianceCount:overdue,criticalPerformanceSignals:critical},
     pressureScore:operationalSignalsAvailable&&complianceAvailable?Math.min(100,failed*20+overdue*15+critical*15+Math.min(pending,20)*2):null,
     assumptions:[
@@ -222,6 +224,8 @@ function deterministicFallback(observation){
   const operationsUnavailable=observation?.operations?.restricted!==true&&observation?.operations?.available===false;
   const performanceUnavailable=observation?.performance?.restricted!==true&&observation?.performance?.available===false;
   const complianceUnavailable=observation?.compliance?.available===false||observation?.compliance?.overdueCount==null;
+  const cashPositionUnavailable=observation?.finance?.cashPositionAvailable===false||observation?.finance?.cashPositionMinor==null;
+  if(cashPositionUnavailable)actions.push({title:"Set up a Finance Core account to confirm cash",reason:"No active Finance Core account is recorded. The cash position is unknown, not zero; add an account and record its opening balance before relying on cash analysis.",priority:"medium",sourceRefs:["finance_accounts"]});
   if(operationsUnavailable||performanceUnavailable){
     actions.push({title:"Verify operational data availability",reason:"One or more authoritative operational sources could not be read. Workflow or performance counts are unknown, not zero, until those source reads recover.",priority:"high",sourceRefs:["workflow_jobs","daily_operations_summaries","performance_insights"]});
   }
@@ -246,7 +250,7 @@ function deterministicFallback(observation){
   if(!actions.length){
     actions.push({title:"Review the current owner brief",reason:"No deterministic exception crossed the Stage 1 agent threshold. Review the latest operating signals before choosing the next action.",priority:"low",sourceRefs:["workspace_observation"]});
   }
-  return {answer:"Thebe generated a governed plan from current workspace signals. No autonomous business mutation was performed.",confidence:(operationsUnavailable||performanceUnavailable||complianceUnavailable)?"low":"medium",actions,caveats:["Human approval is required before any consequential action."],sourceRefs:actions.flatMap(x=>x.sourceRefs||[])};
+  return {answer:"Thebe generated a governed plan from current workspace signals. No autonomous business mutation was performed.",confidence:(operationsUnavailable||performanceUnavailable||complianceUnavailable||cashPositionUnavailable)?"low":"medium",actions,caveats:["Human approval is required before any consequential action."],sourceRefs:actions.flatMap(x=>x.sourceRefs||[])};
 }
 
 function advisorContextDisclosure(data){
