@@ -1,7 +1,7 @@
 (function(global){
   "use strict";
 
-  const RELEASE="20261002-pricing-voice-continuity-v247";
+  const RELEASE="20261206-voice-entry-preview-v1";
   const DELEGATION_TOOL="delegate_to_thebe_backend";
   const MAX_TRANSCRIPT_CHARS=6000;
   const CLOSE_TIMEOUT_MS=15000;
@@ -210,13 +210,13 @@
     if(!callId||activeDelegations.has(callId))return;
     activeDelegations.add(callId);
     const revision=transcriptRevision;
-    let taskText="",intent="analyze",task=null;
+    let taskText="",intent="analyze",task=null,businessEntry=null;
     try{
       const args=JSON.parse(String(item?.arguments||"{}"));
       taskText=text(args?.request,2400);
-      intent=String(args?.intent||"analyze").trim().toLowerCase()==="prepare_internal_task"
-        ?"prepare_internal_task"
-        :"analyze";
+      const requestedIntent=String(args?.intent||"analyze").trim().toLowerCase();
+      intent=["prepare_internal_task","preview_business_entry"].includes(requestedIntent)?requestedIntent:"analyze";
+      if(intent==="preview_business_entry")businessEntry=args?.businessEntry??null;
       if(intent==="prepare_internal_task"&&args?.task&&typeof args.task==="object"&&!Array.isArray(args.task)){
         const priority=String(args.task.priority||"medium").trim().toLowerCase();
         task={
@@ -241,7 +241,7 @@
       emit("thebe-live-delegation",{delegationId:callId,sessionId,taskText,intent});
       const result=await api("/api/agentic/live/delegation",{
         method:"POST",
-        body:JSON.stringify({delegationId:callId,sessionId,taskText,intent,task})
+        body:JSON.stringify({delegationId:callId,sessionId,taskText,intent,task,...(intent==="preview_business_entry"?{businessEntry}:{})})
       });
       const taskPrepared=result?.authority?.taskPrepared===true;
       emit("thebe-live-delegation-complete",{delegationId:callId,sessionId,intent,taskPrepared,requestId:result?.requestId||null});
@@ -581,7 +581,7 @@
 (function(global){
   "use strict";
 
-  const DOCK_RELEASE="20261002-pricing-voice-continuity-v247";
+  const DOCK_RELEASE="20261206-voice-entry-preview-v1";
   const STORE_KEY="thebe_ai_dock_collapsed_v5";
   const MAX_QUESTION=1000;
   const MOBILE_DOCK_MAX=1023;
