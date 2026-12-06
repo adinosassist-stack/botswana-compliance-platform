@@ -33,3 +33,11 @@ The four monthly date cases and annual base date passed a standalone calculation
 ## Runtime finding
 
 At production source current on 6 December 2026, the [Worker recurring schedule](../cloudflare/src/worker.js) uses a raw UTC day addition for both monthly and annual fixed-period rules. The PAYE guard checks the monthly 14-day definition, but it does not apply the next-business-day adjustment. Publishing the draft definition alone would produce 14 November 2026 for October instead of advancing past Saturday. Verify the statutory payment-month reference, add the business-day adjustment with an approved Botswana holiday source, and cover the actual schedule path before enabling generated deadlines. Maintain historical deadlines and the current publication guard.
+
+## Botswana holiday evidence
+
+The [Government of Botswana public holidays calendar](https://gov.bw/public-holidays) lists dates for 2026. The reviewed page did not provide a verified 2027 schedule. The [Public Holidays Act](https://natlex.ilo.org/dyn/natlex2/natlex2/files/download/76156/BWA76156.pdf), sections 2 and 3, describes observed holidays and special appointments. Use a year-specific, governed holiday dataset incorporating applicable Gazette notices rather than extrapolating the 2026 dates. If calendar coverage is missing for any day checked while advancing a due date, hold that calculation for review. Confirm the source and amendment status before production use.
+
+## Scheduler integration boundary
+
+In the Worker, `buildRecurringOccurrences` forecasts calendar periods from the current UTC month and the look-ahead horizon. It does not read a payroll payment or credit event. `materializeRecurringRule` inserts those dates into persistent obligations, with an existing tenant/rule status for missing input. Distinguish a forward-looking calendar reminder from a liability driven by an actual or deemed payment under section 135. Use the existing needs-input status when holiday coverage is unavailable. Integration tests should prove that an uncovered period does not persist an unadjusted due date, a covered holiday advances the date, unrelated schedules retain their behavior, and existing obligation rows are preserved. The draft does not activate either behavior.
