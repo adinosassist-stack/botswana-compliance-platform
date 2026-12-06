@@ -35,3 +35,8 @@ test('holds missing months, uncertain transitions, and gaps in holiday coverage'
     '2026-11-14': ordinary, '2026-11-16': ordinary,
   }).reason, 'verified_calendar_coverage_required');
 });
+
+test('uses the published 2026 calendar and holds dates outside its coverage', () => {
+  assert.equal(preview('2026-10').dueDate, '2026-11-16');
+  assert.equal(preview('2026-12').reason, 'verified_calendar_coverage_required');
+});
