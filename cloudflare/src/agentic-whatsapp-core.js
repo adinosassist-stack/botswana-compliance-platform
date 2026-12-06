@@ -107,12 +107,13 @@ function buildReadReply(readKey,result,preference={}){
   const data=result?.data||{},setswana=deterministicLanguagePolicy(preference).render==="setswana";
   let body="";
   if(readKey==="cash_position"){
+    const cashAvailable=data.cashPositionAvailable!==false&&data.cashPositionMinor!=null;
     body=setswana?[
-      `Thebe · madi a a rekotilweng: ${pula(data.cashPositionMinor)} mo di-account di le ${Number(data.activeAccountCount||0)}.`,
+      cashAvailable?`Thebe · madi a a rekotilweng: ${pula(data.cashPositionMinor)} mo di-account di le ${Number(data.activeAccountCount||0)}.`:"Thebe · cash position ga e ise e netefadiwe: ga go na active Finance Core account e e rekotilweng. Seno ga se re cash ke zero.",
       `Reconciliation: diphapang di le ${Number(data.reconciliationExceptionCount||0)}, exposure ${pula(data.reconciliationExceptionExposureMinor)}.`,
       "Seno ke boemo jwa Finance Core ledger; ga se netefatso e e ikemetseng ya bank balance."
     ].join("\n"):[
-      `Thebe · recorded cash position: ${pula(data.cashPositionMinor)} across ${Number(data.activeAccountCount||0)} active account(s).`,
+      cashAvailable?`Thebe · recorded cash position: ${pula(data.cashPositionMinor)} across ${Number(data.activeAccountCount||0)} active account(s).`:"Thebe · cash position unavailable: no active Finance Core account is recorded. The balance is unknown, not zero.",
       `Reconciliation: ${Number(data.reconciliationExceptionCount||0)} exception(s), ${pula(data.reconciliationExceptionExposureMinor)} exposure.`,
       "This is the Finance Core ledger position, not independent bank-balance verification."
     ].join("\n");
@@ -303,8 +304,9 @@ async function ownerSnapshot(env,tenantId){
       kind:"owner_daily_brief",
       observedAt:context.observedAt,
       currency:"BWP",
-      cashPositionMinor:Number(finance.cashPositionMinor||0),
-      financeAccountCount:Array.isArray(finance.accounts)?finance.accounts.length:0,
+      cashPositionAvailable:finance.cashPositionAvailable===true||(finance.cashPositionAvailable==null&&finance.cashPositionMinor!=null),
+      cashPositionMinor:finance.cashPositionAvailable===false||finance.cashPositionMinor==null?null:Number(finance.cashPositionMinor),
+      financeAccountCount:Number(finance.accountCount??(Array.isArray(finance.accounts)?finance.accounts.length:0)),
       reconciliationExceptions:Number(reconciliation.unresolvedCount||0),
       reconciliationExposureMinor:Number(reconciliation.unresolvedExposureMinor||0),
       latestReconciliationAt:reconciliation?.lastRun?.created_at||null,
@@ -320,7 +322,7 @@ async function ownerSnapshot(env,tenantId){
     };
   }catch{
     const [finance,reconciliation,compliance,workflows,performance]=await Promise.all([
-      env.DB.prepare(`SELECT COALESCE(SUM(a.opening_balance_minor+COALESCE(t.net,0)),0) cash_position_minor,COUNT(a.id) account_count
+      env.DB.prepare(`SELECT SUM(a.opening_balance_minor+COALESCE(t.net,0)) cash_position_minor,COUNT(a.id) account_count
         FROM finance_accounts a
         LEFT JOIN (SELECT account_id,SUM(amount_minor) net FROM finance_transactions WHERE tenant_id=? GROUP BY account_id) t ON t.account_id=a.id
         WHERE a.tenant_id=? AND a.status='active'`).bind(tenantId,tenantId).first(),
@@ -341,7 +343,8 @@ async function ownerSnapshot(env,tenantId){
       kind:"owner_daily_brief",
       observedAt:new Date().toISOString(),
       currency:"BWP",
-      cashPositionMinor:Number(finance?.cash_position_minor||0),
+      cashPositionAvailable:Number(finance?.account_count||0)>0,
+      cashPositionMinor:Number(finance?.account_count||0)>0?Number(finance?.cash_position_minor||0):null,
       financeAccountCount:Number(finance?.account_count||0),
       reconciliationExceptions:Number(reconciliation?.exception_count||0),
       reconciliationExposureMinor:Number(reconciliation?.exposure_minor||0),
@@ -415,9 +418,10 @@ function buildDraft(purpose,snapshot,{date=gaboroneDate(),languagePreference={}}
   const footer=setswana?"Sekaseka mo Thebe Desk pele ga o romela kgotsa o tsaya kgato.":"Review in Thebe Desk before sending or acting.";
   if(purpose==="owner_daily_brief"){
     if(snapshot?.brief)return businessBriefText(snapshot.brief);
+    const cashAvailable=snapshot.cashPositionAvailable!==false&&snapshot.cashPositionMinor!=null;
     return setswana?[
       `Thebe Desk · Kakaretso ya kgwebo · ${date}`,
-      `Madi a a rekotilweng: ${pula(snapshot.cashPositionMinor)} mo di-account di le ${Number(snapshot.financeAccountCount||0)}.`,
+      cashAvailable?`Madi a a rekotilweng: ${pula(snapshot.cashPositionMinor)} mo di-account di le ${Number(snapshot.financeAccountCount||0)}.`:"Cash position ga e ise e netefadiwe; ga go na active Finance Core account e e rekotilweng. Seno ga se re cash ke zero.",
       `Dikoloto tsa bareki: ${pula(snapshot.receivablesOutstandingMinor)} outstanding; ${pula(snapshot.receivablesOverdueMinor)} e fetile nako.`,
       `Reconciliation: diphapang di le ${Number(snapshot.reconciliationExceptions||0)}, exposure ${pula(snapshot.reconciliationExposureMinor)}.`,
       `Compliance: ${Number(snapshot.overdueCompliance||0)} e fetile nako, ${Number(snapshot.complianceDue14d||0)} e due mo malatsing a 14.`,
@@ -425,7 +429,7 @@ function buildDraft(purpose,snapshot,{date=gaboroneDate(),languagePreference={}}
       footer
     ].join("\n"):[
       `Thebe Desk owner brief · ${date}`,
-      `Recorded cash: ${pula(snapshot.cashPositionMinor)} across ${Number(snapshot.financeAccountCount||0)} account(s).`,
+      cashAvailable?`Recorded cash: ${pula(snapshot.cashPositionMinor)} across ${Number(snapshot.financeAccountCount||0)} account(s).`:"Cash position unavailable: no active Finance Core account is recorded. The balance is unknown, not zero.",
       `Customer receivables: ${pula(snapshot.receivablesOutstandingMinor)} outstanding; ${pula(snapshot.receivablesOverdueMinor)} overdue.`,
       `Reconciliation: ${Number(snapshot.reconciliationExceptions||0)} exception(s), ${pula(snapshot.reconciliationExposureMinor)} exposure.`,
       `Compliance: ${Number(snapshot.overdueCompliance||0)} overdue, ${Number(snapshot.complianceDue14d||0)} due within 14 days.`,
