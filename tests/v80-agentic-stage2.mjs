@@ -35,7 +35,12 @@ const simulation=__agenticFoundationTest.deterministicSimulation({
   compliance:{overdueCount:2},
   performance:{criticalSignals:1}
 });
-assert.deepEqual(simulation.cashStress,{recordedCashMinor:100000,reconciliationExposureMinor:15000,exposureAdjustedCashMinor:85000});checks++;
+assert.deepEqual(simulation.cashStress,{available:true,recordedCashMinor:100000,reconciliationExposureMinor:15000,exposureAdjustedCashMinor:85000});checks++;
+const unavailableSimulation=__agenticFoundationTest.deterministicSimulation({
+  finance:{cashPositionAvailable:false,cashPositionMinor:null,reconciliationExposureMinor:15000},
+  operations:{},compliance:{},performance:{}
+});
+assert.deepEqual(unavailableSimulation.cashStress,{available:false,recordedCashMinor:null,reconciliationExposureMinor:15000,exposureAdjustedCashMinor:null});checks++;
 assert.equal(simulation.operatingLoad.overdueComplianceCount,2);checks++;
 assert.equal(simulation.pressureScore,73);checks++;
 assert.equal(simulation.type,'deterministic_non_mutating');checks++;
