@@ -11,6 +11,8 @@ on:
       - 'cloudflare/src/delivery-installation-reminders.js'
       - 'tests/delivery-installation-reminders.test.mjs'
       - 'tests/report-attachment-selection.mjs'
+      - 'tests/employee-reporting-link-status.test.mjs'
+      - 'tests/employee-reporting-link-browser.mjs'
       - 'public/assets/people-ux-audit-20261015.css'
       - 'public/js/people-directory-ux-20261015.js'
       - 'public/assets/people-infographics-20261003.css'
@@ -36,6 +38,8 @@ on:
       - 'cloudflare/src/delivery-installation-reminders.js'
       - 'tests/delivery-installation-reminders.test.mjs'
       - 'tests/report-attachment-selection.mjs'
+      - 'tests/employee-reporting-link-status.test.mjs'
+      - 'tests/employee-reporting-link-browser.mjs'
       - 'public/assets/people-ux-audit-20261015.css'
       - 'public/js/people-directory-ux-20261015.js'
       - 'public/assets/people-infographics-20261003.css'
@@ -77,6 +81,7 @@ jobs:
         run: |
           node --check public/js/workspace-readiness-v305.js
           node tests/report-attachment-selection.mjs
+          node --test tests/employee-reporting-link-status.test.mjs
           node --check public/js/employee-reporting-portal.js
           node --check public/js/delivery-reminders-manager.js
           node --test tests/delivery-installation-reminders.test.mjs
@@ -92,4 +97,6 @@ jobs:
       - name: Verify location save recovery in desktop and mobile browsers
         env:
           CHROME_PATH: /usr/bin/google-chrome
-        run: node tests/people-location-save-browser.mjs
+        run: |
+          node tests/people-location-save-browser.mjs
+          node tests/employee-reporting-link-browser.mjs
