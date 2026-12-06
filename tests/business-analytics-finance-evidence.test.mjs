@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildBusinessAnalytics} from '../cloudflare/src/business-analytics.js';
 function context(reconciliation,trend={}){
- return {finance:{reconciliation,receivables:{},payables:{}},moneyIntelligence:{available:true,trend},operations:{latestSummaryDate:'2026-11-03'}};
+ return {finance:{cashPositionAvailable:true,cashPositionMinor:0,reconciliation,receivables:{},payables:{}},moneyIntelligence:{available:true,trend},operations:{latestSummaryDate:'2026-11-03'}};
 }
 test('missing reconciliation count never qualifies readiness as strong',()=>{
  const a=buildBusinessAnalytics(context({stale:false}));
