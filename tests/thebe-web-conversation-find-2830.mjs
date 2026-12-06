@@ -180,7 +180,9 @@ try{
     window.dispatchEvent(new Event("thebe:workspace-ready"));
   });
   await page.evaluate(()=>window.ThebeAiDock.open());
-  assert.equal(await research.isVisible(),true);
+  await page.getByRole("button",{name:"More",exact:true}).click();
+  assert.equal(await research.isVisible(),true,"gated research is available in More");
+  await page.getByRole("button",{name:"Close chat menu",exact:true}).click();
   await composer.fill("Search the live web for Botswana’s official census total.");
   await dock.getByRole("button",{name:"Send to Thebe",exact:true}).click();
   await page.waitForFunction(()=>document.querySelector(".thebe-ai-web-sources")?.textContent.includes("Example source"));

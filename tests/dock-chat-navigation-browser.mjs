@@ -48,8 +48,8 @@ try{
    await menu.click();
    assert(await nav.isVisible());
    await page.getByRole("button",{name:"Close chat menu",exact:true}).press("Shift+Tab");
-   assert(await nav.getByRole("button",{name:"Find in chat",exact:true}).evaluate(el=>el===document.activeElement));
-   await nav.getByRole("button",{name:"Find in chat",exact:true}).press("Tab");
+   assert(await nav.getByRole("button",{name:workspace?"Business workspace":"Sign in to workspace",exact:true}).evaluate(el=>el===document.activeElement));
+   await nav.getByRole("button",{name:workspace?"Business workspace":"Sign in to workspace",exact:true}).press("Tab");
    assert(await page.getByRole("button",{name:"Close chat menu",exact:true}).evaluate(el=>el===document.activeElement));
    const box=await nav.boundingBox();assert(box.x>=0&&box.y>=0&&box.x+box.width<=width+1&&box.y+box.height<=height+1,'navigation fits the viewport');
    await page.getByRole('button',{name:'Close chat menu',exact:true}).press('Escape');

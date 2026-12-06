@@ -6,7 +6,7 @@ const market = readFileSync('public/assets/market-thebe-gemini-v273.css', 'utf8'
 const workspace = readFileSync('public/assets/thebe-spatial-dock-v246.css', 'utf8');
 
 test('Market AI dock keyboard focus and text composer focus-within are visible', () => {
-  assert.match(market, /#thebeAiDock\[data-surface="public"\][^\n]*:is\(button,textarea,input,a\):focus-visible/);
+  assert.match(market, /#thebeAiDock\[data-surface="public"\][^\n]*:is\(button,input,a\):focus-visible/);
   assert.match(market, /#thebeAiDockPill\[data-surface="public"\]:focus-visible/);
   assert.match(market, /#thebeAiDock\[data-surface="public"\] \.thebe-ai-compose:focus-within/);
   assert.match(market, /outline:2px solid/);

@@ -112,10 +112,11 @@ try {
       // microphone start in the synthetic fixture by intercepting the orb event.
       await page.evaluate(()=>{
         window.__syntheticVoiceShortcut=0;
-        document.querySelector(".thebe-ai-orb-button").addEventListener("click",event=>{
+        window.__blockVoiceStart=event=>{
           window.__syntheticVoiceShortcut++;
           event.stopImmediatePropagation();
-        },true);
+        };
+        document.querySelector(".thebe-ai-orb-button").addEventListener("click",window.__blockVoiceStart,true);
       });
       await pillMic.click();
       assert.equal(await page.evaluate(()=>window.__syntheticVoiceShortcut),1,
@@ -129,21 +130,31 @@ try {
       assert.equal(await bell.isVisible(),false,"Bell yields to open mobile AI conversation "+label);
       assert.equal(await dock.getAttribute("data-expanded"),"true",
         "Mobile launcher opens Aura directly "+label);
-      assert(await dock.locator(".thebe-aura-ribbon").isVisible(),
-        "Voice-reactive Aura ribbon still mounted "+label);
+      assert(await dock.locator(".thebe-ai-header-voice").isVisible(),
+        "Chat exposes the header voice control "+label);
+      assert(await dock.locator(".thebe-ai-orb-button").isHidden(),
+        "Chat keeps the orb for the voice screen "+label);
       if(width<=767){
         await dock.locator("#thebeAiDockInput").focus();
         const focus=await dock.locator(".thebe-ai-compose").evaluate(el=>{
           const style=getComputedStyle(el),input=getComputedStyle(el.querySelector("textarea"));
-          return {border:style.borderTopColor,innerShadow:input.boxShadow,innerOutline:input.outlineStyle};
+          return {border:style.borderTopWidth,shadow:style.boxShadow,innerShadow:input.boxShadow,innerOutline:input.outlineStyle};
         });
-        assert(["rgb(69, 76, 86)","rgb(133, 139, 148)"].includes(focus.border),"Focused composer keeps neutral border "+label);
+        assert.equal(focus.border,"0px","Light composer keeps one seamless input "+label);
+        assert(focus.shadow.includes("rgb(146, 146, 146)"),"Focused composer retains a neutral focus cue "+label);
         assert.equal(focus.innerShadow,"none","No nested textarea focus ring "+label);
         assert.equal(focus.innerOutline,"none","No nested textarea outline "+label);
       }
       await page.evaluate(async()=>window.ThebeAiDock.ask("Synthetic question","ask"));
       assert(await dock.locator(".thebe-aura-turn").count()>0,
         "Fullscreen conversation has visible turns "+label);
+      await page.evaluate(()=>{
+        document.querySelector(".thebe-ai-orb-button").removeEventListener("click",window.__blockVoiceStart,true);
+        window.ThebeLiveVoice={status:()=>({state:"idle"}),start:async()=>{},stop:()=>{}};
+      });
+      await dock.getByRole("button",{name:"Open Thebe voice",exact:true}).click();
+      assert(await dock.locator(".thebe-ai-orb-button").isVisible(),
+        "Voice explicitly opens the blue orb "+label);
       await page.evaluate(()=>{
         dispatchEvent(new CustomEvent("thebe-live-event",{detail:{event:{
           type:"input_audio_buffer.speech_started"}}}));
@@ -153,6 +164,7 @@ try {
       const energy=await dock.locator(".thebe-particle-orb").evaluate(el=>
         parseFloat(el.style.getPropertyValue("--thebe-aura-energy")));
       assert(energy>0.7,"Synthetic audio event reaches Aura orb "+label);
+      await dock.getByRole("button",{name:"End voice conversation",exact:true}).click();
       await dock.locator(".thebe-ai-minimize").click();
       assert(await pill.isVisible(),"Minimising Aura returns to independent pill "+label);
       await bell.waitFor({state:"visible"});
