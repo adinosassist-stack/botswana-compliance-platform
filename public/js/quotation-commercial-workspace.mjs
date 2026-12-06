@@ -163,7 +163,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
    open(await request('documents/'+error.invoiceId));await list();notice('Existing invoice opened. No duplicate invoice was created.');
   }
  }));
- const prepare=button(delivery,'Prepare PDF',()=>run(async()=>{
+ async function preparePdf(){
   if(!current||current.status!=='issued')throw Error('Issue and open the saved document before preparing its PDF.');
   const id=current.id;
   const controller=new AbortController();
@@ -181,14 +181,46 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
    if(controller.signal.aborted)throw Error('PDF preparation timed out. Retry or use Print / Save PDF below.');
    throw error;
   }finally{clearTimeout(timeout)}
- }));
+ }
+ const prepare=button(delivery,'Prepare PDF',()=>run(preparePdf));
  const download=button(delivery,'Download PDF',()=>{if(!pdfUrl)return;const a=node('a');a.href=pdfUrl;a.download=current.number+'.pdf';a.click()});
  // The prepared File exists before this user gesture; no asynchronous work
  // precedes navigator.share, preserving Android's transient activation.
- const share=button(delivery,'Share PDF',async()=>{
-  if(!prepared||busy||disposed)return;
-  try{const result=await sharePreparedDocumentPdf({navigatorApi:globalThis.navigator,file:prepared,message:{title:current.number,text:'Please review the attached PDF.'}});notice(result.shared?'Share sheet completed. Confirm the attachment in WhatsApp.':'Native sharing is unavailable. Download the PDF and attach it in WhatsApp.')}catch(e){notice(e.name==='AbortError'?'Sharing cancelled. The PDF is still ready.':'Unable to share. Download the PDF and attach it in WhatsApp.')}
- });
+ let sharing=false,sendDialog=null;
+ async function sharePdf(){
+  if(!prepared||busy||disposed||sharing)return;
+  sharing=true;let message;
+  try{const result=await sharePreparedDocumentPdf({navigatorApi:globalThis.navigator,file:prepared,message:{title:current.number,text:'Please review the attached PDF.'}});message=result.shared?'Share sheet completed. Confirm the attachment in WhatsApp.':'Native file sharing is unavailable in this browser. Open this page in Chrome, or download the PDF and attach it in WhatsApp.'}catch(e){message=e.name==='AbortError'?'Sharing cancelled. The PDF is still ready.':'Unable to share. Retry in Chrome, or download the PDF and attach it in WhatsApp.'}finally{sharing=false}
+  notice(message);return message;
+ }
+ const share=button(delivery,'Share PDF',sharePdf);
+ function showSendDialog(){
+  if(sendDialog)return;
+  const previous=document.activeElement,dialog=node('dialog'),title=node('h2','Send PDF'),feedback=node('p','Preparing your PDF…'),send=node('button','Share PDF'),retry=node('button','Retry preparation'),close=node('button','Close');
+  title.id='qc-send-title';dialog.setAttribute('aria-labelledby',title.id);
+  dialog.style.cssText='max-width:min(440px,calc(100vw - 32px));box-sizing:border-box;padding:20px;border:1px solid #687481;border-radius:12px';
+  feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
+  send.type=retry.type=close.type='button';send.disabled=true;retry.hidden=true;
+  const finish=()=>{if(sendDialog!==finish)return;sendDialog=null;dialog.close();dialog.remove();if(!disposed&&previous?.isConnected)previous.focus()};
+  sendDialog=finish;close.addEventListener('click',finish);dialog.addEventListener('cancel',event=>{event.preventDefault();finish()});
+  send.addEventListener('click',async()=>{
+   send.disabled=true;
+   const message=await sharePdf();
+   if(!disposed&&sendDialog===finish){if(message)feedback.textContent=message;send.disabled=!prepared}
+  });
+  const prepareForSend=()=>run(async()=>{
+   feedback.textContent='Preparing your PDF…';send.disabled=true;retry.hidden=true;
+   try{
+    if(!prepared)await preparePdf();
+    if(disposed||sendDialog!==finish)return;
+    if(!prepared)throw Error('File sharing is unavailable in this browser. Open this page in Chrome.');
+    feedback.textContent='PDF ready. Choose WhatsApp or email in the share sheet. No device download is required.';
+    send.disabled=false;send.focus();
+   }catch(error){if(!disposed&&sendDialog===finish){feedback.textContent=error.message;retry.hidden=false}}
+  });
+  retry.addEventListener('click',prepareForSend);
+  dialog.append(title,feedback,send,retry,close);panel.append(dialog);dialog.showModal();close.focus();void prepareForSend();
+ }
  const scheduleSection=node('details'),scheduleSummary=node('summary','Deposit and instalments');scheduleSection.append(scheduleSummary);
  const deposit=node('input');deposit.type='text';deposit.inputMode='decimal';deposit.value='0.00';deposit.setAttribute('aria-label','Deposit due (P)');
  const instalments=node('textarea');instalments.setAttribute('aria-label','Instalments, one date and pula amount per line');instalments.placeholder='2026-12-01 500.00';
@@ -226,7 +258,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
    if(busy||disposed)return;
    if(current?.status==='issued'&&prepared){share.click();return;}
    if(current?.status!=='issued')notice('Save and issue this document before sending its PDF.');
-   else prepare.click();
+   else{showSendDialog();return;}
    status.focus({preventScroll:true});
    status.scrollIntoView({block:'nearest'});
   }});
@@ -260,5 +292,5 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  await list();await loadCustomers();
  busy=false;openNew(bank.banking);notice('Ready. Enter customer details and amounts, then save your quotation.');
  }catch(e){notice(e.message);newButton.disabled=true;saveButton.disabled=true;issueButton.disabled=true;convertButton.disabled=true;prepare.disabled=true;download.disabled=true;share.disabled=true;}
- return {destroy(){disposed=true;pendingConfirmation?.(false);editor?.destroy();clearPdf();root.replaceChildren()}};
+ return {destroy(){disposed=true;pendingConfirmation?.(false);sendDialog?.();editor?.destroy();clearPdf();root.replaceChildren()}};
 }

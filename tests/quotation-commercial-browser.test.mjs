@@ -231,3 +231,65 @@ test('conversion explains unavailable customers, retries loading, and validates 
   assert.equal(invoices.results.length,1);assert.equal(invoices.results[0].due_on,'2026-12-30');
  }finally{await context.close()}
 });
+
+test('mobile Send prepares the issued PDF and shares its File without a download or file picker',async()=>{
+ const context=await browser.newContext({viewport:{width:375,height:812},acceptDownloads:true}),page=await context.newPage();
+ const quoteId='android-send',document=quotationCustomSample();
+ Object.assign(document,{quoteNumber:'DRAFT',customerName:'Android test customer'});
+ document.copy.bankAccount='00123456789';document.copy.bankAccountHolder='Synthetic Company';
+ async function call(path,method,body){return handleQuotationCommercialRequest({request:new Request(url+'/api/quotation/'+path,{method,headers:{origin:url,'content-type':'application/json','x-csrf-token':actor.csrf_token},body:JSON.stringify(body)}),env,auth:actor})}
+ try{
+  assert.equal((await call('documents/'+quoteId,'PUT',{revision:0,document})).status,200);
+  assert.equal((await call('documents/'+quoteId+'/issue','POST',{revision:1})).status,200);
+  let downloads=0,pickers=0;page.on('download',()=>downloads++);page.on('filechooser',()=>pickers++);
+  await ready(page);
+  await field(page,'Saved quotations and invoices').selectOption(quoteId);
+  await page.getByRole('button',{name:'Open saved',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
+  await page.evaluate(()=>{
+   window.shared=[];
+   Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true});
+   Object.defineProperty(navigator,'share',{configurable:true,value:payload=>{
+    window.shared.push({name:payload.files[0].name,type:payload.files[0].type,size:payload.files[0].size,activation:navigator.userActivation.isActive,keys:Object.keys(payload)});
+    return Promise.resolve();
+   }});
+  });
+  await page.getByRole('button',{name:'Send',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Send PDF'});
+  await dialog.getByText('PDF ready. Choose WhatsApp or email in the share sheet. No device download is required.',{exact:true}).waitFor();
+  await dialog.getByRole('button',{name:'Share PDF',exact:true}).click();
+  await dialog.getByRole('status').filter({hasText:'Share sheet completed'}).waitFor();
+  const shared=await page.evaluate(()=>window.shared);assert.equal(shared.length,1);
+  assert.equal(shared[0].activation,true);assert.equal(shared[0].type,'application/pdf');assert.ok(shared[0].size>1000);assert.deepEqual(shared[0].keys,['files']);
+  assert.equal(downloads,0);assert.equal(pickers,0);
+  await page.evaluate(()=>Object.defineProperty(navigator,'share',{configurable:true,value:()=>Promise.reject(Object.assign(Error('cancelled'),{name:'AbortError'}))}));
+  await dialog.getByRole('button',{name:'Share PDF',exact:true}).click();
+  await dialog.getByRole('status').filter({hasText:'Sharing cancelled. The PDF is still ready.'}).waitFor();
+  await page.evaluate(()=>Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false}));
+  await dialog.getByRole('button',{name:'Share PDF',exact:true}).click();
+  await dialog.getByRole('status').filter({hasText:'Native file sharing is unavailable in this browser.'}).waitFor();
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
+  await page.evaluate(()=>{
+   Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true});
+   Object.defineProperty(navigator,'share',{configurable:true,value:payload=>{window.shared.push({name:payload.files[0].name});return Promise.resolve()}});
+  });
+  await page.getByRole('button',{name:'Send',exact:true}).click();
+  assert.equal((await page.evaluate(()=>window.shared)).length,2);
+  // A later session must show renderer failures inside Send and allow retry.
+  await page.route('**/api/quotation/documents/*/pdf',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'pdf_renderer_unavailable'})}));
+  await ready(page);
+  await field(page,'Saved quotations and invoices').selectOption(quoteId);
+  await page.getByRole('button',{name:'Open saved',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
+  await page.getByRole('button',{name:'Send',exact:true}).click();
+  await dialog.getByRole('status').filter({hasText:'Direct PDF download is awaiting activation.'}).waitFor();
+  assert.equal(await dialog.getByRole('button',{name:'Share PDF',exact:true}).isEnabled(),false);
+  await page.unroute('**/api/quotation/documents/*/pdf');
+  await dialog.getByRole('button',{name:'Retry preparation',exact:true}).click();
+  await dialog.getByRole('button',{name:'Share PDF',exact:true}).waitFor();
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll('dialog button')).some(b=>b.textContent==='Share PDF'&&!b.disabled));
+  assert.equal(downloads,0);assert.equal(pickers,0);
+ }finally{await context.close()}
+});
