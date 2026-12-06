@@ -55,6 +55,9 @@ function ownerContextAvailability({tenantRead,stateRead,durableMemory,management
     observedAt:read?.observedAt||null,
     reason:read?.available===true?null:(read?.reason||"read_unavailable")
   });
+  const ownerWorkspaceProfile=management
+    ?readEntry(stateRead,!!stateRead?.row)
+    :frozen({available:null,restricted:true,recordPresent:null,observedAt:null,reason:"role_restricted"});
   const businessMemory=management
     ?frozen({
       available:durableMemory?.available===true,
@@ -65,7 +68,7 @@ function ownerContextAvailability({tenantRead,stateRead,durableMemory,management
     :frozen({available:null,restricted:true,recordPresent:null,observedAt:null,reason:"role_restricted"});
   return frozen({
     tenantIdentity:readEntry(tenantRead,!!tenantRead?.row),
-    ownerWorkspaceProfile:readEntry(stateRead,!!stateRead?.row),
+    ownerWorkspaceProfile,
     businessMemory
   });
 }
