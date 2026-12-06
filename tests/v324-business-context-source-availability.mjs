@@ -99,4 +99,18 @@ assert.equal(brief.metrics.businessMemoryAvailable,false);
 assert.match(__businessContextTest.businessBriefText(brief),/Owner workspace profile could not be read/);
 assert.match(__businessContextTest.businessBriefText(brief),/Owner-confirmed business memory could not be read/);
 
+const knownEmptyMemoryContext={
+  ...unavailableContext,
+  provenance:{availability:{
+    ownerWorkspaceProfile:{available:true,recordPresent:false,observedAt:"2026-10-11T08:00:00.000Z"},
+    businessMemory:{available:true,recordPresent:false,observedAt:"2026-10-11T08:00:00.000Z"}
+  }}
+};
+const knownEmptyBrief=__businessContextTest.buildDailyBusinessBrief(knownEmptyMemoryContext);
+assert.equal(knownEmptyBrief.metrics.ownerWorkspaceProfileAvailable,true);
+assert.equal(knownEmptyBrief.metrics.ownerWorkspaceProfileRecordPresent,false);
+assert.equal(knownEmptyBrief.metrics.businessMemoryAvailable,true);
+assert.equal(knownEmptyBrief.metrics.businessMemoryRecordPresent,false);
+assert.match(__businessContextTest.businessBriefText(knownEmptyBrief),/No active owner-confirmed business memory records were found/);
+
 console.log("v324 business context source availability: PASS");
