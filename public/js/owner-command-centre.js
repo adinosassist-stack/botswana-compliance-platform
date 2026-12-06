@@ -4135,7 +4135,7 @@
     }else if(key==="protect_property"){
       detail=`${Number(metrics.criticalPerformanceSignals||0)} critical business signal(s) · ${Number(metrics.failedWorkflowCount||0)} failed workflow(s) · ${recordedCash}. Asset facts stay in Property.`;
     }else if(key==="morning_brief"){
-      detail=`${minor(metrics.overdueReceivablesMinor)} overdue receivables · ${Number(metrics.overdueObligationCount||0)} overdue compliance item(s) · ${Number(metrics.criticalPerformanceSignals||0)} critical business signal(s).`;
+      detail=`${recordedCash} · ${minor(metrics.overdueReceivablesMinor)} overdue receivables · ${Number(metrics.overdueObligationCount||0)} overdue compliance item(s) · ${Number(metrics.criticalPerformanceSignals||0)} critical business signal(s).`;
     }
     if(!detail)detail=checkpoint.changed===true?"Governed source data changed since the previous check.":"Governed sources were checked without a recorded source change.";
     return {state,tone,detail,observation};
