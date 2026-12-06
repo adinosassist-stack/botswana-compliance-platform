@@ -11,6 +11,7 @@ const cashUnavailable=summarizeBusinessGoalSnapshot("protect_cash",{
 });
 assert.equal(cashUnavailable.metrics.cashPositionAvailable,false);
 assert.equal(cashUnavailable.metrics.cashPositionMinor,null);
+assert.equal(cashUnavailable.code,"cash_position_unavailable");
 
 const cash=summarizeBusinessGoalSnapshot("protect_cash",{
   "financial_position.read":{cashPositionMinor:125000,reconciliationExceptionCount:0,receivablesOverdueMinor:45000},
