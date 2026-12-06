@@ -44,6 +44,6 @@ const invariants=runtime.slice(runtime.indexOf('  function syncWorkspaceVisualIn
 assert(invariants.indexOf('releaseDockRecoveryStyles()')<invariants.indexOf('clearRoutineWorkspaceInlineGeometry()'),'release before legacy cleanup can erase recovery declarations');
 for(const inject of [injectOwnerCommandCentreAssets,injectPublicThebeAssets]){
   const output=inject('<html><head></head><body></body></html>');
-  assert.match(output,/thebe-live-voice\.js\?v=20261002-pricing-voice-continuity-v247-dock-recovery-v266/,'both surfaces serve the repaired runtime under a new cache identity');
+  assert.match(output,/thebe-live-voice\.js\?v=20261206-voice-entry-preview-v1-dock-recovery-v266/,'both surfaces serve the repaired runtime under a new cache identity');
 }
 console.log('PASS: temporary recovery ownership, repeated recovery, child layout, original declarations, independent changes and both production cache paths');
