@@ -137,13 +137,21 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const prepare=button(delivery,'Prepare PDF',()=>run(async()=>{
   if(!current||current.status!=='issued')throw Error('Issue and open the saved document before preparing its PDF.');
   const id=current.id;
-  const response=await fetchImpl('/api/quotation/documents/'+id+'/pdf',{credentials:'same-origin',cache:'no-store',redirect:'error'});
-  if(!response.ok){const data=await response.json();throw Error(messages[data.error]||'PDF could not be prepared. Use Print / Save PDF below.');}
-  if(response.headers.get('content-type')?.split(';')[0]!=='application/pdf')throw Error('The server did not return a PDF.');
-  const reader=response.body.getReader(),parts=[];let size=0;
-  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>20*1024*1024)throw Error('PDF exceeds the download limit.');parts.push(value)}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
-  const blob=new Blob(parts,{type:'application/pdf'});const file=await prepareDocumentPdf({blob,filename:current.number+'.pdf'});
-  if(disposed||current.id!==id)return;clearPdf();prepared=file;pdfUrl=URL.createObjectURL(blob);notice('PDF ready. Download it or tap Share PDF and choose WhatsApp.');
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),30000);
+  notice('Preparing the PDF…');
+  try{
+   const response=await fetchImpl('/api/quotation/documents/'+id+'/pdf',{credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal});
+   if(!response.ok){const data=await response.json();throw Error(messages[data.error]||'PDF could not be prepared. Use Print / Save PDF below.');}
+   if(response.headers.get('content-type')?.split(';')[0]!=='application/pdf')throw Error('The server did not return a PDF. Use Print / Save PDF below.');
+   const reader=response.body.getReader(),parts=[];let size=0;
+   try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>20*1024*1024)throw Error('PDF exceeds the download limit.');parts.push(value)}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+   const blob=new Blob(parts,{type:'application/pdf'});const file=await prepareDocumentPdf({blob,filename:current.number+'.pdf'});
+   if(disposed||current.id!==id)return;clearPdf();prepared=file;pdfUrl=URL.createObjectURL(blob);notice('PDF ready. Tap Share PDF to choose WhatsApp or email, or download it.');
+  }catch(error){
+   if(controller.signal.aborted)throw Error('PDF preparation timed out. Retry or use Print / Save PDF below.');
+   throw error;
+  }finally{clearTimeout(timeout)}
  }));
  const download=button(delivery,'Download PDF',()=>{if(!pdfUrl)return;const a=node('a');a.href=pdfUrl;a.download=current.number+'.pdf';a.click()});
  // The prepared File exists before this user gesture; no asynchronous work
@@ -188,10 +196,10 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  function render(document){editor?.destroy();editor=mountQuotationCustomizablePage(editorHost,{capability,issuerName,initial:document,documentMode:'customer',commercialMode:true,onModeChange:mode=>{layout.dataset.mode=mode},onDraftChange:summarize,onSend:()=>{
    if(busy||disposed)return;
    if(current?.status==='issued'&&prepared){share.click();return;}
-   status.focus();
-   if(current?.status!=='issued'){notice('Save and issue this document before sending its PDF.');return;}
-   notice('Preparing the PDF. When it is ready, tap Share PDF to choose WhatsApp.');
-   prepare.click();
+   if(current?.status!=='issued')notice('Save and issue this document before sending its PDF.');
+   else prepare.click();
+   status.focus({preventScroll:true});
+   status.scrollIntoView({block:'nearest'});
   }});
   if(current?.status==='issued')for(const n of editorHost.querySelectorAll('input,textarea,select,button')){if(!n.closest('.qcp-mode')&&!n.textContent.startsWith('Print '))n.disabled=true}
  }
