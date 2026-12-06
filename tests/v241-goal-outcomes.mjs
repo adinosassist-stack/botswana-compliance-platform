@@ -4,6 +4,14 @@ import {__businessGoalDurableLoopTest} from "../cloudflare/src/business-goal-dur
 
 const {summarizeBusinessGoalSnapshot}=__businessGoalDurableLoopTest;
 
+const cashUnavailable=summarizeBusinessGoalSnapshot("protect_cash",{
+  "financial_position.read":{cashPositionAvailable:false,cashPositionMinor:null,reconciliationExceptionCount:0,receivablesOverdueMinor:0},
+  "finance_data_quality.read":{failedImportBatchCount:0,missingSourceFingerprintCount:0,reconciliationExceptionCount:0},
+  "receivables_summary.read":{outstandingMinor:0,overdueMinor:0,outstandingInvoiceCount:0,overdueInvoiceCount:0}
+});
+assert.equal(cashUnavailable.metrics.cashPositionAvailable,false);
+assert.equal(cashUnavailable.metrics.cashPositionMinor,null);
+
 const cash=summarizeBusinessGoalSnapshot("protect_cash",{
   "financial_position.read":{cashPositionMinor:125000,reconciliationExceptionCount:0,receivablesOverdueMinor:45000},
   "finance_data_quality.read":{failedImportBatchCount:0,missingSourceFingerprintCount:0,reconciliationExceptionCount:0},
