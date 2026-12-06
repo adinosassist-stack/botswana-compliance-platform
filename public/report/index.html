@@ -114,6 +114,14 @@
           <p class="attachment-help">Camera photos are resized on this device before upload. Maximum 3 MB per file and 6 MB total.</p>
         </section>
 
+        <details>
+          <summary>Offline draft recovery</summary>
+          <p>Save a password-protected copy of your report notes and job entries before closing this page. Keep the passphrase private. Restore using the same valid reporting link and report date. Photos and PDFs must be selected again. Do not save a draft on a shared device.</p>
+          <button type="button" id="reporterExportDraft">Save encrypted draft</button>
+          <label for="reporterImportDraft">Restore encrypted draft</label>
+          <input type="file" id="reporterImportDraft" accept=".json,application/json">
+        </details>
+        <p class="attachment-help">For completed deliveries or installations, include the job reference and completion details in your report notes, and attach supporting photos or PDFs where appropriate. Completion status is employee-reported, not independently verified.</p>
         <button class="submit-button" id="reporterSubmitBtn" type="submit">Send daily report</button>
         <div id="reporterDraftStatus" class="reporter-status" role="status" aria-live="polite">Entries stay on this page until sent. Sensitive report text is not saved in browser storage.</div>
         <p class="privacy-note">A missing report is not automatically treated as absence or poor performance. Do not include medical, banking, identity-document or other unnecessary sensitive information.</p>
