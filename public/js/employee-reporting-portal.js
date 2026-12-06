@@ -4,7 +4,7 @@ let reporterToken="";
 const attachmentState=[];
 let attachmentQueue=Promise.resolve();
 let pendingSelections=0;
-let submitting=false;
+let submitting=false,expectedRevision=null,loadedReportDate=null;
 const MAX_ATTACHMENTS=3;
 const MAX_FILE_BYTES=3*1024*1024;
 const MAX_TOTAL_BYTES=6*1024*1024;
@@ -18,6 +18,7 @@ function errorMessage(error){
   const code=String(error?.code||"");
   if(code==="reporting_link_invalid_or_expired")return "This reporting link is invalid, expired or has been replaced. Ask your manager for a fresh reporting link.";
   if(code==="daily_reporting_not_in_active_plan")return "Employee reporting is currently unavailable for this company. Ask your manager to review the workspace plan.";
+  if(["daily_report_changed_during_submit","daily_report_created_concurrently"].includes(code))return "Another report version was saved. Your entries are retained. Save an encrypted draft before reopening the link to review the latest version; do not overwrite it blindly.";
   if(code==="report_attachment_type_not_allowed")return "One of the attachments is not an accepted image or PDF.";
   if(code==="report_attachment_too_large")return "One of the attachments is too large. Keep each file under 3 MB.";
   if(code==="report_attachments_too_large")return "The selected attachments are too large together. Keep the total under 6 MB.";
@@ -308,16 +309,19 @@ async function initialize(){
     const data=await request("/public/daily-reporting/access",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token:reporterToken})});
     byId("reporterEmployeeName").textContent=(data.employee?.name||"Employee")+(data.employee?.roleTitle?" · "+data.employee.roleTitle:"");
     byId("reporterLocationName").textContent=(data.location?.name||"Location")+(data.location?.town?" · "+data.location.town:"");
-    byId("reporterCompanyName").textContent=data.companyName||"Company";byId("reporterDate").value=data.reportDate||"";byId("reporterDailyForm").hidden=false;restoreTodayDraft(data.currentReportDraft);restoreCurrentJobs(data.currentReportJobs);renderDeliveryReminders(data.deliveryReminders);
+    byId("reporterCompanyName").textContent=data.companyName||"Company";byId("reporterDate").value=data.reportDate||"";byId("reporterDailyForm").hidden=false;expectedRevision=data.currentReportDraft?Number(data.currentReportDraft.revisionCount):null;loadedReportDate=data.reportDate;restoreTodayDraft(data.currentReportDraft);restoreCurrentJobs(data.currentReportJobs);renderDeliveryReminders(data.deliveryReminders);
   }catch(error){setMessage("reporterPortalError",errorMessage(error))}
 }
 async function submit(event){
   event.preventDefault();
   if(submitting)return;
+  if(navigator.onLine===false){setMessage("reporterPortalError","Offline. Nothing was sent. Keep this page open or save an encrypted draft; retry manually after reconnecting.");return}
+  if(!loadedReportDate||byId("reporterDate").value!==loadedReportDate){setMessage("reporterPortalError","Reopen the reporting link to verify the report date before sending.");return}
+
   if(pendingSelections){setAttachmentStatus("Please wait while your photos and files are prepared, then send the report.");return}
   const error=byId("reporterPortalError"),success=byId("reporterPortalSuccess"),button=byId("reporterSubmitBtn");error.hidden=true;success.hidden=true;
   const payload={
-    token:reporterToken,reportDate:byId("reporterDate").value,workSummary:byId("reporterWorkSummary").value,wins:byId("reporterWins").value,blockers:byId("reporterBlockers").value,incidents:byId("reporterIncidents").value,nextPlan:byId("reporterNextPlan").value,needsAttention:byId("reporterNeedsAttention").checked,
+    token:reporterToken,expectedRevision,reportDate:byId("reporterDate").value,workSummary:byId("reporterWorkSummary").value,wins:byId("reporterWins").value,blockers:byId("reporterBlockers").value,incidents:byId("reporterIncidents").value,nextPlan:byId("reporterNextPlan").value,needsAttention:byId("reporterNeedsAttention").checked,
     kpis:{tasksCompleted:byId("reporterTasks").value,customersHandled:byId("reporterCustomers").value,revenueBwp:byId("reporterRevenue").value,incidentsCount:byId("reporterIncidentCount").value,customLabel:byId("reporterCustomLabel").value,customValue:byId("reporterCustomValue").value}
   };
   const scheduled=collectReportJobs();
@@ -329,6 +333,7 @@ async function submit(event){
   try{
     const headers={"content-type":"application/json"};if(hasAttachments)headers["x-thebe-report-attachments"]="1";
     const data=await request("/public/daily-reporting/submit",{method:"POST",headers,body:JSON.stringify(payload)});
+    expectedRevision=Number(data.revision);
     let message=(data.message||"Daily report submitted.")+" You can update the same reporting date if you need to correct something.";
     let attachmentsStored=!hasAttachments;
     if(hasAttachments){
@@ -357,7 +362,53 @@ async function submit(event){
   }catch(err){setMessage("reporterPortalError",errorMessage(err))}
   finally{submitting=false;updateAttachmentControls();button.textContent="Send daily report"}
 }
+// Explicit encrypted export; no plaintext browser storage, no saved key or token.
+const draftFields=["reporterWorkSummary","reporterWins","reporterBlockers","reporterIncidents","reporterNextPlan","reporterTasks","reporterCustomers","reporterRevenue","reporterIncidentCount","reporterCustomLabel","reporterCustomValue"];
+const bytesToHex=bytes=>Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,"0")).join("");
+const hexToBytes=value=>{if(typeof value!=="string"||value.length%2||!/^[a-f0-9]+$/.test(value))throw Error("Invalid encrypted draft.");return Uint8Array.from(value.match(/../g),x=>parseInt(x,16))};
+async function draftScope(){return bytesToHex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(reporterToken)))}
+async function draftKey(passphrase,salt){
+  const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(passphrase),"PBKDF2",false,["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt,iterations:600000},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+}
+async function exportEncryptedDraft(){
+  if(submitting||!loadedReportDate)return;
+  try{
+    const passphrase=window.prompt("Choose a private draft passphrase (at least 16 characters). Keep it safe; Thebe cannot recover it.");
+    if(!passphrase)return;
+    if(passphrase.length<16)throw Error("Use at least 16 characters.");
+    const scheduled=collectReportJobs();if(scheduled.error)throw Error(scheduled.error);
+    const draft={scope:await draftScope(),date:loadedReportDate,revision:expectedRevision,fields:Object.fromEntries(draftFields.map(id=>[id,byId(id).value])),attention:byId("reporterNeedsAttention").checked,jobs:scheduled.jobs};
+    const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+    const ciphertext=await crypto.subtle.encrypt({name:"AES-GCM",iv},await draftKey(passphrase,salt),new TextEncoder().encode(JSON.stringify(draft)));
+    const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,salt:bytesToHex(salt),iv:bytesToHex(iv),ciphertext:bytesToHex(ciphertext)})],{type:"application/json"}));
+    const link=document.createElement("a");link.href=url;link.download="thebe-encrypted-report.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    setMessage("reporterPortalSuccess","Encrypted draft exported. Attachments are not included. Keep the file and passphrase separate.");
+  }catch(error){setMessage("reporterPortalError",errorMessage(error))}
+}
+async function importEncryptedDraft(file){
+  if(submitting||!loadedReportDate||!file)return;
+  try{
+    if(file.size>200000)throw Error("Encrypted draft is too large.");
+    const envelope=JSON.parse(await file.text());
+    if(envelope.version!==1||envelope.salt?.length!==32||envelope.iv?.length!==24)throw Error("Invalid encrypted draft format.");
+    const passphrase=window.prompt("Enter your encrypted draft passphrase.");if(!passphrase)return;
+    const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:hexToBytes(envelope.iv)},await draftKey(passphrase,hexToBytes(envelope.salt)),hexToBytes(envelope.ciphertext));
+    const draft=JSON.parse(new TextDecoder().decode(plain));
+    if(draft.scope!==await draftScope()||draft.date!==loadedReportDate)throw Error("This draft belongs to a different reporting link or date.");
+    if(draft.revision!==expectedRevision)throw Error("The saved report has changed since this draft. Do not overwrite the newer version.");
+    if(!window.confirm("Replace the entries currently on this page with the encrypted draft?"))return;
+    for(const id of draftFields)byId(id).value=String(draft.fields?.[id]??"");
+    byId("reporterNeedsAttention").checked=draft.attention===true;
+    const rows=jobRows();for(const row of rows.slice(1))row.remove();if(rows[0])fillJobRow(rows[0],{});
+    restoreCurrentJobs(draft.jobs);updateQualityGuide();updateJobCount();
+    setMessage("reporterPortalSuccess","Draft restored. Review it, reselect attachments and send manually.");
+  }catch{setMessage("reporterPortalError","Draft could not be restored. Check the passphrase, original link, date and report revision. Current entries are retained.")}
+}
 function bindAttachments(){
+  byId("reporterExportDraft")?.addEventListener("click",exportEncryptedDraft);
+  byId("reporterImportDraft")?.addEventListener("change",async event=>{const input=event.currentTarget;await importEncryptedDraft(input.files?.[0]);input.value=""});
+
   byId("reportCameraInput")?.addEventListener("change",async event=>{const input=event.currentTarget;await addFiles(input.files,"camera");input.value=""});
   byId("reportFileInput")?.addEventListener("change",async event=>{const input=event.currentTarget;await addFiles(input.files,"file");input.value=""});
 }

@@ -210,7 +210,7 @@ async function operationsContext(env,tenantId,{allowed=true}={}){
   });
 }
 
-async function complianceContext(env,tenantId){
+export async function complianceContext(env,tenantId){
   const observedAt=new Date().toISOString();
   const [row,coverage]=await Promise.all([
     safeFirst(env,`SELECT

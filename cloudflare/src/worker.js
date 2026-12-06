@@ -1884,8 +1884,10 @@ async function submitDailyEmployeeReport(env,body,access,staff=null){
       const kpis={tasksCompleted:numericReportKpi(inputKpis?.tasksCompleted,100000),customersHandled:numericReportKpi(inputKpis?.customersHandled,1000000),revenueBwp:numericReportKpi(inputKpis?.revenueBwp,100000000),incidentsCount:numericReportKpi(inputKpis?.incidentsCount,10000),customLabel:boundedReportText(inputKpis?.customLabel,60),customValue:numericReportKpi(inputKpis?.customValue,100000000),...scheduleValidation.fields};
       const payload={workSummary,wins,blockers,incidents,nextPlan,kpis,needsAttention:!!body.needsAttention};
       let reportId=existing?.id||id(),revision=Number(existing?.revision_count||0),created=false,changed=false;
-      const expected=staff?body.expectedRevision:undefined;
-      if(staff&&((existing&&expected!==Number(existing.revision_count||0))||(!existing&&expected!==null))&&!dailyReportPayloadMatches(existing,payload))return json({error:"daily_report_changed_during_submit",retryable:true},409,headers);
+      const expected=body.expectedRevision;
+      const revisionProvided=staff||Object.prototype.hasOwnProperty.call(body,"expectedRevision");
+      if(revisionProvided&&expected!==null&&(!Number.isSafeInteger(expected)||expected<0))return json({error:"invalid_expected_revision"},400,headers);
+      if(revisionProvided&&((existing&&expected!==Number(existing.revision_count||0))||(!existing&&expected!==null))&&!dailyReportPayloadMatches(existing,payload))return json({error:"daily_report_changed_during_submit",retryable:true},409,headers);
       const accessGuard="EXISTS (SELECT 1 FROM employee_reporting_access a JOIN employees e ON e.id=a.employee_id AND e.tenant_id=a.tenant_id JOIN operating_locations l ON l.id=a.location_id AND l.tenant_id=a.tenant_id WHERE a.id=? AND a.tenant_id=? AND a.employee_id=? AND a.location_id=? AND a.status='active' AND a.expires_at>CURRENT_TIMESTAMP AND lower(trim(coalesce(e.status,'')))='active' AND l.active=1"+(staff?" AND EXISTS (SELECT 1 FROM employee_portal_sessions ss JOIN employee_portal_accounts sa ON sa.id=ss.account_id AND sa.status='active' WHERE ss.token_hash=? AND ss.expires_at>CURRENT_TIMESTAMP AND sa.tenant_id=a.tenant_id AND sa.employee_id=a.employee_id)":"")+")";
       const guardArgs=[access.access_id,access.tenant_id,access.employee_id,access.location_id,...(staff?[staff.token_hash]:[])];
       if(existing){

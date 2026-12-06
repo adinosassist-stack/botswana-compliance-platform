@@ -67,3 +67,15 @@ ok(migration.includes("CHECK(shadow_only=1)"),"delegations remain hard-locked sh
 ok(!migration.includes('agentic_execution'),"no execution queue exists in delegated-authority schema");
 
 console.log(`V82 WhatsApp prepare-only gate: ${checks}/${checks} PASS`);
+
+const unknownCompliance=__whatsappAgenticTest.buildDraft("compliance_followup",{obligationsAvailable:false,overdueCount:null,due14dCount:null,ruleCoverageStatus:"unknown"});
+assert.match(unknownCompliance,/counts are unknown, not zero/);
+assert.match(unknownCompliance,/Next due date is unknown/);
+assert.match(unknownCompliance,/coverage could not be verified/);
+assert.doesNotMatch(unknownCompliance,/0 overdue obligation/);
+const inactiveCompliance=__whatsappAgenticTest.buildDraft("compliance_followup",{obligationsAvailable:true,overdueCount:0,due14dCount:0,ruleCoverageStatus:"inactive"});
+assert.match(inactiveCompliance,/zero obligations do not establish compliance/);
+const {classifyWhatsAppInboundIntent}=await import("../cloudflare/src/whatsapp-inbound-core.js");
+assert.deepEqual(classifyWhatsAppInboundIntent("Thebe, madi a rona a makae?"),{kind:"read",readKey:"cash_position"});
+assert.deepEqual(classifyWhatsAppInboundIntent("Ke mang yo o re kolotang?"),{kind:"read",readKey:"receivables"});
+assert.deepEqual(classifyWhatsAppInboundIntent("Compliance deadlines"),{kind:"prepare",purpose:"compliance_followup"});

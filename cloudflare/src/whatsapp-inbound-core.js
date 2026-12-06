@@ -37,6 +37,10 @@ export function classifyWhatsAppInboundCommand(value){
 
 export function classifyWhatsAppInboundIntent(value){
   const command=normalizedCommand(value);
+  const exactCommand=command.replace(/[^a-z0-9]+/g," ").trim();
+  if(["madi a a teng","madi a rona a makae"].includes(exactCommand))return {kind:"read",readKey:"cash_position"};
+  if(["ke mang yo o re kolotang","bareki ba ba re kolotang"].includes(exactCommand))return {kind:"read",readKey:"receivables"};
+  if(["compliance deadlines","malatsi a compliance"].includes(exactCommand))return {kind:"prepare",purpose:"compliance_followup"};
   if(/\b(cash position|cash balance|how much (?:cash|money) (?:do we|we) have|what(?:'s| is) our cash)\b/.test(command))return {kind:"read",readKey:"cash_position"};
   if(/\b(how much (?:did we )?(?:collect|collected|receive|received) today|collections? today|money in today|positive inflows? today|inflows? today)\b/.test(command))return {kind:"read",readKey:"finance_inflows_today"};
   if(/\b(finance data quality|finance quality|ledger quality|is (?:our )?finance data (?:clean|current|up to date))\b/.test(command))return {kind:"read",readKey:"finance_data_quality"};

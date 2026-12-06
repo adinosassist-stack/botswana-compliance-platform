@@ -190,3 +190,15 @@ assert.equal(profile.money_intelligence_supplier_identity_claimed,false);
 assert.equal(profile.v160_execution_authority_expanded,false);
 
 console.log("v160 language parity + Money Intelligence v2 checks passed");
+
+
+const weekly=money.cashScenario({cashPositionMinor:9000000,trend:{current30:{inflow:3000000,outflow:6000000,count:20}},assumptions}).weeklyRunRateScenario;
+assert.equal(weekly.available,true);
+assert.equal(weekly.formalForecast,false);
+assert.equal(weekly.weeks.length,13);
+assert.deepEqual(weekly.weeks[12],{week:13,days:91,endingCashMinor:-100000});
+for(const input of [{cashPositionMinor:null,cashPositionAvailable:false,trend:{current30:{count:20}}},{cashPositionMinor:100,trend:{current30:{count:0}}}]){
+ const result=money.cashScenario(input).weeklyRunRateScenario;
+ assert.equal(result.available,false);
+ assert.ok(result.weeks.every(row=>row.endingCashMinor===null));
+}
