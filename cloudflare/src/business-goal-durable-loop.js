@@ -34,7 +34,7 @@ export function summarizeBusinessGoalSnapshot(templateKey,snapshot={}){
   const cashPositionMinor=cashPositionAvailable?metric(financial,"cashPositionMinor"):null;
 
   if(key==="protect_cash")return frozen({
-    code:overdueMinor>0?"overdue_receivables":!cashPositionAvailable?"cash_position_unavailable":reconExceptions>0||dataIssues>0?"finance_evidence_review":"cash_watch_recorded",
+    code:overdueMinor>0?"overdue_receivables":reconExceptions>0||dataIssues>0?"finance_evidence_review":!cashPositionAvailable?"cash_position_unavailable":"cash_watch_recorded",
     tone:overdueMinor>0||reconExceptions>0||dataIssues>0?"risk":"neutral",
     metrics:frozen({
       cashPositionAvailable,cashPositionMinor,
