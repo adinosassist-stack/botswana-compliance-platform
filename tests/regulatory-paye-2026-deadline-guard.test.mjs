@@ -79,7 +79,7 @@ test("production promotion path fail-closes before any approval or publish datab
   assert.match(worker,/import \{paye2026PromotionGuard\} from "\.\/regulatory-paye-2026-deadline-guard\.js";/);
   const guardAt=worker.indexOf("const payeGuard=paye2026PromotionGuard(row,actionDef)");
   const approval=worker.indexOf('if(next==="approved")',guardAt);
-  const publish=worker.indexOf('if(next==="published")',guardAt);
+  const publish=worker.indexOf('if(next==="published")',approval);
   assert.ok(guardAt>0 && approval>guardAt && publish>approval);
   const block=worker.slice(guardAt,approval);
   assert.match(block,/return json\(payeGuard,409\)/);
@@ -98,7 +98,7 @@ test("runtime evaluation and recurring scheduling reject stale PAYE before DB ac
     const begin=worker.indexOf(startKey),end=worker.indexOf(endKey,begin);
     assert.ok(begin>0 && end>begin,"missing runtime boundary "+startKey);
     const runtime=vm.runInNewContext("("+worker.slice(begin,end).trim()+")",{
-      isLegacyVat25DayDefinition:()=>false,paye2026PromotionGuard
+      isLegacyVat25DayDefinition:()=>false,paye2026PromotionGuard,isPayeRemittanceRule
     },{timeout:1000});
     const answer=startKey.includes("evaluateRule")
       ?await runtime({DB:db},unsafe,"test-tenant")
@@ -106,4 +106,29 @@ test("runtime evaluation and recurring scheduling reject stale PAYE before DB ac
     assert.equal(answer.obligationsCreated??answer.created,0);
     assert.equal(answer.status==="blocked_paye_2026"||answer.blocked===true,true);
   }
+});
+
+test("valid 14-day PAYE cannot reach generic scheduler before qualification",async()=>{
+  const worker=fs.readFileSync(new URL("../cloudflare/src/worker.js",import.meta.url),"utf8");
+  const valid=row({id:"new-paye",status:"published",effective_from:"2026-07-01",action_json:JSON.stringify(action(14))});
+  const db={prepare(){throw new Error("unexpected database access for unqualified PAYE")}};
+  for(const [startKey,endKey] of [
+    ["async function evaluateRuleForTenant","\n\n\nfunction daysUntil"],
+    ["async function materializeRecurringRule","async function runStatutoryDeadlineEngine"]
+  ]){
+    const begin=worker.indexOf(startKey),end=worker.indexOf(endKey,begin);
+    assert.ok(begin>0 && end>begin);
+    const runtime=vm.runInNewContext("("+worker.slice(begin,end).trim()+")",{
+      isLegacyVat25DayDefinition:()=>false,paye2026PromotionGuard,isPayeRemittanceRule
+    },{timeout:1000});
+    const result=startKey.includes("evaluateRule")
+      ?await runtime({DB:db},valid,"test-tenant")
+      :await runtime({DB:db},"test-tenant",valid,{},"test-run");
+    assert.equal(result.obligationsCreated??result.created,0);
+    assert.equal(result.reason,"paye_confirmed_month_scheduler_not_qualified");
+  }
+  const start=worker.indexOf("const payeGuard=paye2026PromotionGuard(row,actionDef)");
+  const end=worker.indexOf('if(next==="approved")',start);
+  assert.ok(start>0 && end>start);
+  assert.match(worker.slice(start,end),/if\(next==="published"&&isPayeRemittanceRule\(row,actionDef\)&&!payeGuard\.historicalOnly\)return json\(\{error:"paye_confirmed_month_scheduler_not_qualified"\},409\)/);
 });
