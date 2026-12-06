@@ -26,11 +26,27 @@ def require(condition, message):
 def evidence():
     with tempfile.TemporaryDirectory() as folder:
         pdf = Path(folder) / "gazette.pdf"
-        subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location",
-                        "--proto", "=https", "--proto-redir", "=https",
-                        "--max-time", "45", "--max-filesize", "10000000",
-                        "--output", str(pdf), GAZETTE], check=True)
-        require(hashlib.sha256(pdf.read_bytes()).hexdigest() == PDF_SHA, "Gazette PDF digest differs")
+        candidates = (GAZETTE, GAZETTE.replace("www.burs.org.bw", "burs.org.bw", 1))
+        receipts = []
+        for url in candidates:
+            host = urllib.parse.urlsplit(url).hostname
+            result = subprocess.run(
+                ["curl", "--fail", "--silent", "--show-error", "--location",
+                 "--proto", "=https", "--proto-redir", "=https",
+                 "--max-time", "45", "--max-filesize", "10000000",
+                 "--output", str(pdf), url], check=False
+            )
+            if result.returncode:
+                receipts.append(f"{host}: curl exited {result.returncode}")
+                continue
+            payload = pdf.read_bytes()
+            actual = hashlib.sha256(payload).hexdigest()
+            receipts.append(f"{host}: {len(payload)} bytes, SHA-256 {actual}")
+            if actual == PDF_SHA:
+                print(f"Verified Gazette PDF from {host}", flush=True)
+                break
+        else:
+            raise SystemExit("Gazette PDF digest not verified. " + "; ".join(receipts))
         data = subprocess.check_output(["pdftotext", str(pdf), "-"])
     require(262144 < len(data) <= 524288, "Unexpected Gazette text size")
     return data.decode("utf-8"), hashlib.sha256(data).hexdigest()
