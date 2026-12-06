@@ -24,6 +24,7 @@ assert.deepEqual(__agentReadToolsTest.TOOL_ACTIONS,[
 ]);
 
 const calls=[];
+let financeAccountCount=2,financeCashPosition=125000;
 const DB={
   prepare(sql){
     return {
@@ -31,7 +32,7 @@ const DB={
         calls.push({sql,bindings});
         return {
           async first(){
-            if(sql.includes("FROM finance_accounts"))return {cash_position_minor:125000,account_count:2};
+            if(sql.includes("FROM finance_accounts"))return {cash_position_minor:financeCashPosition,account_count:financeAccountCount};
             if(sql.includes("FROM finance_reconciliation_runs")&&sql.includes("reconciliation_count"))return {reconciliation_count:3,exception_count:1,exception_exposure_minor:5000,latest_reconciliation_at:"2026-09-20T09:00:00Z"};
             if(sql.includes("FROM finance_reconciliation_runs")&&sql.includes("run_count"))return {run_count:3,reconciled_count:2,exception_count:1,latest_run_at:"2026-09-20T09:00:00Z"};
             if(sql.includes("FROM finance_import_batches"))return {import_batch_count:4,completed_batch_count:4,failed_batch_count:0,imported_row_count:20,duplicate_row_count:2,latest_completed_at:"2026-09-20T08:00:00Z"};
@@ -89,7 +90,18 @@ const finance=await executeAgentReadTool("financial_position.read",{env:{DB},aut
 assert.equal(finance.allowed,true);
 assert.equal(finance.data.currency,"BWP");
 assert.equal(finance.data.cashPositionMinor,125000);
+assert.equal(finance.data.cashPositionAvailable,true);
 assert.equal(finance.data.reconciliationExceptionCount,1);
+financeAccountCount=0;financeCashPosition=0;
+const noAccountFinance=await executeAgentReadTool("financial_position.read",{env:{DB},auth:reviewer});
+assert.equal(noAccountFinance.allowed,true);
+assert.equal(noAccountFinance.data.cashPositionAvailable,false);
+assert.equal(noAccountFinance.data.cashPositionMinor,null);
+assert.equal(noAccountFinance.data.activeAccountCount,0);
+financeAccountCount=1;
+const zeroBalanceFinance=await executeAgentReadTool("financial_position.read",{env:{DB},auth:reviewer});
+assert.equal(zeroBalanceFinance.data.cashPositionAvailable,true);
+assert.equal(zeroBalanceFinance.data.cashPositionMinor,0);
 assert.equal(finance.data.receivablesOutstandingMinor,50000);
 assert.equal(finance.data.receivablesOverdueMinor,20000);
 
