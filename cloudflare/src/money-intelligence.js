@@ -33,7 +33,7 @@ function summarizeTransactions(rows,businessDate){
     largeDebits:frozen(largeDebits.map(frozen))
   });
 }
-function assumptionMetrics({cashPositionMinor=0,cashPositionAvailable=true,memory={}}={}){
+function assumptionMetrics({cashPositionMinor=0,cashPositionAvailable=cashPositionMinor!=null,memory={}}={}){
   const assumptions=memory?.assumptions||{};
   const toMinor=(value,{positive=false}={})=>{const n=Number(value);return Number.isFinite(n)&&(positive?n>0:n>=0)?Math.round(n*100):null};
   const monthlyOutflowsMinor=toMinor(assumptions.monthlyCashOutflowsBwp,{positive:true});
@@ -60,7 +60,7 @@ function assumptionMetrics({cashPositionMinor=0,cashPositionAvailable=true,memor
     authoritative:false
   });
 }
-function cashScenario({cashPositionMinor=0,cashPositionAvailable=true,trend={},assumptions={},receivablesOutstandingMinor=0}={}){
+function cashScenario({cashPositionMinor=0,cashPositionAvailable=cashPositionMinor!=null,trend={},assumptions={},receivablesOutstandingMinor=0}={}){
   const current=trend?.current30||{},dailyInflow=number(current.inflow)/30,dailyOutflow=number(current.outflow)/30;
   const ownerDailyOutflow=assumptions.monthlyOutflowsMinor?number(assumptions.monthlyOutflowsMinor)/30:dailyOutflow;
   const collection30=assumptions.sameMonthCollectionPct==null?0:Math.round(Math.max(0,number(receivablesOutstandingMinor))*assumptions.sameMonthCollectionPct/100);
@@ -239,7 +239,7 @@ function payableSupplierConcentration(payables={}){
   });
 }
 
-function cashCommitmentStress({cashPositionMinor=0,cashPositionAvailable=true,cashCalendar={},minimumCashBufferMinor=null}={}){
+function cashCommitmentStress({cashPositionMinor=0,cashPositionAvailable=cashPositionMinor!=null,cashCalendar={},minimumCashBufferMinor=null}={}){
   const cash=cashPositionAvailable?number(cashPositionMinor):null,committed14=Math.max(0,number(cashCalendar?.next14?.committedOutflowMinor));
   const after14=cash==null?null:cash-committed14,coverage=cash==null||committed14<=0?null:cash/committed14;
   const buffer=minimumCashBufferMinor==null?null:Math.max(0,number(minimumCashBufferMinor));
@@ -261,7 +261,7 @@ function cashCommitmentStress({cashPositionMinor=0,cashPositionAvailable=true,ca
   });
 }
 
-function weeklySpendEnvelope({cashPositionMinor=0,cashPositionAvailable=true,cashCalendar={},assumptions={},reconciliationStale=false}={}){
+function weeklySpendEnvelope({cashPositionMinor=0,cashPositionAvailable=cashPositionMinor!=null,cashCalendar={},assumptions={},reconciliationStale=false}={}){
   const cash=number(cashPositionMinor);
   const committed7d=Math.max(0,number(cashCalendar?.next7?.committedOutflowMinor));
   const payroll=assumptions?.monthlyLabourCostMinor==null?null:Math.max(0,number(assumptions.monthlyLabourCostMinor));
@@ -396,7 +396,7 @@ export function simulateWeeklySpendDecision({spendEnvelope={},proposedSpendMinor
   });
 }
 
-function forwardCashCalendar({businessDate,cashPositionMinor=0,cashPositionAvailable=true,payables={},receivables={},collectionBehaviors=[]}={}){
+function forwardCashCalendar({businessDate,cashPositionMinor=0,cashPositionAvailable=cashPositionMinor!=null,payables={},receivables={},collectionBehaviors=[]}={}){
   const behaviorByCustomer=new Map((collectionBehaviors||[]).map(item=>[String(item.customerId||""),item]));
   const events=[];
   for(const row of Array.isArray(payables?.payables)?payables.payables:[]){
@@ -475,7 +475,7 @@ function forwardCashCalendar({businessDate,cashPositionMinor=0,cashPositionAvail
   });
 }
 
-export async function buildMoneyIntelligence(env,tenantId,{businessDate,cashPositionMinor=0,cashPositionAvailable=true,memory={},receivables={},payables={},reconciliationStale=false}={}){
+export async function buildMoneyIntelligence(env,tenantId,{businessDate,cashPositionMinor=0,cashPositionAvailable=cashPositionMinor!=null,memory={},receivables={},payables={},reconciliationStale=false}={}){
   if(!env?.DB||!tenantId||!businessDate)return frozen({version:MONEY_INTELLIGENCE_VERSION,available:false,error:"finance_transactions_unavailable"});
   let aggregate;
   try{
