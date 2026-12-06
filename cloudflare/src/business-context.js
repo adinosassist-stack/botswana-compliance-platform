@@ -44,8 +44,30 @@ const activeMarketMinor=(value,marketCode=DEFAULT_RUNTIME_MARKET_CODE)=>formatMa
 async function safeFirst(env,sql,bindings=[]){try{return await env.DB.prepare(sql).bind(...bindings).first()}catch{return null}}
 async function firstStatus(env,sql,bindings=[]){
   const observedAt=new Date().toISOString();
-  try{return frozen({available:true,row:await env.DB.prepare(sql).bind(...bindings).first(),observedAt})}
-  catch{return frozen({available:false,row:null,observedAt})}
+  try{return frozen({available:true,row:await env.DB.prepare(sql).bind(...bindings).first(),observedAt,reason:null})}
+  catch{return frozen({available:false,row:null,observedAt,reason:"read_unavailable"})}
+}
+
+function ownerContextAvailability({tenantRead,stateRead,durableMemory,management=true}={}){
+  const readEntry=(read,recordPresent)=>frozen({
+    available:read?.available===true,
+    recordPresent:read?.available===true?recordPresent:null,
+    observedAt:read?.observedAt||null,
+    reason:read?.available===true?null:(read?.reason||"read_unavailable")
+  });
+  const businessMemory=management
+    ?frozen({
+      available:durableMemory?.available===true,
+      recordPresent:durableMemory?.available===true?durableMemory.recordPresent===true:null,
+      observedAt:durableMemory?.observedAt||null,
+      reason:durableMemory?.available===true?null:(durableMemory?.reason||"read_unavailable")
+    })
+    :frozen({available:null,restricted:true,recordPresent:null,observedAt:null,reason:"role_restricted"});
+  return frozen({
+    tenantIdentity:readEntry(tenantRead,!!tenantRead?.row),
+    ownerWorkspaceProfile:readEntry(stateRead,!!stateRead?.row),
+    businessMemory
+  });
 }
 
 function activeCompany(state){
@@ -211,7 +233,7 @@ async function complianceContext(env,tenantId){
 async function buildBusinessContextBase(env,tenantId,{actorRole="owner",now=new Date()}={}){
   const market=activeMarketContext(),role=String(actorRole||"").toLowerCase(),businessDate=marketBusinessDate(now,market.code);
   const management=role==="owner"||role==="manager";
-  const [finance,receivables,payables,collections,operations,compliance,property,tenant,stateRow,durableMemory]=await Promise.all([
+  const [finance,receivables,payables,collections,operations,compliance,property,tenantRead,stateRead,durableMemory]=await Promise.all([
     financeSummary(env,tenantId),
     financeReceivablesSummary(env,tenantId,{businessDate,customerLimit:management?8:1,invoiceLimit:management?20:1}),
     management?financePayablesSummary(env,tenantId,{businessDate,supplierLimit:8,payableLimit:30}):Promise.resolve(frozen({available:false,restricted:true,payables:frozen([]),suppliers:frozen([])})),
@@ -219,11 +241,12 @@ async function buildBusinessContextBase(env,tenantId,{actorRole="owner",now=new 
     operationsContext(env,tenantId,{allowed:management}),
     complianceContext(env,tenantId),
     management?propertyPortfolioSummary(env,tenantId,{businessDate}):Promise.resolve(frozen({available:false,restricted:true,items:frozen([])})),
-    safeFirst(env,"SELECT name FROM tenants WHERE id=? LIMIT 1",[tenantId]),
-    safeFirst(env,"SELECT state_json,version FROM app_state WHERE tenant_id=? LIMIT 1",[tenantId]),
-    management?listBusinessMemory(env,tenantId):Promise.resolve(frozen({schemaReady:true,items:frozen([]),authoritative:false,restricted:true}))
+    firstStatus(env,"SELECT name FROM tenants WHERE id=? LIMIT 1",[tenantId]),
+    firstStatus(env,"SELECT state_json,version FROM app_state WHERE tenant_id=? LIMIT 1",[tenantId]),
+    management?listBusinessMemory(env,tenantId):Promise.resolve(frozen({schemaReady:true,available:null,recordPresent:null,items:frozen([]),authoritative:false,restricted:true,reason:"role_restricted"}))
   ]);
-  const state=safeJson(stateRow?.state_json,{});
+  const tenant=tenantRead.row,stateRow=stateRead.row,state=safeJson(stateRow?.state_json,{});
+  const ownerAvailability=ownerContextAvailability({tenantRead,stateRead,durableMemory,management});
   const profileMemory=management?ownerEnteredMemory(state,tenant?.name):frozen({restricted:true,source:"owner_workspace_profile"});
   const memory=management?mergeConfirmedMemory(profileMemory,durableMemory):profileMemory;
   const sales=management?salesMemory(state,{businessDate}):frozen({restricted:true});
@@ -262,7 +285,11 @@ async function buildBusinessContextBase(env,tenantId,{actorRole="owner",now=new 
     moneyIntelligence,
     provenance:frozen({
       authoritative:frozen(["finance_accounts","finance_transactions","finance_reconciliation_runs","finance_invoices","finance_invoice_allocations","finance_suppliers","finance_supplier_aliases","finance_payables","finance_payable_allocations","property_assets","property_professional_valuations","property_valuation_evidence_links","property_operating_snapshots","evidence","daily_operations_summaries","workflow_jobs","performance_insights","compliance_obligations"]),
-      availability:frozen({operations:operations?.sourceStatus||null,compliance:compliance?.sourceStatus||null}),
+      availability:frozen({
+        operations:operations?.sourceStatus||null,
+        compliance:compliance?.sourceStatus||null,
+        ...ownerAvailability
+      }),
       ownerEntered:management?frozen(["app_state.active_company.profile","app_state.active_company.salesIntelligence","business_memory_items"]):frozen([]),
       rule:"Authoritative records and owner-entered assumptions remain explicitly separated; unavailable sources remain unavailable and must not be promoted into reassuring zeroes."
     })
@@ -282,6 +309,8 @@ function setswanaPriority(item,metrics={},marketCode=DEFAULT_RUNTIME_MARKET_CODE
     overdue_payables:{title:"Sekaseka dikoloto tsa suppliers tse di fetileng nako",detail:`${money(metrics.payablesOverdueMinor)} e fetile nako mo payables di le ${Number(metrics.payablesOverdueCount||0)}.`},
     payables_due_14d:{title:"Sekaseka supplier commitments tsa malatsi a 14",detail:`${money(metrics.payablesDue14dMinor)} ya recorded payables e due mo malatsing a 14.`},
     overdue_compliance:{title:"Sekaseka maikarabelo a compliance a a fetileng nako",detail:`Go na le maikarabelo a compliance a ${Number(metrics.overdueComplianceCount||0)} a a rekotilweng a fetile nako.`},
+    owner_workspace_profile_unavailable:{title:"Owner workspace profile ga e bonale",detail:"Thebe ga e a kgona go bala owner workspace profile. Owner-entered assumptions di ka tswa di sa felela."},
+    business_memory_unavailable:{title:"Owner-confirmed business memory ga e bonale",detail:"Thebe ga e a kgona go bala business memory e e tlhomamisitsweng ke mong. Ga e a tshwanela go tsaya gore ga go na assumptions."},
     compliance_obligations_unavailable:{title:"Maemo a compliance ga a bonale",detail:"Thebe ga e a kgona go bala compliance obligations; palo ga e itsiwe, ga se zero."},
     failed_workflows:{title:"Rarabolola ditsela tsa tiro tse di paletsweng",detail:`Go na le workflow di le ${Number(metrics.failedWorkflowCount||0)} tse di rekotilweng di paletswe kgotsa di emetse tharabololo.`},
     critical_performance:{title:"Sekaseka ditemoso tsa botlhokwa tsa kgwebo",detail:`Go na le ditemoso tsa botlhokwa di le ${Number(metrics.criticalPerformanceSignals||0)} tse di sa ntseng di butse.`},
@@ -344,7 +373,7 @@ function priority(key,severity,title,detail,sourceRefs,actionKey=null){
 }
 
 export function deriveBusinessPriorities(context){
-  const marketCode=context?.market?.code||DEFAULT_RUNTIME_MARKET_CODE,formatMoney=value=>activeMarketMinor(value,marketCode),out=[],finance=context?.finance||{},recon=finance.reconciliation||{},receivables=finance.receivables||{},ops=context?.operations||{},compliance=context?.compliance||{},sales=context?.sales||{},money=context?.moneyIntelligence||{};
+  const marketCode=context?.market?.code||DEFAULT_RUNTIME_MARKET_CODE,formatMoney=value=>activeMarketMinor(value,marketCode),out=[],finance=context?.finance||{},recon=finance.reconciliation||{},receivables=finance.receivables||{},ops=context?.operations||{},compliance=context?.compliance||{},sales=context?.sales||{},money=context?.moneyIntelligence||{},availability=context?.provenance?.availability||{};
   if(Number(recon.unresolvedCount||0)>0)out.push(priority(
     "reconciliation_exception","high","Review finance reconciliation exceptions",
     `${Number(recon.unresolvedCount||0)} exception(s) represent ${formatMoney(recon.unresolvedExposureMinor)} of recorded reconciliation exposure.`,
@@ -365,6 +394,16 @@ export function deriveBusinessPriorities(context){
     "payables_due_14d","medium","Review supplier cash commitments due within 14 days",
     `${formatMoney(payables.due14dMinor)} of recorded supplier payables falls due within 14 days.`,
     ["finance_suppliers","finance_payables","finance_payable_allocations"],null
+  ));
+  if(availability.ownerWorkspaceProfile?.available===false)out.push(priority(
+    "owner_workspace_profile_unavailable","medium","Verify owner workspace profile availability",
+    "Thebe could not read the tenant's owner workspace profile. Owner-entered assumptions may be incomplete; no missing profile values have been inferred.",
+    ["app_state.active_company.profile"],null
+  ));
+  if(availability.businessMemory?.available===false)out.push(priority(
+    "business_memory_unavailable","medium","Verify owner-confirmed business memory availability",
+    "Thebe could not read owner-confirmed business memory. Saved assumptions are unknown, not absent, until the source read recovers.",
+    ["business_memory_items"],null
   ));
   if(compliance?.obligationsAvailable===false)out.push(priority(
     "compliance_obligations_unavailable","high","Verify compliance data availability",
@@ -453,6 +492,10 @@ export function buildDailyBusinessBrief(context){
     reconciliationExceptionCount:Number(finance?.reconciliation?.unresolvedCount||0),
     reconciliationExposureMinor:Number(finance?.reconciliation?.unresolvedExposureMinor||0),
     reconciliationStale:finance?.reconciliation?.stale===true,
+    ownerWorkspaceProfileAvailable:context?.provenance?.availability?.ownerWorkspaceProfile?.available??null,
+    ownerWorkspaceProfileRecordPresent:context?.provenance?.availability?.ownerWorkspaceProfile?.recordPresent??null,
+    businessMemoryAvailable:context?.provenance?.availability?.businessMemory?.available??null,
+    businessMemoryRecordPresent:context?.provenance?.availability?.businessMemory?.recordPresent??null,
     complianceAvailable:compliance?.obligationsAvailable!==false,
     complianceSourceStatus:compliance?.sourceStatus||null,
     overdueComplianceCount:compliance?.obligationsAvailable===false?null:Number(compliance.overdueCount||0),
@@ -523,6 +566,13 @@ export function businessBriefText(brief){
   const render=brief?.language?.deterministic?.render||"english",setswana=render==="setswana",marketCode=brief?.market?.code||DEFAULT_RUNTIME_MARKET_CODE;
   const lines=[setswana?`Thebe Desk · Kakaretso ya kgwebo · ${brief?.businessDate||activeBusinessDate(new Date(),marketCode)}`:`Thebe Desk owner brief · ${brief?.businessDate||activeBusinessDate(new Date(),marketCode)}`,clean(brief?.headline,1000)];
   if(brief?.language?.fallbackNotice)lines.push(clean(brief.language.fallbackNotice,500));
+  const metrics=brief?.metrics||{};
+  if(metrics.ownerWorkspaceProfileAvailable===false)lines.push(setswana
+    ?"Owner workspace profile ga e a kgona go balwa; owner-entered assumptions di ka tswa di sa felela."
+    :"Owner workspace profile could not be read; owner-entered assumptions may be incomplete.");
+  if(metrics.businessMemoryAvailable===false)lines.push(setswana
+    ?"Owner-confirmed business memory ga e a kgona go balwa; saved assumptions ga di itsiwe, ga se gore ga di teng."
+    :"Owner-confirmed business memory could not be read; saved assumptions are unknown, not absent.");
   const spend=brief?.moneyIntelligence?.spendEnvelope;
   if(spend?.ready===true){
     lines.push(setswana
@@ -570,6 +620,8 @@ export const __businessContextTest=frozen({
   activeMarketMinor,
   ownerEnteredMemory,
   mergeConfirmedMemory,
+  firstStatus,
+  ownerContextAvailability,
   salesMemory,
   operationsContext,
   complianceContext,
