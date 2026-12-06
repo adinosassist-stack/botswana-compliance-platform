@@ -76,7 +76,7 @@ test("PAYE detection also catches renamed rule keys carrying the same obligation
 
 test("production promotion path fail-closes before any approval or publish database write",()=>{
   const worker=fs.readFileSync(new URL("../cloudflare/src/worker.js",import.meta.url),"utf8");
-  assert.match(worker,/import \{paye2026PromotionGuard\} from "\.\/regulatory-paye-2026-deadline-guard\.js";/);
+  assert.match(worker,/import \{paye2026PromotionGuard,isPayeRemittanceRule\} from "\.\/regulatory-paye-2026-deadline-guard\.js";/);
   const guardAt=worker.indexOf("const payeGuard=paye2026PromotionGuard(row,actionDef)");
   const approval=worker.indexOf('if(next==="approved")',guardAt);
   const publish=worker.indexOf('if(next==="published")',approval);
