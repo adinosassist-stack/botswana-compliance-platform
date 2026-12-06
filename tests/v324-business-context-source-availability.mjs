@@ -70,11 +70,17 @@ const unavailableContext={
   sales:{dormantQuotationCount:0,dormantQuotationValueBwp:0},
   moneyIntelligence:{},
   durableMemory:{items:[]},
+  provenance:{availability:{
+    ownerWorkspaceProfile:{available:false,recordPresent:null,observedAt:"2026-10-11T08:00:00.000Z"},
+    businessMemory:{available:false,recordPresent:null,observedAt:"2026-10-11T08:00:00.000Z"}
+  }},
   businessDate:"2026-10-11"
 };
 const priorities=__businessContextTest.deriveBusinessPriorities(unavailableContext);
 assert.ok(priorities.some(item=>item.key==="operations_data_unavailable"),"unavailable operational sources must produce a review priority rather than an all-clear");
 assert.ok(priorities.some(item=>item.key==="compliance_obligations_unavailable"),"unavailable compliance obligations must produce a review priority rather than an all-clear");
+assert.ok(priorities.some(item=>item.key==="owner_workspace_profile_unavailable"),"unavailable owner workspace profile must be disclosed");
+assert.ok(priorities.some(item=>item.key==="business_memory_unavailable"),"unavailable owner-confirmed business memory must be disclosed");
 const headline=__businessContextTest.briefHeadline({finance:unavailableContext.finance,receivables:unavailableContext.finance.receivables,compliance:unavailableContext.compliance,ops:workflowFailure,language:{render:"english"},marketCode:"BW"});
 assert.match(headline,/Operations status unavailable/);
 assert.match(headline,/Compliance obligations unavailable/);
@@ -88,5 +94,9 @@ assert.equal(brief.metrics.operationsSourceStatus.workflowJobs.available,false);
 assert.equal(brief.metrics.complianceAvailable,false);
 assert.equal(brief.metrics.overdueComplianceCount,null);
 assert.equal(brief.metrics.complianceSourceStatus.obligations.available,false);
+assert.equal(brief.metrics.ownerWorkspaceProfileAvailable,false);
+assert.equal(brief.metrics.businessMemoryAvailable,false);
+assert.match(__businessContextTest.businessBriefText(brief),/Owner workspace profile could not be read/);
+assert.match(__businessContextTest.businessBriefText(brief),/Owner-confirmed business memory could not be read/);
 
 console.log("v324 business context source availability: PASS");
