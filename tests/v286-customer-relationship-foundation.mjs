@@ -130,3 +130,5 @@ assert.match(receivables,/handleCustomerRelationshipRequest/);
 assert.match(receivables,/customer-relationships\.js/);
 
 console.log("v286 customer relationship foundation: runtime scope + consent lifecycle + approval + database no-dispatch PASS");
+
+assert.match(relationships,/cc\.id=customer_followups\.contact_id AND cc\.tenant_id=customer_followups\.tenant_id AND cc\.customer_id=customer_followups\.customer_id AND cc\.status='active' AND cc\.consent_status='opted_in'/);

@@ -79,3 +79,5 @@ assert.match(owner,/Owner approval is required to record this reconciliation/);
 assert.match(owner,/financeReconciliationPayloadFromFields/);
 assert.match(owner,/role\(\)===\"owner\"/);
 console.log("v79 finance reconciliation integrity tests passed with current agentic release successor");
+for(const invalid of [null,undefined,""," ",true,false,[],{}, "1e3","0x10",1.2,Number.MAX_SAFE_INTEGER+1])assert.equal(__financeTest.normalizeFinanceRow({postedOn:"2026-09-13",description:"test",amountMinor:invalid}).error,"invalid_amount_minor");
+assert.equal(__financeTest.normalizeFinanceRow({postedOn:"2026-09-13",description:"test",amountMinor:"-125"}).row.amountMinor,-125);
