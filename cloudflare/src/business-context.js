@@ -178,6 +178,7 @@ async function operationsContext(env,tenantId,{allowed=true}={}){
 }
 
 async function complianceContext(env,tenantId){
+  const observedAt=new Date().toISOString();
   const [row,coverage]=await Promise.all([
     safeFirst(env,`SELECT
       SUM(CASE WHEN status NOT IN ('completed','closed') AND due_at<CURRENT_TIMESTAMP THEN 1 ELSE 0 END) overdue_count,
@@ -189,13 +190,18 @@ async function complianceContext(env,tenantId){
       SUM(CASE WHEN status='approved' THEN 1 ELSE 0 END) approved_unpublished_rule_count
       FROM regulatory_rules`)
   ]);
-  const coverageKnown=coverage!==null;
+  const obligationsAvailable=row!==null,coverageKnown=coverage!==null;
   const publishedRuleCount=coverageKnown?Number(coverage?.published_rule_count||0):null;
   const approvedUnpublishedRuleCount=coverageKnown?Number(coverage?.approved_unpublished_rule_count||0):null;
   return frozen({
-    overdueCount:Number(row?.overdue_count||0),
-    dueWithin14Days:Number(row?.due_14d_count||0),
-    nextDueAt:row?.next_due_at||null,
+    obligationsAvailable,
+    sourceStatus:frozen({
+      obligations:frozen({available:obligationsAvailable,observedAt}),
+      regulatoryRules:frozen({available:coverageKnown,observedAt})
+    }),
+    overdueCount:obligationsAvailable?Number(row?.overdue_count||0):null,
+    dueWithin14Days:obligationsAvailable?Number(row?.due_14d_count||0):null,
+    nextDueAt:obligationsAvailable?(row?.next_due_at||null):null,
     publishedRuleCount,
     approvedUnpublishedRuleCount,
     ruleCoverageStatus:coverageKnown?(publishedRuleCount>0?"active":"inactive"):"unknown"
@@ -256,7 +262,7 @@ async function buildBusinessContextBase(env,tenantId,{actorRole="owner",now=new 
     moneyIntelligence,
     provenance:frozen({
       authoritative:frozen(["finance_accounts","finance_transactions","finance_reconciliation_runs","finance_invoices","finance_invoice_allocations","finance_suppliers","finance_supplier_aliases","finance_payables","finance_payable_allocations","property_assets","property_professional_valuations","property_valuation_evidence_links","property_operating_snapshots","evidence","daily_operations_summaries","workflow_jobs","performance_insights","compliance_obligations"]),
-      availability:frozen({operations:operations?.sourceStatus||null}),
+      availability:frozen({operations:operations?.sourceStatus||null,compliance:compliance?.sourceStatus||null}),
       ownerEntered:management?frozen(["app_state.active_company.profile","app_state.active_company.salesIntelligence","business_memory_items"]):frozen([]),
       rule:"Authoritative records and owner-entered assumptions remain explicitly separated; unavailable sources remain unavailable and must not be promoted into reassuring zeroes."
     })
@@ -276,6 +282,7 @@ function setswanaPriority(item,metrics={},marketCode=DEFAULT_RUNTIME_MARKET_CODE
     overdue_payables:{title:"Sekaseka dikoloto tsa suppliers tse di fetileng nako",detail:`${money(metrics.payablesOverdueMinor)} e fetile nako mo payables di le ${Number(metrics.payablesOverdueCount||0)}.`},
     payables_due_14d:{title:"Sekaseka supplier commitments tsa malatsi a 14",detail:`${money(metrics.payablesDue14dMinor)} ya recorded payables e due mo malatsing a 14.`},
     overdue_compliance:{title:"Sekaseka maikarabelo a compliance a a fetileng nako",detail:`Go na le maikarabelo a compliance a ${Number(metrics.overdueComplianceCount||0)} a a rekotilweng a fetile nako.`},
+    compliance_obligations_unavailable:{title:"Maemo a compliance ga a bonale",detail:"Thebe ga e a kgona go bala compliance obligations; palo ga e itsiwe, ga se zero."},
     failed_workflows:{title:"Rarabolola ditsela tsa tiro tse di paletsweng",detail:`Go na le workflow di le ${Number(metrics.failedWorkflowCount||0)} tse di rekotilweng di paletswe kgotsa di emetse tharabololo.`},
     critical_performance:{title:"Sekaseka ditemoso tsa botlhokwa tsa kgwebo",detail:`Go na le ditemoso tsa botlhokwa di le ${Number(metrics.criticalPerformanceSignals||0)} tse di sa ntseng di butse.`},
     dormant_quotations:{title:"Latela dikhoutheishene tse di sa tsweleleng",detail:`${Number(metrics.dormantQuotationCount||0)} dikhoutheishene di emela ${formatMarketMajor(metrics.dormantQuotationValueBwp,{marketCode,maximumFractionDigits:2})} ya boleng jo bo rekotilweng ke mong.`},
@@ -306,11 +313,13 @@ function localizeBriefPriority(item,metrics,language,marketCode=DEFAULT_RUNTIME_
 function briefHeadline({finance={},receivables={},compliance={},ops={},language,marketCode=DEFAULT_RUNTIME_MARKET_CODE}){
   const money=value=>activeMarketMinor(value,marketCode);
   const coverageStatus=String(compliance?.ruleCoverageStatus||"");
-  const complianceHeadline=coverageStatus==="inactive"
-    ?"Regulatory coverage inactive"
-    :coverageStatus==="unknown"
-      ?"Regulatory coverage unknown"
-      :`${Number(compliance.overdueCount||0)} overdue compliance item(s)`;
+  const complianceHeadline=compliance?.obligationsAvailable===false
+    ?(language?.render==="setswana"?"Maemo a compliance ga a bonale":"Compliance obligations unavailable")
+    :coverageStatus==="inactive"
+      ?"Regulatory coverage inactive"
+      :coverageStatus==="unknown"
+        ?"Regulatory coverage unknown"
+        :`${Number(compliance.overdueCount||0)} overdue compliance item(s)`;
   const operationsHeadline=ops?.available===false
     ?(language?.render==="setswana"?"Maemo a operations ga a bonale":"Operations status unavailable")
     :language?.render==="setswana"
@@ -356,6 +365,11 @@ export function deriveBusinessPriorities(context){
     "payables_due_14d","medium","Review supplier cash commitments due within 14 days",
     `${formatMoney(payables.due14dMinor)} of recorded supplier payables falls due within 14 days.`,
     ["finance_suppliers","finance_payables","finance_payable_allocations"],null
+  ));
+  if(compliance?.obligationsAvailable===false)out.push(priority(
+    "compliance_obligations_unavailable","high","Verify compliance data availability",
+    "Thebe could not read the tenant's authoritative compliance obligations. The overdue and due-soon counts are unknown, not zero, until the source read recovers.",
+    ["compliance_obligations"],null
   ));
   if(String(compliance?.ruleCoverageStatus||"")==="inactive")out.push(priority(
     "compliance_rule_coverage_inactive","high","Activate reviewed compliance rule coverage",
@@ -439,8 +453,10 @@ export function buildDailyBusinessBrief(context){
     reconciliationExceptionCount:Number(finance?.reconciliation?.unresolvedCount||0),
     reconciliationExposureMinor:Number(finance?.reconciliation?.unresolvedExposureMinor||0),
     reconciliationStale:finance?.reconciliation?.stale===true,
-    overdueComplianceCount:Number(compliance.overdueCount||0),
-    complianceDueWithin14Days:Number(compliance.dueWithin14Days||0),
+    complianceAvailable:compliance?.obligationsAvailable!==false,
+    complianceSourceStatus:compliance?.sourceStatus||null,
+    overdueComplianceCount:compliance?.obligationsAvailable===false?null:Number(compliance.overdueCount||0),
+    complianceDueWithin14Days:compliance?.obligationsAvailable===false?null:Number(compliance.dueWithin14Days||0),
     operationsAvailable:ops?.available!==false,
     operationsSourceStatus:ops?.sourceStatus||null,
     pendingWorkflowCount:ops.pendingWorkflowCount==null?null:Number(ops.pendingWorkflowCount),
@@ -556,6 +572,7 @@ export const __businessContextTest=frozen({
   mergeConfirmedMemory,
   salesMemory,
   operationsContext,
+  complianceContext,
   localizeBriefPriority,
   briefHeadline,
   deriveBusinessPriorities,
