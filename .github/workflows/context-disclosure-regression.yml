@@ -6,10 +6,12 @@ on:
     paths:
       - cloudflare/src/agentic-core.js
       - cloudflare/src/business-context.js
+      - cloudflare/src/business-memory.js
       - cloudflare/src/agentic-live-voice.js
       - cloudflare/src/ai-advisor-context-compaction.js
       - tests/v324-business-context-source-availability.mjs
       - tests/v325-agentic-source-availability.mjs
+      - tests/v331-business-memory-availability.mjs
       - tests/v329-ai-advisor-context-compaction.mjs
       - tests/v330-live-voice-context-disclosure.mjs
       - .github/workflows/context-disclosure-regression.yml
@@ -49,12 +51,15 @@ jobs:
           set -euo pipefail
           node --check cloudflare/src/agentic-core.js
           node --check cloudflare/src/business-context.js
+          node --check cloudflare/src/business-memory.js
           node --check cloudflare/src/agentic-live-voice.js
           node --check tests/v324-business-context-source-availability.mjs
           node --check tests/v325-agentic-source-availability.mjs
+          node --check tests/v331-business-memory-availability.mjs
           node --check tests/v329-ai-advisor-context-compaction.mjs
           node --check tests/v330-live-voice-context-disclosure.mjs
           node tests/v324-business-context-source-availability.mjs
           node tests/v325-agentic-source-availability.mjs
+          node tests/v331-business-memory-availability.mjs
           node tests/v329-ai-advisor-context-compaction.mjs
           node tests/v330-live-voice-context-disclosure.mjs
