@@ -385,6 +385,9 @@
     const root=document.getElementById(ROOT_ID),body=document.getElementById('moneyV307Body'),fresh=document.getElementById('moneyV307Freshness');
     if(!root||!body||!fresh)return;
     const accounts=Array.isArray(summary.accounts)?summary.accounts:[];
+    const cashPositionAvailable=summary.cashPositionAvailable===true||(summary.cashPositionAvailable==null&&accounts.length>0);
+    const cashPositionStat=cashPositionAvailable?moneyMinor(summary.cashPositionMinor):'Not configured';
+    const cashPositionDetail=cashPositionAvailable?`${count(accounts.length)} active finance account${accounts.length===1?'':'s'}`:'Add an active Finance Core account and opening balance to confirm cash';
     const recon=summary.reconciliation||{};
     const receivables=summary.receivables||{};
     const payables=summary.payables||{};
@@ -409,7 +412,7 @@
       className:'money-v307-status-grid',
       attrs:{'aria-label':'Confirmed finance status'}
     },[
-      statNode('Cash position',moneyMinor(summary.cashPositionMinor),`${count(accounts.length)} active finance account${accounts.length===1?'':'s'}`),
+      statNode('Cash position',cashPositionStat,cashPositionDetail,cashPositionAvailable?'':'warn'),
       statNode('Customers owe',moneyMinor(receivables.outstandingMinor),`${count(overdueReceivables)} overdue · ${moneyMinor(overdueReceivableMinor)}`,overdueReceivables>0?'risk':''),
       statNode('Bills to pay',payablesStat,payablesAvailable?`${count(payables.outstandingPayableCount)} open · ${count(payables.overduePayableCount)} overdue`:'Payable ledger could not be confirmed',payableTone),
       statNode('Reconciliation',reconAvailable?count(reconCount):'Unavailable',!reconAvailable?'Reconciliation evidence not available':reconCount>0?`${moneyMinor(reconExposure)} unresolved exposure`:recon.stale?'Last reconciliation is stale':'No unresolved exception returned',!reconAvailable?'warn':reconCount>0?'risk':recon.stale?'warn':'')
@@ -419,11 +422,11 @@
     const cashLane=laneNode(
       'Cash control',
       'Reconcile cash',
-      !reconAvailable?'Evidence unavailable':reconCount>0?`${count(reconCount)} exception${reconCount===1?'':'s'}`:recon.stale?'Review freshness':'Current',
-      !reconAvailable?'warn':reconCount>0?'risk':recon.stale?'warn':'',
+      !cashPositionAvailable?'Cash not configured':!reconAvailable?'Evidence unavailable':reconCount>0?`${count(reconCount)} exception${reconCount===1?'':'s'}`:recon.stale?'Review freshness':'Current',
+      !cashPositionAvailable||!reconAvailable?'warn':reconCount>0?'risk':recon.stale?'warn':'',
       'Start from the canonical ledger and unresolved reconciliation runs before asking AI to interpret the position.',
       [
-        metricNode('Cash position',moneyMinor(summary.cashPositionMinor)),
+        metricNode('Cash position',cashPositionStat),
         metricNode('Exception exposure',reconAvailable?moneyMinor(reconExposure):'Unavailable'),
         metricNode('Completed imports',count(summary.imports?.count)),
         metricNode('Imported transactions',count(summary.imports?.transactions))
