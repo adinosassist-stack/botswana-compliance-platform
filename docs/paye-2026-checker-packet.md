@@ -29,3 +29,7 @@ Keep June wages paid or credited around commencement in checker review until the
 | June wages neither paid nor credited until July | Checker decision required for transition scope |
 
 The four monthly date cases and annual base date passed a standalone calculation. Production integration, effective-period selection and the holiday data source still require verification. Before publishing, capture and independently approve the exact source snapshots and approve the exact versioned rule through maker/checker. This packet makes no regulatory record or production change.
+
+## Runtime finding
+
+At production source current on 6 December 2026, the [Worker recurring schedule](../cloudflare/src/worker.js) uses a raw UTC day addition for both monthly and annual fixed-period rules. The PAYE guard checks the monthly 14-day definition, but it does not apply the next-business-day adjustment. Publishing the draft definition alone would produce 14 November 2026 for October instead of advancing past Saturday. Verify the statutory payment-month reference, add the business-day adjustment with an approved Botswana holiday source, and cover the actual schedule path before enabling generated deadlines. Maintain historical deadlines and the current publication guard.
