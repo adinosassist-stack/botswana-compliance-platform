@@ -4,6 +4,23 @@ import {__businessGoalDurableLoopTest} from "../cloudflare/src/business-goal-dur
 
 const {summarizeBusinessGoalSnapshot}=__businessGoalDurableLoopTest;
 
+const cashUnavailable=summarizeBusinessGoalSnapshot("protect_cash",{
+  "financial_position.read":{cashPositionAvailable:false,cashPositionMinor:null,reconciliationExceptionCount:0,receivablesOverdueMinor:0},
+  "finance_data_quality.read":{failedImportBatchCount:0,missingSourceFingerprintCount:0,reconciliationExceptionCount:0},
+  "receivables_summary.read":{outstandingMinor:0,overdueMinor:0,outstandingInvoiceCount:0,overdueInvoiceCount:0}
+});
+assert.equal(cashUnavailable.metrics.cashPositionAvailable,false);
+assert.equal(cashUnavailable.metrics.cashPositionMinor,null);
+assert.equal(cashUnavailable.code,"cash_position_unavailable");
+const morningCashUnavailable=summarizeBusinessGoalSnapshot("morning_brief",{
+  "financial_position.read":{cashPositionAvailable:false,cashPositionMinor:null},
+  "daily_operations_summary.read":{available:true,metrics:{exceptions:0}},
+  "finance_data_quality.read":{failedImportBatchCount:0,missingSourceFingerprintCount:0}
+});
+assert.equal(morningCashUnavailable.code,"owner_attention");
+assert.equal(morningCashUnavailable.tone,"neutral","missing cash setup is an attention item, not a financial-risk conclusion");
+assert.equal(morningCashUnavailable.metrics.cashPositionAvailable,false);
+
 const cash=summarizeBusinessGoalSnapshot("protect_cash",{
   "financial_position.read":{cashPositionMinor:125000,reconciliationExceptionCount:0,receivablesOverdueMinor:45000},
   "finance_data_quality.read":{failedImportBatchCount:0,missingSourceFingerprintCount:0,reconciliationExceptionCount:0},
@@ -44,6 +61,7 @@ assert.equal(financeEvidenceBrief.tone,"risk");
 assert.equal(financeEvidenceBrief.metrics.dataIssueCount,1);
 
 const quietBrief=summarizeBusinessGoalSnapshot("morning_brief",{
+  "financial_position.read":{cashPositionAvailable:true,cashPositionMinor:0},
   "daily_operations_summary.read":{available:true,metrics:{exceptions:0}},
   "finance_data_quality.read":{failedImportBatchCount:0,missingSourceFingerprintCount:0}
 });

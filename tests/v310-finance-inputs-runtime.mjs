@@ -5,6 +5,15 @@ import {versionReleaseAssets} from '../cloudflare/src/asset-release-identity.js'
 const {sqlite,request,audits}=financeFixture();
 const post=async(path,body)=>{const response=await request(path,{method:'POST',body:JSON.stringify(body)});const value=await response.json();assert(response.ok,JSON.stringify(value));return value};
 try{
+ const noAccountSummary=await (await request('summary')).json();
+ assert.equal(noAccountSummary.cashPositionAvailable,false);
+ assert.equal(noAccountSummary.cashPositionMinor,null);
+ assert.equal(noAccountSummary.accountCount,0);
+ const zeroAccount=await post('accounts',{name:'Zero-balance cash box',accountType:'cash',openingBalanceMinor:0});
+ const zeroSummary=await (await request('summary')).json();
+ assert.equal(zeroSummary.cashPositionAvailable,true,'an active account with a real zero balance is a known zero');
+ assert.equal(zeroSummary.cashPositionMinor,0);
+ assert.equal(zeroSummary.accountCount,1);
  const account=await post('accounts',{name:'Operating bank',accountType:'bank',openingBalanceMinor:100000});
  const customer=await post('customers',{name:'Customer A',customerCode:'CA'});
  const supplier=await post('suppliers',{name:'Supplier A',supplierCode:'SA',defaultExpenseCategory:'materials'});

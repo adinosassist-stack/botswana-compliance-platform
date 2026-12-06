@@ -4114,13 +4114,16 @@
     const state="Working";
     const tone=signal.tone==="risk"?"risk":signal.tone==="positive"?"positive":"neutral";
     const minor=value=>money(Number(value||0)/100);
+    const recordedCash=metrics.cashPositionAvailable===false?"cash position unavailable":`recorded cash ${minor(metrics.cashPositionMinor)}`;
     let detail="";
     if(key==="protect_cash"){
       detail=signal.code==="overdue_receivables"
-        ?`Overdue receivables ${minor(metrics.overdueMinor)} · recorded cash ${minor(metrics.cashPositionMinor)}.`
+        ?`Overdue receivables ${minor(metrics.overdueMinor)} · ${recordedCash}.`
         :signal.code==="finance_evidence_review"
           ?`Finance evidence needs review · ${Number(metrics.reconciliationExceptionCount||0)} reconciliation exception(s) · ${Number(metrics.dataIssueCount||0)} data issue(s).`
-          :`Recorded cash ${minor(metrics.cashPositionMinor)} · no overdue receivable balance recorded.`;
+          :signal.code==="cash_position_unavailable"
+            ?"Cash position unavailable · configure an active Finance Core account and opening balance."
+            :`${recordedCash} · no overdue receivable balance recorded.`;
     }else if(key==="grow_sales"){
       detail=`Receivables ${minor(metrics.outstandingMinor)} outstanding · ${minor(metrics.overdueMinor)} overdue · ${Number(metrics.outstandingInvoiceCount||0)} open invoice(s).`;
     }else if(key==="stay_compliant"){
@@ -4130,9 +4133,9 @@
         ?"Daily Operations has not produced a recorded aggregate summary yet."
         :`${Number(metrics.exceptions||0)} exception(s) · ${Number(metrics.jobsPending||0)} pending job(s) · ${Number(metrics.jobsCompleted||0)} completed.`;
     }else if(key==="protect_property"){
-      detail=`${Number(metrics.criticalPerformanceSignals||0)} critical business signal(s) · ${Number(metrics.failedWorkflowCount||0)} failed workflow(s) · recorded cash ${minor(metrics.cashPositionMinor)}. Asset facts stay in Property.`;
+      detail=`${Number(metrics.criticalPerformanceSignals||0)} critical business signal(s) · ${Number(metrics.failedWorkflowCount||0)} failed workflow(s) · ${recordedCash}. Asset facts stay in Property.`;
     }else if(key==="morning_brief"){
-      detail=`${minor(metrics.overdueReceivablesMinor)} overdue receivables · ${Number(metrics.overdueObligationCount||0)} overdue compliance item(s) · ${Number(metrics.criticalPerformanceSignals||0)} critical business signal(s).`;
+      detail=`${recordedCash} · ${minor(metrics.overdueReceivablesMinor)} overdue receivables · ${Number(metrics.overdueObligationCount||0)} overdue compliance item(s) · ${Number(metrics.criticalPerformanceSignals||0)} critical business signal(s).`;
     }
     if(!detail)detail=checkpoint.changed===true?"Governed source data changed since the previous check.":"Governed sources were checked without a recorded source change.";
     return {state,tone,detail,observation};

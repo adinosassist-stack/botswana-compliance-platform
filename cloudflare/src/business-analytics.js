@@ -30,10 +30,16 @@ export function buildBusinessAnalytics(context={}){
   const scenario=money?.scenario||{},commitmentStress=money?.commitmentStress||{};
   const operations=context?.operations||{},compliance=context?.compliance||{},sales=context?.sales||{},property=context?.property||{};
   const propertyAvailable=property?.available===true;
+  const cashPositionAvailable=finance?.cashPositionAvailable===true||(finance?.cashPositionAvailable==null&&finance?.cashPositionMinor!=null);
   const valuationServices=property?.valuationServices||{};
   const valuationServicesAvailable=valuationServices?.available===true;
   const signals=[];
 
+  if(!cashPositionAvailable)signals.push(signal(
+    "finance_cash_position_unavailable","medium","Finance cash position is not configured",
+    "No active Finance Core account is recorded. Cash is unknown, not zero; add an account and record its opening balance before relying on cash-position analysis.",
+    ["finance_accounts"]
+  ));
   const reconciliationEvidence=Number.isSafeInteger(reconciliation?.unresolvedCount)&&reconciliation.unresolvedCount>=0&&
     (reconciliation?.stale===true||reconciliation?.stale===false);
   if(!reconciliationEvidence)signals.push(signal(
@@ -143,7 +149,7 @@ export function buildBusinessAnalytics(context={}){
   const moneyAvailable=money?.available===true;
   const reconciliationCurrent=reconciliationEvidence&&reconciliation.unresolvedCount===0&&reconciliation.stale===false;
   const operationsAvailable=!!operations?.latestSummaryDate;
-  const readiness=dataReadiness({moneyAvailable,reconciliationCurrent,operationsAvailable});
+  const readiness=dataReadiness({moneyAvailable:moneyAvailable&&cashPositionAvailable,reconciliationCurrent,operationsAvailable});
   const highCount=signals.filter(item=>item.severity==="high").length;
   const mediumCount=signals.filter(item=>item.severity==="medium").length;
 
@@ -165,7 +171,8 @@ export function buildBusinessAnalytics(context={}){
     domains:frozen({
       money:frozen({
         available:moneyAvailable,
-        cashPositionMinor:optionalNumber(finance?.cashPositionMinor),
+        cashPositionAvailable,
+        cashPositionMinor:cashPositionAvailable?optionalNumber(finance?.cashPositionMinor):null,
         current30InflowMinor:optionalNumber(current30?.inflow),
         current30OutflowMinor:optionalNumber(current30?.outflow),
         current30NetCashMovementMinor:optionalNumber(current30?.net),
@@ -182,7 +189,7 @@ export function buildBusinessAnalytics(context={}){
         overduePayablesMinor:optionalNumber(payables?.overdueMinor),
         payablesDue14dMinor:optionalNumber(payables?.due14dMinor),
         payableCoverage14dRatio:optionalNumber(commitmentStress?.coverageRatio),
-        payableShortfall14dMinor:number(commitmentStress?.shortfallMinor),
+        payableShortfall14dMinor:optionalNumber(commitmentStress?.shortfallMinor),
         accountingProfitAvailable:false,
         qualification:"Cash analytics are derived from canonical finance records; cash movement and margin proxies are not accounting profit."
       }),

@@ -30,12 +30,14 @@ export function summarizeBusinessGoalSnapshot(templateKey,snapshot={}){
   const outstandingMinor=metric(receivables,"outstandingMinor")||metric(financial,"receivablesOutstandingMinor");
   const reconExceptions=Math.max(metric(financial,"reconciliationExceptionCount"),metric(quality,"reconciliationExceptionCount"));
   const dataIssues=metric(quality,"failedImportBatchCount")+metric(quality,"missingSourceFingerprintCount");
+  const cashPositionAvailable=financial.cashPositionAvailable===true||(financial.cashPositionAvailable==null&&financial.cashPositionMinor!=null);
+  const cashPositionMinor=cashPositionAvailable?metric(financial,"cashPositionMinor"):null;
 
   if(key==="protect_cash")return frozen({
-    code:overdueMinor>0?"overdue_receivables":reconExceptions>0||dataIssues>0?"finance_evidence_review":"cash_watch_recorded",
+    code:overdueMinor>0?"overdue_receivables":reconExceptions>0||dataIssues>0?"finance_evidence_review":!cashPositionAvailable?"cash_position_unavailable":"cash_watch_recorded",
     tone:overdueMinor>0||reconExceptions>0||dataIssues>0?"risk":"neutral",
     metrics:frozen({
-      cashPositionMinor:metric(financial,"cashPositionMinor"),
+      cashPositionAvailable,cashPositionMinor,
       outstandingMinor,overdueMinor,
       overdueInvoiceCount:metric(receivables,"overdueInvoiceCount")||metric(financial,"overdueInvoiceCount"),
       reconciliationExceptionCount:reconExceptions,
@@ -81,7 +83,7 @@ export function summarizeBusinessGoalSnapshot(templateKey,snapshot={}){
     code:metric(health,"criticalPerformanceSignals")>0||metric(health,"failedWorkflowCount")>0||metric(health,"overdueComplianceCount")>0?"business_pressure":"business_watch_recorded",
     tone:metric(health,"criticalPerformanceSignals")>0||metric(health,"failedWorkflowCount")>0||metric(health,"overdueComplianceCount")>0?"risk":"neutral",
     metrics:frozen({
-      cashPositionMinor:metric(financial,"cashPositionMinor"),
+      cashPositionAvailable,cashPositionMinor,
       overdueReceivablesMinor:metric(financial,"receivablesOverdueMinor"),
       criticalPerformanceSignals:metric(health,"criticalPerformanceSignals"),
       failedWorkflowCount:metric(health,"failedWorkflowCount"),
@@ -89,12 +91,13 @@ export function summarizeBusinessGoalSnapshot(templateKey,snapshot={}){
     })
   });
   if(key==="morning_brief"){
-    const needsAttention=overdueMinor>0||metric(compliance,"overdueObligationCount")>0||metric(health,"criticalPerformanceSignals")>0||metric(health,"failedWorkflowCount")>0||reconExceptions>0||dataIssues>0||metric(opsMetrics,"exceptions")>0;
+    const risk=overdueMinor>0||metric(compliance,"overdueObligationCount")>0||metric(health,"criticalPerformanceSignals")>0||metric(health,"failedWorkflowCount")>0||reconExceptions>0||dataIssues>0||metric(opsMetrics,"exceptions")>0;
+    const needsAttention=risk||!cashPositionAvailable;
     return frozen({
       code:needsAttention?"owner_attention":"brief_recorded",
-      tone:needsAttention?"risk":"neutral",
+      tone:risk?"risk":"neutral",
       metrics:frozen({
-        cashPositionMinor:metric(financial,"cashPositionMinor"),
+        cashPositionAvailable,cashPositionMinor,
         overdueReceivablesMinor:overdueMinor,
         overdueObligationCount:metric(compliance,"overdueObligationCount"),
         dueWithin14Days:metric(compliance,"dueWithin14Days"),

@@ -64,6 +64,45 @@ assert.equal(day30.ownerAssumptionEndingCashWithCollectionMinor,7000000);
 assert.equal(scenario.cashFlowMarginProxyPct,-1);
 assert.equal(scenario.monthlyRevenueTargetCoveragePct,0.25);
 
+const unavailableAssumptions=money.assumptionMetrics({
+  cashPositionMinor:null,cashPositionAvailable:false,
+  memory:{assumptions:{monthlyCashOutflowsBwp:60000,minimumCashBufferBwp:25000}}
+});
+assert.equal(unavailableAssumptions.cashPositionAvailable,false);
+assert.equal(unavailableAssumptions.estimatedRunwayDays,null);
+assert.equal(unavailableAssumptions.safeDiscretionaryMinor,null);
+const unavailableScenario=money.cashScenario({
+  cashPositionMinor:null,cashPositionAvailable:false,
+  trend:{current30:{inflow:3000000,outflow:6000000}},
+  assumptions:unavailableAssumptions
+});
+assert.equal(unavailableScenario.cashPositionAvailable,false);
+assert.equal(unavailableScenario.horizons.find(item=>item.days===30).recordedRunRateEndingCashMinor,null);
+assert.equal(unavailableScenario.horizons.find(item=>item.days===30).ownerAssumptionEndingCashMinor,null);
+const unavailableStress=money.cashCommitmentStress({
+  cashPositionMinor:null,cashPositionAvailable:false,
+  cashCalendar:{next14:{committedOutflowMinor:50000}}
+});
+assert.equal(unavailableStress.cashPositionMinor,null);
+assert.equal(unavailableStress.shortfallMinor,null);
+assert.equal(unavailableStress.coverageRatio,null);
+const unavailableCalendar=money.forwardCashCalendar({
+  businessDate:"2026-09-26",cashPositionMinor:null,cashPositionAvailable:false,
+  payables:{available:true,payables:[{outstandingMinor:1000,dueOn:"2026-09-27"}]},
+  receivables:{}
+});
+assert.equal(unavailableCalendar.lowestCommittedCashMinor,null);
+assert.equal(unavailableCalendar.events[0].committedCashAfterMinor,null);
+const unavailableEnvelope=money.weeklySpendEnvelope({
+  cashPositionMinor:null,cashPositionAvailable:false,
+  cashCalendar:{payablesAvailable:true,next7:{committedOutflowMinor:0}},
+  assumptions:{monthlyLabourCostMinor:100000,minimumCashBufferMinor:200000}
+});
+assert.equal(unavailableEnvelope.ready,false);
+assert.equal(unavailableEnvelope.state,"needs_finance_review");
+assert.ok(unavailableEnvelope.blockingEvidence.includes("finance_cash_position_unavailable"));
+assert.equal(unavailableEnvelope.recordedCashPositionMinor,null);
+
 const commitments=money.ownerCommitments(assumptions);
 assert.equal(commitments.authoritative,false);
 assert.equal(commitments.totalUntimedOneOffMinor,7000000);
@@ -92,7 +131,8 @@ const brief=contextTest.buildDailyBusinessBrief({
   businessDate:"2026-09-26",
   language:setswanaPref,
   finance:{
-    cashPositionMinor:9000000,
+    cashPositionAvailable:false,
+    cashPositionMinor:null,
     reconciliation:{unresolvedCount:0,unresolvedExposureMinor:0,stale:false},
     receivables:{outstandingMinor:2000000,overdueMinor:0,overdueInvoiceCount:0},
     today:{positiveInflowMinor:0,customerCollectionMinor:0}
@@ -105,7 +145,12 @@ const brief=contextTest.buildDailyBusinessBrief({
   provenance:{authoritative:["finance_transactions"],ownerEntered:["business_memory_items"]}
 });
 assert.equal(brief.language.deterministic.render,"setswana");
+assert.equal(brief.metrics.cashPositionAvailable,false);
+assert.equal(brief.metrics.cashPositionMinor,null);
+assert.ok(brief.priorities.some(item=>item.key==="cash_position_unavailable"));
 assert.match(contextTest.businessBriefText(brief),/Kakaretso ya kgwebo/);
+assert.match(contextTest.businessBriefText(brief),/Cash position ga e ise e netefadiwe/);
+assert.doesNotMatch(brief.headline,/Madi a a rekotilweng P0/);
 assert.equal(brief.authority.executionAllowed,false);
 assert.equal(brief.authority.runtimeGuardBypassed,false);
 

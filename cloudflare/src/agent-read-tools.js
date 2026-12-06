@@ -123,14 +123,16 @@ async function businessHealth(env,tenantId){
 
 async function financialPosition(env,tenantId){
   const reads=await Promise.all([
-    safeFirst(env,"SELECT COALESCE(SUM(a.opening_balance_minor+COALESCE(t.net,0)),0) cash_position_minor, COUNT(a.id) account_count FROM finance_accounts a LEFT JOIN (SELECT account_id,SUM(amount_minor) net FROM finance_transactions WHERE tenant_id=? GROUP BY account_id) t ON t.account_id=a.id WHERE a.tenant_id=? AND a.status='active'",[tenantId,tenantId]),
+    safeFirst(env,"SELECT SUM(a.opening_balance_minor+COALESCE(t.net,0)) cash_position_minor, COUNT(a.id) account_count FROM finance_accounts a LEFT JOIN (SELECT account_id,SUM(amount_minor) net FROM finance_transactions WHERE tenant_id=? GROUP BY account_id) t ON t.account_id=a.id WHERE a.tenant_id=? AND a.status='active'",[tenantId,tenantId]),
     safeFirst(env,"SELECT COUNT(*) reconciliation_count, SUM(CASE WHEN status='exception' THEN 1 ELSE 0 END) exception_count, COALESCE(SUM(CASE WHEN status='exception' THEN ABS(difference_minor) ELSE 0 END),0) exception_exposure_minor, MAX(created_at) latest_reconciliation_at FROM finance_reconciliation_runs WHERE tenant_id=?",[tenantId]),
     financeReceivablesSummary(env,tenantId).then(value=>({ok:true,value})).catch(error=>({ok:false,error:text(error?.message||error,160)}))
   ]);const [position,reconciliation,receivables]=requireReads(reads);
+  const activeAccountCount=number(position?.account_count),cashPositionAvailable=activeAccountCount>0;
   return Object.freeze({
     currency:"BWP",
-    cashPositionMinor:number(position?.cash_position_minor),
-    activeAccountCount:number(position?.account_count),
+    cashPositionAvailable,
+    cashPositionMinor:cashPositionAvailable?number(position?.cash_position_minor):null,
+    activeAccountCount,
     reconciliationCount:number(reconciliation?.reconciliation_count),
     reconciliationExceptionCount:number(reconciliation?.exception_count),
     reconciliationExceptionExposureMinor:number(reconciliation?.exception_exposure_minor),
