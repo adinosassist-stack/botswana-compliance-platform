@@ -406,16 +406,6 @@ export function deriveBusinessPriorities(context){
     `${formatMoney(payables.due14dMinor)} of recorded supplier payables falls due within 14 days.`,
     ["finance_suppliers","finance_payables","finance_payable_allocations"],null
   ));
-  if(availability.ownerWorkspaceProfile?.available===false)out.push(priority(
-    "owner_workspace_profile_unavailable","medium","Verify owner workspace profile availability",
-    "Thebe could not read the tenant's owner workspace profile. Owner-entered assumptions may be incomplete; no missing profile values have been inferred.",
-    ["app_state.active_company.profile"],null
-  ));
-  if(availability.businessMemory?.available===false)out.push(priority(
-    "business_memory_unavailable","medium","Verify owner-confirmed business memory availability",
-    "Thebe could not read owner-confirmed business memory. Saved assumptions are unknown, not absent, until the source read recovers.",
-    ["business_memory_items"],null
-  ));
   if(compliance?.obligationsAvailable===false)out.push(priority(
     "compliance_obligations_unavailable","high","Verify compliance data availability",
     "Thebe could not read the tenant's authoritative compliance obligations. The overdue and due-soon counts are unknown, not zero, until the source read recovers.",
@@ -479,6 +469,16 @@ export function deriveBusinessPriorities(context){
     "stale_reconciliation","medium","Refresh finance reconciliation",
     "The latest recorded finance reconciliation is older than the freshness threshold.",
     ["finance_reconciliation_runs"],"finance_reconciliation.prepare"
+  ));
+  if(availability.ownerWorkspaceProfile?.available===false)out.push(priority(
+    "owner_workspace_profile_unavailable","medium","Verify owner workspace profile availability",
+    "Thebe could not read the tenant's owner workspace profile. Owner-entered assumptions may be incomplete; no missing profile values have been inferred.",
+    ["app_state.active_company.profile"],null
+  ));
+  if(availability.businessMemory?.available===false)out.push(priority(
+    "business_memory_unavailable","medium","Verify owner-confirmed business memory availability",
+    "Thebe could not read owner-confirmed business memory. Saved assumptions are unknown, not absent, until the source read recovers.",
+    ["business_memory_items"],null
   ));
   return frozen(out.slice(0,6));
 }
