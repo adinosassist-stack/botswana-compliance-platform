@@ -41,14 +41,16 @@ function publicItem(row){
   });
 }
 export async function listBusinessMemory(env,tenantId){
-  if(!env?.DB||!tenantId)return frozen({schemaReady:false,items:frozen([]),authoritative:false});
+  const observedAt=new Date().toISOString();
+  if(!env?.DB||!tenantId)return frozen({schemaReady:false,available:false,recordPresent:null,observedAt,reason:"scope_unavailable",items:frozen([]),authoritative:false,source:"owner_confirmed_business_memory"});
   try{
     const result=await env.DB.prepare(`SELECT id,namespace,memory_key,value_json,value_type,confidence,created_at,updated_at
       FROM business_memory_items WHERE tenant_id=? AND status='active'
       ORDER BY namespace,memory_key LIMIT 200`).bind(tenantId).all();
-    return frozen({schemaReady:true,items:frozen((result.results||[]).map(publicItem)),authoritative:false,source:"owner_confirmed_business_memory"});
+    const items=(result.results||[]).map(publicItem);
+    return frozen({schemaReady:true,available:true,recordPresent:items.length>0,observedAt,reason:null,items:frozen(items),authoritative:false,source:"owner_confirmed_business_memory"});
   }catch{
-    return frozen({schemaReady:false,items:frozen([]),authoritative:false,source:"owner_confirmed_business_memory"});
+    return frozen({schemaReady:false,available:false,recordPresent:null,observedAt,reason:"read_unavailable",items:frozen([]),authoritative:false,source:"owner_confirmed_business_memory"});
   }
 }
 export async function confirmBusinessMemory({env,tenantId,userId,namespace,key,value,id=()=>crypto.randomUUID()}={}){
