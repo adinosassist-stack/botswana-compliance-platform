@@ -493,7 +493,9 @@ export function deriveBusinessPriorities(context){
     "Thebe could not read owner-confirmed business memory. Saved assumptions are unknown, not absent, until the source read recovers.",
     ["business_memory_items"],null
   ));
-  return frozen(out.slice(0,6));
+  // Rank before applying the brief limit; preserve existing order within each severity.
+  const severityRank={critical:0,urgent:1,high:2,warning:3,medium:4,low:5,info:6,positive:7};
+  return frozen(out.sort((a,b)=>(severityRank[a.severity]??9)-(severityRank[b.severity]??9)).slice(0,6));
 }
 
 export function buildDailyBusinessBrief(context){
