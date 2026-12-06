@@ -114,3 +114,15 @@ assert.equal(knownEmptyBrief.metrics.businessMemoryRecordPresent,false);
 assert.match(__businessContextTest.businessBriefText(knownEmptyBrief),/No active owner-confirmed business memory records were found/);
 
 console.log("v324 business context source availability: PASS");
+
+const crowded=__businessContextTest.deriveBusinessPriorities({
+  market:{code:"BW",currency:"BWP"},
+  finance:{cashPositionAvailable:false,cashPositionMinor:null,reconciliation:{unresolvedCount:1},receivables:{overdueMinor:100},payables:{due14dMinor:100}},
+  compliance:{ruleCoverageStatus:"unknown",overdueCount:1},
+  operations:{failedWorkflowCount:1,criticalPerformanceSignals:1},
+  sales:{dormantQuotationCount:1},
+  moneyIntelligence:{signals:[{key:"cash_buffer_scenario",detail:"Recorded scenario crosses buffer"},{key:"payable_cover_shortfall_14d",detail:"Recorded supplier shortfall"}]}
+});
+assert.deepEqual(crowded.map(item=>item.key),["reconciliation_exception","overdue_receivables","overdue_compliance","failed_workflows","cash_buffer_scenario","payable_cover_shortfall_14d"],"six highest-severity priorities must survive truncation in stable order");
+assert.ok(crowded.every(item=>item.severity==="high"&&item.executionAllowed===false&&item.humanReviewRequired===true));
+console.log("owner radar priority ordering: PASS");
