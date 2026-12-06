@@ -9,7 +9,7 @@ function portal(request,token='a'.repeat(64)){
   if(!elements.has(id))elements.set(id,{hidden:['reporterDailyForm','reporterPortalError','reporterRetryAccess'].includes(id),disabled:false,textContent:id.endsWith('Name')?'Checking…':'',value:'',children:[],listeners:{},classList:{toggle(){}},addEventListener(k,fn){this.listeners[k]=fn},querySelectorAll(){return []},replaceChildren(){this.children=[]},append(){},setAttribute(){}});
   return elements.get(id);
  };
- const context={location:{hash:'#report='+token},navigator:{onLine:true},document:{getElementById:el,addEventListener:(name,fn)=>{events[name]=fn}},window:{addEventListener(){}},BW:{api:{createClient:()=>({request})}}};
+ const context={CustomEvent:class {},location:{hash:'#report='+token},navigator:{onLine:true},document:{getElementById:el,addEventListener:(name,fn)=>{events[name]=fn}},window:{addEventListener(){},dispatchEvent(){},scrollTo(){}},BW:{api:{createClient:()=>({request})}}};
  vm.runInNewContext(readFileSync(new URL('../public/js/employee-reporting-portal.js',import.meta.url),'utf8'),context);
  events.DOMContentLoaded();
  return {el,settle:()=>new Promise(resolve=>setImmediate(resolve))};
@@ -43,4 +43,18 @@ test('temporary failure can retry once at a time and recover without reloading',
  assert.equal(p.el('reporterPortalError').hidden,true);
  assert.equal(p.el('reporterRetryAccess').hidden,true);
  assert.equal(p.el('reporterEmployeeName').textContent,'Synthetic Employee');
+});
+test('verification retry preserves the verified date and revision for conflict-safe submission',async()=>{
+ let accesses=0,submitted;
+ const p=portal(async(path,options)=>{
+  if(path.endsWith('/submit')){submitted=JSON.parse(options.body);return {reportId:'synthetic-report',revision:3};}
+  if(++accesses===1)throw Error('Network');
+  return {employee:{name:'Synthetic Employee'},location:{name:'Synthetic Branch'},companyName:'Synthetic Company',reportDate:'2026-12-06',currentReportDraft:{revisionCount:2,workSummary:'Existing report'}};
+ });
+ await p.settle();await p.el('reporterRetryAccess').listeners.click();await p.settle();
+ p.el('reporterWorkSummary').value='Corrected report';
+ await p.el('reporterDailyForm').listeners.submit({preventDefault(){}});
+ assert.equal(submitted?.expectedRevision,2);
+ assert.equal(submitted?.reportDate,'2026-12-06');
+ assert.equal(submitted?.workSummary,'Corrected report');
 });
