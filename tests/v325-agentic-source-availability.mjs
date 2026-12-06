@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {__agenticFoundationTest as agentic} from "../cloudflare/src/agentic-core.js";
 
-function baseContext(operations){
+function baseContext(operations,compliance={obligationsAvailable:true,overdueCount:0,dueWithin14Days:0,nextDueAt:null}){
   return {
     version:"2026-09-27.v175",
     observedAt:"2026-10-11T07:30:00.000Z",
@@ -16,7 +16,7 @@ function baseContext(operations){
       receivables:{outstandingMinor:0,overdueMinor:0,overdueCustomerCount:0},
       today:{positiveInflowMinor:0,customerCollectionMinor:0}
     },
-    compliance:{overdueCount:0,dueWithin14Days:0,nextDueAt:null},
+    compliance,
     operations,
     memory:{},sales:{},moneyIntelligence:{},provenance:{availability:{operations:operations.sourceStatus||null}}
   };
@@ -105,5 +105,29 @@ assert.equal(performanceUnavailable.performance.available,false);
 assert.equal(performanceUnavailable.performance.criticalSignals,null);
 assert.equal(agentic.deterministicSimulation(performanceUnavailable).pressureScore,null);
 assert.ok(agentic.deterministicFallback(performanceUnavailable).actions.some(item=>item.title==="Verify operational data availability"));
+
+const complianceUnavailable=agentic.workspaceObservationFromContext(baseContext({
+  available:true,
+  sourceStatus:{
+    workflowJobs:{available:true},
+    dailyOperations:{available:true,recordPresent:true},
+    performanceInsights:{available:true}
+  },
+  pendingWorkflowCount:0,
+  failedWorkflowCount:0,
+  latestSummaryDate:"2026-10-11",
+  openPerformanceSignals:0,
+  criticalPerformanceSignals:0,
+  warningPerformanceSignals:0
+},{obligationsAvailable:false,sourceStatus:{obligations:{available:false}},overdueCount:null,dueWithin14Days:null,nextDueAt:null}),"owner");
+assert.equal(complianceUnavailable.compliance.available,false);
+assert.equal(complianceUnavailable.compliance.overdueCount,null);
+const complianceSimulation=agentic.deterministicSimulation(complianceUnavailable);
+assert.equal(complianceSimulation.operatingLoad.complianceAvailable,false);
+assert.equal(complianceSimulation.operatingLoad.overdueComplianceCount,null);
+assert.equal(complianceSimulation.pressureScore,null,"compliance outage must not produce a reassuring zero-pressure score");
+const complianceFallback=agentic.deterministicFallback(complianceUnavailable);
+assert.equal(complianceFallback.confidence,"low");
+assert.ok(complianceFallback.actions.some(item=>item.title==="Verify compliance data availability"));
 
 console.log("v325 agentic source availability propagation: PASS");
