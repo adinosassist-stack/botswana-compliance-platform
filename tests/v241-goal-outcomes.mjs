@@ -53,6 +53,7 @@ assert.equal(financeEvidenceBrief.tone,"risk");
 assert.equal(financeEvidenceBrief.metrics.dataIssueCount,1);
 
 const quietBrief=summarizeBusinessGoalSnapshot("morning_brief",{
+  "financial_position.read":{cashPositionAvailable:true,cashPositionMinor:0},
   "daily_operations_summary.read":{available:true,metrics:{exceptions:0}},
   "finance_data_quality.read":{failedImportBatchCount:0,missingSourceFingerprintCount:0}
 });
