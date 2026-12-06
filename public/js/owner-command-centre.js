@@ -4121,7 +4121,9 @@
         ?`Overdue receivables ${minor(metrics.overdueMinor)} · ${recordedCash}.`
         :signal.code==="finance_evidence_review"
           ?`Finance evidence needs review · ${Number(metrics.reconciliationExceptionCount||0)} reconciliation exception(s) · ${Number(metrics.dataIssueCount||0)} data issue(s).`
-          :`${recordedCash} · no overdue receivable balance recorded.`;
+          :signal.code==="cash_position_unavailable"
+            ?"Cash position unavailable · configure an active Finance Core account and opening balance."
+            :`${recordedCash} · no overdue receivable balance recorded.`;
     }else if(key==="grow_sales"){
       detail=`Receivables ${minor(metrics.outstandingMinor)} outstanding · ${minor(metrics.overdueMinor)} overdue · ${Number(metrics.outstandingInvoiceCount||0)} open invoice(s).`;
     }else if(key==="stay_compliant"){
