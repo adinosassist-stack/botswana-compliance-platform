@@ -24,6 +24,7 @@ import {inspectFoundationSourceMetadata,publicFoundationSourcePreflight,updateUn
 import {inspectActiveLegacyVatRules,publicActiveLegacyVatRules,isLegacyVat25DayDefinition} from "./regulatory-foundation-legacy-vat.js";
 import {paye2026PromotionGuard,isPayeRemittanceRule} from "./regulatory-paye-2026-deadline-guard.js";
 import {previewPayeRemittance} from "./regulatory-paye-remittance-preview.js";
+import {persistAuditedPayeConfirmation} from "./regulatory-paye-audited-confirmation.js";
 import {handleEmployeeWorkflowRequest} from "./employee-workflow-api.js";
 import {handleStaffPublic,handleStaffManager} from "./employee-self-service.js";
 import {scheduleEntriesFromInput,parseReportSchedules,dueDeliveryReminders} from "./delivery-installation-reminders.js";
@@ -6603,6 +6604,26 @@ export default {
         const sealUpdate=await env.DB.prepare("UPDATE management_review_decisions SET validity_status=?,sealed_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=? AND validity_status='pending'").bind(decision==="approve"?"valid":"returned",reviewDecisionId,a.tenant_id).run();if(Number(sealUpdate.meta?.changes||0)!==1)return json({error:"review_audit_seal_failed",reviewDecisionId},500);await env.DB.prepare("UPDATE management_rereview_queue SET status='resolved',resolved_at=CURRENT_TIMESTAMP,resolved_by_decision_id=?,updated_at=CURRENT_TIMESTAMP WHERE tenant_id=? AND source_type=? AND source_id=? AND status IN ('open','claimed')").bind(reviewDecisionId,a.tenant_id,sourceType,sourceId).run();
         await env.DB.prepare("INSERT INTO management_review_events(tenant_id,source_type,source_id,event_type,actor_user_id,reviewer_user_id,note) VALUES(?,?,?,?,?,?,?)").bind(a.tenant_id,sourceType,sourceId,decision==="approve"?"approved":"returned",a.user_id,a.user_id,note).run();
         await env.DB.prepare("DELETE FROM management_review_assignments WHERE tenant_id=? AND source_type=? AND source_id=?").bind(a.tenant_id,sourceType,sourceId).run();await writeAudit(env,a.tenant_id,a.user_id,"MANAGEMENT_REVIEW_DECIDED",{sourceType,sourceId,decision,note,attested:true,reviewDecisionId,sourceHash:auditSnapshot.sourceHash,evidenceHash:auditSnapshot.evidenceHash});return json({ok:true,decision,status:decision==="approve"?"approved":"returned",reviewDecisionId});
+      }
+      // Private staging only until migration, audit and scheduler acceptance.
+      if(url.pathname==="/api/statutory-calendar/paye-confirmation"&&req.method==="POST"){
+        if(String(env.APP_ENV||"").toLowerCase()!=="staging"||env.PAYE_CONFIRMATION_STAGING_ENABLED!=="true")return json({error:"paye_confirmation_not_enabled"},503);
+        if(!roleAllowed(a,"owner"))return json({error:"forbidden"},403);
+        const body=await readJson(req,{maxBytes:1024});
+        if(!body||typeof body!=="object"||Array.isArray(body)||Object.keys(body).length!==1||typeof body.paymentMonth!=="string")return json({error:"invalid_payment_month"},400);
+        const preview=previewPayeRemittance({paymentMonth:body.paymentMonth,transitionReview:body.paymentMonth==="2026-07"});
+        if(preview.status!=="preview")return json({error:preview.reason},409);
+        const now=new Date().toISOString().slice(0,7);
+        if(body.paymentMonth>=now)return json({error:"completed_payment_month_required"},409);
+        const profile=await tenantProfileForRules(env,a.tenant_id);
+        if(applicabilityFromProfile({requiresEmployer:true,requiresPaye:true},profile).status!=="applies")return json({error:"paye_applicability_review_required"},409);
+        try{
+          const confirmation=await persistAuditedPayeConfirmation(env,{tenantId:a.tenant_id,userId:a.user_id,role:a.role},body.paymentMonth,{stableJson,hmacHex});
+          return json({ok:true,confirmation,payePreview:preview,obligationsGenerated:0});
+        }catch(e){
+          if(e?.message==="paye_confirmation_forbidden")return json({error:"forbidden"},403);
+          return json({error:"paye_confirmation_unavailable"},503);
+        }
       }
       if(url.pathname==="/api/statutory-calendar"&&req.method==="GET"){
         if(url.searchParams.has("payePaymentMonth")){
