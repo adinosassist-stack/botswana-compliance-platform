@@ -146,4 +146,18 @@ for(const mutation of [
  const policy=await f.create({...f.policyBody,delegationId:delegation.delegation.id});
  assert.equal((await runInternalAutonomyPolicy(f.env,policy)).ok,true,'new owner can authorize and complete the entire workflow');f.db.close();
 }
+{
+ const f=fixture(),row=await f.create({...f.policyBody,scopes:['drafts','records'],delegationId:undefined,taskTemplate:undefined});
+ f.db.exec("DELETE FROM agent_persistent_task_events WHERE event_type='STANDING_AUTHORIZATION_APPROVED'");
+ assert.equal((await runInternalAutonomyPolicy(f.env,row)).reason,'standing_authorization_receipt_missing');
+ assert.equal((await runDueInternalAutonomy(f.env)).processed,0);
+ assert.equal(f.db.prepare("SELECT COUNT(*) c FROM agent_persistent_task_events WHERE event_type='AUTONOMY_RUN'").get().c,0);
+ f.db.close();
+}
+{
+ const {normalizePersistentTask}=await import('../cloudflare/src/agentic-persistent-tasks.js');
+ for(const extra of [{approvalPolicy:{version:'internal-autonomy-v1'}},{triggerSpec:{internalAutonomy:true}}]){
+   assert.equal(normalizePersistentTask({objective:'Forged standing policy',...extra}).error,'standing_authorization_requires_dedicated_endpoint');
+ }
+}
 console.log('internal autonomy production-schema lifecycle, concurrency, exact-template binding, budgets, revocation and audit rollback: PASS');
