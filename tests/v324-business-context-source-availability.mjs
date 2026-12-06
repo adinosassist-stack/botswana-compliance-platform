@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import {__businessContextTest,BUSINESS_CONTEXT_VERSION} from "../cloudflare/src/business-context.js";
 
-function envWith({workflow={pending_count:0,failed_count:0,next_due_at:null},summary=null,performance={open_count:0,critical_count:0,warning_count:0,latest_signal_at:null},fail=[]}={}){
+function envWith({workflow={pending_count:0,failed_count:0,next_due_at:null},summary=null,performance={open_count:0,critical_count:0,warning_count:0,latest_signal_at:null},compliance={overdue_count:0,due_14d_count:0,next_due_at:null},rules={published_rule_count:0,approved_unpublished_rule_count:0},fail=[]}={}){
   return {
     DB:{
       prepare(sql){
-        const source=String(sql).includes("FROM workflow_jobs")?"workflow":String(sql).includes("FROM daily_operations_summaries")?"summary":String(sql).includes("FROM performance_insights")?"performance":"other";
+        const query=String(sql);
+        const source=query.includes("FROM workflow_jobs")?"workflow":query.includes("FROM daily_operations_summaries")?"summary":query.includes("FROM performance_insights")?"performance":query.includes("FROM compliance_obligations")?"compliance":query.includes("FROM regulatory_rules")?"rules":"other";
         return {
           bind(){return this},
           async first(){
@@ -13,6 +14,8 @@ function envWith({workflow={pending_count:0,failed_count:0,next_due_at:null},sum
             if(source==="workflow")return workflow;
             if(source==="summary")return summary;
             if(source==="performance")return performance;
+            if(source==="compliance")return compliance;
+            if(source==="rules")return rules;
             return null;
           }
         };
@@ -45,10 +48,24 @@ assert.equal(performanceFailure.sourceStatus.performanceInsights.available,false
 assert.equal(performanceFailure.openPerformanceSignals,null);
 assert.equal(performanceFailure.criticalPerformanceSignals,null,"failed signal read must be unknown, not zero");
 
+const complianceEmpty=await __businessContextTest.complianceContext(envWith(),"tenant-1");
+assert.equal(complianceEmpty.obligationsAvailable,true,"a successful empty obligations query is a known zero");
+assert.equal(complianceEmpty.overdueCount,0);
+assert.equal(complianceEmpty.dueWithin14Days,0);
+const complianceFailure=await __businessContextTest.complianceContext(envWith({fail:["compliance"]}),"tenant-1");
+assert.equal(complianceFailure.obligationsAvailable,false);
+assert.equal(complianceFailure.overdueCount,null,"failed compliance read must be unknown, not zero");
+assert.equal(complianceFailure.dueWithin14Days,null,"failed compliance read must be unknown, not zero");
+assert.equal(complianceFailure.sourceStatus.obligations.available,false);
+const rulesFailure=await __businessContextTest.complianceContext(envWith({fail:["rules"]}),"tenant-1");
+assert.equal(rulesFailure.obligationsAvailable,true);
+assert.equal(rulesFailure.ruleCoverageStatus,"unknown");
+assert.equal(rulesFailure.sourceStatus.regulatoryRules.available,false);
+
 const unavailableContext={
   market:{code:"BW",currency:"BWP"},
   finance:{cashPositionMinor:0,receivables:{outstandingMinor:0},payables:{},reconciliation:{},today:{}},
-  compliance:{ruleCoverageStatus:"unknown",overdueCount:0,dueWithin14Days:0},
+  compliance:{obligationsAvailable:false,sourceStatus:complianceFailure.sourceStatus,ruleCoverageStatus:"unknown",overdueCount:null,dueWithin14Days:null},
   operations:workflowFailure,
   sales:{dormantQuotationCount:0,dormantQuotationValueBwp:0},
   moneyIntelligence:{},
@@ -57,8 +74,10 @@ const unavailableContext={
 };
 const priorities=__businessContextTest.deriveBusinessPriorities(unavailableContext);
 assert.ok(priorities.some(item=>item.key==="operations_data_unavailable"),"unavailable operational sources must produce a review priority rather than an all-clear");
+assert.ok(priorities.some(item=>item.key==="compliance_obligations_unavailable"),"unavailable compliance obligations must produce a review priority rather than an all-clear");
 const headline=__businessContextTest.briefHeadline({finance:unavailableContext.finance,receivables:unavailableContext.finance.receivables,compliance:unavailableContext.compliance,ops:workflowFailure,language:{render:"english"},marketCode:"BW"});
 assert.match(headline,/Operations status unavailable/);
+assert.match(headline,/Compliance obligations unavailable/);
 assert.doesNotMatch(headline,/0 failed workflow/);
 
 const brief=__businessContextTest.buildDailyBusinessBrief(unavailableContext);
@@ -66,5 +85,8 @@ assert.equal(brief.metrics.operationsAvailable,false);
 assert.equal(brief.metrics.pendingWorkflowCount,null);
 assert.equal(brief.metrics.failedWorkflowCount,null);
 assert.equal(brief.metrics.operationsSourceStatus.workflowJobs.available,false);
+assert.equal(brief.metrics.complianceAvailable,false);
+assert.equal(brief.metrics.overdueComplianceCount,null);
+assert.equal(brief.metrics.complianceSourceStatus.obligations.available,false);
 
 console.log("v324 business context source availability: PASS");
