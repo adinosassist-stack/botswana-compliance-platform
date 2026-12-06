@@ -189,7 +189,7 @@ export function buildBusinessAnalytics(context={}){
         overduePayablesMinor:optionalNumber(payables?.overdueMinor),
         payablesDue14dMinor:optionalNumber(payables?.due14dMinor),
         payableCoverage14dRatio:optionalNumber(commitmentStress?.coverageRatio),
-        payableShortfall14dMinor:number(commitmentStress?.shortfallMinor),
+        payableShortfall14dMinor:optionalNumber(commitmentStress?.shortfallMinor),
         accountingProfitAvailable:false,
         qualification:"Cash analytics are derived from canonical finance records; cash movement and margin proxies are not accounting profit."
       }),
