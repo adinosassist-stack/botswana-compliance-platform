@@ -37,3 +37,11 @@ ok(!invite.includes("UPDATE partner_invites SET status='accepted',accepted_clien
 ok(profile.v12157_authorization_reporting_concurrency_hardening===true&&profile.session_membership_revalidated_each_request===true,"profile records authorization freshness hardening");
 ok(profile.daily_reporting_atomic_revision_trigger===true&&profile.partner_invite_single_consumption_compare_and_set===true,"profile records concurrency hardening");
 console.log(`V78 1.21.57 authorization/reporting concurrency gate: ${checks}/${checks} PASS through V81 release successor`);
+
+const portal=fs.readFileSync(new URL("../public/js/employee-reporting-portal.js",import.meta.url),"utf8");
+ok(report.includes('staff||Object.prototype.hasOwnProperty.call(body,"expectedRevision")'),"private link supports optimistic revision precondition");
+ok(portal.includes("expectedRevision,reportDate:"),"portal submits observed revision");
+ok(portal.includes('navigator.onLine===false'),"offline submission is blocked before network request");
+ok(portal.includes('iterations:600000')&&portal.includes('AES-GCM'),"export uses password-derived authenticated encryption");
+ok(portal.includes("draft.revision!==expectedRevision")&&portal.includes("draft.scope!==await draftScope()"),"restoration is scoped and rejects stale drafts");
+ok(!portal.includes("localStorage")&&!portal.includes("sessionStorage"),"no plaintext browser storage");
