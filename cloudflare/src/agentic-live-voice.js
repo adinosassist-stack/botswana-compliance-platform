@@ -23,6 +23,7 @@ const MAX_DELEGATION_ID=240;
 const MAX_TASK_TITLE=160;
 const MAX_TASK_DESCRIPTION=1200;
 const VOICE_INTENT_ANALYZE="analyze";
+const VOICE_INTENT_PREVIEW_BUSINESS_ENTRY="preview_business_entry";
 const VOICE_INTENT_PREPARE_INTERNAL_TASK="prepare_internal_task";
 const DEFAULT_MAX_SESSION_SECONDS=600;
 const DEFAULT_UPSTREAM_TIMEOUT_MS=12000;
@@ -146,6 +147,7 @@ function instructions(preference={}){
     "Answer ordinary general-knowledge and conversational questions directly from the voice model when they do not require private workspace data, current business records, governed tools, or an external action. The active Thebe Desk page, including Market, must never restrict the user to page-specific questions.",
     "For current company facts, finance, compliance, operations, customer work, business analysis, or any request that needs Thebe Desk data or tools, call delegate_to_thebe_backend instead of inventing an answer.",
     "If and only if the user explicitly asks to create, add or record an internal task, call delegate_to_thebe_backend with intent prepare_internal_task and a concise structured task. Do not use task preparation for vague follow-up, analysis or suggestions.",
+    "For explicit requests to record a sale, expense or prepare a quotation in Botswana pula, use preview_business_entry. Ask for missing amount or description first, and for a quotation ask for the customer name. Do not guess amounts, dates, tax, or customer identity. Read the preview back in the user’s language. It is not saved, posted, sent or approved; direct the user to the appropriate workspace form to finish.",
     "Preparing an internal task is not approval and is not execution. The owner must separately approve the prepared request in Thebe Desk before guarded execution can be attempted.",
     "The application backend owns business rules, permissions, tenant scope, approvals, tools, audit records and execution.",
     "Never claim a business action succeeded unless a verified backend result explicitly says it succeeded.",
@@ -170,8 +172,14 @@ function delegationTool(){
         },
         intent:{
           type:"string",
-          enum:[VOICE_INTENT_ANALYZE,VOICE_INTENT_PREPARE_INTERNAL_TASK],
-          description:"Use analyze for normal governed business work. Use prepare_internal_task only when the user explicitly asks to create, add or record an internal task."
+          enum:[VOICE_INTENT_ANALYZE,VOICE_INTENT_PREPARE_INTERNAL_TASK,VOICE_INTENT_PREVIEW_BUSINESS_ENTRY],
+          description:"Use analyze for governed business questions, prepare_internal_task for explicit internal tasks, and preview_business_entry for explicit sale, expense or quotation previews."
+        },
+        businessEntry:{
+          type:"object",
+          description:"Unsaved Botswana pula preview; amountMinor is the exact stated amount in thebe (P500 = 50000).",
+          properties:{kind:{type:"string",enum:["sale","expense","quotation"]},amountMinor:{type:"integer",minimum:1,maximum:100000000000},description:{type:"string"},customer:{type:"string"}},
+          required:["kind","amountMinor","description"],additionalProperties:false
         },
         task:{
           type:"object",
@@ -563,9 +571,18 @@ function copiedHeaders(request){
 }
 
 function normalizeVoiceIntent(value){
-  return String(value||"").trim().toLowerCase()===VOICE_INTENT_PREPARE_INTERNAL_TASK
-    ?VOICE_INTENT_PREPARE_INTERNAL_TASK
-    :VOICE_INTENT_ANALYZE;
+  const intent=String(value||"").trim().toLowerCase();
+  return [VOICE_INTENT_PREPARE_INTERNAL_TASK,VOICE_INTENT_PREVIEW_BUSINESS_ENTRY].includes(intent)?intent:VOICE_INTENT_ANALYZE;
+}
+
+function businessEntryPreview(value){
+  if(!value||typeof value!=="object"||Array.isArray(value)||Object.keys(value).some(key=>!["kind","amountMinor","description","customer"].includes(key)))return null;
+  if(!["sale","expense","quotation"].includes(value.kind)||!Number.isSafeInteger(value.amountMinor)||value.amountMinor<1||value.amountMinor>100000000000)return null;
+  if(typeof value.description!=="string"||!value.description.trim()||value.description.length>240)return null;
+  if(value.customer!=null&&(typeof value.customer!=="string"||value.customer.length>160))return null;
+  const description=cleanText(value.description,240),customer=cleanText(value.customer,160)||null;
+  if(!description||(value.kind==="quotation"&&!customer))return null;
+  return Object.freeze({kind:value.kind,amountMinor:value.amountMinor,currency:"BWP",description,customer,status:"unsaved_preview"});
 }
 
 function normalizeTaskPriority(value){
@@ -857,6 +874,13 @@ async function delegateBusinessWork({request,env,ctx,auth,coreFetch,taskFetch}){
     return json({error:sessionAuthority.code,executionPerformed:false},403);
   }
 
+  if(intent===VOICE_INTENT_PREVIEW_BUSINESS_ENTRY){
+    const preview=businessEntryPreview(body?.businessEntry);
+    const authority={executionPerformed:false,recordSaved:false,approvalRequired:true,permissionsExpanded:false,runtimeGuardBypassed:false};
+    const content=preview?"Unsaved preview only. Confirm the amount and details, then enter them in the relevant workspace form. No sale, expense or quotation was saved or sent.":"The preview details are missing or invalid. Ask for the exact amount, description and customer name for a quotation. Nothing was saved.";
+    return json({ok:!!preview,mode:intent,preview,content,authority,toolOutput:{ok:!!preview,preview,content,authority}},200);
+  }
+
   if(intent===VOICE_INTENT_PREPARE_INTERNAL_TASK){
     const normalized=normalizeVoiceTask(body?.task);
     if(normalized.error){
@@ -997,6 +1021,7 @@ export const __agenticLiveVoiceTest=Object.freeze({
   languageGuidance,
   SUPPORTED_VOICE_LANGUAGES,
   normalizeVoiceIntent,
+  businessEntryPreview,
   normalizeTaskPriority,
   normalizeTaskDueAt,
   normalizeVoiceTask,

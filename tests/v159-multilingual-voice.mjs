@@ -73,3 +73,11 @@ assert.match(dockRelease,/^[0-9]{8}[A-Za-z0-9._-]{1,48}$/);
 assert.equal(liveRelease,dockRelease);
 
 console.log("v159 English + Setswana + Sekalaka live voice contract passed");
+
+assert.equal(live.normalizeVoiceIntent("preview_business_entry"),"preview_business_entry");
+for(const kind of ["sale","expense","quotation"]){const p=live.businessEntryPreview({kind,amountMinor:50000,description:"Recorded details",customer:"Example customer"});assert.equal(p.kind,kind);assert.equal(p.amountMinor,50000);assert.equal(p.status,"unsaved_preview");assert.equal(p.currency,"BWP");}
+for(const amountMinor of [0,-1,1.5,"50000",Infinity,100000000001])assert.equal(live.businessEntryPreview({kind:"sale",amountMinor,description:"Sale"}),null);
+assert.equal(live.businessEntryPreview({kind:"quotation",amountMinor:50000,description:"Item"}),null);
+assert.equal(live.businessEntryPreview({kind:"expense",amountMinor:50000,description:"Fuel",approved:true}),null);
+assert.match(live.instructions(),/not saved, posted, sent or approved/);
+assert.match(client,/preview_business_entry/);
