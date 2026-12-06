@@ -83,7 +83,7 @@ assert.match(client,/thebe-live-delegation-complete/);
 assert.match(client,/thebe-live-delegation-after-close/);
 assert.match(client,/Voice ended while a task draft finished\. It still requires owner approval/);
 assert.match(client,/executionPerformed:false/);
-assert.match(client,/body:JSON\.stringify\(\{delegationId:callId,sessionId,taskText,intent,task\}\)/);
+assert.ok(client.includes('JSON.stringify({delegationId:callId,sessionId,taskText,intent,task,...(intent==="preview_business_entry"?{businessEntry}:{})})'),"voice transport preserves task payload and conditionally attaches preview");
 
 assert.match(entry,/taskFetch:/);
 assert.match(entry,/handleAgenticTaskExecutionRequest/);
