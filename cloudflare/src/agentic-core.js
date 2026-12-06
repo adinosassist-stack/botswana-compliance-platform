@@ -224,7 +224,7 @@ function deterministicFallback(observation){
   const operationsUnavailable=observation?.operations?.restricted!==true&&observation?.operations?.available===false;
   const performanceUnavailable=observation?.performance?.restricted!==true&&observation?.performance?.available===false;
   const complianceUnavailable=observation?.compliance?.available===false||observation?.compliance?.overdueCount==null;
-  const cashPositionUnavailable=observation?.finance?.cashPositionAvailable===false;
+  const cashPositionUnavailable=observation?.finance?.cashPositionAvailable===false||observation?.finance?.cashPositionMinor==null;
   if(cashPositionUnavailable)actions.push({title:"Set up a Finance Core account to confirm cash",reason:"No active Finance Core account is recorded. The cash position is unknown, not zero; add an account and record its opening balance before relying on cash analysis.",priority:"medium",sourceRefs:["finance_accounts"]});
   if(operationsUnavailable||performanceUnavailable){
     actions.push({title:"Verify operational data availability",reason:"One or more authoritative operational sources could not be read. Workflow or performance counts are unknown, not zero, until those source reads recover.",priority:"high",sourceRefs:["workflow_jobs","daily_operations_summaries","performance_insights"]});
