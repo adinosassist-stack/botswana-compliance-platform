@@ -64,6 +64,8 @@ assert.equal(availability.businessMemory.recordPresent,null);
 const restricted=__businessContextTest.ownerContextAvailability({
   tenantRead:emptyRead,stateRead:emptyRead,durableMemory:{},management:false
 });
+assert.equal(restricted.ownerWorkspaceProfile.available,null);
+assert.equal(restricted.ownerWorkspaceProfile.restricted,true);
 assert.equal(restricted.businessMemory.available,null);
 assert.equal(restricted.businessMemory.restricted,true);
 
