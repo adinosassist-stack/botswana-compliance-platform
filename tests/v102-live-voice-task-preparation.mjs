@@ -46,7 +46,7 @@ assert.match(backend,/governed_task_prepare_invalid_response/);
 const tool=liveTest.delegationTool();
 assert.equal(tool.name,"delegate_to_thebe_backend");
 assert.deepEqual(tool.parameters.required,["request"]);
-assert.deepEqual(tool.parameters.properties.intent.enum,["analyze","prepare_internal_task"]);
+assert.deepEqual(tool.parameters.properties.intent.enum,["analyze","prepare_internal_task","preview_business_entry"]);
 assert.deepEqual(tool.parameters.properties.task.required,["title"]);
 assert.deepEqual(tool.parameters.properties.task.properties.priority.enum,["high","medium","low"]);
 
