@@ -61,6 +61,21 @@ assert.equal(availability.ownerWorkspaceProfile.recordPresent,null);
 assert.equal(availability.businessMemory.available,false);
 assert.equal(availability.businessMemory.recordPresent,null);
 
+const emptyProfileState={activeCompanyId:"c1",companies:[{id:"c1",name:"Test SME"}]};
+assert.equal(__businessContextTest.ownerWorkspaceProfilePresent(emptyProfileState),false);
+assert.equal(__businessContextTest.ownerWorkspaceProfilePresent({
+  activeCompanyId:"c1",companies:[{id:"c1",profile:{industry:"services"}}]
+}),true);
+const noProfileRecord=__businessContextTest.ownerContextAvailability({
+  tenantRead:emptyRead,
+  stateRead:{available:true,row:{state_json:JSON.stringify(emptyProfileState)},observedAt:"2026-12-06T10:00:00.000Z"},
+  durableMemory:emptyMemory,
+  management:true,
+  ownerProfilePresent:__businessContextTest.ownerWorkspaceProfilePresent(emptyProfileState)
+});
+assert.equal(noProfileRecord.ownerWorkspaceProfile.available,true);
+assert.equal(noProfileRecord.ownerWorkspaceProfile.recordPresent,false,"app_state may exist without an owner workspace profile");
+
 const restricted=__businessContextTest.ownerContextAvailability({
   tenantRead:emptyRead,stateRead:emptyRead,durableMemory:{},management:false
 });
