@@ -91,10 +91,11 @@ export function summarizeBusinessGoalSnapshot(templateKey,snapshot={}){
     })
   });
   if(key==="morning_brief"){
-    const needsAttention=overdueMinor>0||!cashPositionAvailable||metric(compliance,"overdueObligationCount")>0||metric(health,"criticalPerformanceSignals")>0||metric(health,"failedWorkflowCount")>0||reconExceptions>0||dataIssues>0||metric(opsMetrics,"exceptions")>0;
+    const risk=overdueMinor>0||metric(compliance,"overdueObligationCount")>0||metric(health,"criticalPerformanceSignals")>0||metric(health,"failedWorkflowCount")>0||reconExceptions>0||dataIssues>0||metric(opsMetrics,"exceptions")>0;
+    const needsAttention=risk||!cashPositionAvailable;
     return frozen({
       code:needsAttention?"owner_attention":"brief_recorded",
-      tone:needsAttention?"risk":"neutral",
+      tone:risk?"risk":"neutral",
       metrics:frozen({
         cashPositionAvailable,cashPositionMinor,
         overdueReceivablesMinor:overdueMinor,
