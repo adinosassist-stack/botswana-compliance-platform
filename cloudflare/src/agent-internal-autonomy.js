@@ -56,6 +56,8 @@ export async function runInternalAutonomyPolicy(env,row,{now=new Date()}={}){
   if(!policy||!row.next_run_at||!Number.isFinite(Date.parse(row.next_run_at))||Date.parse(row.next_run_at)>+now)return {ok:false,reason:'policy_inactive_or_not_due'};
   const auth=await ownerFor(env,row);
   if(!auth||!authorityPermitsExecution(await loadCanonicalAgentAuthority(env)))return {ok:false,reason:'authority_unavailable'};
+  const receipt=await env.DB.prepare("SELECT id FROM agent_persistent_task_events WHERE tenant_id=? AND persistent_task_id=? AND event_type='STANDING_AUTHORIZATION_APPROVED' AND event_data=? LIMIT 1").bind(row.tenant_id,row.id,row.approval_policy_json).first();
+  if(!receipt)return {ok:false,reason:"standing_authorization_receipt_missing"};
   const occurrence=row.next_run_at,runId=await hash(`${row.id}|${occurrence}`);
   const usage=await env.DB.prepare("SELECT COUNT(*) count FROM agent_persistent_task_events WHERE tenant_id=? AND persistent_task_id=? AND event_type='AUTONOMY_RUN' AND created_at>=date('now')").bind(row.tenant_id,row.id).first();
   if(Number(usage?.count||0)>=policy.maxDailyRuns)return {ok:false,reason:'daily_run_limit'};

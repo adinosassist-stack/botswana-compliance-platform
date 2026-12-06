@@ -43,6 +43,7 @@ export function normalizePersistentTask(body={}){
     if(!optionalObject(body[field]))return {error:"invalid_"+field};
   }
   const riskPolicy=plainObject(body.riskPolicy),approvalPolicy=plainObject(body.approvalPolicy),budget=plainObject(body.budget),triggerSpec=plainObject(body.triggerSpec);
+  if(approvalPolicy.version==="internal-autonomy-v1"||triggerSpec.internalAutonomy===true)return {error:"standing_authorization_requires_dedicated_endpoint"};
   return {payload:{objective,triggerKind,triggerSpec,allowedTools,riskPolicy,approvalPolicy,budget,nextRunAt}};
 }
 async function ready(env){try{await env.DB.prepare("SELECT COUNT(*) c FROM agent_persistent_tasks").first();return true}catch{return false}}
