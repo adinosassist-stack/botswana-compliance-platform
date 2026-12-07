@@ -1,6 +1,7 @@
 (()=>{
 "use strict";
 let reporterToken="";
+let verifyingAccess=false;
 const attachmentState=[];
 let attachmentQueue=Promise.resolve();
 let pendingSelections=0;
@@ -303,14 +304,31 @@ async function refreshDeliveryReminders(){
   }catch{/* Keep private reports available even if reminder refresh fails. */}
 }
 async function initialize(){
+  if(verifyingAccess)return;
+  verifyingAccess=true;
+  const retry=byId("reporterRetryAccess");
+  if(retry){retry.hidden=true;retry.disabled=true}
+  byId("reporterDailyForm").hidden=true;
+  setMessage("reporterPortalError","",false);
+  for(const [id,label] of [["reporterEmployeeName","employee"],["reporterLocationName","location"],["reporterCompanyName","company"]])byId(id).textContent=`Checking ${label}…`;
+  function failed(message,canRetry=false){
+    byId("reporterEmployeeName").textContent="Employee not verified";
+    byId("reporterLocationName").textContent="Location not verified";
+    byId("reporterCompanyName").textContent="Company not verified";
+    setMessage("reporterPortalError",message);
+    if(retry)retry.hidden=!canRetry;
+  }
   reporterToken=readToken();networkStatus();renderAttachments();
-  if(reporterToken.length<32||reporterToken.length>128){setMessage("reporterPortalError","This reporting link is incomplete. Open the full private link sent by your manager.");return}
   try{
+    if(reporterToken.length<32||reporterToken.length>128){failed("This reporting link is incomplete. Open the full private link sent by your manager.");return}
     const data=await request("/public/daily-reporting/access",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token:reporterToken})});
     byId("reporterEmployeeName").textContent=(data.employee?.name||"Employee")+(data.employee?.roleTitle?" · "+data.employee.roleTitle:"");
     byId("reporterLocationName").textContent=(data.location?.name||"Location")+(data.location?.town?" · "+data.location.town:"");
     byId("reporterCompanyName").textContent=data.companyName||"Company";byId("reporterDate").value=data.reportDate||"";byId("reporterDailyForm").hidden=false;expectedRevision=data.currentReportDraft?Number(data.currentReportDraft.revisionCount):null;loadedReportDate=data.reportDate;restoreTodayDraft(data.currentReportDraft);restoreCurrentJobs(data.currentReportJobs);renderDeliveryReminders(data.deliveryReminders);
-  }catch(error){setMessage("reporterPortalError",errorMessage(error))}
+  }catch(error){
+    const status=Number(error?.status)||0;
+    failed(errorMessage(error),status===0||status===408||status===429||status>=500);
+  }finally{verifyingAccess=false;if(retry)retry.disabled=false}
 }
 async function submit(event){
   event.preventDefault();
@@ -413,5 +431,5 @@ function bindAttachments(){
   byId("reportFileInput")?.addEventListener("change",async event=>{const input=event.currentTarget;await addFiles(input.files,"file");input.value=""});
 }
 window.addEventListener("online",networkStatus);window.addEventListener("offline",networkStatus);window.addEventListener("pagehide",event=>{if(!event.persisted)attachmentState.forEach(revokeItem)});
-document.addEventListener("DOMContentLoaded",()=>{byId("reporterDailyForm")?.addEventListener("submit",submit);bindAttachments();bindJobsAndQuality();initialize();if(typeof setInterval==="function")setInterval(refreshDeliveryReminders,60*60*1000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshDeliveryReminders()})});
+document.addEventListener("DOMContentLoaded",()=>{byId("reporterDailyForm")?.addEventListener("submit",submit);byId("reporterRetryAccess")?.addEventListener("click",initialize);bindAttachments();bindJobsAndQuality();initialize();if(typeof setInterval==="function")setInterval(refreshDeliveryReminders,60*60*1000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshDeliveryReminders()})});
 })();
