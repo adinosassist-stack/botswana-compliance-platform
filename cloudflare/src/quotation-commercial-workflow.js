@@ -54,7 +54,7 @@ export async function handleQuotationCommercialRequest({request,env,auth}={}){
   return json({ok:true,revision:v+1,banking:bank});
  }
  if(path==='/api/quotation/documents'&&request.method==='GET'){
-  const rows=await db.prepare('SELECT id,kind,status,revision,number,total_minor,updated_at FROM quotation_commercial_documents WHERE tenant_id=? ORDER BY updated_at DESC,id LIMIT 100').bind(tenant).all();
+  const rows=await db.prepare("SELECT id,kind,status,revision,number,total_minor,updated_at,json_extract(document_json,'$.customerName') AS customerName FROM quotation_commercial_documents WHERE tenant_id=? ORDER BY updated_at DESC,id LIMIT 100").bind(tenant).all();
   return json({ok:true,items:rows.results||[]});
  }
  const match=path.match(/^\/api\/quotation\/documents\/([A-Za-z0-9_-]{1,90})(?:\/(issue|convert|pdf))?$/);if(!match)throw error('not_found',404);

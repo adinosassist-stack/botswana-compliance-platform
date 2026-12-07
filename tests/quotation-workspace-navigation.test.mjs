@@ -8,10 +8,10 @@ const start=source.indexOf(marker);
 assert(start>=0,"Lovely quotations workspace entry must be installed");
 const script=new vm.Script(source.slice(start),{filename:"components.js quotation navigation"});
 
-function harness({role="Owner",status=200,documentStart="<!doctype html><html><title>Customer quotation | Thebe Desk</title>"}={}){
+function harness({role="Owner",status=200,documentStart="<!doctype html><html><title>Customer quotation | Thebe Desk</title>mountQuotationCommercialWorkspace"}={}){
   const listeners=new Map(),nodes=new Map(),observed=new Map(),calls=[],navigation=[];
   const element=(tag)=>({
-    tag,hidden:false,disabled:false,children:[],style:{display:"",visibility:""},
+    tag,dataset:{},hidden:false,disabled:false,children:[],style:{display:"",visibility:""},
     classList:{contains:()=>false},
     setAttribute(name,value){this[name]=String(value)},
     append(...items){this.children.push(...items)},
@@ -32,11 +32,13 @@ function harness({role="Owner",status=200,documentStart="<!doctype html><html><t
   const win={
     document,BW:{api:{createClient:(config)=>({request:async (path,options)=>{calls.push({path,options,config});if(status!==200)throw Error("access_denied");return {message:documentStart}}})}},
     __THEBE_WORKSPACE_READY__:false,
-    location:{assign:(path)=>navigation.push(path)},
+    location:{assign:()=>{throw Error("quotation_must_stay_in_workspace")}},
+    showView:id=>navigation.push(id),
+    dispatchEvent:event=>listeners.get(event.type)?.(event),
     addEventListener:(name,fn)=>listeners.set(name,fn)
   };
   class MutationObserver{constructor(callback){this.callback=callback}observe(node){observed.set(node,this.callback)}}
-  script.runInNewContext({window:win,document,MutationObserver,Promise});
+  script.runInNewContext({window:win,document,MutationObserver,Promise,Event,URLSearchParams});
   const button=nodes.get("workspaceCustomerQuotationNav");
   assert(button,"Quotations must be available as a sidebar entry");
   const flush=()=>new Promise(resolve=>setImmediate(resolve));
@@ -53,17 +55,17 @@ function harness({role="Owner",status=200,documentStart="<!doctype html><html><t
   ui.emitReady();await ui.flush();
   assert.equal(ui.button.hidden,false,"authorized owner should see Quotations");
   assert.equal(ui.button.disabled,false);
-  assert.equal(ui.button.children[1].textContent,"Quotations");
+  assert.equal(ui.button.children[1].textContent,"Quotations & invoices");
   assert.equal(ui.calls.length,1);
   assert.equal(ui.calls[0].path,"/app/quotations/customer-ready/");
   assert.equal(ui.calls[0].options.method,"GET");
   assert.equal(ui.calls[0].config.retries,0);
   assert(source.includes("global.BW.api.createClient"),"Use the centralized API transport");
-  ui.button.listeners.click();
-  assert.deepEqual(ui.navigation,["/app/quotations/customer-ready/"]);
+  ui.button.listeners.click({stopPropagation(){}});
+  assert.deepEqual(ui.navigation,["quotations"]);
   ui.setRole("Manager");await ui.flush();
   assert.equal(ui.button.hidden,true,"manager must not see owner-only quotation entry");
-  ui.button.listeners.click();
+  ui.button.listeners.click({stopPropagation(){}});
   assert.equal(ui.navigation.length,1,"manager click may not navigate");
   ui.setShellHidden();await ui.flush();
   assert.equal(ui.button.hidden,true,"signed-out shell must conceal quotation entry");
@@ -77,7 +79,7 @@ for(const {status,documentStart} of [
   const ui=harness({status,documentStart});
   ui.emitReady();await ui.flush();
   assert.equal(ui.button.hidden,true,"unexpected route response must fail closed");
-  ui.button.listeners.click();
+  ui.button.listeners.click({stopPropagation(){}});
   assert.equal(ui.navigation.length,0);
 }
 {

@@ -1,4 +1,4 @@
-export async function quotationBrowserPreview(request,env,fetchSession){
+export async function quotationBrowserPreview(request,env,fetchSession,{workspaceNavigation=false}={}){
   const path=new URL(request.url).pathname;
   const customerReady=path==="/app/quotations/customer-ready/"||path==="/app/quotations/customer-ready";
   if(!customerReady&&path!=="/app/quotations/preview/"&&path!=="/app/quotations/preview")return null;
@@ -32,6 +32,9 @@ export async function quotationBrowserPreview(request,env,fetchSession){
   if(user.role!=="owner"||landingPath)return unavailable("owner_required");
   if(user.onboardingComplete!==true)return unavailable("onboarding_incomplete");
 
+  if(workspaceNavigation&&customerReady&&env.QUOTATION_COMMERCIAL_ENABLED==='true'&&request.headers.get('sec-fetch-dest')==='document'){
+    return new Response(null,{status:303,headers:{...headers,location:'/app/?view=quotations'}});
+  }
   const configuredAccount=String(env.THEBE_QUOTATION_PREVIEW_BANK_ACCOUNT??"").trim();
   const bankAccount=/^[0-9]{1,34}$/.test(configuredAccount)?configuredAccount:"";
   const nonce=crypto.randomUUID();
