@@ -23,7 +23,7 @@ function fixture(){
     CREATE TABLE audit_chain_state(tenant_id TEXT PRIMARY KEY,last_event_id INTEGER,last_hash TEXT,event_count INTEGER,updated_at TEXT);
   `);
   db.exec(readFileSync(new URL("../cloudflare/migrations/072_paye_payment_month_confirmations.sql",import.meta.url),"utf8"));
-  const adapter={prepare(sql){return {bind(...args){return {sql,args,async first(){return db.prepare(sql).get(...args)??null;}};}};},async batch(writes){
+  const adapter={prepare(sql){return {bind(...args){return {sql,args,async first(){return db.prepare(sql).get(...args)??null;},async all(){return {success:true,results:db.prepare(sql).all(...args)};}};}};},async batch(writes){
     db.exec("BEGIN IMMEDIATE");
     try{const results=writes.map(({sql,args})=>({success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}));db.exec("COMMIT");return results;}
     catch(e){db.exec("ROLLBACK");throw e;}
@@ -65,4 +65,28 @@ test("production scheduler cannot access database even when staging flags are en
   const result=await materializeConfirmedPayeStaging(env,"a",rule,null,{id:()=> "unused",currentMonth:"2027-01"});
   assert.equal(result.blocked,true);
   assert.equal(result.created,0);
+});
+
+test("staging scheduler writes one obligation and evidence requirement, scoped to confirmed tenant, and retries safely",async()=>{
+  const {db,env}=fixture();
+  try{
+    db.exec(`CREATE TABLE regulatory_rules(id TEXT PRIMARY KEY,rule_key TEXT,status TEXT,action_json TEXT);
+      CREATE TABLE compliance_obligations(id TEXT PRIMARY KEY,tenant_id TEXT,rule_id TEXT,obligation_key TEXT,title TEXT,description TEXT,due_at TEXT,status TEXT,priority INTEGER,evidence_required INTEGER,period_key TEXT,period_start TEXT,period_end TEXT,schedule_type TEXT,deadline_basis_json TEXT,generated_by_run_id TEXT,UNIQUE(tenant_id,rule_id,obligation_key));
+      CREATE TABLE obligation_evidence_requirements(id TEXT PRIMARY KEY,obligation_id TEXT,tenant_id TEXT,label TEXT,evidence_type TEXT,mandatory INTEGER,status TEXT);`);
+    const candidate={...rule,title:"Synthetic PAYE",action_json:JSON.stringify({...JSON.parse(rule.action_json),obligation:{key:"paye-monthly-remittance",title:"Synthetic PAYE",evidence:[{label:"Synthetic receipt",type:"receipt"}]}})};
+    db.prepare("INSERT INTO regulatory_rules VALUES(?,?,?,?)").run(candidate.id,candidate.rule_key,candidate.status,candidate.action_json);
+    await persistAuditedPayeConfirmation(env,owner,"2026-10",deps);
+    Object.assign(env,{APP_ENV:"staging",PAYE_CONFIRMATION_STAGING_ENABLED:"true",PAYE_SCHEDULER_STAGING_ENABLED:"true"});
+    let n=0;const opts={id:()=> "synthetic-"+(++n),currentMonth:"2026-12"};
+    assert.equal((await materializeConfirmedPayeStaging(env,"b",candidate,null,opts)).created,0);
+    assert.equal((await materializeConfirmedPayeStaging(env,"a",candidate,null,opts)).created,1);
+    assert.equal((await materializeConfirmedPayeStaging(env,"a",candidate,null,opts)).created,0);
+    const ob=db.prepare("SELECT tenant_id,due_at,period_key FROM compliance_obligations").all();
+    assert.deepEqual(ob.map(x=>[x.tenant_id,x.due_at,x.period_key]),[["a","2026-11-16","2026-10"]]);
+    assert.equal(db.prepare("SELECT count(*) n FROM obligation_evidence_requirements WHERE tenant_id='a'").get().n,1);
+    await persistAuditedPayeConfirmation(env,owner,"2026-11",deps);
+    db.exec("CREATE TRIGGER fail_evidence BEFORE INSERT ON obligation_evidence_requirements BEGIN SELECT RAISE(ABORT,'synthetic evidence failure'); END;");
+    await assert.rejects(materializeConfirmedPayeStaging(env,"a",candidate,null,opts),/synthetic evidence failure/);
+    assert.equal(db.prepare("SELECT count(*) n FROM compliance_obligations").get().n,1);
+  }finally{db.close();}
 });
