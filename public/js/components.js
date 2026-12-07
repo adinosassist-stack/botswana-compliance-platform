@@ -305,6 +305,11 @@
     const style=document.createElement("style");
     style.textContent="#"+ID+"[hidden]{display:none!important}#"+ID+"{width:100%;text-align:left;cursor:pointer;min-height:44px} @media(max-width:620px){#"+ID+"{display:flex!important;align-items:center;gap:10px;white-space:normal;min-height:48px!important}#"+ID+" .nav-primary-icon{flex:0 0 28px}}";
     document.head.append(style);
+    function ensureView(){
+      let root=document.getElementById("quotations");
+      if(!root){root=document.createElement("section");root.id="quotations";root.className="view";document.getElementById("mainContent").append(root)}
+      return root;
+    }
     let quotationHost=null,quotationHostModule=null,hostEpoch=0;
     function revokeEditor(){hostEpoch++;quotationHost?.destroy();quotationHost=null;quotationHostModule=null;document.getElementById("quotations")?.replaceChildren()}
     async function openEditor(){
@@ -342,6 +347,7 @@
           const documentStart=String(response?.message||"");
           granted=documentStart.startsWith("<!doctype html>")&&
             documentStart.includes("<title>Customer quotation | Thebe Desk</title>")&&documentStart.includes("mountQuotationCommercialWorkspace");
+          if(granted)ensureView();
           button.hidden=!granted;button.disabled=!granted;
           global.dispatchEvent(new Event(granted?"thebe:quotation-access-rechecked":"thebe:quotation-access-revoked"));
           if(granted&&!deepLinkOpened&&new URLSearchParams(global.location.search||"").get("view")==="quotations"){deepLinkOpened=true;global.showView("quotations")}

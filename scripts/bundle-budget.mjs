@@ -25,7 +25,7 @@ ok(normalizedStyles===stylesText,"versioned workspace stylesheet must exactly ma
 const residentViews=new Set(workspaceViewsPayload.residentViews||[]);
 const lazyViewIds=Object.keys(workspaceViewsPayload.views||{});
 ok(workspaceViewsPayload.schema===1,"workspace view fragment schema mismatch");
-const expectedResident=["dashboard","moneyhub","quotations","workhub","sites","peopleops","businesshub","obligations","evidencehub","automationhub"];
+const expectedResident=["dashboard","moneyhub","workhub","sites","peopleops","businesshub","obligations","evidencehub","automationhub"];
 ok(expectedResident.every(id=>residentViews.has(id))&&residentViews.size===expectedResident.length,"workspace resident view contract mismatch");
 ok(lazyViewIds.length===62,`unexpected lazy workspace view count (${lazyViewIds.length})`);
 function viewSectionBounds(source,start){

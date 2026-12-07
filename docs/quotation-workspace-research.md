@@ -16,7 +16,7 @@ These references inform layout and interaction choices. They do not establish Th
 
 ## Layout
 
-- Keep the existing charcoal workspace navigation. Mount the existing authorized commercial editor in the main content region.
+- Keep the existing charcoal workspace navigation. Create the optional quotation section after the existing protected capability check succeeds, and mount the existing commercial editor in that main-content section. The fixed core-view inventory and existing bundle limits remain unchanged.
 - Show the document kind, reference/status and one context-sensitive primary action: Save draft, Issue document or Send.
 - Place document type, search, document selection, New quotation and Open saved in a compact toolbar.
 - Keep conversion and other document actions collapsed until requested. Keep bank settings and payment schedules available in the existing summary.

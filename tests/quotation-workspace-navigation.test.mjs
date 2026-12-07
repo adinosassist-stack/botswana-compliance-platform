@@ -15,14 +15,16 @@ function harness({role="Owner",status=200,documentStart="<!doctype html><html><t
     classList:{contains:()=>false},
     setAttribute(name,value){this[name]=String(value)},
     append(...items){this.children.push(...items)},
+    replaceChildren(...items){this.children=items},
     addEventListener(name,fn){this.listeners??={};this.listeners[name]=fn},
     after(next){nodes.set(next.id,next)}
   });
-  const nav=element("div"),money=element("button"),roleLabel=element("span"),shell=element("div");
+  const nav=element("div"),money=element("button"),roleLabel=element("span"),shell=element("div"),main=element("main");
+  main.append=(node)=>nodes.set(node.id,node);
   roleLabel.textContent=role;
   shell.style.display="block";shell.style.visibility="visible";
   nav.querySelector=(selector)=>selector==='button[data-view="moneyhub"]'?money:null;
-  for(const [name,node] of [["nav",nav],["roleLabel",roleLabel],["appShell",shell]])nodes.set(name,node);
+  for(const [name,node] of [["nav",nav],["roleLabel",roleLabel],["appShell",shell],["mainContent",main]])nodes.set(name,node);
   const document={
     readyState:"complete",
     getElementById(name){return nodes.get(name)||null},
