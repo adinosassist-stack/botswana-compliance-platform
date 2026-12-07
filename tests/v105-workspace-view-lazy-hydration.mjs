@@ -39,8 +39,8 @@ const canonicalViews=[...html.matchAll(/<section\b([^>]*)>/gi)].map(match=>{
   const cls=(attrs.match(/\bclass=["']([^"']+)["']/i)||[])[1]||"";
   return {id,cls,start:match.index};
 }).filter(view=>/\bview\b/.test(view.cls));
-assert.equal(canonicalViews.length,71,"canonical workspace view count changed; reassess lazy-view boundary");
-const primaryResidentViews=["dashboard","moneyhub","workhub","sites","peopleops","businesshub","obligations","evidencehub","automationhub"];
+assert.equal(canonicalViews.length,72,"canonical workspace view count changed; reassess lazy-view boundary");
+const primaryResidentViews=["dashboard","moneyhub","quotations","workhub","sites","peopleops","businesshub","obligations","evidencehub","automationhub"];
 assert.deepEqual(fragments.residentViews,primaryResidentViews,"primary workspace navigation must remain resident and independent of fragment delivery");
 const canonicalIds=new Set(canonicalViews.map(view=>view.id));
 for(const id of primaryResidentViews)assert.ok(canonicalIds.has(id),`resident view ${id} must remain present in the canonical workspace shell`);
@@ -60,7 +60,7 @@ assert.ok(production.includes('const WORKSPACE_VIEW_FRAGMENT_PREFIX="/assets/wor
 assert.ok(production.includes("function workspaceViewShard(id){"));
 assert.ok(production.includes("const workspaceViewShardPromises=new Map();"));
 assert.ok(production.includes("async function workspaceViewFragments(id){"));
-assert.ok(production.includes('const WORKSPACE_RESIDENT_VIEW_IDS=Object.freeze(["dashboard","moneyhub","workhub","sites","peopleops","businesshub","obligations","evidencehub","automationhub"]);'),"production resident inventory must keep Money resident while Protect is lazy");
+assert.ok(production.includes('const WORKSPACE_RESIDENT_VIEW_IDS=Object.freeze(["dashboard","moneyhub","quotations","workhub","sites","peopleops","businesshub","obligations","evidencehub","automationhub"]);'),"production resident inventory must keep Money resident while Protect is lazy");
 const lazyConstant=(production.match(/const WORKSPACE_LAZY_VIEW_IDS=Object\.freeze\((\[[^\n]+\])\);/)||[])[1];
 assert.ok(lazyConstant,"production lazy-view constant must remain parseable");
 const productionLazyViews=JSON.parse(lazyConstant);

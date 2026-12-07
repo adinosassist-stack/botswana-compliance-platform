@@ -1338,7 +1338,7 @@ function logEvent(type,data={}){
  /* UI activity is not authoritative audit history. */
 }
 const WORKSPACE_ROLES=new Set(["owner","manager","reviewer","auditor"]);
-const MANAGER_BLOCKED=new Set(["quotations","security","payments","entitlements","billing","integrations","profile","taxprofile","datadeletion","accountdata"]);
+const MANAGER_BLOCKED=new Set(["security","payments","entitlements","billing","integrations","profile","taxprofile","datadeletion","accountdata","quotations"]);
 const REVIEW_ALLOWED=new Set(["workhub","obligations","calendar","statutorycalendar","changes","evidencehub","vault","evidenceintegrity","documents","expert","audit","auditintegrity","inspectionreadiness","assurancefreshness","controllineage","regulatoryintel","regulatoryobligations","compliancepassport","accounthub","accountsocial","accountsecurity"]);
 const AUDIT_ALLOWED=new Set(["workhub","obligations","calendar","statutorycalendar","evidencehub","vault","evidenceintegrity","documents","audit","auditintegrity","inspectionreadiness","assurancefreshness","controllineage","compliancepassport","accounthub","accountsocial","accountsecurity"]);
 function currentWorkspaceRole(){return currentUser?.role||""}
@@ -3479,26 +3479,6 @@ function scheduleResidentPropertyVisibility(target){
   setTimeout(()=>enforceResidentPropertyVisibility(target),180);
   setTimeout(()=>enforceResidentPropertyVisibility(target),700);
 }
-let quotationWorkspaceHost=null,quotationHostLoading=null,quotationHostEpoch=0;
-function disposeQuotationWorkspace(){quotationHostEpoch++;quotationWorkspaceHost?.destroy();quotationWorkspaceHost=null;quotationHostLoading=null;document.getElementById("quotationWorkspace")?.replaceChildren()}
-async function openQuotationWorkspace(){
- const root=document.getElementById("quotationWorkspace");
- if(!root||currentWorkspaceRole()!=="owner"){disposeQuotationWorkspace();return}
- const epoch=quotationHostEpoch;
- try{
-  if(!quotationWorkspaceHost){
-   quotationHostLoading??=import("/js/quotation-workspace-host.mjs");
-   const {createQuotationWorkspaceHost}=await quotationHostLoading;
-   if(epoch!==quotationHostEpoch||currentWorkspaceRole()!=="owner")return;
-   quotationWorkspaceHost??=createQuotationWorkspaceHost({root,
-    getScope:()=>currentWorkspaceRole()==="owner"&&currentUser?.id&&currentUser?.tenantId?JSON.stringify([currentUser.tenantId,currentUser.id]):"",
-    fetchCapability:()=>window.BW.api.createClient({retries:0}).request("/app/quotations/customer-ready/",{method:"GET"})});
-  }
-  await quotationWorkspaceHost.open();
- }catch{if(epoch===quotationHostEpoch){quotationHostLoading=null;root.textContent="Unable to open quotations. Select Quotations & invoices to retry."}}
-}
-window.addEventListener("thebe:quotation-access-revoked",disposeQuotationWorkspace);
-window.addEventListener("thebe:quotation-access-rechecked",()=>{if(document.getElementById("quotations")?.classList.contains("active"))void openQuotationWorkspace()});
 let workspacePendingRenderToken=0;
 function scheduleWorkspaceNavigationRender(id,target,epoch){
   const token=++workspacePendingRenderToken;
@@ -3511,7 +3491,7 @@ function scheduleWorkspaceNavigationRender(id,target,epoch){
   else setTimeout(render,0);
 }
 let lastWorkspaceView="dashboard";
-function showView(id,options={}){if(!roleCanView(id)){console.warn("Role denied view",id,currentWorkspaceRole());if(!options?.silent){let sr=document.getElementById("srStatus");if(sr)sr.textContent="This area is not available for your role."}return false}const target=document.getElementById(id);if(!target){console.warn("Unknown view",id);return false}const workspaceNavigationEpoch=options?.preserveNavigationEpoch===true?workspaceViewNavigationEpoch:++workspaceViewNavigationEpoch;if(target.dataset.lazyView==="1"&&options?.lazyHydrated!==true){target.dataset.lazyNavigationEpoch=String(workspaceNavigationEpoch);activateLazyWorkspacePlaceholder(id,target);void hydrateLazyWorkspaceView(id,target,options);return true}lastWorkspaceView=id;document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));target.classList.add("active");if(id==="quotations")void openQuotationWorkspace();if(id==="propertyintelligence")scheduleResidentPropertyVisibility(target);document.querySelectorAll(".nav button").forEach(b=>{let active=b.dataset.view===id;b.classList.toggle("active",active);if(active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});const nb=document.querySelector(`[data-view="${id}"]`),meta=(typeof COMMAND_META!=="undefined"?COMMAND_META[id]:null);document.getElementById("pageTitle").textContent=meta?.[0]||nb?.textContent?.trim()||"BW Compliance OS";updateMobileNav(id);let sr=document.getElementById("srStatus");if(sr)sr.textContent="Opened "+document.getElementById("pageTitle").textContent;window.scrollTo({top:0,behavior:prefersReducedMotion()?"auto":"smooth"});if(options?.skipDataRefresh)setTimeout(animateViewItems,20);if(!options?.skipDataRefresh&&!options?.roleRedirect)scheduleWorkspaceNavigationRender(id,target,workspaceNavigationEpoch);globalThis.dispatchEvent?.(new CustomEvent("thebe:workspace-view-change",{detail:{id}}));if(!STANDALONE_PREVIEW&&!options?.skipDataRefresh&&!options?.roleRedirect){if(id==="billing")queueMicrotask(()=>void loadBilling());if(id==="audit")queueMicrotask(()=>void hydrateWorkspaceAudit())}return true}
+function showView(id,options={}){if(!roleCanView(id)){console.warn("Role denied view",id,currentWorkspaceRole());if(!options?.silent){let sr=document.getElementById("srStatus");if(sr)sr.textContent="This area is not available for your role."}return false}const target=document.getElementById(id);if(!target){console.warn("Unknown view",id);return false}const workspaceNavigationEpoch=options?.preserveNavigationEpoch===true?workspaceViewNavigationEpoch:++workspaceViewNavigationEpoch;if(target.dataset.lazyView==="1"&&options?.lazyHydrated!==true){target.dataset.lazyNavigationEpoch=String(workspaceNavigationEpoch);activateLazyWorkspacePlaceholder(id,target);void hydrateLazyWorkspaceView(id,target,options);return true}lastWorkspaceView=id;document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));target.classList.add("active");if(id==="propertyintelligence")scheduleResidentPropertyVisibility(target);document.querySelectorAll(".nav button").forEach(b=>{let active=b.dataset.view===id;b.classList.toggle("active",active);if(active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});const nb=document.querySelector(`[data-view="${id}"]`),meta=(typeof COMMAND_META!=="undefined"?COMMAND_META[id]:null);document.getElementById("pageTitle").textContent=meta?.[0]||nb?.textContent?.trim()||"BW Compliance OS";updateMobileNav(id);let sr=document.getElementById("srStatus");if(sr)sr.textContent="Opened "+document.getElementById("pageTitle").textContent;window.scrollTo({top:0,behavior:prefersReducedMotion()?"auto":"smooth"});if(options?.skipDataRefresh)setTimeout(animateViewItems,20);if(!options?.skipDataRefresh&&!options?.roleRedirect)scheduleWorkspaceNavigationRender(id,target,workspaceNavigationEpoch);globalThis.dispatchEvent?.(new CustomEvent("thebe:workspace-view-change",{detail:{id}}));if(!STANDALONE_PREVIEW&&!options?.skipDataRefresh&&!options?.roleRedirect){if(id==="billing")queueMicrotask(()=>void loadBilling());if(id==="audit")queueMicrotask(()=>void hydrateWorkspaceAudit())}return true}
 let wizardStep=0;
 let firstValueTopTarget="workhub";
 function scheduleOwnerOnboarding(){

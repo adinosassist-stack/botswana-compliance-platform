@@ -305,6 +305,26 @@
     const style=document.createElement("style");
     style.textContent="#"+ID+"[hidden]{display:none!important}#"+ID+"{width:100%;text-align:left;cursor:pointer;min-height:44px} @media(max-width:620px){#"+ID+"{display:flex!important;align-items:center;gap:10px;white-space:normal;min-height:48px!important}#"+ID+" .nav-primary-icon{flex:0 0 28px}}";
     document.head.append(style);
+    let quotationHost=null,quotationHostModule=null,hostEpoch=0;
+    function revokeEditor(){hostEpoch++;quotationHost?.destroy();quotationHost=null;quotationHostModule=null;document.getElementById("quotations")?.replaceChildren()}
+    async function openEditor(){
+      const root=document.getElementById("quotations");if(!root||!granted||!ready())return;
+      const epoch=hostEpoch;
+      try{
+        if(!quotationHost){
+          quotationHostModule??=import("/js/quotation-workspace-host.mjs");
+          const {createQuotationWorkspaceHost}=await quotationHostModule;
+          if(epoch!==hostEpoch||!granted||!ready())return;
+          quotationHost??=createQuotationWorkspaceHost({root,
+            getScope:()=>granted&&ready()&&currentUser?.role==="owner"?JSON.stringify([currentUser.tenantId,currentUser.id]):"",
+            fetchCapability:()=>global.BW.api.createClient({retries:0}).request(ROUTE,{method:"GET"})});
+        }
+        await quotationHost.open();
+      }catch{if(epoch===hostEpoch){quotationHostModule=null;root.textContent="Unable to open quotations. Select Quotations & invoices to retry."}}
+    }
+    global.addEventListener("thebe:quotation-access-revoked",revokeEditor);
+    global.addEventListener("thebe:quotation-access-rechecked",()=>{if(document.getElementById("quotations")?.classList.contains("active"))void openEditor()});
+    global.addEventListener("thebe:workspace-view-change",event=>{if(event.detail?.id==="quotations")void openEditor()});
     let revision=0,scheduled=false,granted=false,deepLinkOpened=false;
     const ready=()=>global.__THEBE_WORKSPACE_READY__===true&&
       roleLabel.textContent.trim().toLowerCase()==="owner"&&

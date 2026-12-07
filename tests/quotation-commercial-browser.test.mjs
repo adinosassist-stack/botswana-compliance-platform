@@ -21,13 +21,13 @@ try{window.editor=await mountQuotationCommercialWorkspace(document.querySelector
 </script></html>`;
 const workspaceHtml=`<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
 body{margin:0;font:14px system-ui;color:#24272a}.shell{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}#workspaceSidebar{background:#272b30;color:#fff;padding:16px;box-sizing:border-box}#nav button{display:block;width:100%;min-height:44px;background:transparent;border:0;color:inherit;text-align:left}.view{display:none}.view.active{display:block}#mainContent{min-width:0;padding:16px}.top{padding:8px}.fixture-menu{display:none}@media(max-width:780px){.shell{display:block}#workspaceSidebar{display:none}.fixture-menu{display:block}}.fixture-menu:focus+aside{display:block}
-</style><div id="appShell" class="shell"><aside id="workspaceSidebar" aria-label="Workspace navigation"><strong>Thebe Desk</strong><nav id="nav"><button data-view="dashboard">Home</button><button data-view="moneyhub">Money</button></nav><span id="roleLabel">Owner</span></aside><main id="mainContent"><div class="top"><h2 id="pageTitle">Home</h2></div><section id="dashboard" class="view active">Home workspace</section><section id="moneyhub" class="view">Money workspace</section><section id="quotations" class="view"><div id="quotationWorkspace"></div></section></main></div><script type="module">
-import {createQuotationWorkspaceHost} from '/js/quotation-workspace-host.mjs';
+</style><div id="appShell" class="shell"><aside id="workspaceSidebar" aria-label="Workspace navigation"><strong>Thebe Desk</strong><nav id="nav"><button data-view="dashboard">Home</button><button data-view="moneyhub">Money</button></nav><span id="roleLabel">Owner</span></aside><main id="mainContent"><div class="top"><h2 id="pageTitle">Home</h2></div><section id="dashboard" class="view active">Home workspace</section><section id="moneyhub" class="view">Money workspace</section><section id="quotations" class="view"></section></main></div><script type="module">
+
 window.BW={api:{createClient:()=>({request:async path=>{const response=await fetch(path);if(!response.ok)throw Error('denied');return {message:await response.text()}}})}};
 window.__THEBE_WORKSPACE_READY__=true;
-window.fixtureHost=createQuotationWorkspaceHost({root:document.getElementById('quotationWorkspace'),getScope:()=>document.getElementById('roleLabel').textContent==='Owner'?'a/owner':'',fetchCapability:()=>BW.api.createClient().request('/app/quotations/customer-ready/')});
-window.showView=id=>{document.querySelectorAll('.view').forEach(view=>view.classList.toggle('active',view.id===id));document.querySelectorAll('#nav button').forEach(button=>button.classList.toggle('active',button.dataset.view===id));document.getElementById('pageTitle').textContent=id==='quotations'?'Quotations & invoices':id;if(id==='quotations')void fixtureHost.open()};
-window.addEventListener('thebe:quotation-access-revoked',()=>fixtureHost.revoke());
+window.currentUser={id:'owner',tenantId:'a',role:'owner'};
+window.showView=id=>{document.querySelectorAll('.view').forEach(view=>view.classList.toggle('active',view.id===id));document.querySelectorAll('#nav button').forEach(button=>button.classList.toggle('active',button.dataset.view===id));document.getElementById('pageTitle').textContent=id==='quotations'?'Quotations & invoices':id;window.dispatchEvent(new CustomEvent('thebe:workspace-view-change',{detail:{id}}))};
+
 document.getElementById('nav').addEventListener('click',event=>{const button=event.target.closest('button[data-view]');if(button)showView(button.dataset.view)});
 const script=document.createElement('script');script.src='/workspace-navigation.js';script.onload=()=>window.ready=true;document.body.append(script);
 </script></html>`;
@@ -329,7 +329,7 @@ test('quotation navigation retains the workspace sidebar and draft, adapts to co
   await page.locator('#nav button[data-view=dashboard]').click();await nav.click();
   assert.equal(await field(page,'Customer name').inputValue(),'Retained workspace draft');
   for(const width of [1440,1280,1024,768,430,375,320]){
-   await page.setViewportSize({width,height:1000});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'workspace overflow at '+width+' '+JSON.stringify(await page.evaluate(()=>Array.from(document.querySelectorAll('#quotationWorkspace *')).map(n=>({tag:n.tagName,cls:n.className,x:n.getBoundingClientRect().x,right:n.getBoundingClientRect().right})).filter(n=>n.right>innerWidth+1).slice(0,8))));
+   await page.setViewportSize({width,height:1000});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'workspace overflow at '+width+' '+JSON.stringify(await page.evaluate(()=>Array.from(document.querySelectorAll('#quotations *')).map(n=>({tag:n.tagName,cls:n.className,x:n.getBoundingClientRect().x,right:n.getBoundingClientRect().right})).filter(n=>n.right>innerWidth+1).slice(0,8))));
   }
   await page.setViewportSize({width:1440,height:1000});
   await field(page,'Document type').selectOption('quote');await field(page,'Search quotations and invoices').fill('Workspace QA');
@@ -345,12 +345,12 @@ test('quotation navigation retains the workspace sidebar and draft, adapts to co
   await page.emulateMedia({media:'print'});assert.equal(await page.locator('#workspaceSidebar').isVisible(),false);await page.emulateMedia({media:'screen'});
   assert.equal(await page.locator('#workspaceSidebar').isVisible(),true);
   await page.evaluate(()=>document.getElementById('appShell').style.display='none');
-  await page.waitForFunction(()=>document.getElementById('quotationWorkspace').children.length===0);
+  await page.waitForFunction(()=>document.getElementById('quotations').children.length===0);
   await page.evaluate(()=>document.getElementById('appShell').style.display='');
   await page.waitForFunction(()=>!document.getElementById('workspaceCustomerQuotationNav').disabled);
   await nav.click();await page.getByRole('status').filter({hasText:'Ready. Enter customer details'}).waitFor();
   await page.evaluate(()=>document.getElementById('roleLabel').textContent='Manager');
-  await page.waitForFunction(()=>document.getElementById('quotationWorkspace').children.length===0);
+  await page.waitForFunction(()=>document.getElementById('quotations').children.length===0);
   assert.equal(await nav.isVisible(),false);
  }finally{await context.close()}
 });
