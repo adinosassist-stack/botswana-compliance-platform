@@ -24,6 +24,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts
       - name: Check runtime syntax
         run: node --check cloudflare/src/pop-schema-readiness.js && node --check cloudflare/src/agentic-entry.js
       - name: Test live-catalog fail-closed semantics without provider credentials
