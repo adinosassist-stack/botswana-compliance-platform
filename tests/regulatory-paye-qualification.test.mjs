@@ -53,11 +53,21 @@ test("audit failure rolls back confirmation and chain state",async()=>{
   }finally{db.close();}
 });
 const rule={id:"rule",rule_key:"bw.burs.paye.remittance.deadline",status:"published",effective_from:"2026-07-01",action_json:JSON.stringify({operationalization:"monthly_end_plus_days",dueDaysAfterPeriodEnd:14,obligation:{key:"paye-monthly-remittance"}})};
-const record=payment_month=>({payment_month,confirmed_by:"u",confirmed_at:"2026-12-01T00:00:00Z"});
-test("planner creates only completed confirmed months with verified calendar coverage",()=>{
+const record=payment_month=>({payment_month,confirmed_by:"u",confirmed_at:payment_month+"-28T00:00:00Z"});
+test("planner creates only completed confirmed months with statutory 2026-2027 calendar coverage",()=>{
   const plan=planConfirmedPayeOccurrences(rule,["2026-07","2026-10","2026-10","2026-11","2026-12"].map(record),{currentMonth:"2027-01"});
-  assert.deepEqual(plan.occurrences.map(x=>[x.periodKey,x.dueAt]),[["2026-10","2026-11-16"],["2026-11","2026-12-14"]]);
-  assert.equal(plan.review.length,2);
+  assert.deepEqual(plan.occurrences.map(x=>[x.periodKey,x.dueAt]),[
+    ["2026-10","2026-11-16"],["2026-11","2026-12-14"],["2026-12","2027-01-14"]
+  ]);
+  assert.deepEqual(plan.occurrences.map(x=>x.basis.calendarCoverageYear),[2026,2026,2027]);
+  assert.equal(plan.review.length,1);
+  const nextYear=planConfirmedPayeOccurrences(rule,["2027-10","2027-11"].map(record),{currentMonth:"2027-12"});
+  assert.deepEqual(nextYear.occurrences.map(x=>[x.periodKey,x.dueAt]),[["2027-10","2027-11-15"],["2027-11","2027-12-14"]]);
+  assert.deepEqual(nextYear.occurrences.map(x=>x.basis.calendarCoverageYear),[2027,2027]);
+  assert.deepEqual(nextYear.review,[]);
+  const beyond=planConfirmedPayeOccurrences(rule,[record("2027-12")],{currentMonth:"2028-01"});
+  assert.equal(beyond.occurrences.length,0);
+  assert.equal(beyond.review[0].reason,"verified_calendar_coverage_required");
   assert.equal(planConfirmedPayeOccurrences({...rule,status:"draft"},[record("2026-10")],{currentMonth:"2027-01"}).occurrences.length,0);
 });
 test("production scheduler cannot access database even when staging flags are enabled",async()=>{

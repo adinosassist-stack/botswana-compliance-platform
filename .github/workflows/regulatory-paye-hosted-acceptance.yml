@@ -38,7 +38,7 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: node --test tests/regulatory-paye-worker-http.test.mjs tests/regulatory-paye-qualification.test.mjs
+      - run: node --test tests/regulatory-paye-worker-http.test.mjs tests/regulatory-paye-qualification.test.mjs tests/paye-hosted-tail.test.mjs
       - name: Build both private Workers without deploying
         env:
           WRANGLER_SEND_METRICS: 'false'
