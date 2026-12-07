@@ -3479,17 +3479,6 @@ function scheduleResidentPropertyVisibility(target){
   setTimeout(()=>enforceResidentPropertyVisibility(target),180);
   setTimeout(()=>enforceResidentPropertyVisibility(target),700);
 }
-let workspacePendingRenderToken=0;
-function scheduleWorkspaceNavigationRender(id,target,epoch){
-  const token=++workspacePendingRenderToken;
-  const render=()=>{
-    if(token!==workspacePendingRenderToken||epoch!==workspaceViewNavigationEpoch||!target.classList.contains("active"))return;
-    renderAll();if(id==="propertyintelligence")scheduleResidentPropertyVisibility(target);
-  };
-  if(typeof requestAnimationFrame==="function"&&document.visibilityState!=="hidden")
-    requestAnimationFrame(()=>setTimeout(render,0));
-  else setTimeout(render,0);
-}
 let quotationWorkspaceHost=null,quotationHostLoading=null,quotationHostEpoch=0;
 function disposeQuotationWorkspace(){quotationHostEpoch++;quotationWorkspaceHost?.destroy();quotationWorkspaceHost=null;quotationHostLoading=null;document.getElementById("quotationWorkspace")?.replaceChildren()}
 async function openQuotationWorkspace(){
@@ -3510,6 +3499,17 @@ async function openQuotationWorkspace(){
 }
 window.addEventListener("thebe:quotation-access-revoked",disposeQuotationWorkspace);
 window.addEventListener("thebe:quotation-access-rechecked",()=>{if(document.getElementById("quotations")?.classList.contains("active"))void openQuotationWorkspace()});
+let workspacePendingRenderToken=0;
+function scheduleWorkspaceNavigationRender(id,target,epoch){
+  const token=++workspacePendingRenderToken;
+  const render=()=>{
+    if(token!==workspacePendingRenderToken||epoch!==workspaceViewNavigationEpoch||!target.classList.contains("active"))return;
+    renderAll();if(id==="propertyintelligence")scheduleResidentPropertyVisibility(target);
+  };
+  if(typeof requestAnimationFrame==="function"&&document.visibilityState!=="hidden")
+    requestAnimationFrame(()=>setTimeout(render,0));
+  else setTimeout(render,0);
+}
 let lastWorkspaceView="dashboard";
 function showView(id,options={}){if(!roleCanView(id)){console.warn("Role denied view",id,currentWorkspaceRole());if(!options?.silent){let sr=document.getElementById("srStatus");if(sr)sr.textContent="This area is not available for your role."}return false}const target=document.getElementById(id);if(!target){console.warn("Unknown view",id);return false}const workspaceNavigationEpoch=options?.preserveNavigationEpoch===true?workspaceViewNavigationEpoch:++workspaceViewNavigationEpoch;if(target.dataset.lazyView==="1"&&options?.lazyHydrated!==true){target.dataset.lazyNavigationEpoch=String(workspaceNavigationEpoch);activateLazyWorkspacePlaceholder(id,target);void hydrateLazyWorkspaceView(id,target,options);return true}lastWorkspaceView=id;document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));target.classList.add("active");if(id==="quotations")void openQuotationWorkspace();if(id==="propertyintelligence")scheduleResidentPropertyVisibility(target);document.querySelectorAll(".nav button").forEach(b=>{let active=b.dataset.view===id;b.classList.toggle("active",active);if(active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});const nb=document.querySelector(`[data-view="${id}"]`),meta=(typeof COMMAND_META!=="undefined"?COMMAND_META[id]:null);document.getElementById("pageTitle").textContent=meta?.[0]||nb?.textContent?.trim()||"BW Compliance OS";updateMobileNav(id);let sr=document.getElementById("srStatus");if(sr)sr.textContent="Opened "+document.getElementById("pageTitle").textContent;window.scrollTo({top:0,behavior:prefersReducedMotion()?"auto":"smooth"});if(options?.skipDataRefresh)setTimeout(animateViewItems,20);if(!options?.skipDataRefresh&&!options?.roleRedirect)scheduleWorkspaceNavigationRender(id,target,workspaceNavigationEpoch);globalThis.dispatchEvent?.(new CustomEvent("thebe:workspace-view-change",{detail:{id}}));if(!STANDALONE_PREVIEW&&!options?.skipDataRefresh&&!options?.roleRedirect){if(id==="billing")queueMicrotask(()=>void loadBilling());if(id==="audit")queueMicrotask(()=>void hydrateWorkspaceAudit())}return true}
 let wizardStep=0;
