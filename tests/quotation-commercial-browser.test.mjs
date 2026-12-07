@@ -340,6 +340,7 @@ test('quotation navigation retains the workspace sidebar and draft, adapts to co
   await page.getByRole('button',{name:'Open saved',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
   await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Send',exact:true}).count(),1);
+  assert.ok((await page.locator('.qcp-mode').boundingBox()).y<500,'core editor should appear within the first desktop viewport');
   await page.getByRole('button',{name:'Terms',exact:true}).click();
   const terms=page.locator('.qcp-terms-section textarea');
   assert.ok((await terms.boundingBox()).width>500,'terms uses the available desktop editor width');
@@ -355,7 +356,6 @@ test('quotation navigation retains the workspace sidebar and draft, adapts to co
   assert.equal(await page.getByRole('button',{name:'Terms',exact:true}).getAttribute('aria-pressed'),'true');
   assert.equal(await page.getByRole('button',{name:'Send',exact:true}).count(),1);
 
-  assert.ok((await page.locator('.qcp-mode').boundingBox()).y<500,'core editor should appear within the first desktop viewport');
   if(process.env.QUOTATION_WORKSPACE_SCREENSHOT)await page.screenshot({path:process.env.QUOTATION_WORKSPACE_SCREENSHOT,fullPage:true});
   await page.getByRole('button',{name:'Preview',exact:true}).click();
   const pdf=await pdfLib.PDFDocument.load(await page.pdf({format:'A4',preferCSSPageSize:true,printBackground:true}));assert.equal(pdf.getPageCount(),2);
