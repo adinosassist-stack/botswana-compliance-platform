@@ -16,7 +16,7 @@ const holidays2027 = new Set([
 ]);
 
 export function botswanaStatutoryCalendarDay(day) {
-  if (typeof day !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(day)) return null;
+  if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
   const date = new Date(day + "T00:00:00Z");
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== day) return null;
   const holidays = day.startsWith("2026-") ? holidays2026 : day.startsWith("2027-") ? holidays2027 : null;
