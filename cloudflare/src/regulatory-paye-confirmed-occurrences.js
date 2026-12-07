@@ -29,7 +29,8 @@ export function planConfirmedPayeOccurrences(rule, confirmations, {currentMonth}
     occurrences.push({periodKey:month,periodStart:start,periodEnd,dueAt:preview.dueDate,basis:{
       formula:"confirmed_payment_month_end_plus_14_next_business_day",
       paymentMonth:month,baseDueDate:preview.baseDueDate,calendarSource:"https://gov.bw/public-holidays",
-      calendarCoverageYear:2026,confirmedAt:record.confirmed_at
+      calendarSourceAct:"Public Holidays Act, Cap. 03:07, Schedule",
+      calendarCoverageYear:Number(preview.dueDate.slice(0,4)),confirmedAt:record.confirmed_at
     }});
   }
   if(!occurrences.length&&!review.length)review.push({reason:"confirmed_payment_month_required"});
