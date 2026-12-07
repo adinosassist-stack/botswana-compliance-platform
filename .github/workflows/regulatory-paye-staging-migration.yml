@@ -1,0 +1,93 @@
+name: PAYE Protected Staging Migration 072
+run-name: PAYE staging migration ${{ inputs.expected_sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact current main SHA containing the reviewed PAYE migration
+        required: true
+        type: string
+      confirmation:
+        description: Apply additive migration 072 to verified regulatory staging only
+        required: true
+        type: choice
+        default: DO_NOT_RUN
+        options:
+          - DO_NOT_RUN
+          - APPLY_PAYE_072_STAGING_ONLY
+
+permissions:
+  contents: read
+
+concurrency:
+  group: thebe-regulatory-staging-readonly
+  cancel-in-progress: false
+
+jobs:
+  paye-migration:
+    name: Apply reviewed PAYE migration to verified staging
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' &&
+      inputs.confirmation == 'APPLY_PAYE_072_STAGING_ONLY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: regulatory-staging
+    env:
+      EXPECTED_SHA: ${{ inputs.expected_sha }}
+      REGULATORY_STAGING_D1_ID: ${{ vars.REGULATORY_STAGING_D1_ID }}
+      REGULATORY_STAGING_D1_NAME: ${{ vars.REGULATORY_STAGING_D1_NAME }}
+      PRODUCTION_D1_DATABASE_ID: ${{ vars.PRODUCTION_D1_DATABASE_ID }}
+      WRANGLER_SEND_METRICS: 'false'
+
+    steps:
+      - name: Checkout immutable revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up pinned Node toolchain
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Qualify PAYE confirmation and scheduler locally
+        run: node --test tests/regulatory-paye-qualification.test.mjs tests/regulatory-paye-confirmation-contract.test.mjs tests/regulatory-staging-readonly-attestor.test.mjs tests/prepare-paye-staging-migration.test.mjs
+
+      - name: Install lockfile-pinned Wrangler without package lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Verify exact current main authority immediately before PAYE migration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ ]] || { echo 'Expected SHA malformed.' >&2; exit 1; }
+          [[ "$EXPECTED_SHA" == "$GITHUB_SHA" ]] || { echo 'Dispatched SHA changed.' >&2; exit 1; }
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]] || { echo 'Checkout differs from approved revision.' >&2; exit 1; }
+          live_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          [[ "$live_sha" == "$EXPECTED_SHA" ]] || { echo 'Requested revision is no longer current main.' >&2; exit 1; }
+          [[ -z "$(git status --porcelain --untracked-files=all)" ]] || { echo 'Checkout changed.' >&2; exit 1; }
+
+      - name: Verify target and apply additive migration only
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.REGULATORY_STAGING_CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.REGULATORY_STAGING_PAYE_MIGRATION_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "$CLOUDFLARE_API_TOKEN" ]]
+          umask 077
+          config="$RUNNER_TEMP/paye-staging-migration.json"
+          trap 'rm -f "$config" "$RUNNER_TEMP/paye-migration-provider.log"' EXIT
+          node scripts/prepare-paye-staging-migration.mjs "$config"
+          if ! ./node_modules/.bin/wrangler d1 execute STAGING_DB --config "$config" --remote --file "$GITHUB_WORKSPACE/cloudflare/migrations/072_paye_payment_month_confirmations.sql" --yes > "$RUNNER_TEMP/paye-migration-provider.log" 2>&1; then
+            echo 'PAYE staging migration failed; inspect before retry. Provider output withheld.' >&2
+            exit 1
+          fi
+          echo 'Migration 072 executed against verified regulatory staging only. Hosted workflow acceptance remains separate.' >> "$GITHUB_STEP_SUMMARY"
