@@ -2958,7 +2958,7 @@ body.thebe-ai-dock-open .property-valuation-service-card .formgrid{grid-template
 
 
   
-  <section id="moneyhub" class="view simplified-hub money-hub" data-hub-name="Money">
+<section id="moneyhub" class="view simplified-hub money-hub" data-hub-name="Money">
     <div class="hub-hero"><div><div class="section-eyebrow">Money</div><h2>See the money picture first, then investigate what changed.</h2><p class="muted">Cash position, customer balances and reconciliation live here. Thebe uses the canonical Finance Core so Money stays focused on operational finance and confirmed accounting truth.</p></div><button class="btn" type="button" data-bw-onclick="openThebeFromHome('Explain our cash position, overdue receivables and any reconciliation issues.')">Ask Thebe about money</button></div>
     <div class="outcome-status-strip" aria-label="Money status"><span class="outcome-status-chip"><b id="moneyCashPosition">—</b> cash position</span><span class="outcome-status-chip"><b id="moneyReceivables">—</b> money owed</span><span class="outcome-status-chip"><b id="moneyReconIssues">—</b> reconciliation issues</span></div>
     <div class="outcome-grid outcome-grid-2">
@@ -6278,7 +6278,7 @@ function logEvent(type,data={}){
  /* UI activity is not authoritative audit history. */
 }
 const WORKSPACE_ROLES=new Set(["owner","manager","reviewer","auditor"]);
-const MANAGER_BLOCKED=new Set(["security","payments","entitlements","billing","integrations","profile","taxprofile","datadeletion","accountdata"]);
+const MANAGER_BLOCKED=new Set(["security","payments","entitlements","billing","integrations","profile","taxprofile","datadeletion","accountdata","quotations"]);
 const REVIEW_ALLOWED=new Set(["workhub","obligations","calendar","statutorycalendar","changes","evidencehub","vault","evidenceintegrity","documents","expert","audit","auditintegrity","inspectionreadiness","assurancefreshness","controllineage","regulatoryintel","regulatoryobligations","compliancepassport","accounthub","accountsocial","accountsecurity"]);
 const AUDIT_ALLOWED=new Set(["workhub","obligations","calendar","statutorycalendar","evidencehub","vault","evidenceintegrity","documents","audit","auditintegrity","inspectionreadiness","assurancefreshness","controllineage","compliancepassport","accounthub","accountsocial","accountsecurity"]);
 function currentWorkspaceRole(){return currentUser?.role||""}

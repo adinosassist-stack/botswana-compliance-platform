@@ -76,7 +76,8 @@ check('settings renderer uses account sessions API',html.includes('apiJson("/api
 check('settings renderer uses account social API',html.includes('apiJson("/api/account/social")'));
 check('billing fetched only if role allows billing',html.includes('if(roleCanView("billing")){'));
 check('billing API owner only server side',worker.includes('if(url.pathname==="/api/billing/status"&&req.method==="GET"){if(!roleAllowed(a,"owner"))'));
-check('manager remains blocked from billing integrations profile and data',html.includes('const MANAGER_BLOCKED=new Set(["security","payments","entitlements","billing","integrations","profile","taxprofile","datadeletion","accountdata"]'));
+const managerBlocked=new Set(JSON.parse(html.match(/const MANAGER_BLOCKED=new Set\((\[[^\n]+?\])\)/)?.[1]||"[]"));
+check('manager remains blocked from quotations, billing, integrations, profile and data',["quotations","security","payments","entitlements","billing","integrations","profile","taxprofile","datadeletion","accountdata"].every(id=>managerBlocked.has(id)));
 
 check('all new renderers registered in renderAll',html.includes('run("workhub",renderWorkHub)')&&html.includes('run("tenderhub",renderTenderHub)')&&html.includes('run("automationhub",renderAutomationHub)')&&html.includes('run("accounthub",renderSettingsHub)'));
 check('mobile outcome cards one column',html.includes('@media(max-width:900px){.outcome-grid,.outcome-grid.outcome-grid-2{grid-template-columns:1fr}}'));

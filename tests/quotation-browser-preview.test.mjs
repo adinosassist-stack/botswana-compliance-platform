@@ -98,3 +98,17 @@ test("customer-ready route is owner-only, with explicit print capability and no 
   assert.equal(foreign.status,404);
   assert.equal((await quotationBrowserPreview(ready,{},()=>assert.fail("no session expected"))).status,404);
 });
+
+test('authorized production document links reopen inside the workspace while capability fetches stay readable',async()=>{
+ const env={...config,QUOTATION_COMMERCIAL_ENABLED:'true'};
+ const navigation=request('/app/quotations/customer-ready/');navigation.headers.set('sec-fetch-dest','document');
+ const resolve=async()=>Response.json({user:owner});
+ const response=await quotationBrowserPreview(navigation,env,resolve,{workspaceNavigation:true});
+ assert.equal(response.status,303);assert.equal(response.headers.get('location'),'/app/?view=quotations');assert.equal(response.headers.get('cache-control'),'no-store');
+ const discovery=request('/app/quotations/customer-ready/');
+ const capability=await quotationBrowserPreview(discovery,env,resolve,{workspaceNavigation:true});
+ assert.equal(capability.status,200);assert.match(await capability.text(),/mountQuotationCommercialWorkspace/);
+ assert.equal((await quotationBrowserPreview(navigation,env,resolve)).status,200,'private staging keeps its standalone harness');
+ const denied=await quotationBrowserPreview(navigation,env,async()=>Response.json({user:{...owner,tenantId:'foreign'}}),{workspaceNavigation:true});
+ assert.equal(denied.status,404);assert.equal(denied.headers.get('location'),null);
+});
