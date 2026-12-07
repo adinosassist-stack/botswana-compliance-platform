@@ -344,6 +344,11 @@ test('quotation navigation retains the workspace sidebar and draft, adapts to co
   const pdf=await pdfLib.PDFDocument.load(await page.pdf({format:'A4',preferCSSPageSize:true,printBackground:true}));assert.equal(pdf.getPageCount(),2);
   await page.emulateMedia({media:'print'});assert.equal(await page.locator('#workspaceSidebar').isVisible(),false);await page.emulateMedia({media:'screen'});
   assert.equal(await page.locator('#workspaceSidebar').isVisible(),true);
+  await page.evaluate(()=>document.getElementById('appShell').style.display='none');
+  await page.waitForFunction(()=>document.getElementById('quotationWorkspace').children.length===0);
+  await page.evaluate(()=>document.getElementById('appShell').style.display='');
+  await page.waitForFunction(()=>!document.getElementById('workspaceCustomerQuotationNav').disabled);
+  await nav.click();await page.getByRole('status').filter({hasText:'Ready. Enter customer details'}).waitFor();
   await page.evaluate(()=>document.getElementById('roleLabel').textContent='Manager');
   await page.waitForFunction(()=>document.getElementById('quotationWorkspace').children.length===0);
   assert.equal(await nav.isVisible(),false);
