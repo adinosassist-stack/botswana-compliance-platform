@@ -1,0 +1,19 @@
+name = "bw-regulatory-paye-private-staging-caller"
+main = "src/regulatory-paye-private-staging-caller.js"
+account_id = "ddd23cab31928a4bb3d4998df9b26d1d"
+compatibility_date = "2026-09-03"
+workers_dev = false
+preview_urls = false
+keep_vars = false
+
+[vars]
+APP_ENV = "staging"
+
+[[services]]
+binding = "TARGET"
+service = "bw-regulatory-paye-private-staging"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "bw-compliance-os-regulatory-staging"
+database_id = "20c0d37e-552e-438f-a56d-3f12c27d38e2"

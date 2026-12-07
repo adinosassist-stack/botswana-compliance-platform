@@ -1,0 +1,76 @@
+name: PAYE Protected Hosted Acceptance
+on:
+  pull_request:
+    paths:
+      - '**/*paye*'
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Exact current reviewed main SHA
+        required: true
+        type: string
+      confirmation:
+        description: Deploy temporary private Workers and exercise synthetic PAYE fixtures only
+        required: true
+        type: choice
+        default: DO_NOT_RUN
+        options:
+          - DO_NOT_RUN
+          - RUN_PAYE_HOSTED_STAGING_ONLY
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('paye-hosted-qualification-{0}', github.event.pull_request.number) || 'thebe-regulatory-staging-readonly' }}
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test tests/regulatory-paye-worker-http.test.mjs tests/regulatory-paye-qualification.test.mjs
+      - name: Build both private Workers without deploying
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -euo pipefail
+          for suffix in '' '-caller'; do
+            npx --no-install wrangler deploy --dry-run --config "cloudflare/wrangler.regulatory-paye-private-staging${suffix}.toml" --outdir "$RUNNER_TEMP/paye${suffix}"
+          done
+
+  hosted:
+    needs: qualify
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirmation == 'RUN_PAYE_HOSTED_STAGING_ONLY'
+    environment: regulatory-staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Deploy privately, verify hosted PAYE, and remove temporary resources
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+          GH_TOKEN: ${{ github.token }}
+          REGULATORY_STAGING_D1_ID: ${{ vars.REGULATORY_STAGING_D1_ID }}
+          REGULATORY_STAGING_D1_NAME: ${{ vars.REGULATORY_STAGING_D1_NAME }}
+          PRODUCTION_D1_DATABASE_ID: ${{ vars.PRODUCTION_D1_DATABASE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.REGULATORY_STAGING_PAYE_HOSTED_TOKEN }}
+          WRANGLER_SEND_METRICS: 'false'
+        run: node scripts/run-paye-hosted-acceptance.mjs
