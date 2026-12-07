@@ -64,11 +64,19 @@ function deploy(config, credentials, minute) {
 async function openTail(url) {
   const endpoint = new URL(url);
   check(endpoint.protocol === "wss:" && !endpoint.username && !endpoint.password, "invalid_tail_url");
-  const socket = new WebSocket(endpoint);
+  const socket = new WebSocket(endpoint, "trace-v1");
   try {
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("tail_open_timeout")), 15000);
-      socket.addEventListener("open", () => {clearTimeout(timer); resolve();}, {once: true});
+      socket.addEventListener("open", () => {
+        clearTimeout(timer);
+        try {
+          socket.send(JSON.stringify({debug: false}));
+          resolve();
+        } catch {
+          reject(new Error("tail_initialization_failed"));
+        }
+      }, {once: true});
       socket.addEventListener("error", () => {clearTimeout(timer); reject(new Error("tail_open_failed"));}, {once: true});
     });
     return socket;
