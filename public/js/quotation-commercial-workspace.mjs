@@ -3,7 +3,7 @@ import {quotationCustomSample,quotationDraftAmounts,quotationCustomMoneyCents} f
 import {prepareDocumentPdf,sharePreparedDocumentPdf} from './essentials-document-share.mjs';
 const node=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n};
 /** Mounted only after the server-authorized customer editor capability. */
-export async function mountQuotationCommercialWorkspace(root,{capability,fetchImpl=globalThis.fetch,issuerName}={}){
+export async function mountQuotationCommercialWorkspace(root,{capability,fetchImpl=globalThis.fetch,issuerName,openFinanceCustomers}={}){
  if(capability?.enabled!==true||capability?.authenticated!==true||capability?.canEditQuotations!==true)throw Error('quotation_workspace_disabled');
  let disposed=false,busy=true,editor,current=null,bankingRevision=0,csrf='',prepared=null,pdfUrl=null;
  root.classList.add('quotation-workspace');
@@ -40,8 +40,9 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  .qcommercial label{display:grid;gap:4px;min-width:0}
  .qc-bank{display:grid;gap:8px;max-width:700px}
  .qc-status{overflow-wrap:anywhere;margin:0;color:#50575d}
- .qc-layout{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;max-width:1440px;margin:auto;gap:12px;padding:0 12px 20px}
- .qc-layout .qcp-commercial-editor{margin:0}
+ .qc-layout{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;max-width:1280px;margin:auto;gap:12px;padding:0 12px 20px}
+ .qc-layout .qcp-commercial-editor{margin:0;width:100%}
+ .qc-layout .qcp-commercial-editor > :is(.qcp-mode,.qcp-sidebar,.qcp-stage){grid-column:1/-1}
  .qc-summary{box-sizing:border-box;margin:0;width:100%;height:auto;border:0;border-left:1px solid #e3e6e9;border-radius:0;background:#fff;padding:14px;min-width:0;position:static}
  .qc-summary h2{margin:0;font-size:17px}
  .qc-summary dl{margin:8px 0;display:grid;gap:6px}
@@ -53,6 +54,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  .qc-layout .qc-summary :is(input,textarea){width:100%}
  @container quotation (min-width:1100px){.qc-layout:not([data-mode=preview]){grid-template-columns:minmax(0,1fr) 245px}.qc-summary{position:sticky;top:12px}}
  .quotation-workspace-editor .qcp-sidebar{position:static;height:auto}
+ .qc-documents select[aria-label="Document type"]{flex:0 1 auto;width:auto}
  .qc-document-search{flex:1 1 220px;min-width:0}
  .qc-document-count{font-size:12px;color:#59616a;margin:0;flex-basis:100%}
  @media(max-width:780px){.qc-summary{border-left:0;border-top:1px solid #e3e6e9}.qc-mobile-total{bottom:calc(70px + env(safe-area-inset-bottom,0px))}}
@@ -95,7 +97,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const search=node('input');search.type='search';search.placeholder='Search number or customer';search.className='qc-document-search';search.setAttribute('aria-label','Search quotations and invoices');
  const documentCount=node('p');documentCount.className='qc-document-count';let savedDocuments=[];
  documents.insertBefore(documentType,selected);documents.insertBefore(search,selected);documents.append(documentCount);
- const editorHost=node('div'),layout=node('div'),summaryPanel=node('aside');
+ const editorHost=node('div'),layout=node('div'),summaryPanel=node('section');
  layout.className='qc-layout';summaryPanel.className='qcommercial qc-summary';
  const summaryTitle=node('h2','Quote summary'),amounts=node('dl');
  const totals={};
@@ -159,9 +161,14 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const customer=node('select');customer.setAttribute('aria-label','Invoice customer');const due=node('input');due.type='date';due.setAttribute('aria-label','Invoice due date');
  const customerLabel=node('label','Invoice customer'),dueLabel=node('label','Invoice due date'),conversionHelp=node('p');
  customerLabel.append(customer);dueLabel.append(due);invoice.append(customerLabel,dueLabel,conversionHelp);
+ const financeButton=typeof openFinanceCustomers==='function'?button(invoice,'Open Finance customers',()=>{
+  if(busy||disposed)return;
+  if(openFinanceCustomers()!==true)notice('Open Money and choose Add customer, then return here to reload customers.');
+ }):null;
+ if(financeButton)financeButton.hidden=true;
  let customersReady=false;
  async function loadCustomers(){
-  customersReady=false;customer.disabled=true;
+  customersReady=false;customer.disabled=true;if(financeButton)financeButton.hidden=true;
   const previous=customer.value;customer.replaceChildren();
   const placeholder=node('option','Choose a Finance customer');placeholder.value='';customer.append(placeholder);
   try{
@@ -171,6 +178,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
    const data=await response.json();if(!Array.isArray(data.items))throw Error('customer_list_unavailable');
    for(const x of data.items){if(x.status&&x.status!=='active')continue;const option=node('option',x.name);option.value=x.id;customer.append(option)}
    customersReady=customer.options.length>1;customer.disabled=!customersReady;
+   if(financeButton)financeButton.hidden=customersReady;
    if(Array.from(customer.options).some(option=>option.value===previous))customer.value=previous;
    conversionHelp.textContent=customersReady?'Choose the Finance customer for this quotation and enter an invoice due date.':'No active Finance customers. Add the quotation customer in Finance, then reload customers.';
   }catch{conversionHelp.textContent='Customer list unavailable. Retry loading customers before converting.'}

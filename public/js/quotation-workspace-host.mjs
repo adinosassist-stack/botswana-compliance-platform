@@ -1,5 +1,5 @@
 /** Keep the existing authorized editor inside the authenticated workspace. */
-export function createQuotationWorkspaceHost({root,getScope,fetchCapability,
+export function createQuotationWorkspaceHost({root,getScope,fetchCapability,openFinanceCustomers,
  loadEditor=()=>import('./quotation-commercial-workspace.mjs')}={}){
  if(!root||typeof getScope!=='function'||typeof fetchCapability!=='function')throw Error('quotation_host_configuration_required');
  let generation=0,scope='',editor=null,pending=null,closed=false;
@@ -27,7 +27,7 @@ export function createQuotationWorkspaceHost({root,getScope,fetchCapability,
     // Render off-screen until every async authorization/scope check is current.
     // No returned HTML or scripts are inserted or executed.
     const stage=doc.createElement('div');stage.className='quotation-workspace-editor';
-    handle=await mountQuotationCommercialWorkspace(stage,{capability:{enabled:true,authenticated:true,canEditQuotations:true,canCustomizeQuotationPreview:true,canPrepareCustomerQuotation:true}});
+    handle=await mountQuotationCommercialWorkspace(stage,{openFinanceCustomers:typeof openFinanceCustomers==="function"?()=>current()&&openFinanceCustomers():undefined,capability:{enabled:true,authenticated:true,canEditQuotations:true,canCustomizeQuotationPreview:true,canPrepareCustomerQuotation:true}});
     if(!current()){handle.destroy();return false}
     if(handle.ready===false){handle.destroy();handle=null;throw Error('quotation_editor_unavailable')}
     editor=handle;root.replaceChildren(stage);return true;
