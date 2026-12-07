@@ -1,3 +1,4 @@
+import { closeTail } from "./paye-hosted-tail.mjs";
 import {spawnSync} from "node:child_process";
 import {randomBytes} from "node:crypto";
 import {mkdtempSync, rmSync, writeFileSync} from "node:fs";
@@ -168,7 +169,7 @@ async function main() {
     const cleanup = async (label, action) => {
       try {await action();} catch {errors.push(label);}
     };
-    socket?.close();
+    await closeTail(socket);
     if (created.includes(caller)) await cleanup("schedule", async () => {
       if (await call("GET", root(caller) + "/schedules", undefined, true)) {
         await call("PUT", root(caller) + "/schedules", []);
@@ -185,10 +186,9 @@ async function main() {
     await cleanup("fixtures", assertEmptyFixtures);
     check(errors.length === 0, "cleanup_incomplete:" + errors.join(","));
   }
-  console.log("Hosted PAYE passed: authenticated persistence, duplicate retries, 2026-11-16 deadline, tenant isolation and cleanup.");
+  process.stdout.write("Hosted PAYE passed: authenticated persistence, duplicate retries, 2026-11-16 deadline, tenant isolation and cleanup.\\n", () => process.exit(0));
 }
 
 main().catch(error => {
-  console.error("Protected PAYE acceptance failed: " + (error instanceof Error ? error.message : "unknown"));
-  process.exitCode = 1;
+  process.stderr.write("Protected PAYE acceptance failed: " + (error instanceof Error ? error.message : "unknown") + "\\n", () => process.exit(1));
 });
