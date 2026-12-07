@@ -8,8 +8,9 @@ const viewShard=id=>{let hash=0;for(const ch of String(id||""))hash=(Math.imul(h
 const production=fs.readFileSync("cloudflare/src/production-entry.js","utf8");
 const fullUserProof=fs.readFileSync("scripts/production-synthetic-full-user-wrapper.mjs","utf8");
 const coreWorkspaceScripts=["dom-security.js","event-delegation.js","notifications.js","dialog-service.js","api-client.js","state-store.js","components.js"];
+const scriptPaths=Array.from(html.matchAll(/<script src="([^"]+)"><\/script>/g),match=>match[1].split("?")[0]);
 for(const script of coreWorkspaceScripts){
-  assert.ok(html.includes(`<script src="/js/${script}"></script>`),`workspace core asset must be root-relative for /app/: ${script}`);
+  assert.ok(scriptPaths.includes(`/js/${script}`),`workspace core asset must be root-relative for /app/: ${script}`);
 }
 assert.ok(!html.includes('src="js/')&&!html.includes("src=\'js/"),"workspace core scripts must not resolve under /app/js/");
 
