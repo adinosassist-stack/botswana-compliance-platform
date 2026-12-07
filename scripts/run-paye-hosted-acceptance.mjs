@@ -186,9 +186,9 @@ async function main() {
     await cleanup("fixtures", assertEmptyFixtures);
     check(errors.length === 0, "cleanup_incomplete:" + errors.join(","));
   }
-  process.stdout.write("Hosted PAYE passed: authenticated persistence, duplicate retries, 2026-11-16 deadline, tenant isolation and cleanup.\\n", () => process.exit(0));
+  process.stdout.write("Hosted PAYE passed: authenticated persistence, duplicate retries, 2026-11-16 deadline, tenant isolation and cleanup.\n", () => process.exit(0));
 }
 
 main().catch(error => {
-  process.stderr.write("Protected PAYE acceptance failed: " + (error instanceof Error ? error.message : "unknown") + "\\n", () => process.exit(1));
+  process.stderr.write("Protected PAYE acceptance failed: " + (error instanceof Error ? error.message : "unknown") + "\n", () => process.exit(1));
 });
