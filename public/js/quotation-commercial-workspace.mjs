@@ -40,7 +40,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  .qcommercial label{display:grid;gap:4px;min-width:0}
  .qc-bank{display:grid;gap:8px;max-width:700px}
  .qc-status{overflow-wrap:anywhere;margin:0;color:#50575d}
- .qc-layout{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;max-width:1280px;margin:auto;gap:12px;padding:0 0 20px}
+ .qc-layout{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;max-width:1280px;margin:auto;gap:12px;padding:0 12px 20px}
  .qc-layout .qcp-commercial-editor{margin:0;width:100%}
  .qc-layout .qcp-commercial-editor > :is(.qcp-mode,.qcp-sidebar,.qcp-stage){grid-column:1/-1}
  .qc-summary{box-sizing:border-box;margin:0;width:100%;height:auto;border:0;border-left:1px solid #e3e6e9;border-radius:0;background:#fff;padding:14px;min-width:0;position:static}
