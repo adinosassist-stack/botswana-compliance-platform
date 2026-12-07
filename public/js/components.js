@@ -322,7 +322,18 @@
           if(epoch!==hostEpoch||!granted||!ready())return;
           quotationHost??=createQuotationWorkspaceHost({root,
             getScope:()=>granted&&ready()&&currentUser?.role==="owner"?JSON.stringify([currentUser.tenantId,currentUser.id]):"",
-            fetchCapability:()=>global.BW.api.createClient({retries:0}).request(ROUTE,{method:"GET"})});
+            fetchCapability:()=>global.BW.api.createClient({retries:0}).request(ROUTE,{method:"GET"}),
+            openFinanceCustomers:()=>{
+              if(global.showView("moneyhub")!==true)return false;
+              const addCustomer=document.querySelector('#moneyInputsV310 [data-money-input-action="customer"]');
+              if(addCustomer&&!addCustomer.disabled){
+                const disclosure=addCustomer.closest("details");
+                if(disclosure)disclosure.open=true;
+                addCustomer.click();
+                (document.getElementById("money-input-name")??addCustomer).focus();
+              }
+              return true;
+            }});
         }
         await quotationHost.open();
       }catch{if(epoch===hostEpoch){quotationHostModule=null;root.textContent="Unable to open quotations. Select Quotations & invoices to retry."}}

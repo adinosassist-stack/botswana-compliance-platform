@@ -20,13 +20,14 @@ import {mountQuotationCommercialWorkspace} from '/js/quotation-commercial-worksp
 try{window.editor=await mountQuotationCommercialWorkspace(document.querySelector('#root'),{capability:{enabled:true,authenticated:true,canEditQuotations:true,canCustomizeQuotationPreview:true,canPrepareCustomerQuotation:true}});window.ready=true}catch(e){window.failed=e.message}
 </script></html>`;
 const workspaceHtml=`<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
-body{margin:0;font:14px system-ui;color:#24272a}.shell{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}#workspaceSidebar{background:#272b30;color:#fff;padding:16px;box-sizing:border-box}#nav button{display:block;width:100%;min-height:44px;background:transparent;border:0;color:inherit;text-align:left}.view{display:none}.view.active{display:block}#mainContent{min-width:0;padding:16px}.top{padding:8px}.fixture-menu{display:none}@media(max-width:780px){.shell{display:block}#workspaceSidebar{display:none}.fixture-menu{display:block}}.fixture-menu:focus+aside{display:block}
-</style><div id="appShell" class="shell"><aside id="workspaceSidebar" aria-label="Workspace navigation"><strong>Thebe Desk</strong><nav id="nav"><button data-view="dashboard">Home</button><button data-view="moneyhub">Money</button></nav><span id="roleLabel">Owner</span></aside><main id="mainContent"><div class="top"><h2 id="pageTitle">Home</h2></div><section id="dashboard" class="view active">Home workspace</section><section id="moneyhub" class="view">Money workspace</section></main></div><script type="module">
+body{margin:0;font:14px system-ui;color:#24272a}aside{background:#111827!important;color:#fff!important;width:240px;height:100vh;position:sticky}.shell{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}#workspaceSidebar{background:#272b30;color:#fff;padding:16px;box-sizing:border-box}#nav button{display:block;width:100%;min-height:44px;background:transparent;border:0;color:inherit;text-align:left}.view{display:none}.view.active{display:block}#mainContent{min-width:0;padding:16px}.top{padding:8px}.fixture-menu{display:none}@media(max-width:780px){.shell{display:block}#workspaceSidebar{display:none}.fixture-menu{display:block}}.fixture-menu:focus+aside{display:block}
+</style><div id="appShell" class="shell"><aside id="workspaceSidebar" aria-label="Workspace navigation"><strong>Thebe Desk</strong><nav id="nav"><button data-view="dashboard">Home</button><button data-view="moneyhub">Money</button></nav><span id="roleLabel">Owner</span></aside><main id="mainContent"><div class="top"><h2 id="pageTitle">Home</h2></div><section id="dashboard" class="view active">Home workspace</section><section id="moneyhub" class="view"><div id="moneyInputsV310"><details><button data-money-input-action="customer">Add customer</button><input id="money-input-name" hidden></details></div></section></main></div><script type="module">
 
 window.BW={api:{createClient:()=>({request:async path=>{const response=await fetch(path);if(!response.ok)throw Error('denied');return {message:await response.text()}}})}};
 window.__THEBE_WORKSPACE_READY__=true;
 window.currentUser={id:'owner',tenantId:'a',role:'owner'};
-window.showView=id=>{document.querySelectorAll('.view').forEach(view=>view.classList.toggle('active',view.id===id));document.querySelectorAll('#nav button').forEach(button=>button.classList.toggle('active',button.dataset.view===id));document.getElementById('pageTitle').textContent=id==='quotations'?'Quotations & invoices':id;window.dispatchEvent(new CustomEvent('thebe:workspace-view-change',{detail:{id}}))};
+window.showView=id=>{document.querySelectorAll('.view').forEach(view=>view.classList.toggle('active',view.id===id));document.querySelectorAll('#nav button').forEach(button=>button.classList.toggle('active',button.dataset.view===id));document.getElementById('pageTitle').textContent=id==='quotations'?'Quotations & invoices':id;window.dispatchEvent(new CustomEvent('thebe:workspace-view-change',{detail:{id}}));return true};
+document.querySelector('[data-money-input-action="customer"]').onclick=()=>document.getElementById("money-input-name").hidden=false;
 
 document.getElementById('nav').addEventListener('click',event=>{const button=event.target.closest('button[data-view]');if(button)showView(button.dataset.view)});
 const script=document.createElement('script');script.src='/workspace-navigation.js';script.onload=()=>window.ready=true;document.body.append(script);
@@ -321,6 +322,7 @@ test('quotation navigation retains the workspace sidebar and draft, adapts to co
  const call=(path,method,body)=>handleQuotationCommercialRequest({request:new Request(url+'/api/quotation/'+path,{method,headers:{origin:url,'content-type':'application/json','x-csrf-token':actor.csrf_token},body:JSON.stringify(body)}),env,auth:actor});
  try{
   assert.equal((await call('documents/'+quoteId,'PUT',{revision:0,document})).status,200);assert.equal((await call('documents/'+quoteId+'/issue','POST',{revision:1})).status,200);
+  await page.route('**/api/finance/customers',route=>route.fulfill({json:{items:[]}}));
   await page.goto(url+'/workspace-test');await page.waitForFunction(()=>window.ready);
   const nav=page.locator('#workspaceCustomerQuotationNav');await page.waitForFunction(()=>!document.getElementById('workspaceCustomerQuotationNav')?.disabled);
   await nav.click();await page.getByRole('status').filter({hasText:'Ready. Enter customer details'}).waitFor();
@@ -338,6 +340,21 @@ test('quotation navigation retains the workspace sidebar and draft, adapts to co
   await page.getByRole('button',{name:'Open saved',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
   await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Send',exact:true}).count(),1);
+  await page.getByRole('button',{name:'Terms',exact:true}).click();
+  const terms=page.locator('.qcp-terms-section textarea');
+  assert.ok((await terms.boundingBox()).width>500,'terms uses the available desktop editor width');
+  assert.ok((await terms.boundingBox()).height>=280,'terms editor should expose more than a few lines');
+  for(const selector of ['.qcp-commercial-editor .qcp-sidebar','.qc-summary']){
+   assert.equal(await page.locator(selector).evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(255, 255, 255)');
+  }
+  await page.locator('summary').filter({hasText:/^Convert to invoice$/}).click();
+  await page.getByRole('button',{name:'Open Finance customers',exact:true}).click();
+  assert.equal(await page.locator('#moneyhub').isVisible(),true);
+  assert.equal(await page.locator('#money-input-name').evaluate(el=>el===document.activeElement),true);
+  await nav.click();
+  assert.equal(await page.getByRole('button',{name:'Terms',exact:true}).getAttribute('aria-pressed'),'true');
+  assert.equal(await page.getByRole('button',{name:'Send',exact:true}).count(),1);
+
   assert.ok((await page.locator('.qcp-mode').boundingBox()).y<500,'core editor should appear within the first desktop viewport');
   if(process.env.QUOTATION_WORKSPACE_SCREENSHOT)await page.screenshot({path:process.env.QUOTATION_WORKSPACE_SCREENSHOT,fullPage:true});
   await page.getByRole('button',{name:'Preview',exact:true}).click();
