@@ -65,6 +65,7 @@ async function openTail(url) {
   const endpoint = new URL(url);
   check(endpoint.protocol === "wss:" && !endpoint.username && !endpoint.password, "invalid_tail_url");
   const socket = new WebSocket(endpoint, "trace-v1");
+  socket.binaryType = "arraybuffer";
   try {
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("tail_open_timeout")), 15000);
@@ -91,9 +92,9 @@ function waitForReceipt(socket, deadline) {
     const timer = setTimeout(() => reject(new Error("hosted_receipt_timeout")), Math.max(0, deadline - Date.now()));
     socket.addEventListener("message", event => {
       try {
-        const payload = JSON.parse(event.data);
+        const payload = JSON.parse(typeof event.data === "string" ? event.data : new TextDecoder().decode(event.data));
         for (const item of payload.logs ?? []) {
-          for (const part of item.message ?? []) {
+          for (const part of Array.isArray(item.message) ? item.message : [item.message]) {
             let value;
             try {value = typeof part === "string" ? JSON.parse(part) : part;} catch {continue;}
             if (value?.event === "paye_hosted_acceptance" && value.fixturesRemoved === true &&
@@ -145,7 +146,7 @@ async function main() {
     created.push(target);
     deploy("cloudflare/wrangler.regulatory-paye-private-staging.toml", secrets);
     await assertPrivate(target, false);
-    const minute = (Math.floor(Date.now() / 60000) + 4) * 60000;
+    const minute = (Math.floor(Date.now() / 60000) + 20) * 60000;
     writeFileSync(secrets, JSON.stringify({SESSION_SECRET: session}), {mode: 0o600});
     created.push(caller);
     deploy("cloudflare/wrangler.regulatory-paye-private-staging-caller.toml", secrets, minute);
@@ -155,10 +156,12 @@ async function main() {
     tailId = tail.id;
     socket = await openTail(tail.url);
     assertMain();
-    check(Date.now() < minute - 60000, "scheduled_window_too_close");
+    check(Date.now() < minute - 16 * 60000, "scheduled_window_too_close");
     const receipt = waitForReceipt(socket, minute + 90000);
     receipt.catch(() => {});
-    await call("PUT", root(caller) + "/schedules", [{cron: "* * * * *"}]);
+    const scheduled = new Date(minute);
+    const cron = scheduled.getUTCMinutes() + " " + scheduled.getUTCHours() + " * * *";
+    await call("PUT", root(caller) + "/schedules", [{cron}]);
     await receipt;
   } finally {
     const errors = [];
