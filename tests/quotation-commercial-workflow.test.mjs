@@ -71,6 +71,21 @@ test('flags, identity, origin, CSRF and invalid financial data fail closed',asyn
  }finally{await f.mf.dispose()}
 });
 
+test('conversion conflict identifies the existing tenant invoice without creating or changing it',async()=>{
+ const f=await fixture();try{
+ await f.call('documents/q1','PUT',{revision:0,document:draft()});await f.call('documents/q1/issue','POST',{revision:1});
+ const first=await f.call('documents/q1/convert','POST',{customerId:'ca',dueOn:'2026-12-08'});
+ assert.equal(first.status,200);
+ const conflict=await f.call('documents/q1/convert','POST',{customerId:'ca',dueOn:'2026-12-09'});
+ assert.equal(conflict.status,409);assert.equal(conflict.data.error,'conversion_conflict');
+ assert.equal(conflict.data.invoiceId,first.data.id);
+ assert.equal((await f.call('documents/'+first.data.id)).data.dueOn,'2026-12-08');
+ assert.equal((await f.db.prepare("SELECT count(*) n FROM quotation_commercial_documents WHERE kind='invoice'").first()).n,1);
+ const foreign=await f.call('documents/q1/convert','POST',{customerId:'cb',dueOn:'2026-12-09'},{...actor,tenant_id:'b'});
+ assert.equal(foreign.status,404);assert.equal(foreign.data.invoiceId,undefined);
+ }finally{await f.mf.dispose()}
+});
+
 test('concurrent banking edits have one winner and one audit event per revision',async()=>{
  const f=await fixture();try{
  const result=await Promise.all([f.call('banking','PUT',{revision:0,banking:bank}),f.call('banking','PUT',{revision:0,banking:{...bank,branch:'Another branch'}})]);

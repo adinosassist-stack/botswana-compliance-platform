@@ -540,7 +540,7 @@ async function fetchWithTurnstileCspRepair(request,env,ctx){
    if(companyLogo)return companyLogo;
   const quotationCommercial=await handleQuotationCommercialRoute({request,logicalPath:logicalRequestPath(request),env,fetchSession:inner=>worker.fetch(inner,env,ctx)});
   if(quotationCommercial)return quotationCommercial;
-  const quotationPreview=await quotationBrowserPreview(request,env,inner=>worker.fetch(inner,env,ctx));
+  const quotationPreview=await quotationBrowserPreview(request,env,inner=>worker.fetch(inner,env,ctx),{workspaceNavigation:true});
   if(quotationPreview)return quotationPreview;
   const agenticResponse=await handleAgenticRequest({
     request,

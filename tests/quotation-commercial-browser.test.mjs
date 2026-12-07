@@ -10,12 +10,26 @@ import {splitSqliteMigrationStatements} from '../scripts/sqlite-migration-statem
 import {handleQuotationCommercialRequest} from '../cloudflare/src/quotation-commercial-workflow.js';
 import {createQuotationCommercialPdfRenderer} from '../server/quotation-commercial-pdf-renderer.mjs';
 import {createQuotationCommercialPrivateStagingHost} from '../server/quotation-commercial-private-staging-host.mjs';
+import {quotationCustomSample} from '../public/js/quotation-customizable-page-model.mjs';
+import {quotationBrowserPreview} from '../cloudflare/src/quotation-browser-preview.js';
 const {chromium}=createRequire(join(process.env.QUOTATION_BROWSER_ENGINE_ROOT||'/opt/codex/cua_node/lib','commercial-test.cjs'))('playwright');
 let mf,db,browser,server,url,env;
 const actor={tenant_id:'a',user_id:'owner',role:'owner',csrf_token:'test-csrf-token-1234'};
 const html=`<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script type="module">
 import {mountQuotationCommercialWorkspace} from '/js/quotation-commercial-workspace.mjs';
 try{window.editor=await mountQuotationCommercialWorkspace(document.querySelector('#root'),{capability:{enabled:true,authenticated:true,canEditQuotations:true,canCustomizeQuotationPreview:true,canPrepareCustomerQuotation:true}});window.ready=true}catch(e){window.failed=e.message}
+</script></html>`;
+const workspaceHtml=`<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+body{margin:0;font:14px system-ui;color:#24272a}.shell{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}#workspaceSidebar{background:#272b30;color:#fff;padding:16px;box-sizing:border-box}#nav button{display:block;width:100%;min-height:44px;background:transparent;border:0;color:inherit;text-align:left}.view{display:none}.view.active{display:block}#mainContent{min-width:0;padding:16px}.top{padding:8px}.fixture-menu{display:none}@media(max-width:780px){.shell{display:block}#workspaceSidebar{display:none}.fixture-menu{display:block}}.fixture-menu:focus+aside{display:block}
+</style><div id="appShell" class="shell"><aside id="workspaceSidebar" aria-label="Workspace navigation"><strong>Thebe Desk</strong><nav id="nav"><button data-view="dashboard">Home</button><button data-view="moneyhub">Money</button></nav><span id="roleLabel">Owner</span></aside><main id="mainContent"><div class="top"><h2 id="pageTitle">Home</h2></div><section id="dashboard" class="view active">Home workspace</section><section id="moneyhub" class="view">Money workspace</section></main></div><script type="module">
+
+window.BW={api:{createClient:()=>({request:async path=>{const response=await fetch(path);if(!response.ok)throw Error('denied');return {message:await response.text()}}})}};
+window.__THEBE_WORKSPACE_READY__=true;
+window.currentUser={id:'owner',tenantId:'a',role:'owner'};
+window.showView=id=>{document.querySelectorAll('.view').forEach(view=>view.classList.toggle('active',view.id===id));document.querySelectorAll('#nav button').forEach(button=>button.classList.toggle('active',button.dataset.view===id));document.getElementById('pageTitle').textContent=id==='quotations'?'Quotations & invoices':id;window.dispatchEvent(new CustomEvent('thebe:workspace-view-change',{detail:{id}}))};
+
+document.getElementById('nav').addEventListener('click',event=>{const button=event.target.closest('button[data-view]');if(button)showView(button.dataset.view)});
+const script=document.createElement('script');script.src='/workspace-navigation.js';script.onload=()=>window.ready=true;document.body.append(script);
 </script></html>`;
 test.before(async()=>{
  browser=await chromium.launch({headless:true,...(process.env.QUOTATION_CHROMIUM_EXECUTABLE?{executablePath:process.env.QUOTATION_CHROMIUM_EXECUTABLE}:{}),args:['--no-sandbox']});
@@ -28,6 +42,9 @@ test.before(async()=>{
  server=createServer(async(req,res)=>{try{
   const path=new URL(req.url,'http://local').pathname;
   if(path==='/'){res.setHeader('content-type','text/html');res.end(html);return}
+  if(path==='/workspace-test'){res.setHeader('content-type','text/html');res.end(workspaceHtml);return}
+  if(path==='/workspace-navigation.js'){const source=await readFile('public/js/components.js','utf8'),start=source.indexOf('(function installLovelyQuotationWorkspaceNavigation(global){'),end=source.indexOf('})(window);',start);res.setHeader('content-type','text/javascript');res.end(source.slice(start,end+11));return}
+  if(path==='/app/quotations/customer-ready/'){const response=await quotationBrowserPreview(new Request(url+path,{headers:{cookie:'synthetic=1'}}),{...env,THEBE_QUOTATION_PREVIEW_TENANT_ID:'a'},async()=>Response.json({user:{id:'owner',tenantId:'a',role:'owner',onboardingComplete:true}}));res.writeHead(response.status,Object.fromEntries(response.headers));res.end(await response.text());return}
   if(/^\/js\/[a-z0-9-]+\.mjs$/.test(path)){res.setHeader('content-type','text/javascript');res.end(await readFile('public'+path));return}
   if(path==='/api/auth/me'){res.setHeader('content-type','application/json');res.end(JSON.stringify({csrfToken:actor.csrf_token}));return}
   if(path==='/api/finance/customers'){res.setHeader('content-type','application/json');res.end(JSON.stringify({items:[{id:'ca',name:'Customer A',status:'active'}]}));return}
@@ -134,11 +151,13 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  assert.equal(await field(other,'Cost (P)').first().inputValue(),'5000');
  await other.getByRole('button',{name:'Issue document',exact:true}).click();await other.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await other.getByRole('status').filter({hasText:'Issued QT-000001'}).waitFor();
  assert.equal(await other.getByRole('button',{name:'Save draft',exact:true}).count(),0);
+ await other.locator('summary').filter({hasText:/^More document actions$/}).click();
  await other.getByRole('button',{name:'Prepare PDF',exact:true}).click();await other.getByRole('status').filter({hasText:'PDF ready.'}).waitFor({timeout:30000});
  const downloadWait=other.waitForEvent('download');await other.getByRole('button',{name:'Download PDF',exact:true}).click();const download=await downloadWait;assert.equal(download.suggestedFilename(),'QT-000001.pdf');
  const response=await other.request.get(url+'/api/quotation/documents/'+savedId+'/pdf');assert.equal(response.status(),200);const pdf=await pdfLib.PDFDocument.load(await response.body());assert.equal(pdf.getPageCount(),2);
  await other.evaluate(()=>{Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true});Object.defineProperty(navigator,'share',{configurable:true,value:payload=>{window.shareEvidence={name:payload.files[0].name,type:payload.files[0].type,size:payload.files[0].size,activation:navigator.userActivation.isActive,keys:Object.keys(payload)};return Promise.resolve()}})});
  await other.getByRole('button',{name:'Share PDF',exact:true}).click();const share=await other.evaluate(()=>window.shareEvidence);assert.equal(share.name,'QT-000001.pdf');assert.equal(share.type,'application/pdf');assert.ok(share.size>1000);assert.equal(share.activation,true);assert.deepEqual(share.keys,['files']);
+ await other.locator('summary').filter({hasText:/^Convert to invoice$/}).click();
  await other.getByRole('combobox',{name:'Invoice customer',exact:true}).selectOption('ca');await other.getByLabel('Invoice due date',{exact:true}).fill('2026-12-30');
  await other.getByRole('button',{name:'Create invoice draft',exact:true}).click();await other.getByRole('status').filter({hasText:'Invoice draft created'}).waitFor();
  await other.getByRole('button',{name:'Issue document',exact:true}).click();await other.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await other.getByRole('status').filter({hasText:'Issued INV-000001'}).waitFor();
@@ -156,6 +175,7 @@ test('commercial controls reflow at mobile/tablet widths, landscape and 200-perc
  try{
   await ready(page);
   await page.getByRole('button',{name:'Open saved',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await page.getByRole('status').filter({hasText:/Saved (quote|invoice) opened/}).waitFor();
+  await page.locator('summary').filter({hasText:/^More document actions$/}).click();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow at '+width+'x'+height);
   assert.equal(await page.locator('.qcp-line-head').isVisible(),width>=1280);
   if(width>=1280){
@@ -170,4 +190,167 @@ test('commercial controls reflow at mobile/tablet widths, landscape and 200-perc
  }finally{await context.close()}
  }
  // 640/320 CSS-pixel widths are reflow proxies, not native browser zoom proof.
+});
+
+test('conversion explains unavailable customers, retries loading, and validates inputs before creating an invoice',async()=>{
+ const context=await browser.newContext({viewport:{width:375,height:812}}),page=await context.newPage();
+ const quoteId='conversion-validation',document=quotationCustomSample();
+ Object.assign(document,{quoteNumber:'DRAFT',customerName:'Customer A'});
+ document.copy.bankAccount='00123456789';document.copy.bankAccountHolder='Synthetic Company';
+ async function call(path,method,body){return handleQuotationCommercialRequest({request:new Request(url+'/api/quotation/'+path,{method,headers:{origin:url,'content-type':'application/json','x-csrf-token':actor.csrf_token},body:JSON.stringify(body)}),env,auth:actor})}
+ try{
+  assert.equal((await call('documents/'+quoteId,'PUT',{revision:0,document})).status,200);
+  assert.equal((await call('documents/'+quoteId+'/issue','POST',{revision:1})).status,200);
+  let customerStatus=503,customerItems=[],conversions=0;
+  await page.route('**/api/finance/customers',route=>route.fulfill({status:customerStatus,contentType:'application/json',body:JSON.stringify({items:customerItems})}));
+  page.on('request',request=>{if(request.url().endsWith('/convert'))conversions++});
+  await ready(page);
+  await field(page,'Saved quotations and invoices').selectOption(quoteId);
+  await page.getByRole('button',{name:'Open saved',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  await page.locator('summary').filter({hasText:/^Convert to invoice$/}).click();
+  await page.getByText('Customer list unavailable. Retry loading customers before converting.',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Create invoice draft',exact:true}).isEnabled(),false);
+  customerStatus=200;
+  await page.getByRole('button',{name:'Reload customers',exact:true}).click();
+  await page.getByText('No active Finance customers. Add the quotation customer in Finance, then reload customers.',{exact:true}).waitFor();
+  customerItems=[{id:'ca',name:'Customer A',status:'active'},{id:'inactive',name:'Inactive',status:'inactive'}];
+  await page.getByRole('button',{name:'Reload customers',exact:true}).click();
+  await page.getByText('Choose the Finance customer for this quotation and enter an invoice due date.',{exact:true}).waitFor();
+  assert.equal(await field(page,'Invoice customer').locator('option').count(),2);
+  await page.getByRole('button',{name:'Create invoice draft',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Choose the Finance customer for this invoice.'}).waitFor();
+  assert.equal(await field(page,'Invoice customer').evaluate(n=>n===document.activeElement),true);
+  await field(page,'Invoice customer').selectOption('ca');
+  await page.getByRole('button',{name:'Create invoice draft',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Enter an invoice due date.'}).waitFor();
+  await field(page,'Invoice due date').fill('2000-01-01');
+  await page.getByRole('button',{name:'Create invoice draft',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'The invoice due date cannot be before the quotation date.'}).waitFor();
+  assert.equal(conversions,0);
+  await field(page,'Invoice due date').fill('2026-12-30');
+  await page.getByRole('button',{name:'Create invoice draft',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Invoice draft created'}).waitFor();
+  assert.equal(conversions,1);
+  const stored=await db.prepare('SELECT * FROM quotation_commercial_documents WHERE tenant_id=? AND source_quote_id=?').bind('a',quoteId).first();
+  assert.equal(stored.kind,'invoice');assert.equal(stored.status,'draft');
+  await field(page,'Saved quotations and invoices').selectOption(quoteId);
+  await page.getByRole('button',{name:'Open saved',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
+  await field(page,'Invoice due date').fill('2026-12-31');
+  await page.getByRole('button',{name:'Create invoice draft',exact:true}).click();
+  await page.getByRole('dialog').getByText('An invoice already exists',{exact:false}).waitFor();
+  await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Conversion cancelled'}).waitFor();
+  await page.getByRole('button',{name:'Create invoice draft',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Existing invoice opened. No duplicate invoice was created.'}).waitFor();
+  assert.equal(await field(page,'Saved quotations and invoices').inputValue(),stored.id);
+  const invoices=await db.prepare('SELECT * FROM quotation_commercial_documents WHERE tenant_id=? AND source_quote_id=?').bind('a',quoteId).all();
+  assert.equal(invoices.results.length,1);assert.equal(invoices.results[0].due_on,'2026-12-30');
+ }finally{await context.close()}
+});
+
+test('mobile Send prepares the issued PDF and shares its File without a download or file picker',async()=>{
+ const context=await browser.newContext({viewport:{width:375,height:812},acceptDownloads:true}),page=await context.newPage();
+ const quoteId='android-send',document=quotationCustomSample();
+ Object.assign(document,{quoteNumber:'DRAFT',customerName:'Android test customer'});
+ document.copy.bankAccount='00123456789';document.copy.bankAccountHolder='Synthetic Company';
+ async function call(path,method,body){return handleQuotationCommercialRequest({request:new Request(url+'/api/quotation/'+path,{method,headers:{origin:url,'content-type':'application/json','x-csrf-token':actor.csrf_token},body:JSON.stringify(body)}),env,auth:actor})}
+ try{
+  assert.equal((await call('documents/'+quoteId,'PUT',{revision:0,document})).status,200);
+  assert.equal((await call('documents/'+quoteId+'/issue','POST',{revision:1})).status,200);
+  let downloads=0,pickers=0;page.on('download',()=>downloads++);page.on('filechooser',()=>pickers++);
+  await ready(page);
+  await field(page,'Saved quotations and invoices').selectOption(quoteId);
+  await page.getByRole('button',{name:'Open saved',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
+  await page.evaluate(()=>{
+   window.shared=[];
+   Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true});
+   Object.defineProperty(navigator,'share',{configurable:true,value:payload=>{
+    window.shared.push({name:payload.files[0].name,type:payload.files[0].type,size:payload.files[0].size,activation:navigator.userActivation.isActive,keys:Object.keys(payload)});
+    return Promise.resolve();
+   }});
+  });
+  await page.getByRole('button',{name:'Send',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Send PDF'});
+  await dialog.getByText('PDF ready. Choose WhatsApp or email in the share sheet. No device download is required.',{exact:true}).waitFor();
+  await dialog.getByRole('button',{name:'Share PDF',exact:true}).click();
+  await dialog.getByRole('status').filter({hasText:'Share sheet completed'}).waitFor();
+  const shared=await page.evaluate(()=>window.shared);assert.equal(shared.length,1);
+  assert.equal(shared[0].activation,true);assert.equal(shared[0].type,'application/pdf');assert.ok(shared[0].size>1000);assert.deepEqual(shared[0].keys,['files']);
+  assert.equal(downloads,0);assert.equal(pickers,0);
+  await page.evaluate(()=>Object.defineProperty(navigator,'share',{configurable:true,value:()=>Promise.reject(Object.assign(Error('cancelled'),{name:'AbortError'}))}));
+  await dialog.getByRole('button',{name:'Share PDF',exact:true}).click();
+  await dialog.getByRole('status').filter({hasText:'Sharing cancelled. The PDF is still ready.'}).waitFor();
+  await page.evaluate(()=>Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false}));
+  await dialog.getByRole('button',{name:'Share PDF',exact:true}).click();
+  await dialog.getByRole('status').filter({hasText:'Native file sharing is unavailable in this browser.'}).waitFor();
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
+  await page.evaluate(()=>{
+   Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>true});
+   Object.defineProperty(navigator,'share',{configurable:true,value:payload=>{window.shared.push({name:payload.files[0].name});return Promise.resolve()}});
+  });
+  await page.getByRole('button',{name:'Send',exact:true}).click();
+  assert.equal((await page.evaluate(()=>window.shared)).length,2);
+  // A later session must show renderer failures inside Send and allow retry.
+  await page.route('**/api/quotation/documents/*/pdf',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'pdf_renderer_unavailable'})}));
+  await ready(page);
+  await field(page,'Saved quotations and invoices').selectOption(quoteId);
+  await page.getByRole('button',{name:'Open saved',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
+  await page.getByRole('button',{name:'Send',exact:true}).click();
+  await dialog.getByRole('status').filter({hasText:'Direct PDF download is awaiting activation.'}).waitFor();
+  assert.equal(await dialog.getByRole('button',{name:'Share PDF',exact:true}).isEnabled(),false);
+  await page.unroute('**/api/quotation/documents/*/pdf');
+  await dialog.getByRole('button',{name:'Retry preparation',exact:true}).click();
+  await dialog.getByRole('button',{name:'Share PDF',exact:true}).waitFor();
+  await page.waitForFunction(()=>Array.from(document.querySelectorAll('dialog button')).some(b=>b.textContent==='Share PDF'&&!b.disabled));
+  assert.equal(downloads,0);assert.equal(pickers,0);
+ }finally{await context.close()}
+});
+
+test('quotation navigation retains the workspace sidebar and draft, adapts to content width and prints only two document pages',async()=>{
+ const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage();
+ const quoteId='workspace-layout',document=quotationCustomSample();
+ Object.assign(document,{quoteNumber:'DRAFT',customerName:'Workspace QA'});document.copy.bankAccount='00123456789';document.copy.bankAccountHolder='Synthetic Company';
+ const call=(path,method,body)=>handleQuotationCommercialRequest({request:new Request(url+'/api/quotation/'+path,{method,headers:{origin:url,'content-type':'application/json','x-csrf-token':actor.csrf_token},body:JSON.stringify(body)}),env,auth:actor});
+ try{
+  assert.equal((await call('documents/'+quoteId,'PUT',{revision:0,document})).status,200);assert.equal((await call('documents/'+quoteId+'/issue','POST',{revision:1})).status,200);
+  await page.goto(url+'/workspace-test');await page.waitForFunction(()=>window.ready);
+  const nav=page.locator('#workspaceCustomerQuotationNav');await page.waitForFunction(()=>!document.getElementById('workspaceCustomerQuotationNav')?.disabled);
+  await nav.click();await page.getByRole('status').filter({hasText:'Ready. Enter customer details'}).waitFor();
+  assert.equal(page.url(),url+'/workspace-test');assert.equal(await page.locator('#workspaceSidebar').isVisible(),true);
+  await field(page,'Customer name').fill('Retained workspace draft');
+  await page.locator('#nav button[data-view=dashboard]').click();await nav.click();
+  assert.equal(await field(page,'Customer name').inputValue(),'Retained workspace draft');
+  for(const width of [1440,1280,1024,768,430,375,320]){
+   await page.setViewportSize({width,height:1000});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'workspace overflow at '+width+' '+JSON.stringify(await page.evaluate(()=>Array.from(document.querySelectorAll('#quotations *')).map(n=>({tag:n.tagName,cls:n.className,x:n.getBoundingClientRect().x,right:n.getBoundingClientRect().right})).filter(n=>n.right>innerWidth+1).slice(0,8))));
+  }
+  await page.setViewportSize({width:1440,height:1000});
+  await field(page,'Document type').selectOption('quote');await field(page,'Search quotations and invoices').fill('Workspace QA');
+  assert.equal(await field(page,'Saved quotations and invoices').locator('option').count(),1);
+  assert.match(await field(page,'Saved quotations and invoices').innerText(),/Workspace QA.*P14000.00.*Issued/);
+  await page.getByRole('button',{name:'Open saved',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'Send',exact:true}).count(),1);
+  assert.ok((await page.locator('.qcp-mode').boundingBox()).y<500,'core editor should appear within the first desktop viewport');
+  if(process.env.QUOTATION_WORKSPACE_SCREENSHOT)await page.screenshot({path:process.env.QUOTATION_WORKSPACE_SCREENSHOT,fullPage:true});
+  await page.getByRole('button',{name:'Preview',exact:true}).click();
+  const pdf=await pdfLib.PDFDocument.load(await page.pdf({format:'A4',preferCSSPageSize:true,printBackground:true}));assert.equal(pdf.getPageCount(),2);
+  await page.emulateMedia({media:'print'});assert.equal(await page.locator('#workspaceSidebar').isVisible(),false);await page.emulateMedia({media:'screen'});
+  assert.equal(await page.locator('#workspaceSidebar').isVisible(),true);
+  await page.evaluate(()=>document.getElementById('appShell').style.display='none');
+  await page.waitForFunction(()=>document.getElementById('quotations').children.length===0);
+  await page.evaluate(()=>document.getElementById('appShell').style.display='');
+  await page.waitForFunction(()=>!document.getElementById('workspaceCustomerQuotationNav').disabled);
+  await nav.click();await page.getByRole('status').filter({hasText:'Ready. Enter customer details'}).waitFor();
+  await page.evaluate(()=>document.getElementById('roleLabel').textContent='Manager');
+  await page.waitForFunction(()=>document.getElementById('quotations').children.length===0);
+  assert.equal(await nav.isVisible(),false);
+ }finally{await context.close()}
 });
