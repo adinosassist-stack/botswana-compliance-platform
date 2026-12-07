@@ -43,6 +43,9 @@ const css=[
  ".qcp-mode button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #fff}",
  ".qcp-mode button[aria-pressed=true]{border-color:#282d32;background:#282d32;color:#fff}",
  ".qcp-mode button:last-child:not([aria-pressed]){margin-left:auto;background:#a91d28;border-color:#a91d28;color:#fff}",
+ ".qcp-commercial-editor .qcp-mode{background:#fff;border-bottom:1px solid #e3e6e9;padding:8px 12px}",
+ ".qcp-commercial-editor .qcp-mode button[aria-pressed=true]{background:#edf3ff;border-color:#b9c9e5;color:#174c9d;box-shadow:none}",
+ ".qcp-commercial-editor .qcp-mode button:last-child:not([aria-pressed]){background:#2563eb;border-color:#2563eb;color:#fff}",
  ".qcp-commercial-editor .qcp-costing{padding:10px 0;border-top:1px solid #c9cdd1;color:#343a40;font-weight:650}",
  "@container(max-width:780px){.qcp-commercial-editor .qcp-line-head{display:none}.qcp-commercial-editor .qcp-line-row{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px 0}.qcp-commercial-editor .qcp-line-row label>span{position:static;width:auto;height:auto;clip-path:none;white-space:normal}.qcp-commercial-editor .qcp-line-row label:nth-child(3){grid-column:1/-1}.qcp-commercial-editor .qcp-line-row :is(input,select,button){min-height:44px}}",
  "@media print{.qcp-commercial-editor .qcp-mode{display:none!important}.qcp-commercial-editor .qcp-stage[hidden]{display:block}}",
@@ -202,7 +205,7 @@ function customerReadyBlocker(q){
  return "";
 }
 /** Explicit additional capability required; this does NOT mount automatically. */
-export function mountQuotationCustomizablePage(root,{capability,initial,issuerName,defaultBankAccount,documentMode="preview",commercialMode=false,onSend,onModeChange,onDraftChange}={}){
+export function mountQuotationCustomizablePage(root,{capability,initial,issuerName,defaultBankAccount,documentMode="preview",documentKind="quote",commercialMode=false,onSend,onModeChange,onDraftChange}={}){
  if(!root||typeof root.replaceChildren!=="function")throw Error("invalid_quotation_custom_root");
  if(documentMode!=="preview"&&documentMode!=="customer")throw Error("invalid_quotation_document_mode");
  const customerReady=documentMode==="customer";
@@ -227,7 +230,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  const style=elt("style");style.textContent=css;
  const nonce=document.querySelector("script[nonce],style[nonce]")?.nonce;
  if(nonce)style.nonce=nonce;
- sidebar.append(elt("h2","",customerReady?"Customer quotation":"Quotation customization"),
+ sidebar.append(elt("h2","",commercialMode?(documentKind==="invoice"?"Invoice details":"Quotation details"):customerReady?"Customer quotation":"Quotation customization"),
   elt("p","qcp-hint",customerReady?
    "Customer-ready print mode. Verify the customer, amounts, account and full terms before sharing. Printing does not send or save a quotation.":
    "PRIVATE PREVIEW ONLY. All wording can be edited. This is not a customer quotation or the approved two-page contract."));

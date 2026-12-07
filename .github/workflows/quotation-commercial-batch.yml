@@ -6,6 +6,11 @@ on:
       - 'cloudflare/src/quotation-browser-preview.js'
       - 'cloudflare/src/production-entry.js'
       - 'public/js/quotation-commercial-workspace.mjs'
+      - 'public/js/quotation-workspace-host.mjs'
+      - 'public/js/components.js'
+      - 'public/js/workspace-runtime-20261001b.js'
+      - 'public/index.html'
+      - 'tests/quotation-workspace-*.test.mjs'
       - 'public/js/quotation-customizable-page*.mjs'
       - 'public/js/essentials-document-share.mjs'
       - 'tests/essentials-document-share.test.mjs'
@@ -40,7 +45,9 @@ jobs:
           node --check cloudflare/src/production-entry.js
           node --check cloudflare/src/quotation-commercial-workflow.js
           node --check public/js/quotation-commercial-workspace.mjs
-          node --test tests/quotation-commercial-workflow.test.mjs tests/quotation-browser-preview.test.mjs tests/quotation-customizable-page-model.test.mjs tests/quotation-final-html-private-pdf.test.mjs tests/essentials-invoice-lifecycle.test.mjs tests/essentials-payment-schedule.test.mjs tests/essentials-document-share.test.mjs
+          node --check public/js/quotation-workspace-host.mjs
+          node tests/quotation-workspace-navigation.test.mjs
+          node --test tests/quotation-workspace-host.test.mjs tests/quotation-commercial-workflow.test.mjs tests/quotation-browser-preview.test.mjs tests/quotation-customizable-page-model.test.mjs tests/quotation-final-html-private-pdf.test.mjs tests/essentials-invoice-lifecycle.test.mjs tests/essentials-payment-schedule.test.mjs tests/essentials-document-share.test.mjs
       - name: Real mobile browser, separate session, PDF and file share acceptance
         env:
           QUOTATION_BROWSER_ENGINE_ROOT: ${{ runner.temp }}/commercial-browser

@@ -291,25 +291,51 @@
     button.id=ID;
     button.type="button";
     button.className="nav-primary nav-quotation-entry";
-    button.setAttribute("aria-label","Create customer quotation");
-    button.title="Create quotation";
+    button.setAttribute("aria-label","Quotations and invoices");
+    button.title="Quotations and invoices";
+    button.dataset.view="quotations";
     const icon=document.createElement("span");
     icon.className="nav-primary-icon";
     icon.setAttribute("aria-hidden","true");
     icon.textContent="▤";
     const label=document.createElement("span");
-    label.textContent="Quotations";
+    label.textContent="Quotations & invoices";
     button.append(icon,label);
     if(after)after.after(button);else nav.append(button);
     const style=document.createElement("style");
     style.textContent="#"+ID+"[hidden]{display:none!important}#"+ID+"{width:100%;text-align:left;cursor:pointer;min-height:44px} @media(max-width:620px){#"+ID+"{display:flex!important;align-items:center;gap:10px;white-space:normal;min-height:48px!important}#"+ID+" .nav-primary-icon{flex:0 0 28px}}";
     document.head.append(style);
-    let revision=0,scheduled=false,granted=false;
+    function ensureView(){
+      let root=document.getElementById("quotations");
+      if(!root){root=document.createElement("section");root.id="quotations";root.className="view";document.getElementById("mainContent").append(root)}
+      return root;
+    }
+    let quotationHost=null,quotationHostModule=null,hostEpoch=0;
+    function revokeEditor(){hostEpoch++;quotationHost?.destroy();quotationHost=null;quotationHostModule=null;document.getElementById("quotations")?.replaceChildren()}
+    async function openEditor(){
+      const root=document.getElementById("quotations");if(!root||!granted||!ready())return;
+      const epoch=hostEpoch;
+      try{
+        if(!quotationHost){
+          quotationHostModule??=import("/js/quotation-workspace-host.mjs");
+          const {createQuotationWorkspaceHost}=await quotationHostModule;
+          if(epoch!==hostEpoch||!granted||!ready())return;
+          quotationHost??=createQuotationWorkspaceHost({root,
+            getScope:()=>granted&&ready()&&currentUser?.role==="owner"?JSON.stringify([currentUser.tenantId,currentUser.id]):"",
+            fetchCapability:()=>global.BW.api.createClient({retries:0}).request(ROUTE,{method:"GET"})});
+        }
+        await quotationHost.open();
+      }catch{if(epoch===hostEpoch){quotationHostModule=null;root.textContent="Unable to open quotations. Select Quotations & invoices to retry."}}
+    }
+    global.addEventListener("thebe:quotation-access-revoked",revokeEditor);
+    global.addEventListener("thebe:quotation-access-rechecked",()=>{if(document.getElementById("quotations")?.classList.contains("active"))void openEditor()});
+    global.addEventListener("thebe:workspace-view-change",event=>{if(event.detail?.id==="quotations")void openEditor()});
+    let revision=0,scheduled=false,granted=false,deepLinkOpened=false;
     const ready=()=>global.__THEBE_WORKSPACE_READY__===true&&
       roleLabel.textContent.trim().toLowerCase()==="owner"&&
       shell.style.display!=="none"&&shell.style.visibility!=="hidden"&&
       !shell.classList.contains("hidden");
-    function conceal(){granted=false;button.hidden=true;button.disabled=true}
+    function conceal(revoke=true){granted=false;button.hidden=true;button.disabled=true;if(revoke)global.dispatchEvent(new Event("thebe:quotation-access-revoked"))}
     function probe(epoch){
       if(epoch!==revision||!ready())return;
       // All network access goes through the hardened centralized transport.
@@ -320,20 +346,24 @@
           if(epoch!==revision||!ready())return;
           const documentStart=String(response?.message||"");
           granted=documentStart.startsWith("<!doctype html>")&&
-            documentStart.includes("<title>Customer quotation | Thebe Desk</title>");
+            documentStart.includes("<title>Customer quotation | Thebe Desk</title>")&&documentStart.includes("mountQuotationCommercialWorkspace");
+          if(granted)ensureView();
           button.hidden=!granted;button.disabled=!granted;
+          global.dispatchEvent(new Event(granted?"thebe:quotation-access-rechecked":"thebe:quotation-access-revoked"));
+          if(granted&&!deepLinkOpened&&new URLSearchParams(global.location.search||"").get("view")==="quotations"){deepLinkOpened=true;global.showView("quotations")}
         }).catch(()=>{if(epoch===revision)conceal()});
     }
     function sync(){
       revision++;
-      conceal();
+      conceal(!ready());
       if(scheduled)return;
       scheduled=true;
       Promise.resolve().then(()=>{scheduled=false;probe(revision)});
     }
-    button.addEventListener("click",()=>{
+    button.addEventListener("click",event=>{
+      event.stopPropagation();
       if(!granted||!ready())return;
-      global.location.assign(ROUTE); // Server rechecks owner, tenant and session.
+      global.showView("quotations"); // The embedded host rechecks server authorization.
     });
     new MutationObserver(sync).observe(roleLabel,{childList:true,characterData:true,subtree:true});
     new MutationObserver(sync).observe(shell,{attributes:true,attributeFilter:["class","style"]});

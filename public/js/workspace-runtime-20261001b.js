@@ -1338,7 +1338,7 @@ function logEvent(type,data={}){
  /* UI activity is not authoritative audit history. */
 }
 const WORKSPACE_ROLES=new Set(["owner","manager","reviewer","auditor"]);
-const MANAGER_BLOCKED=new Set(["security","payments","entitlements","billing","integrations","profile","taxprofile","datadeletion","accountdata"]);
+const MANAGER_BLOCKED=new Set(["security","payments","entitlements","billing","integrations","profile","taxprofile","datadeletion","accountdata","quotations"]);
 const REVIEW_ALLOWED=new Set(["workhub","obligations","calendar","statutorycalendar","changes","evidencehub","vault","evidenceintegrity","documents","expert","audit","auditintegrity","inspectionreadiness","assurancefreshness","controllineage","regulatoryintel","regulatoryobligations","compliancepassport","accounthub","accountsocial","accountsecurity"]);
 const AUDIT_ALLOWED=new Set(["workhub","obligations","calendar","statutorycalendar","evidencehub","vault","evidenceintegrity","documents","audit","auditintegrity","inspectionreadiness","assurancefreshness","controllineage","compliancepassport","accounthub","accountsocial","accountsecurity"]);
 function currentWorkspaceRole(){return currentUser?.role||""}
