@@ -327,9 +327,15 @@ test('quotation navigation retains the workspace sidebar and draft, adapts to co
   await page.goto(url+'/workspace-test');await page.waitForFunction(()=>window.ready);
   const nav=page.locator('#workspaceCustomerQuotationNav');await page.waitForFunction(()=>!document.getElementById('workspaceCustomerQuotationNav')?.disabled);
   await nav.click();await page.getByRole('status').filter({hasText:'Ready. Enter customer details'}).waitFor();
-  assert.equal(page.url(),url+'/workspace-test');assert.equal(await page.locator('#workspaceSidebar').isVisible(),true);
+  assert.equal(page.url(),url+'/workspace-test?view=quotations');
+  await page.reload();
+  await page.getByRole('status').filter({hasText:'Ready. Enter customer details'}).waitFor();
+  assert.equal(await page.locator('#quotations.active').count(),1);
+  assert.equal(await page.locator('#workspaceSidebar').isVisible(),true);
   await field(page,'Customer name').fill('Retained workspace draft');
-  await page.locator('#nav button[data-view=dashboard]').click();await nav.click();
+  await page.locator('#nav button[data-view=dashboard]').click();
+  assert.equal(page.url(),url+'/workspace-test');
+  await nav.click();
   assert.equal(await field(page,'Customer name').inputValue(),'Retained workspace draft');
   for(const width of [1440,1280,1024,768,430,375,320]){
    await page.setViewportSize({width,height:1000});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'workspace overflow at '+width+' '+JSON.stringify(await page.evaluate(()=>Array.from(document.querySelectorAll('#quotations *')).map(n=>({tag:n.tagName,cls:n.className,x:n.getBoundingClientRect().x,right:n.getBoundingClientRect().right})).filter(n=>n.right>innerWidth+1).slice(0,8))));
