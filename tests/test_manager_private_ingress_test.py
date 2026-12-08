@@ -175,13 +175,15 @@ class IngressTests(unittest.TestCase):
         self.assertFalse(remote.domains)
 
     def test_hosted_receipt_pins_run_attempt_candidate_and_fixture(self):
+        from manager_private_functional_preflight import CANDIDATE
+
         fixture = "6b13a958-788a-478a-ba99-ea01d14a5a84"
         with patch.object(runner, "wait_for_witnesses") as witnesses:
             result = runner.wait_functional_evidence("test-read-token", "b" * 40, "123", "2",
                                                      lambda: None, fixture)
         receipt = witnesses.call_args.args[-1].splitlines()
         self.assertEqual(receipt[0], f"MANAGER_HOSTED_ACCEPTANCE_WITNESSED 123/2 {'b' * 40}")
-        self.assertEqual(receipt[1], "CANDIDATE 26bf9f26-2c0c-47aa-8388-0ed125e9cc86")
+        self.assertEqual(receipt[1], f"CANDIDATE {CANDIDATE}")
         self.assertEqual(receipt[2], f"FIXTURE {fixture}")
         self.assertEqual(set(receipt[3:]), runner.FUNCTIONAL_CHECKS)
         self.assertTrue(all(result.values()))
