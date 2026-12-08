@@ -50,8 +50,12 @@ const css=[
  ".qcp-commercial-editor .qcp-costing{padding:10px 0;border-top:1px solid #c9cdd1;color:#343a40;font-weight:650}",
  "@container(max-width:780px){.qcp-commercial-editor .qcp-line-head{display:none}.qcp-commercial-editor .qcp-line-row{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px 0}.qcp-commercial-editor .qcp-line-row label>span{position:static;width:auto;height:auto;clip-path:none;white-space:normal}.qcp-commercial-editor .qcp-line-row label:nth-child(3){grid-column:1/-1}.qcp-commercial-editor .qcp-line-row :is(input,select,button){min-height:44px}}",
  "@media print{.qcp-commercial-editor .qcp-mode{display:none!important}.qcp-commercial-editor .qcp-stage[hidden]{display:block}}",
- ".qcp-item-options{display:none}",
- "@container(max-width:780px){.qcp-item-options{display:block;min-height:44px}.qcp-items-grid:not(.qcp-show-item-options) .qcp-optional-item-field{display:none}.qcp-commercial-editor .qcp-line-row{padding:6px 0}}",
+ ".qcp-commercial-editor .qcp-item-options{display:block;min-height:44px}",
+ ".qcp-commercial-editor .qcp-items-grid:not(.qcp-show-item-options) .qcp-optional-item-field{display:none}",
+ ".qcp-commercial-editor .qcp-items-grid:not(.qcp-show-item-options) :is(.qcp-line-row,.qcp-line-head){grid-template-columns:minmax(140px,1fr) 56px 90px 90px 36px}",
+ ".qcp-commercial-editor .qcp-line-row textarea{width:100%;min-width:0;resize:vertical;min-height:44px;font:inherit}",
+ ".qcp-commercial-editor :is(input,textarea,select):focus-visible{outline:2px solid #596574;outline-offset:2px}",
+ "@container(max-width:780px){.qcp-item-options{display:block;min-height:44px}.qcp-items-grid:not(.qcp-show-item-options) .qcp-optional-item-field{display:none}.qcp-commercial-editor .qcp-items-grid:not(.qcp-show-item-options) .qcp-line-row{grid-template-columns:repeat(2,minmax(0,1fr))}.qcp-commercial-editor .qcp-line-row{padding:6px 0}}",
  ".qcp-line-row input{width:100%;min-width:0}",
  ".qcp-line-row button{padding:5px 3px}",
  ".qcp-shell button{cursor:pointer;padding:8px 10px;border-radius:7px;background:#fff;border:1px solid #afbdc9;color:#182735;font:inherit}",
@@ -261,13 +265,19 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  if(commercialMode)basic.element.classList.add("qcp-basic");
  for(const [key,name] of [
   ["quoteNumber","Quote number"],["issueDate","Date (YYYY-MM-DD)"],
-  ["customerName","Customer name"],["customerPhone","Customer number"],
+  ["customerName","Customer name"],["customerPhone",commercialMode?"Phone / WhatsApp number":"Customer number"],
   ["location","Installation/location"]
  ]){
   const field=label(name,state[key],v=>{state[key]=v;refresh()});
-  if(commercialMode&&key==="quoteNumber")field.querySelector("input").readOnly=true;
+  if(commercialMode&&key==="quoteNumber"){
+   const input=field.querySelector("input");input.maxLength=40;
+   input.setAttribute("aria-describedby","qcp-number-help");
+  }
+  if(commercialMode&&key==="customerPhone")field.querySelector("input").type="tel";
+  if(commercialMode&&key==="issueDate")field.querySelector("input").type="date";
   basic.content.append(field);
  }
+ if(commercialMode){const help=elt("p","qcp-hint","Enter your own reference, or leave DRAFT for automatic numbering. QT- and INV- followed by digits are reserved for automatic numbers.");help.id="qcp-number-help";basic.content.append(help)}
  basic.content.append(label("Discount (P)",state.discount,v=>{state.discount=v;refresh()}));
  const taxField=label("Tax rate (%)",state.taxRate??"",v=>{state.taxRate=v||"0";refresh()});
  if(commercialMode)basic.content.append(taxField);
@@ -282,13 +292,13 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
    const headings=elt("div","qcp-line-head");
    headings.setAttribute("aria-hidden","true");
    for(const caption of ["Group","Type","Description","Qty","Unit","Unit price","Internal cost","Amount",""]){
-    headings.append(elt("span","",caption));
+    headings.append(elt("span",["Group","Type","Unit","Internal cost"].includes(caption)?"qcp-optional-item-field":"",caption));
    }
    itemsRoot.append(headings);
   }
   state.items.forEach((item,index)=>{
    const row=elt("div","qcp-line-row");
-   const desc=elt("input");desc.value=item.description;desc.setAttribute("aria-label","Description "+(index+1));
+   const desc=elt(commercialMode?"textarea":"input");if(commercialMode){desc.rows=2;desc.maxLength=100;}desc.value=item.description;desc.setAttribute("aria-label","Description "+(index+1));
    const qty=elt("input");qty.value=item.quantity;qty.setAttribute("aria-label","Qty "+(index+1));
    const price=elt("input");price.value=item.unitPrice;price.setAttribute("aria-label","Price "+(index+1));
    const remove=elt("button","","×");remove.type="button";remove.setAttribute("aria-label","Remove line "+(index+1));

@@ -139,7 +139,7 @@ export function quotationDraftAmounts(value){
   if(!row||typeof row!=="object"||Array.isArray(row)||
      Object.keys(row).some(k=>!["description","quantity","unitPrice","group","unit","unitCost","kind"].includes(k)))
      invalid("invalid_quotation_custom_item");
-  const description=validateText(row.description,100);
+  const description=validateText(row.description,100,{multiline:true});
   const quantityString=String(row.quantity);
   if(!/^[1-9]\d{0,2}$/.test(quantityString))invalid("invalid_quotation_custom_quantity");
   const quantity=Number(quantityString),unitPriceCents=quotationCustomMoneyCents(row.unitPrice);

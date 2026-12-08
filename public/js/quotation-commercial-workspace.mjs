@@ -1,11 +1,14 @@
-import {mountQuotationCustomizablePage} from './quotation-customizable-page.mjs?v=quotation-layout-715';
-import {quotationCustomSample,quotationDraftAmounts,quotationCustomMoneyCents} from './quotation-customizable-page-model.mjs';
+import {mountQuotationCustomizablePage} from './quotation-customizable-page.mjs?v=quotation-editable-reference';
+import {quotationCustomSample,quotationDraftAmounts,quotationCustomMoneyCents,validateQuotationCustomPage} from './quotation-customizable-page-model.mjs';
 import {prepareDocumentPdf,sharePreparedDocumentPdf} from './essentials-document-share.mjs';
 const node=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n};
 /** Mounted only after the server-authorized customer editor capability. */
 export async function mountQuotationCommercialWorkspace(root,{capability,fetchImpl=globalThis.fetch,issuerName,openFinanceCustomers}={}){
  if(capability?.enabled!==true||capability?.authenticated!==true||capability?.canEditQuotations!==true)throw Error('quotation_workspace_disabled');
  let disposed=false,busy=true,editor,current=null,bankingRevision=0,csrf='',prepared=null,pdfUrl=null;
+ let autosaveTimer=null,cleanSnapshot='';
+ const snapshot=()=>JSON.stringify({document:editor?.getDraft(),deposit:deposit.value,instalments:instalments.value});
+ const hasUnsavedChanges=()=>!!editor&&current?.status!=='issued'&&snapshot()!==cleanSnapshot;
  root.classList.add('quotation-workspace');
  const css=node('style');css.textContent=`
  .quotation-workspace{min-width:0;container:quotation / inline-size}
@@ -135,7 +138,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
    dialog.showModal();cancel.focus();
   });
  }
- const messages={invalid_invoice_details:'Choose an active Finance customer and an invoice due date on or after the quotation date.',issued_quote_required:'Open an issued quotation before creating its invoice.',conversion_conflict:'An invoice already exists for this quotation with different customer or due-date details.',forbidden:'Your account does not have permission to convert this quotation.',mutation_denied:'Unable to verify this action. Reload the page and sign in again if needed.',revision_conflict:'A newer version exists. Open the saved copy before saving again.',quotation_commercial_disabled:'Saved quotations are awaiting activation. Your current editor is still available.',quotation_storage_unavailable:'Saving is temporarily unavailable. Your edits are still here.',complete_customer_amount_bank_and_terms:'Complete the customer, amount, banking details and terms before issuing.',pdf_renderer_unavailable:'Direct PDF download is awaiting activation. Use Print / Save PDF below.',invalid_document_or_schedule:'Complete valid customer details, dates, amounts and payment schedule.',customer_not_found:'Choose an active customer belonging to this business.',synthetic_session_required:'Your private test session has expired. Start a new private test session; your saved documents and banking details are unchanged.',unauthorized:'Your session has expired. Sign in again.'};
+ const messages={invalid_document_number:'Use up to 40 letters, digits, hyphens or underscores. Leave DRAFT for automatic numbering; QT- and INV- followed by digits are reserved.',duplicate_document_number:'This number is already used. Enter a different reference and issue again.',invalid_invoice_details:'Choose an active Finance customer and an invoice due date on or after the quotation date.',issued_quote_required:'Open an issued quotation before creating its invoice.',conversion_conflict:'An invoice already exists for this quotation with different customer or due-date details.',forbidden:'Your account does not have permission to convert this quotation.',mutation_denied:'Unable to verify this action. Reload the page and sign in again if needed.',revision_conflict:'A newer version exists. Open the saved copy before saving again.',quotation_commercial_disabled:'Saved quotations are awaiting activation. Your current editor is still available.',quotation_storage_unavailable:'Saving is temporarily unavailable. Your edits are still here.',complete_customer_amount_bank_and_terms:'Complete the customer, amount, banking details and terms before issuing.',pdf_renderer_unavailable:'Direct PDF download is awaiting activation. Use Print / Save PDF below.',invalid_document_or_schedule:'Complete valid customer details, dates, amounts and payment schedule.',customer_not_found:'Choose an active customer belonging to this business.',synthetic_session_required:'Your private test session has expired. Start a new private test session; your saved documents and banking details are unchanged.',unauthorized:'Your session has expired. Sign in again.'};
  async function request(path,method='GET',body){
  const response=await fetchImpl('/api/quotation/'+path,{method,credentials:'same-origin',redirect:'error',cache:'no-store',headers:{'content-type':'application/json','x-csrf-token':csrf},...(body===undefined?{}:{body:JSON.stringify(body)})});
  if(response.status===401)throw Error('Your session has expired. Sign in again. Your saved documents and banking details are unchanged.');
@@ -148,11 +151,14 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  }));
  button(documents,'Open saved',()=>run(async()=>{if(!selected.value)return;if(editor&&!await confirmAction('Replace current fields with this saved copy? Unsaved edits will be lost.'))return;open(await request('documents/'+selected.value));notice('Saved '+current.kind+' opened.')}));
  const reviseButton=button(changes,'Revise quotation',()=>run(async()=>{if(current?.kind!=='quote'||current?.status!=='issued')return;const document=editor.getDraft();document.quoteNumber='DRAFT';current=null;clearPdf();deposit.disabled=instalments.disabled=false;render(document);notice('Revision started as a new draft. The issued quotation remains unchanged.');}));
- const saveButton=button(changes,'Save draft',()=>run(async()=>{
+ async function saveDraft(automatic=false){
   const doc=editor.getDraft();if(current?.status==='issued')throw Error('Issued documents are locked. Start a new quotation.');
+  const savingSnapshot=snapshot();
+  if(automatic)notice('Saving…');
   const saved=await request('documents/'+(current?.id||crypto.randomUUID()),'PUT',{revision:current?.revision||0,document:doc,schedule:readSchedule()});
-  current=saved;clearPdf();await list();notice(JSON.stringify(editor.getDraft())===JSON.stringify(saved.document)?'Draft saved to your business account. You can open it on another device.':'Draft saved. Newer edits remain unsaved; save again.');
- }));
+  current=saved;cleanSnapshot=savingSnapshot;clearPdf();await list();notice(hasUnsavedChanges()?'Draft saved. Newer edits remain unsaved; save again.':automatic?'Saved automatically to your business account.':'Draft saved to your business account. You can open it on another device.');
+ }
+ const saveButton=button(changes,'Save draft',()=>run(()=>saveDraft()));
  const issueButton=button(changes,'Issue document',()=>run(async()=>{
   if(!current||JSON.stringify(editor.getDraft())!==JSON.stringify(current.document)||JSON.stringify(readSchedule())!==JSON.stringify(current.schedule))throw Error('Save your latest changes before issuing.');
   if(!await confirmAction('Issue this '+current.kind+'? Its number and contents will be permanent.'))return;
@@ -276,7 +282,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  function paint(){
   title.textContent=current?.kind==='invoice'?'Invoice':'Quotation';
   summaryTitle.textContent=current?.kind==='invoice'?'Invoice summary':'Quote summary';
-  documentStatus.textContent=current?.status==='issued'?'Issued · '+current.number:current?'Saved draft':'New draft';
+  documentStatus.textContent=current?.status==='issued'?'Issued · '+current.number:(current?'Saved draft':'New draft')+(hasUnsavedChanges()?' · Unsaved changes':'');
   invoice.hidden=current?.status!=='issued'||current.kind!=='quote';
   conversion.hidden=invoice.hidden;
   delivery.hidden=current?.status!=='issued';
@@ -302,7 +308,8 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
    status.focus({preventScroll:true});
    status.scrollIntoView({block:'nearest'});
  }
- function render(document){editor?.destroy();editor=mountQuotationCustomizablePage(editorHost,{capability,issuerName,initial:document,documentMode:'customer',documentKind:current?.kind||'quote',commercialMode:true,onModeChange:mode=>{layout.dataset.mode=mode},onDraftChange:summarize});
+ function render(document){clearTimeout(autosaveTimer);editor?.destroy();editor=mountQuotationCustomizablePage(editorHost,{capability,issuerName,initial:document,documentMode:'customer',documentKind:current?.kind||'quote',commercialMode:true,onModeChange:mode=>{layout.dataset.mode=mode},onDraftChange:summarize});
+  cleanSnapshot=snapshot();
   if(current?.status==='issued')for(const n of editorHost.querySelectorAll('input,textarea,select,button')){if(!n.closest('.qcp-mode')&&!n.textContent.startsWith('Print '))n.disabled=true}
  }
  function open(data){current=data;clearPdf();deposit.value=((data.schedule?.depositDueMinor||0)/100).toFixed(2);instalments.value=(data.schedule?.instalments||[]).map(x=>x.dueDate+' '+(x.amountMinor/100).toFixed(2)).join('\n');deposit.disabled=instalments.disabled=data.status==='issued';render(data.document);paint()}
@@ -336,12 +343,29 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  });
  deposit.addEventListener('input',()=>{if(editor){summarize(editor.getDraft());paint()}});
  instalments.addEventListener('input',paint);
- editorHost.addEventListener('input',()=>{if(current?.status!=='issued'){clearPdf();paint()}});
+ function queueAutosave(){
+  clearTimeout(autosaveTimer);if(disposed||busy||!hasUnsavedChanges())return;
+  clearPdf();paint();
+  // First save is explicit. Later valid edits use the same revision-checked API.
+  if(!current||current.status!=='draft')return;
+  autosaveTimer=setTimeout(()=>{
+   if(disposed||busy||!hasUnsavedChanges())return;
+   try{validateQuotationCustomPage(editor.getDraft());readSchedule()}catch{return}
+   run(()=>saveDraft(true));
+  },1500);
+ }
+ const beforeUnload=event=>{if(hasUnsavedChanges()){event.preventDefault();event.returnValue=''}};
+ window.addEventListener('beforeunload',beforeUnload);
+ editorHost.addEventListener('input',queueAutosave);
+ editorHost.addEventListener('change',queueAutosave);
+ // Add/remove and template controls change the draft through click handlers.
+ editorHost.addEventListener('click',()=>queueMicrotask(queueAutosave));
+ deposit.addEventListener('input',queueAutosave);instalments.addEventListener('input',queueAutosave);
  try{
  const me=await fetchImpl('/api/auth/me',{credentials:'same-origin',cache:'no-store',redirect:'error'});if(!me.ok)throw Error('Your session has expired. Sign in again.');const identity=await me.json();csrf=identity.csrfToken;if(!csrf)throw Error('Unable to verify your session. Sign in again.');
  const bank=await request('banking');bankingRevision=bank.revision;for(const [k,v] of Object.entries(bank.banking||{}))if(fields[k])fields[k].value=v;
  await list();await loadCustomers();
  busy=false;openNew(bank.banking);notice('Ready. Enter customer details and amounts, then save your quotation.');
  }catch(e){notice(e.message);newButton.disabled=true;saveButton.disabled=true;issueButton.disabled=true;convertButton.disabled=true;prepare.disabled=true;download.disabled=true;share.disabled=true;}
- return {ready:!!editor,destroy(){disposed=true;pendingConfirmation?.(false);sendDialog?.();editor?.destroy();clearPdf();root.replaceChildren();root.classList.remove('quotation-workspace')}};
+ return {ready:!!editor,destroy(){disposed=true;clearTimeout(autosaveTimer);window.removeEventListener('beforeunload',beforeUnload);pendingConfirmation?.(false);sendDialog?.();editor?.destroy();clearPdf();root.replaceChildren();root.classList.remove('quotation-workspace')}};
 }

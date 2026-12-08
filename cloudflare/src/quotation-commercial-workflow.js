@@ -64,8 +64,9 @@ export async function handleQuotationCommercialRequest({request,env,auth}={}){
   const body=await bodyJSON(request);exact(body,['revision','document','schedule']);const v=revision(body.revision);
   const d=validateQuotationCustomPage(body.document),old=await read(db,tenant,docId);
   if((old&&(old.status!=='draft'||old.revision!==v))||(!old&&v!==0))throw error('revision_conflict',409);
-  // Numbers are server-issued. Draft text has no authority.
-  if(body.document.quoteNumber!=='DRAFT')throw error('draft_number_must_be_DRAFT');
+  // Safe custom references persist through issuance; generated namespaces stay reserved.
+  if(d.quoteNumber!=='DRAFT'&&(!/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(d.quoteNumber)||/^(QT|INV)-\d+$/i.test(d.quoteNumber)))throw error('invalid_document_number');
+  body.document.quoteNumber=d.quoteNumber;
   if(old?.kind==='invoice'&&(d.totalCents!==old.total_minor||d.customerName!==JSON.parse(old.document_json).customerName))throw error('invoice_snapshot_mismatch');
   const schedule=body.schedule??(old?JSON.parse(old.schedule_json):{});exact(schedule,['depositDueMinor','instalments']);
   previewInvoicePayments({invoiceTotalMinor:d.totalCents,...schedule});
@@ -125,17 +126,24 @@ export async function handleQuotationCommercialRequest({request,env,auth}={}){
   db.prepare(`INSERT INTO quotation_commercial_sequences(tenant_id,kind,value) SELECT ?,'quote',1 WHERE ${eligible} ON CONFLICT(tenant_id,kind) DO UPDATE SET value=value+1`)
    .bind(tenant,tenant,docId,row.revision)];
  const prefix=row.kind==='quote'?'QT-':'INV-';
+ const customNumber=document.quoteNumber==='DRAFT'?null:document.quoteNumber;
+ if(customNumber){
+  const duplicate=await db.prepare('SELECT id FROM quotation_commercial_documents WHERE tenant_id=? AND kind=? AND number=? AND id<>?').bind(tenant,row.kind,customNumber,docId).first();
+  const financeDuplicate=row.kind==='invoice'?await db.prepare('SELECT id FROM finance_invoices WHERE tenant_id=? AND invoice_number=?').bind(tenant,customNumber).first():null;
+  if(duplicate||financeDuplicate)throw error('duplicate_document_number',409);
+ }
  // json_set preserves the exact document and banking snapshot; only the number
  // changes. One D1 transactional batch serializes the counter and issuance.
  if(row.kind==='invoice'){
   const customer=await db.prepare("SELECT id FROM finance_customers WHERE tenant_id=? AND id=? AND status='active'").bind(tenant,row.finance_customer_id).first();if(!customer)throw error('customer_not_found',404);
-  statements.push(db.prepare(`INSERT INTO finance_invoices(id,tenant_id,customer_id,invoice_number,issued_on,due_on,description,total_minor,currency,status,created_by_user_id) SELECT ?,?,?,?||printf('%06d',value),?,?,?,?, 'BWP','issued',? FROM quotation_commercial_sequences WHERE tenant_id=? AND kind='invoice' AND ${eligible}`)
-   .bind(row.finance_invoice_id,tenant,row.finance_customer_id,prefix,document.issueDate,row.due_on,'Quotation '+row.source_quote_id,row.total_minor,actor,tenant,tenant,docId,row.revision));
+  statements.push(db.prepare(`INSERT INTO finance_invoices(id,tenant_id,customer_id,invoice_number,issued_on,due_on,description,total_minor,currency,status,created_by_user_id) SELECT ?,?,?,COALESCE(?,?||printf('%06d',value)),?,?,?,?, 'BWP','issued',? FROM quotation_commercial_sequences WHERE tenant_id=? AND kind='invoice' AND ${eligible}`)
+   .bind(row.finance_invoice_id,tenant,row.finance_customer_id,customNumber,prefix,document.issueDate,row.due_on,'Quotation '+row.source_quote_id,row.total_minor,actor,tenant,tenant,docId,row.revision));
  }
- statements.push(db.prepare(`UPDATE quotation_commercial_documents SET status='issued',number=?||(SELECT printf('%06d',value) FROM quotation_commercial_sequences WHERE tenant_id=? AND kind=?),document_json=json_set(document_json,'$.quoteNumber',?||(SELECT printf('%06d',value) FROM quotation_commercial_sequences WHERE tenant_id=? AND kind=?)),revision=revision+1,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE tenant_id=? AND id=? AND revision=? AND status='draft'`)
-  .bind(prefix,tenant,row.kind,prefix,tenant,row.kind,actor,tenant,docId,row.revision));
+ statements.push(db.prepare(`UPDATE quotation_commercial_documents SET status='issued',number=COALESCE(?,?||(SELECT printf('%06d',value) FROM quotation_commercial_sequences WHERE tenant_id=? AND kind=?)),document_json=json_set(document_json,'$.quoteNumber',COALESCE(?,?||(SELECT printf('%06d',value) FROM quotation_commercial_sequences WHERE tenant_id=? AND kind=?))),revision=revision+1,updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE tenant_id=? AND id=? AND revision=? AND status='draft'`)
+  .bind(customNumber,prefix,tenant,row.kind,customNumber,prefix,tenant,row.kind,actor,tenant,docId,row.revision));
  await db.batch(statements);return json(receipt(await read(db,tenant,docId)));
  }catch(e){
+  if(/UNIQUE constraint failed: (quotation_commercial_documents.tenant_id, quotation_commercial_documents.kind, quotation_commercial_documents.number|finance_invoices.tenant_id, finance_invoices.invoice_number)/.test(e.message||''))return json({error:'duplicate_document_number'},409);
   if(e.status)return json({error:e.message},e.status);
   if(/invalid_|unsupported_|quotation_money_|overpayment|schedule|deposit|instalment/i.test(e.message||''))return json({error:'invalid_document_or_schedule'},400);
   // No SQL, customer data or banking details in failures/logs.
