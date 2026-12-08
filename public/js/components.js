@@ -335,7 +335,7 @@
       const epoch=hostEpoch;
       try{
         if(!quotationHost){
-          quotationHostModule??=import("/js/quotation-workspace-host.mjs?v=quotation-summary-refresh-v1");
+          quotationHostModule??=import("/js/quotation-workspace-host.mjs?v=quotation-preview-logo-v1");
           const {createQuotationWorkspaceHost}=await quotationHostModule;
           if(epoch!==hostEpoch||!granted||!ready())return;
           quotationHost??=createQuotationWorkspaceHost({root,

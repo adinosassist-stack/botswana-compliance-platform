@@ -421,7 +421,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  logoSection.content.lastChild.replaceChildren(elt("span","","Logo width (%)"),sizeField);
  logoSection.content.append(label("Logo horizontal offset","",()=>{}));
  logoSection.content.lastChild.replaceChildren(elt("span","","Logo horizontal offset"),offsetField);
- logoField.addEventListener("change",()=>{
+ logoField.addEventListener("change",async()=>{
   const file=logoField.files?.[0];
   if(!file)return;
   const revision=++logoRevision;
@@ -429,7 +429,20 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
      file.size<32||file.size>2*1024*1024){
    status.textContent="Choose a PNG, JPG or WebP logo under 2 MB.";logoField.value="";return;
   }
-  const candidate=URL.createObjectURL(file);
+  let candidate;
+  try{
+   // The workspace CSP allows data images, while the standalone print page permits blob images.
+   candidate=commercialMode?await new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>typeof reader.result==="string"?resolve(reader.result):reject(Error("invalid_logo_image"));
+    reader.onerror=reader.onabort=reject;
+    reader.readAsDataURL(file);
+   }):URL.createObjectURL(file);
+  }catch{
+   if(disposed||revision!==logoRevision)return;
+   logoField.value="";status.textContent="Logo could not be opened. Choose a valid PNG, JPG or WebP image.";return;
+  }
+  if(disposed||revision!==logoRevision){if(!commercialMode)URL.revokeObjectURL(candidate);return}
   const probe=new Image();
   probe.onload=()=>{
    if(disposed||revision!==logoRevision){URL.revokeObjectURL(candidate);return}
