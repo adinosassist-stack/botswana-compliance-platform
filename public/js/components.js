@@ -280,6 +280,7 @@
   const document=global.document;
   const ROUTE="/app/quotations/customer-ready/";
   const ID="workspaceCustomerQuotationNav";
+  const LAST_VIEW_KEY="thebe_quotation_workspace_scope";
   if(!document||typeof global.BW?.api?.createClient!=="function")return;
   function mount(){
     const nav=document.getElementById("nav");
@@ -310,6 +311,23 @@
       if(!root){root=document.createElement("section");root.id="quotations";root.className="view";document.getElementById("mainContent").append(root)}
       return root;
     }
+    function quotationScope(){
+      return typeof currentUser!=="undefined"&&currentUser?.role==="owner"&&currentUser.id&&currentUser.tenantId
+        ?JSON.stringify([currentUser.tenantId,currentUser.id]):"";
+    }
+    function rememberQuotation(active){
+      try{
+        const scope=quotationScope();
+        if(active&&scope)global.sessionStorage.setItem(LAST_VIEW_KEY,scope);
+        else global.sessionStorage.removeItem(LAST_VIEW_KEY);
+      }catch{}
+    }
+    function rememberedQuotation(){
+      try{
+        const scope=quotationScope();
+        return !!scope&&global.sessionStorage.getItem(LAST_VIEW_KEY)===scope;
+      }catch{return false}
+    }
     let quotationHost=null,quotationHostModule=null,hostEpoch=0;
     function revokeEditor(){hostEpoch++;quotationHost?.destroy();quotationHost=null;quotationHostModule=null;document.getElementById("quotations")?.replaceChildren()}
     async function openEditor(){
@@ -317,11 +335,11 @@
       const epoch=hostEpoch;
       try{
         if(!quotationHost){
-          quotationHostModule??=import("/js/quotation-workspace-host.mjs?v=quotation-document-workspace-v2");
+          quotationHostModule??=import("/js/quotation-workspace-host.mjs?v=quotation-summary-refresh-v1");
           const {createQuotationWorkspaceHost}=await quotationHostModule;
           if(epoch!==hostEpoch||!granted||!ready())return;
           quotationHost??=createQuotationWorkspaceHost({root,
-            getScope:()=>granted&&ready()&&currentUser?.role==="owner"?JSON.stringify([currentUser.tenantId,currentUser.id]):"",
+            getScope:()=>granted&&ready()?quotationScope():"",
             fetchCapability:()=>global.BW.api.createClient({retries:0}).request(ROUTE,{method:"GET"}),
             openFinanceCustomers:()=>{
               if(global.showView("moneyhub")!==true)return false;
@@ -347,14 +365,18 @@
       if(event.detail?.id==="quotations"){
         if(!granted)return;
         deepLinkOpened=true;
+        rememberQuotation(true);
         if(!wasQuotation){
           url.searchParams.set("view","quotations");
           global.history.replaceState(global.history.state,"",url);
         }
         void openEditor();
-      }else if(wasQuotation){
-        url.searchParams.delete("view");
-        global.history.replaceState(global.history.state,"",url);
+      }else{
+        rememberQuotation(false);
+        if(wasQuotation){
+          url.searchParams.delete("view");
+          global.history.replaceState(global.history.state,"",url);
+        }
       }
     });
     let revision=0,scheduled=false,granted=false,deepLinkOpened=false;
@@ -368,7 +390,7 @@
       // All network access goes through the hardened centralized transport.
       // The existing server route returns this title only after exact tenant,
       // owner role, onboarding and session authorization.
-      Promise.resolve().then(()=>global.BW.api.createClient({retries:0}).request(ROUTE,{method:"GET"}))
+      Promise.resolve().then(()=>global.BW.api.createClient({retries:1}).request(ROUTE,{method:"GET"}))
         .then(response=>{
           if(epoch!==revision||!ready())return;
           const documentStart=String(response?.message||"");
@@ -377,7 +399,8 @@
           if(granted)ensureView();
           button.hidden=!granted;button.disabled=!granted;
           global.dispatchEvent(new Event(granted?"thebe:quotation-access-rechecked":"thebe:quotation-access-revoked"));
-          if(granted&&!deepLinkOpened&&new URLSearchParams(global.location.search||"").get("view")==="quotations"){deepLinkOpened=true;global.showView("quotations")}
+          const requested=new URLSearchParams(global.location.search||"").get("view");
+          if(granted&&!deepLinkOpened&&(requested==="quotations"||(!requested&&rememberedQuotation())))global.showView("quotations");
         }).catch(()=>{if(epoch===revision)conceal()});
     }
     function sync(){

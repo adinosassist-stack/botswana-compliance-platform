@@ -1,4 +1,4 @@
-import {mountQuotationCustomizablePage} from './quotation-customizable-page.mjs?v=quotation-document-workspace-v2';
+import {mountQuotationCustomizablePage} from './quotation-customizable-page.mjs?v=quotation-summary-refresh-v1';
 import {quotationCustomSample,quotationDraftAmounts,quotationCustomMoneyCents,validateQuotationCustomPage} from './quotation-customizable-page-model.mjs?v=quotation-combined-717';
 import {prepareDocumentPdf,sharePreparedDocumentPdf} from './essentials-document-share.mjs';
 const node=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n};
@@ -54,6 +54,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  .qc-bank{display:grid;gap:8px;max-width:700px}
  .qc-status{overflow-wrap:anywhere;margin:0;color:#50575d}
  .qc-layout{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;max-width:1280px;margin:auto;gap:12px;padding:0 clamp(12px,2.5vw,24px) 24px}
+ .qc-layout>*{min-width:0}
  .qc-layout .qcp-commercial-editor{margin:0;width:100%}
  .qc-layout .qcp-commercial-editor > :is(.qcp-mode,.qcp-sidebar,.qcp-stage){grid-column:1/-1}
  .qc-summary{box-sizing:border-box;margin:0;width:100%;height:auto;border:0;border-left:1px solid #e3e6e9;border-radius:0;background:#fff;padding:14px;min-width:0;position:static}
@@ -67,6 +68,10 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  .qc-layout .qc-summary :is(input,textarea){width:100%}
  .qc-layout .qc-summary{border-left:0;border-top:1px solid #e3e6e9;max-width:700px;padding-inline:0}
  .qc-summary .qc-total{color:#172233;font-size:clamp(16px,2vw,20px)}
+ @container quotation (min-width:960px){
+  .qc-layout[data-mode=edit]{grid-template-columns:minmax(0,1fr) minmax(250px,28%);column-gap:24px}
+  .qc-layout[data-mode=edit] .qc-summary{border-top:0;border-left:1px solid #e3e6e9;padding:12px 0 12px 16px}
+ }
  .quotation-workspace-editor .qcp-sidebar{position:static;height:auto}
  .qc-documents select[aria-label="Document type"]{flex:0 1 auto;width:auto}
  .qc-document-search{flex:1 1 220px;min-width:0}

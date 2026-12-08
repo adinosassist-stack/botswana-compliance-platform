@@ -8,7 +8,7 @@ const start=source.indexOf(marker);
 assert(start>=0,"Lovely quotations workspace entry must be installed");
 const script=new vm.Script(source.slice(start),{filename:"components.js quotation navigation"});
 
-function harness({role="Owner",status=200,documentStart="<!doctype html><html><title>Customer quotation | Thebe Desk</title>mountQuotationCommercialWorkspace"}={}){
+function harness({role="Owner",status=200,rememberedScope,documentStart="<!doctype html><html><title>Customer quotation | Thebe Desk</title>mountQuotationCommercialWorkspace"}={}){
   const listeners=new Map(),nodes=new Map(),observed=new Map(),calls=[],navigation=[];
   const element=(tag)=>({
     tag,dataset:{},hidden:false,disabled:false,children:[],style:{display:"",visibility:""},
@@ -35,12 +35,13 @@ function harness({role="Owner",status=200,documentStart="<!doctype html><html><t
     document,BW:{api:{createClient:(config)=>({request:async (path,options)=>{calls.push({path,options,config});if(status!==200)throw Error("access_denied");return {message:documentStart}}})}},
     __THEBE_WORKSPACE_READY__:false,
     location:{assign:()=>{throw Error("quotation_must_stay_in_workspace")}},
+    sessionStorage:{getItem:()=>rememberedScope},
     showView:id=>navigation.push(id),
     dispatchEvent:event=>listeners.get(event.type)?.(event),
     addEventListener:(name,fn)=>listeners.set(name,fn)
   };
   class MutationObserver{constructor(callback){this.callback=callback}observe(node){observed.set(node,this.callback)}}
-  script.runInNewContext({window:win,document,MutationObserver,Promise,Event,URLSearchParams});
+  script.runInNewContext({window:win,document,MutationObserver,Promise,Event,URLSearchParams,currentUser:{role:role.toLowerCase(),tenantId:"tenant-a",id:"user-a"}});
   const button=nodes.get("workspaceCustomerQuotationNav");
   assert(button,"Quotations must be available as a sidebar entry");
   const flush=()=>new Promise(resolve=>setImmediate(resolve));
@@ -61,7 +62,7 @@ function harness({role="Owner",status=200,documentStart="<!doctype html><html><t
   assert.equal(ui.calls.length,1);
   assert.equal(ui.calls[0].path,"/app/quotations/customer-ready/");
   assert.equal(ui.calls[0].options.method,"GET");
-  assert.equal(ui.calls[0].config.retries,0);
+  assert.equal(ui.calls[0].config.retries,1);
   assert(source.includes("global.BW.api.createClient"),"Use the centralized API transport");
   ui.button.listeners.click({stopPropagation(){}});
   assert.deepEqual(ui.navigation,["quotations"]);
@@ -89,6 +90,17 @@ for(const {status,documentStart} of [
   ui.emitReady();await ui.flush();
   assert.equal(ui.calls.length,0,"non-owner must not probe the owner-only quotation route");
   assert.equal(ui.button.hidden,true);
+}
+for(const [rememberedScope,status,shouldRestore] of [
+  ['["tenant-a","user-a"]',200,true],
+  ['["tenant-b","user-a"]',200,false],
+  ['["tenant-a","user-b"]',200,false],
+  ['["tenant-a","user-a"]',404,false]
+]){
+  const ui=harness({rememberedScope,status});
+  ui.emitReady();await ui.flush();
+  assert.deepEqual(ui.navigation,shouldRestore?["quotations"]:[],
+    "restore only after authorization and for the same owner and tenant");
 }
 const protectedRoute=fs.readFileSync(new URL("../cloudflare/src/quotation-browser-preview.js",import.meta.url),"utf8");
 for(const requirement of ['user.tenantId!==tenant','user.role!=="owner"','user.onboardingComplete!==true']){
