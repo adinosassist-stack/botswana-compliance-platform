@@ -1,4 +1,4 @@
-import {mountQuotationCustomizablePage} from './quotation-customizable-page.mjs?v=quotation-live-preview-b1';
+import {mountQuotationCustomizablePage} from './quotation-customizable-page.mjs?v=quotation-document-workspace-v1';
 import {quotationCustomSample,quotationDraftAmounts,quotationCustomMoneyCents,validateQuotationCustomPage} from './quotation-customizable-page-model.mjs?v=quotation-combined-717';
 import {prepareDocumentPdf,sharePreparedDocumentPdf} from './essentials-document-share.mjs';
 const node=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n};
@@ -65,10 +65,6 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  .qc-layout[data-mode=preview] .qc-summary{display:none}
  .qc-layout .qc-summary :is(input,textarea){width:100%}
  .qc-layout .qc-summary{border-left:0;border-top:1px solid #e3e6e9;max-width:700px}
- .qc-layout .qcp-commercial-editor[data-split=true][data-mode=edit]{grid-template-columns:minmax(330px,.85fr) minmax(0,1.15fr);gap:12px}
- .qc-layout .qcp-commercial-editor[data-split=true][data-mode=edit]>.qcp-sidebar{grid-column:1;grid-row:2;max-height:calc(100dvh - 180px);overflow:auto}
- .qc-layout .qcp-commercial-editor[data-split=true][data-mode=edit]>.qcp-stage{grid-column:2;grid-row:2;max-height:calc(100dvh - 180px);overflow:auto;align-self:start}
- .qc-layout .qcp-commercial-editor[data-split=true][data-mode=edit] .qcp-line-head{display:none}
  .quotation-workspace-editor .qcp-sidebar{position:static;height:auto}
  .qc-documents select[aria-label="Document type"]{flex:0 1 auto;width:auto}
  .qc-document-search{flex:1 1 220px;min-width:0}

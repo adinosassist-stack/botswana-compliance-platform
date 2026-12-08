@@ -1,6 +1,6 @@
 /** Keep the existing authorized editor inside the authenticated workspace. */
 export function createQuotationWorkspaceHost({root,getScope,fetchCapability,openFinanceCustomers,
- loadEditor=()=>import('./quotation-commercial-workspace.mjs?v=quotation-live-preview-b1')}={}){
+ loadEditor=()=>import('./quotation-commercial-workspace.mjs?v=quotation-document-workspace-v1')}={}){
  if(!root||typeof getScope!=='function'||typeof fetchCapability!=='function')throw Error('quotation_host_configuration_required');
  let generation=0,scope='',editor=null,pending=null,closed=false;
  const doc=root.ownerDocument;

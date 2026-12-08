@@ -462,10 +462,8 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
   edit.type=terms.type=preview.type="button";
   syncLayout=()=>{
    if(disposed)return;
-   const split=shell.clientWidth>=900;
-   shell.dataset.split=String(split);
    sidebar.hidden=shell.dataset.mode==="preview";
-   stage.hidden=shell.dataset.mode!=="preview"&&!(split&&shell.dataset.mode==="edit");
+   stage.hidden=shell.dataset.mode!=="preview";
    if(!stage.hidden)stage.style.setProperty("--qcp-preview-scale",String(Math.min(1,Math.max(.1,(stage.clientWidth-32)/794))));
   };
   function show(mode){
@@ -491,7 +489,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  shell.append(sidebar,stage);
  root.replaceChildren(style,shell);
  if(commercialMode){
-  if(typeof ResizeObserver==="function"){layoutObserver=new ResizeObserver(syncLayout);layoutObserver.observe(shell);layoutObserver.observe(stage)}
+  if(typeof ResizeObserver==="function"){layoutObserver=new ResizeObserver(syncLayout);layoutObserver.observe(stage)}
   window.addEventListener("resize",syncLayout);syncLayout();
  }
  function masthead(page,heading){
