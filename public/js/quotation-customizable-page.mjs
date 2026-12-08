@@ -25,6 +25,7 @@ const css=[
  ".qcp-commercial-editor{grid-template-columns:minmax(0,1fr);background:#fff;padding:0;container-type:inline-size}",
  ".qcp-commercial-editor .qcp-sidebar{border:0;border-radius:0;max-height:none;min-width:0}",
  ".qcp-commercial-editor[data-mode=terms] .qcp-terms-section textarea{min-height:280px;line-height:1.55}",
+ "#quotations .qcp-commercial-editor[data-mode=terms] .qcp-terms-section textarea{min-height:280px!important}",
  ".qcp-commercial-editor .qcp-sidebar details{border:0;border-radius:0;border-top:1px solid #dce1e7}",
  ".qcp-commercial-editor :is(.qcp-line-row,.qcp-line-head){grid-template-columns:minmax(72px,1fr) minmax(64px,1fr) minmax(100px,2fr) 48px 52px 76px 78px 85px 36px}",
  ".qcp-commercial-editor .qcp-line-row select{border:1px solid #9eadbd;background:#fff;color:#152335;font:inherit;padding:7px 4px;width:100%}",
