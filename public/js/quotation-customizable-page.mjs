@@ -23,7 +23,7 @@ const css=[
  ".qcp-editor-grid textarea{resize:vertical;min-height:140px}",
  ".qcp-line-row{display:grid;grid-template-columns:1fr 58px 87px 31px;gap:5px;align-items:end;border-bottom:1px solid #e1e5e9;padding-bottom:7px}",
  ".qcp-commercial-editor{grid-template-columns:minmax(0,1fr);background:#fff;padding:0;container-type:inline-size}",
- ".qcp-commercial-editor .qcp-sidebar{border:0;border-radius:0;max-height:none;min-width:0}",
+ ".qcp-commercial-editor .qcp-sidebar{border:0;border-radius:0;max-height:none;min-width:0;container:quotation-editor / inline-size}",
  ".qcp-commercial-editor[data-mode=terms] .qcp-terms-section textarea{min-height:280px;line-height:1.55}",
  "#quotations .qcp-commercial-editor[data-mode=terms] .qcp-terms-section textarea{min-height:280px!important}",
  ".qcp-commercial-editor .qcp-sidebar details{border:0;border-radius:0;border-top:1px solid #dce1e7}",
@@ -110,7 +110,12 @@ const css=[
  ".qcp-terms-warning{color:#ab141a;font-size:11px;font-weight:700}",
  ".qcp-signature{font-size:11px;border-top:1px solid #dfe3e6;padding-top:14px}",
  "@media(max-width:900px){.qcp-shell{grid-template-columns:minmax(0,1fr)}.qcp-sidebar{max-height:none;min-width:0}.qcp-page{min-height:930px;min-width:0;padding:24px 18px 52px;overflow-wrap:anywhere}.qcp-masthead{gap:8px}.qcp-brand{font-size:18px}.qcp-heading{font-size:16px;padding:5px 8px;overflow-wrap:anywhere}.qcp-page table{font-size:9px}.qcp-page th,.qcp-page td{padding:4px;overflow-wrap:anywhere}.qcp-totals{width:60%}.qcp-stage{min-width:0;overflow-x:hidden}}",
- "@media print{@page{size:A4;margin:0}html,body{margin:0!important;padding:0!important;background:#fff!important}.qcp-shell{display:block;padding:0;background:#fff}.qcp-sidebar{display:none!important}.qcp-stage{display:block;overflow:visible}.qcp-page{font-family:Arial,Helvetica,sans-serif;page-break-after:always;break-after:page;box-shadow:none;margin:0;width:210mm;height:297mm;min-height:0;padding:13mm 13mm 17mm}.qcp-page:last-child{page-break-after:auto;break-after:auto}.qcp-watermark{top:5mm;left:13mm}.qcp-brand img{max-height:26mm}.qcp-page table{font-size:9pt}.qcp-page td{padding:4pt}.qcp-terms{font-size:9pt}}"
+ "@media print{@page{size:A4;margin:0}html,body{margin:0!important;padding:0!important;background:#fff!important}.qcp-shell{display:block;padding:0;background:#fff}.qcp-sidebar{display:none!important}.qcp-stage{display:block;overflow:visible}.qcp-page{font-family:Arial,Helvetica,sans-serif;page-break-after:always;break-after:page;box-shadow:none;margin:0;width:210mm;height:297mm;min-height:0;padding:13mm 13mm 17mm}.qcp-page:last-child{page-break-after:auto;break-after:auto}.qcp-watermark{top:5mm;left:13mm}.qcp-brand img{max-height:26mm}.qcp-page table{font-size:9pt}.qcp-page td{padding:4pt}.qcp-terms{font-size:9pt}}",
+ ".qcp-commercial-editor .qcp-preview-caption{margin:0;color:#50575d;font:600 12px/1.4 system-ui,sans-serif;justify-self:start}",
+ ".qcp-commercial-editor .qcp-preview-empty{margin:0;padding:24px;color:#50575d;background:#fff}",
+ "@media screen{.qcp-commercial-editor .qcp-stage{padding:16px;background:#f3f4f6;gap:16px}.qcp-commercial-editor .qcp-page{width:794px;min-height:1123px;padding:35px 35px 66px;zoom:var(--qcp-preview-scale,1);font:13px/1.45 Arial,sans-serif}.qcp-commercial-editor .qcp-page table{font-size:11px}.qcp-commercial-editor .qcp-brand{font-size:26px}.qcp-commercial-editor .qcp-heading{font-size:23px}}",
+ ".qcp-commercial-editor .qcp-masthead{border-color:#2563eb}.qcp-commercial-editor .qcp-heading{background:transparent;color:#20262c;padding:0}.qcp-commercial-editor .qcp-meta section{background:#f7f8fa}.qcp-commercial-editor .qcp-meta h3{color:#475569}.qcp-commercial-editor .qcp-page th{background:#f1f4f8;color:#20262c;border-bottom:1px solid #d9dfe6}.qcp-commercial-editor .qcp-grand{background:#edf3ff;color:#174c9d;border-top:1px solid #b9c9e5}.qcp-commercial-editor .qcp-page-footer{border-color:#2563eb}",
+ "@media print{.qcp-commercial-editor .qcp-preview-caption,.qcp-commercial-editor .qcp-preview-empty{display:none!important}.qc-layout .qcp-commercial-editor>.qcp-sidebar{display:none!important}.qc-layout .qcp-commercial-editor>.qcp-stage{max-height:none!important;overflow:visible!important;padding:0!important}.qcp-commercial-editor .qcp-page{zoom:1!important}}"
 ].join("\n");
 
 const elt=(tag,cls="",text=null)=>{
@@ -233,6 +238,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  let checked;try{checked=validateQuotationCustomPage(state)}catch(error){if(!commercialMode)throw error;}
  let logoUrl=null,logoWidth=32,logoX=0,disposed=false,logoRevision=0;
  let selectedPdf=null,shareRevision=0,shareBusy=false;
+ let layoutObserver=null,syncLayout=()=>{};
  const shell=elt("section","qcp-shell");
  if(commercialMode)shell.classList.add("qcp-commercial-editor");
  const sidebar=elt(commercialMode?"section":"aside","qcp-sidebar"),stage=elt("div","qcp-stage");
@@ -443,6 +449,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  offsetField.addEventListener("input",()=>{logoX=Number(offsetField.value);refresh()});
  // Keep primary mobile print actions visible before the long editable document.
  if(commercialMode){
+  logoSection.element.open=false;
   const printOptions=details("Print options");
   printOptions.content.append(actions,status,printHelp.element);
   sidebar.replaceChildren(basic.element,itemsSection.element,termsSection.element,copySection.element,logoSection.element,printOptions.element);
@@ -453,9 +460,17 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
   const modes=elt("div","qcp-actions qcp-mode");
   const edit=elt("button","","Edit"),terms=elt("button","","Terms"),preview=elt("button","","Preview");
   edit.type=terms.type=preview.type="button";
+  syncLayout=()=>{
+   if(disposed)return;
+   const split=shell.clientWidth>=900;
+   shell.dataset.split=String(split);
+   sidebar.hidden=shell.dataset.mode==="preview";
+   stage.hidden=shell.dataset.mode!=="preview"&&!(split&&shell.dataset.mode==="edit");
+   if(!stage.hidden)stage.style.setProperty("--qcp-preview-scale",String(Math.min(1,Math.max(.1,(stage.clientWidth-32)/794))));
+  };
   function show(mode){
    shell.dataset.mode=mode;
-   sidebar.hidden=mode==="preview";stage.hidden=mode!=="preview";
+   syncLayout();
    edit.setAttribute("aria-pressed",String(mode==="edit"));
    terms.setAttribute("aria-pressed",String(mode==="terms"));
    preview.setAttribute("aria-pressed",String(mode==="preview"));
@@ -475,6 +490,10 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  }
  shell.append(sidebar,stage);
  root.replaceChildren(style,shell);
+ if(commercialMode){
+  if(typeof ResizeObserver==="function"){layoutObserver=new ResizeObserver(syncLayout);layoutObserver.observe(shell);layoutObserver.observe(stage)}
+  window.addEventListener("resize",syncLayout);syncLayout();
+ }
  function masthead(page,heading){
   const head=elt("header","qcp-masthead"),brand=elt("div","qcp-brand");
   if(logoUrl){
@@ -500,6 +519,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  }
  function renderPreview(){
   stage.replaceChildren();
+  if(commercialMode)stage.append(elt("p","qcp-preview-caption","Document preview · Check details before sending"));
   const c=checked.copy;
   const first=makePage(1);masthead(first,c.heading);
   const meta=elt("div","qcp-meta");
@@ -547,7 +567,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
   second.append(elt("div","qcp-signature",c.signatureLabel+"  __________________________"));
   const footer2=elt("footer","qcp-page-footer");
   footer2.append(elt("span","",c.footerLocations));
-  second.append(footer2);stage.append(first,second);
+  second.append(footer2);stage.append(first,second);syncLayout();
  }
  function refresh(){
   if(disposed)return;
@@ -594,7 +614,19 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
     "Valid two-page private preview. No data has been saved or issued.":
     "Preview only: terms have not been loaded; not suitable for customer issue.");
   }catch(error){
-   print.disabled=false;download.disabled=true;costing.textContent="";if(commercialMode)stage.replaceChildren();
+   print.disabled=false;download.disabled=true;costing.textContent="";
+   if(commercialMode){
+    // Placeholders are display-only. Saving, issuing and printing still validate
+    // the original draft, with no missing customer details filled in for it.
+    try{
+     const display={...state};
+     for(const key of ["customerName","customerPhone","location"])if(typeof display[key]==="string"&&!display[key].trim())display[key]="—";
+     checked=validateQuotationCustomPage(display);renderPreview();
+     stage.querySelector(".qcp-preview-caption").textContent="Draft preview · Complete customer details before issuing";
+    }catch{
+     stage.replaceChildren(elt("p","qcp-preview-empty","Complete the customer details, date and valid item amounts to see the document preview."));
+    }
+   }
    status.textContent=commercialMode?"Complete the customer name, phone, location, date and valid item amounts.":"Fix the fields: "+String(error?.message||"invalid draft");
    firstValueGuide?.update({error:true});
    return;
@@ -725,6 +757,6 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  drawItemInputs();refresh();
  return Object.freeze({
   getDraft(){if(disposed)throw Error("quotation_custom_preview_disposed");return JSON.parse(JSON.stringify(state));},
-  destroy(){disposed=true;shareRevision++;selectedPdf=null;logoRevision++;if(logoUrl)URL.revokeObjectURL(logoUrl);root.replaceChildren();}
+  destroy(){disposed=true;layoutObserver?.disconnect();window.removeEventListener("resize",syncLayout);shareRevision++;selectedPdf=null;logoRevision++;if(logoUrl)URL.revokeObjectURL(logoUrl);root.replaceChildren();}
  });
 }

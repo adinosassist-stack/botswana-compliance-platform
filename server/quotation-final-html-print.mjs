@@ -55,7 +55,8 @@ export function renderLovelyFinalQuotationPrintHtml(document,{watermark="PRIVATE
  footer{margin-top:auto;border-top:2px solid #d20c15;padding-top:9px;font-size:10px}.contact{font-weight:bold;margin-top:5px}
  .terms{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font-size:11px;flex:1}.signature{border-top:1px solid #ddd;padding-top:14px}
  @media screen{body{background:#e6e8ed}.page{background:#fff;margin:14px auto;box-shadow:0 3px 15px #17233220}}
- @media print{.page{box-shadow:none;margin:0}body{background:#fff}}`;
+ @media print{.page{box-shadow:none;margin:0}body{background:#fff}}
+ ${customerReady?`.mast,footer{border-color:#2563eb}.mast h1{background:transparent;color:#20262c;padding:0}.meta section{background:#f7f8fa}h3{color:#475569}th{background:#f1f4f8;color:#20262c;border-bottom:1px solid #d9dfe6}.grand{background:#edf3ff;color:#174c9d;border-top:1px solid #b9c9e5}`:""}`;
  const doc=`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Lovely quotation — private preview</title><style>${style}</style></head><body>
  <article class="page" data-page="1">${watermark?tag("div",watermark,"watermark"):""}${top(c.heading)}
  <div class="meta"><section><h3>${escapeHtml(c.customerHeading)}</h3>${lines([[c.customerNameLabel,q.customerName],[c.customerPhoneLabel,q.customerPhone],[c.locationLabel,q.location]])}</section>

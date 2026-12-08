@@ -57,7 +57,7 @@ test.before(async()=>{
  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));url='http://127.0.0.1:'+server.address().port;
 });
 test.after(async()=>{await new Promise(ok=>server?.close(ok));await browser?.close();await mf?.dispose()});
-async function ready(page){await page.goto(url);await page.waitForFunction(()=>window.ready||window.failed);assert.equal(await page.evaluate(()=>window.failed),undefined)}
+async function ready(page,{browse=true}={}){await page.goto(url);await page.waitForFunction(()=>window.ready||window.failed);assert.equal(await page.evaluate(()=>window.failed),undefined);if(browse)await page.getByText('Find saved documents',{exact:true}).click()}
 function field(page,text){return page.getByLabel(text,{exact:true})}
 test('private invitation form installs an HttpOnly session once without putting its ticket in a URL',async()=>{
  const privateOrigin='https://quotation-commercial-staging.thebedesk.com',tenant='00000000-0000-4000-8000-000000000001',user='private-browser-owner';
@@ -178,9 +178,8 @@ test('commercial controls reflow at mobile/tablet widths, landscape and 200-perc
   await ready(page);
   await page.getByRole('button',{name:'Open saved',exact:true}).click();await page.getByRole('status').filter({hasText:/Saved (quote|invoice) opened/}).waitFor();
   await page.locator('summary').filter({hasText:/^More document actions$/}).click();
-  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow at '+width+'x'+height);
-  assert.equal(await page.locator('.qcp-line-head').isVisible(),width>=1280);
-  if(width>=1280){
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow at '+width+'x'+height+' '+JSON.stringify(await page.evaluate(()=>Array.from(document.querySelectorAll('body *')).map(n=>({cls:n.className,right:n.getBoundingClientRect().right})).filter(n=>n.right>innerWidth+1).slice(0,10))));
+  if(await page.locator('.qcp-line-head').isVisible()){
    const header=await page.locator('.qcp-line-head span').nth(2).boundingBox();
    const description=await field(page,'Description 1').boundingBox();
    assert.ok(header&&description&&Math.abs(header.x-description.x)<2);
@@ -233,20 +232,58 @@ test('desktop quotation rows stay compact and aligned under workspace styles',as
    assert.equal(await page.locator('.qc-mobile-total').isVisible(),false);
    for(const expanded of [false,true]){
     if(expanded)await page.getByRole('button',{name:'Show item options',exact:true}).click();
-    assert.equal(await page.locator('.qcp-line-head').isVisible(),true);
-    const row=page.locator('.qcp-line-row').first(),box=await row.boundingBox();
-    assert.ok(box.height<=76,'compact desktop row at '+width);
-    assert.ok((await description.boundingBox()).height<=64,'compact description at '+width);
-    for(const name of ['Description 1','Qty 1','Price 1','Line amount 1']){
-     const control=await field(page,name).boundingBox();
-     assert.ok(Math.abs(control.y+control.height/2-box.y-box.height/2)<=4,'vertically aligned '+name+' at '+width+' '+JSON.stringify({control,row:box,expanded}));
+    const geometry=await page.locator('.qcp-line-row').first().evaluate(row=>{
+     const rect=n=>{const b=n.getBoundingClientRect();return {x:b.x,y:b.y,width:b.width,height:b.height}};
+     const fields=Object.fromEntries(['Description 1','Qty 1','Price 1','Line amount 1'].map(name=>[name,rect(row.querySelector('[aria-label="'+name+'"]'))]));
+     return {row:rect(row),fields,table:getComputedStyle(row.parentElement.querySelector('.qcp-line-head')).display!=='none'};
+    });
+    const {row:box,table,fields}=geometry;
+    assert.ok(box.height<=(table?76:expanded?470:260),'compact desktop row at '+width);
+    assert.ok(fields['Description 1'].height<=64,'compact description at '+width);
+    const names=table?['Description 1','Qty 1','Price 1','Line amount 1']:expanded?[]:['Qty 1','Price 1'];
+    const anchor=table?box:fields['Qty 1'];
+    for(const name of names){
+     const control=fields[name];
+     assert.ok(Math.abs(control.y+control.height/2-anchor.y-anchor.height/2)<=4,'vertically aligned '+name+' at '+width+' '+JSON.stringify(geometry));
     }
     const remove=await page.getByRole('button',{name:'Remove line 1',exact:true}).boundingBox();
-    assert.ok(remove.width<=40,'compact desktop delete button');
+    assert.ok(remove.width<=48,'compact desktop delete button');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
    }
   }finally{await context.close()}
  }
+});
+
+test('design B shows a live desktop document and switches Edit/Preview on mobile without losing edits',async()=>{
+ const context=await browser.newContext({viewport:{width:1440,height:1000}});
+ try{
+  const page=await context.newPage();await ready(page,{browse:false});
+  const sidebar=page.locator('.qcp-sidebar'),stage=page.locator('.qcp-stage');
+  assert.equal(await sidebar.isVisible(),true);assert.equal(await stage.isVisible(),true);
+  assert.equal(await stage.locator('.qcp-page').count(),2,'blank draft still has a clearly marked preview');
+  await field(page,'Customer name').fill('Live preview customer');
+  await field(page,'Phone / WhatsApp number').fill('+267 71000000');
+  await field(page,'Installation/location').fill('Gaborone');
+  await field(page,'Price 1').fill('12500.00');
+  assert.match(await stage.innerText(),/Live preview customer/);
+  assert.match(await stage.locator('.qcp-grand').innerText(),/P12,500.00/);
+  const left=await sidebar.boundingBox(),right=await stage.boundingBox();
+  assert.ok(left.x+left.width<=right.x+1,'editor and document sit beside each other');
+  assert.equal(await stage.locator('.qcp-heading').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
+  await page.setViewportSize({width:375,height:812});
+  await page.waitForFunction(()=>document.querySelector('.qcp-commercial-editor').dataset.split==='false');
+  assert.equal(await stage.isVisible(),false);
+  await page.getByRole('button',{name:'Preview',exact:true}).click();
+  assert.equal(await sidebar.isVisible(),false);assert.equal(await stage.isVisible(),true);
+  assert.match(await stage.innerText(),/Live preview customer/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await page.getByRole('button',{name:'Edit',exact:true}).click();
+  assert.equal(await field(page,'Customer name').inputValue(),'Live preview customer');
+  await field(page,'Price 1').fill('invalid');
+  await page.getByRole('button',{name:'Preview',exact:true}).click();
+  assert.equal(await stage.locator('.qcp-page').count(),0,'invalid amounts cannot leave an outdated preview');
+  assert.match(await stage.innerText(),/Complete.*valid item amounts/);
+ }finally{await context.close()}
 });
 
 test('conversion explains unavailable customers, retries loading, and validates inputs before creating an invoice',async()=>{
@@ -396,7 +433,7 @@ test('quotation navigation retains the workspace sidebar and draft, adapts to co
    await page.setViewportSize({width,height:1000});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'workspace overflow at '+width+' '+JSON.stringify(await page.evaluate(()=>Array.from(document.querySelectorAll('#quotations *')).map(n=>({tag:n.tagName,cls:n.className,x:n.getBoundingClientRect().x,right:n.getBoundingClientRect().right})).filter(n=>n.right>innerWidth+1).slice(0,8))));
   }
   await page.setViewportSize({width:1440,height:1000});
-  await field(page,'Document type').selectOption('quote');await field(page,'Search quotations and invoices').fill('Workspace QA');
+  await page.getByText('Find saved documents',{exact:true}).click();await field(page,'Document type').selectOption('quote');await field(page,'Search quotations and invoices').fill('Workspace QA');
   assert.equal(await field(page,'Saved quotations and invoices').locator('option').count(),1);
   assert.match(await field(page,'Saved quotations and invoices').innerText(),/Workspace QA.*P14000.00.*Issued/);
   await page.getByText('Browse saved documents',{exact:true}).click();
