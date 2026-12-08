@@ -66,7 +66,14 @@ ok(
   fullUserWrapper.includes("getByRole('tab',{name:'Operations',exact:true}).click()")&&
   fullUserWrapper.includes("activePropertyPane==='operations'")&&
   fullUserWrapper.includes("serviceBackground==='rgb(247, 251, 255)'")&&
-  fullUserWrapper.includes("orbWidth===68"),
+  fullUserWrapper.includes("v182WorkspaceVisual.orbWidth===0&&!(await workspaceOrb.isVisible())")&&
+  fullUserWrapper.includes("await openWorkspaceVoice.click(")&&
+  fullUserWrapper.includes("await workspaceOrb.waitFor({state:'visible'")&&
+  fullUserWrapper.includes("voiceGeometry.width>=68&&Math.abs(voiceGeometry.width-voiceGeometry.height)<=1&&voiceGeometry.withinViewport")&&
+  fullUserWrapper.includes("await endWorkspaceVoice.click(")&&
+  fullUserWrapper.includes("await workspaceOrb.waitFor({state:'hidden'")&&
+  fullUserWrapper.includes("await workspaceComposer.waitFor({state:'visible'")&&
+  fullUserWrapper.includes("document.activeElement===button"),
   'mandatory full-user lifecycle proves mascot-free marketing, workspace and Talk to Thebe treatment while preserving Property hierarchy and dock geometry'
 );
 ok(fullUserWrapper.includes("#nav details:not([open]) > summary:visible")&&fullUserWrapper.includes('await nextMenu.click()')&&fullUserWrapper.includes('MIN_OWNER_INVIEW_NAV_CONTROL_COUNT=4'), 'full-user audit opens actual sidebar disclosures before collecting specialist views and retains the compact navigation minimum');
