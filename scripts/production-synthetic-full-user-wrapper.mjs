@@ -198,6 +198,10 @@ async function runFullUserJourney(credentials){
         mascotImages:document.querySelectorAll('#thebeAiDock .thebe-mascot-image').length,
         mascotSvgs:document.querySelectorAll('#thebeAiDock .thebe-mascot-svg').length,
         voiceCardDisplay:voiceCard?getComputedStyle(voiceCard).display:'missing',
+        lightComposer:audio?.closest('#thebeAiDock')?.dataset.chatStyle==='light',
+        dictationSupported:Boolean(globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition),
+        dictationVisible:visible(document.querySelector('#thebeAiDock .thebe-ai-dictate[aria-label="Dictate a message"]')),
+        headerVoiceVisible:visible(document.querySelector('#thebeAiDock .thebe-ai-header-voice[aria-label="Open Thebe voice"]')),
         audioVisible:visible(audio),
         audioCount:document.querySelectorAll('#thebeAiDock .thebe-ai-conversation-voice').length,
         legacyAudioCount:document.querySelectorAll('#thebeAiDock .thebe-ai-audio').length,
@@ -214,19 +218,23 @@ async function runFullUserJourney(credentials){
     assert(publicDock.minimizeDisplay==='none','desktop Thebe dock must not expose the mobile minimise control');
     assert(publicDock.mascotImages===0&&publicDock.mascotSvgs===0,
       `Talk to Thebe must stay character-free: ${safe(JSON.stringify(publicDock))}`);
-    assert(publicDock.voiceCardDisplay==='none'&&publicDock.audioVisible&&publicDock.audioCount===1&&publicDock.legacyAudioCount===0&&publicDock.audioLabel==='Start voice conversation with Thebe'&&publicDock.sendHidden&&publicDock.sendDisplay==='none'&&publicDock.composerInputPresent,
+    const usesDictation=publicDock.lightComposer&&publicDock.dictationSupported;
+    const idleMicReady=usesDictation?publicDock.dictationVisible&&!publicDock.audioVisible:publicDock.audioVisible;
+    assert(!publicDock.lightComposer||publicDock.headerVoiceVisible,'light public Dock must expose the labelled header voice action');
+    assert(publicDock.voiceCardDisplay==='none'&&idleMicReady&&publicDock.audioCount===1&&publicDock.legacyAudioCount===0&&publicDock.audioLabel==='Start voice conversation with Thebe'&&publicDock.sendHidden&&publicDock.sendDisplay==='none'&&publicDock.composerInputPresent,
       `Talk to Thebe must expose the current empty-composer mic contract while the legacy voice card stays hidden: ${safe(JSON.stringify(publicDock))}`);
     mark('Thebe desktop persistence',`release=${publicDock.release} full public dock fixed open; composer mic visible with Send hidden; pill/minimise/legacy voice card hidden`);
     assert(!publicDock.attachVisible&&!publicDock.quickVisible,'public composer must hide workspace uploads and retired suggestion row');
     assert(await page.evaluate(()=>typeof globalThis.BW?.api?.createClient==='function'),'public marketing page did not load the centralized BW API runtime required by voice');
     const publicInput=page.locator('#thebeAiDockInput');
     const publicVoice=page.locator('#thebeAiDock .thebe-ai-conversation-voice');
+    const publicIdleMic=usesDictation?page.locator('#thebeAiDock .thebe-ai-dictate'):publicVoice;
     const publicSend=page.locator('#thebeAiDock .thebe-ai-send');
     await publicInput.fill('Synthetic composer control check');
     assert(await publicVoice.isHidden()&&await publicSend.isVisible(),'typing must switch from voice to Send');
     await publicInput.fill('');
-    assert(await publicVoice.isVisible()&&await publicSend.isHidden(),'clearing the composer must restore the accessible voice control');
-    mark('public composer transition','single unified voice control; no duplicate mic; typing exposes Send; clearing restores voice; workspace upload hidden');
+    assert(await publicIdleMic.isVisible()&&await publicSend.isHidden(),'clearing the composer must restore the accessible voice control');
+    mark('public composer transition','labelled voice entry; typing exposes Send; clearing restores the supported composer control; workspace upload hidden');
     const syntheticAudio=await page.evaluate(async()=>{
       try{
         const AudioContextCtor=globalThis.AudioContext||globalThis.webkitAudioContext;
