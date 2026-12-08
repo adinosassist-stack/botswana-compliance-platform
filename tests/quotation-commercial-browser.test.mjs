@@ -145,7 +145,7 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  // A new context models another signed-in session/device with no shared web storage.
  const second=await browser.newContext({viewport:{width:320,height:740}});const other=await second.newPage();other.on('pageerror',e=>console.error('browser runtime:',e.message));await ready(other);
  assert.equal(await other.locator('.qc-bank input[type=password]').inputValue(),'00123456789');
- await other.getByRole('combobox',{name:'Saved quotations and invoices'}).selectOption(savedId);await other.getByRole('button',{name:'Open saved',exact:true}).click();await other.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await other.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
+ await other.getByRole('combobox',{name:'Saved quotations and invoices'}).selectOption(savedId);await other.getByRole('button',{name:'Open saved',exact:true}).click();assert.equal(await other.getByRole('dialog').count(),0);await other.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
  assert.equal(await field(other,'Customer name').inputValue(),'Customer A');
  assert.equal(await field(other,'Group').first().isVisible(),false);
  await other.getByRole('button',{name:'Show item options',exact:true}).click();
@@ -165,7 +165,7 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  await other.getByRole('button',{name:'Issue document',exact:true}).click();await other.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await other.getByRole('status').filter({hasText:'Issued INV-000001'}).waitFor();
  assert.equal((await db.prepare('SELECT count(*) n FROM finance_invoices').first()).n,1);
  await other.route('**/api/quotation/documents/*',route=>route.fulfill({status:401,contentType:'application/json',body:JSON.stringify({error:'synthetic_session_required'})}));
- await other.getByRole('button',{name:'Open saved',exact:true}).click();await other.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await other.getByRole('status').filter({hasText:'Your session has expired. Sign in again.'}).waitFor();
+ await other.getByRole('button',{name:'Open saved',exact:true}).click();assert.equal(await other.getByRole('dialog').count(),0);await other.getByRole('status').filter({hasText:'Your session has expired. Sign in again.'}).waitFor();
  assert.equal((await db.prepare('SELECT count(*) n FROM finance_invoices').first()).n,1);
  assert.ok(await other.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await second.close();await context.close();
@@ -176,7 +176,7 @@ test('commercial controls reflow at mobile/tablet widths, landscape and 200-perc
  const context=await browser.newContext({viewport:{width,height}});const page=await context.newPage();
  try{
   await ready(page);
-  await page.getByRole('button',{name:'Open saved',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await page.getByRole('status').filter({hasText:/Saved (quote|invoice) opened/}).waitFor();
+  await page.getByRole('button',{name:'Open saved',exact:true}).click();assert.equal(await page.getByRole('dialog').count(),0);await page.getByRole('status').filter({hasText:/Saved (quote|invoice) opened/}).waitFor();
   await page.locator('summary').filter({hasText:/^More document actions$/}).click();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow at '+width+'x'+height);
   assert.equal(await page.locator('.qcp-line-head').isVisible(),width>=1280);
@@ -194,6 +194,31 @@ test('commercial controls reflow at mobile/tablet widths, landscape and 200-perc
  // 640/320 CSS-pixel widths are reflow proxies, not native browser zoom proof.
 });
 
+test('mobile item editing stays compact under workspace styles without floating controls covering inputs',async()=>{
+ for(const width of [320,375,430]){
+  const context=await browser.newContext({viewport:{width,height:812}});
+  try{
+   const page=await context.newPage();await ready(page);
+   await page.evaluate(()=>{document.querySelector('#root').id='appShell';const pill=document.createElement('div');pill.id='thebeAiDockPill';pill.dataset.surface='workspace';pill.textContent='Thebe';document.body.append(pill)});
+   for(const path of ['public/assets/workspace-inline-styles-20261001c.css','public/assets/workspace-ui-consolidation-20261010.css'])await page.addStyleTag({content:await readFile(path,'utf8')});
+   await page.addStyleTag({content:'#thebeAiDockPill{position:fixed;bottom:104px;right:12px;width:160px;height:48px;background:#111!important;display:flex!important}'});
+   const description=field(page,'Description 1');await description.scrollIntoViewIfNeeded();
+   const box=await description.boundingBox();assert.ok(box.height<=64,'description should fit two short lines at '+width);
+   const total=await page.locator('.qc-mobile-total').boundingBox(),layout=await page.locator('.qc-layout').boundingBox();
+   assert.ok(total.y+total.height<=layout.y,'total actions must stay above the editor');
+   const review=page.getByRole('button',{name:'View total',exact:true});
+   assert.equal(await review.evaluate(n=>{const s=getComputedStyle(n);return s.color===s.backgroundColor}),false);
+   const remove=await page.getByRole('button',{name:'Remove line 1',exact:true}).boundingBox();
+   assert.ok(remove.width>=44&&remove.width<=48,'compact delete touch target at '+width);
+   await description.fill('Tombstone with inscription');
+   assert.equal(await page.locator('#thebeAiDockPill').isVisible(),false);
+   await page.getByRole('button',{name:'Show item options',exact:true}).click();
+   assert.equal(await page.locator('#thebeAiDockPill').isVisible(),true);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  }finally{await context.close()}
+ }
+});
+
 test('conversion explains unavailable customers, retries loading, and validates inputs before creating an invoice',async()=>{
  const context=await browser.newContext({viewport:{width:375,height:812}}),page=await context.newPage();
  const quoteId='conversion-validation',document=quotationCustomSample();
@@ -209,7 +234,7 @@ test('conversion explains unavailable customers, retries loading, and validates 
   await ready(page);
   await field(page,'Saved quotations and invoices').selectOption(quoteId);
   await page.getByRole('button',{name:'Open saved',exact:true}).click();
-  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  assert.equal(await page.getByRole('dialog').count(),0);
   await page.locator('summary').filter({hasText:/^Convert to invoice$/}).click();
   await page.getByText('Customer list unavailable. Retry loading customers before converting.',{exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Create invoice draft',exact:true}).isEnabled(),false);
@@ -238,7 +263,7 @@ test('conversion explains unavailable customers, retries loading, and validates 
   assert.equal(stored.kind,'invoice');assert.equal(stored.status,'draft');
   await field(page,'Saved quotations and invoices').selectOption(quoteId);
   await page.getByRole('button',{name:'Open saved',exact:true}).click();
-  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  assert.equal(await page.getByRole('dialog').count(),0);
   await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
   await field(page,'Invoice due date').fill('2026-12-31');
   await page.getByRole('button',{name:'Create invoice draft',exact:true}).click();
@@ -267,7 +292,7 @@ test('mobile Send prepares the issued PDF and shares its File without a download
   await ready(page);
   await field(page,'Saved quotations and invoices').selectOption(quoteId);
   await page.getByRole('button',{name:'Open saved',exact:true}).click();
-  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  assert.equal(await page.getByRole('dialog').count(),0);
   await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
   await page.evaluate(()=>{
    window.shared=[];
@@ -297,13 +322,14 @@ test('mobile Send prepares the issued PDF and shares its File without a download
    Object.defineProperty(navigator,'share',{configurable:true,value:payload=>{window.shared.push({name:payload.files[0].name});return Promise.resolve()}});
   });
   await page.getByRole('button',{name:'Send',exact:true}).click();
+  await dialog.getByRole('button',{name:'Share PDF',exact:true}).click();
   assert.equal((await page.evaluate(()=>window.shared)).length,2);
   // A later session must show renderer failures inside Send and allow retry.
   await page.route('**/api/quotation/documents/*/pdf',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'pdf_renderer_unavailable'})}));
   await ready(page);
   await field(page,'Saved quotations and invoices').selectOption(quoteId);
   await page.getByRole('button',{name:'Open saved',exact:true}).click();
-  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  assert.equal(await page.getByRole('dialog').count(),0);
   await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
   await page.getByRole('button',{name:'Send',exact:true}).click();
   await dialog.getByRole('status').filter({hasText:'Direct PDF download is awaiting activation.'}).waitFor();
