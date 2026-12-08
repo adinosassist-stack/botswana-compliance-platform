@@ -15,7 +15,7 @@ export function createQuotationCommercialPdfRenderer({browser,pdfLib}={}){
    try{while(true){const {done,value}=await reader.read();if(done)break;n+=value.length;if(n>32768)throw Error('too_large');chunks.push(value)}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
    const bytes=new Uint8Array(n);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length}
    const draft=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
-   if(!/^(QT|INV)-\d+$/.test(draft.quoteNumber))throw Error('issued_number_required');
+   if(draft.quoteNumber==='DRAFT'||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(draft.quoteNumber))throw Error('issued_number_required');
    const {html}=renderLovelyFinalQuotationPrintHtml(draft,{watermark:'',customerReady:true});
    page=await browser.newPage({viewport:{width:1100,height:900}});
    // The renderer has no reason to access any network resource.
