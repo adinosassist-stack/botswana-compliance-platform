@@ -1,4 +1,4 @@
-import {mountQuotationCustomizablePage} from './quotation-customizable-page.mjs?v=quotation-live-preview-b1';
+import {mountQuotationCustomizablePage} from './quotation-customizable-page.mjs?v=quotation-document-workspace-v2';
 import {quotationCustomSample,quotationDraftAmounts,quotationCustomMoneyCents,validateQuotationCustomPage} from './quotation-customizable-page-model.mjs?v=quotation-combined-717';
 import {prepareDocumentPdf,sharePreparedDocumentPdf} from './essentials-document-share.mjs';
 const node=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n};
@@ -15,9 +15,10 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  .qcommercial{max-width:1280px;margin:auto;padding:clamp(12px,2.5vw,24px);display:grid;gap:12px;background:#fff;color:#24272a;font:14px/1.45 system-ui,sans-serif}
  .qcommercial *{box-sizing:border-box}
  .qcommercial>*{min-width:0}
- .qc-heading{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px}
+ .qc-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
+ .qc-heading-copy{min-width:0}
  .qc-heading h1{margin:0;font-size:clamp(21px,3vw,30px);line-height:1.15}
- .qc-heading p{margin:0;color:#50575d;font-weight:600}
+ .qc-heading p{margin:4px 0 0;color:#50575d;font-size:13px;overflow-wrap:anywhere}
  .qc-heading .qc-primary{margin-left:auto}
  .qc-mobile-total{display:none}
  @media(max-width:780px){
@@ -52,7 +53,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  .qcommercial label{display:grid;gap:4px;min-width:0}
  .qc-bank{display:grid;gap:8px;max-width:700px}
  .qc-status{overflow-wrap:anywhere;margin:0;color:#50575d}
- .qc-layout{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;max-width:1280px;margin:auto;gap:12px;padding:0 12px 20px}
+ .qc-layout{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;max-width:1280px;margin:auto;gap:12px;padding:0 clamp(12px,2.5vw,24px) 24px}
  .qc-layout .qcp-commercial-editor{margin:0;width:100%}
  .qc-layout .qcp-commercial-editor > :is(.qcp-mode,.qcp-sidebar,.qcp-stage){grid-column:1/-1}
  .qc-summary{box-sizing:border-box;margin:0;width:100%;height:auto;border:0;border-left:1px solid #e3e6e9;border-radius:0;background:#fff;padding:14px;min-width:0;position:static}
@@ -64,11 +65,8 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  .qc-summary .qc-internal{padding-top:8px;border-top:1px solid #dce0e4}
  .qc-layout[data-mode=preview] .qc-summary{display:none}
  .qc-layout .qc-summary :is(input,textarea){width:100%}
- .qc-layout .qc-summary{border-left:0;border-top:1px solid #e3e6e9;max-width:700px}
- .qc-layout .qcp-commercial-editor[data-split=true][data-mode=edit]{grid-template-columns:minmax(330px,.85fr) minmax(0,1.15fr);gap:12px}
- .qc-layout .qcp-commercial-editor[data-split=true][data-mode=edit]>.qcp-sidebar{grid-column:1;grid-row:2;max-height:calc(100dvh - 180px);overflow:auto}
- .qc-layout .qcp-commercial-editor[data-split=true][data-mode=edit]>.qcp-stage{grid-column:2;grid-row:2;max-height:calc(100dvh - 180px);overflow:auto;align-self:start}
- .qc-layout .qcp-commercial-editor[data-split=true][data-mode=edit] .qcp-line-head{display:none}
+ .qc-layout .qc-summary{border-left:0;border-top:1px solid #e3e6e9;max-width:700px;padding-inline:0}
+ .qc-summary .qc-total{color:#172233;font-size:clamp(16px,2vw,20px)}
  .quotation-workspace-editor .qcp-sidebar{position:static;height:auto}
  .qc-documents select[aria-label="Document type"]{flex:0 1 auto;width:auto}
  .qc-document-search{flex:1 1 220px;min-width:0}
@@ -100,7 +98,8 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const heading=node('header');heading.className='qc-heading';
  const title=node('h1','Quotations'),documentStatus=node('p','New draft');
  const primary=node('button','Save draft');primary.type='button';primary.className='qc-primary';
- primary.disabled=true;heading.append(title,documentStatus,primary);
+ const headingCopy=node('div');headingCopy.className='qc-heading-copy';headingCopy.append(title,documentStatus);
+ primary.disabled=true;heading.append(headingCopy,primary);
  const mobileTotal=node('div');mobileTotal.className='qc-mobile-total';
  const mobileAmount=node('strong','—'),reviewTotal=node('button','View total');reviewTotal.type='button';
  const mobileLabel=node('span','Total ');mobileLabel.className='qc-mobile-amount';mobileLabel.append(mobileAmount);

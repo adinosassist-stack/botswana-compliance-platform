@@ -254,24 +254,25 @@ test('desktop quotation rows stay compact and aligned under workspace styles',as
  }
 });
 
-test('design B shows a live desktop document and switches Edit/Preview on mobile without losing edits',async()=>{
+test('quotation preview opens separately on desktop and mobile without losing edits',async()=>{
  const context=await browser.newContext({viewport:{width:1440,height:1000}});
  try{
   const page=await context.newPage();await ready(page,{browse:false});
   const sidebar=page.locator('.qcp-sidebar'),stage=page.locator('.qcp-stage');
-  assert.equal(await sidebar.isVisible(),true);assert.equal(await stage.isVisible(),true);
+  assert.equal(await sidebar.isVisible(),true);assert.equal(await stage.isVisible(),false);
+  assert.equal(await sidebar.locator('.qcp-basic input').first().evaluate(input=>input.labels[0].textContent.trim()),'Customer name');
   assert.equal(await stage.locator('.qcp-page').count(),2,'blank draft still has a clearly marked preview');
   await field(page,'Customer name').fill('Live preview customer');
   await field(page,'Phone / WhatsApp number').fill('+267 71000000');
   await field(page,'Installation/location').fill('Gaborone');
   await field(page,'Price 1').fill('12500.00');
+  await page.getByRole('button',{name:'Preview',exact:true}).click();
+  assert.equal(await sidebar.isVisible(),false);assert.equal(await stage.isVisible(),true);
   assert.match(await stage.innerText(),/Live preview customer/);
   assert.match(await stage.locator('.qcp-grand').innerText(),/P12,500.00/);
-  const left=await sidebar.boundingBox(),right=await stage.boundingBox();
-  assert.ok(left.x+left.width<=right.x+1,'editor and document sit beside each other');
   assert.equal(await stage.locator('.qcp-heading').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
+  await page.getByRole('button',{name:'Edit',exact:true}).click();
   await page.setViewportSize({width:375,height:812});
-  await page.waitForFunction(()=>document.querySelector('.qcp-commercial-editor').dataset.split==='false');
   assert.equal(await stage.isVisible(),false);
   await page.getByRole('button',{name:'Preview',exact:true}).click();
   assert.equal(await sidebar.isVisible(),false);assert.equal(await stage.isVisible(),true);

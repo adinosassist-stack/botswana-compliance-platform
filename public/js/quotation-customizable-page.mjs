@@ -23,10 +23,10 @@ const css=[
  ".qcp-editor-grid textarea{resize:vertical;min-height:140px}",
  ".qcp-line-row{display:grid;grid-template-columns:1fr 58px 87px 31px;gap:5px;align-items:end;border-bottom:1px solid #e1e5e9;padding-bottom:7px}",
  ".qcp-commercial-editor{grid-template-columns:minmax(0,1fr);background:#fff;padding:0;container-type:inline-size}",
- ".qcp-commercial-editor .qcp-sidebar{border:0;border-radius:0;max-height:none;min-width:0;container:quotation-editor / inline-size}",
+ ".qcp-commercial-editor .qcp-sidebar{border:0;border-radius:0;max-height:none;min-width:0;padding:0;container:quotation-editor / inline-size}",
  ".qcp-commercial-editor[data-mode=terms] .qcp-terms-section textarea{min-height:280px;line-height:1.55}",
  "#quotations .qcp-commercial-editor[data-mode=terms] .qcp-terms-section textarea{min-height:280px!important}",
- ".qcp-commercial-editor .qcp-sidebar details{border:0;border-radius:0;border-top:1px solid #dce1e7}",
+ ".qcp-commercial-editor .qcp-sidebar details{border:0;border-radius:0;border-top:1px solid #e3e6e9;padding:12px 0}",
  ".qcp-commercial-editor :is(.qcp-line-row,.qcp-line-head){grid-template-columns:minmax(72px,1fr) minmax(64px,1fr) minmax(100px,2fr) 48px 52px 76px 78px 85px 36px}",
  ".qcp-commercial-editor .qcp-line-row select{border:1px solid #9eadbd;background:#fff;color:#152335;font:inherit;padding:7px 4px;width:100%}",
  ".qcp-commercial-editor .qcp-line-row :is(input,select,button){border-radius:2px;min-height:36px}",
@@ -39,14 +39,19 @@ const css=[
  ".qcp-line-amount{font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}",
  ".qcp-commercial-editor .qcp-line-row label{position:relative;margin:0}",
  ".qcp-commercial-editor .qcp-line-row label>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
- ".qcp-commercial-editor .qcp-basic .qcp-editor-grid{grid-template-columns:repeat(3,minmax(0,1fr))}",
+ ".qcp-commercial-editor .qcp-basic .qcp-editor-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px}",
+ ".qcp-commercial-editor .qcp-basic summary,.qcp-commercial-editor .qcp-items summary{font-size:16px;color:#192634}",
+ ".qcp-commercial-editor .qcp-basic input{min-height:44px}",
+ "@container(max-width:420px){.qcp-commercial-editor .qcp-basic .qcp-editor-grid label:first-of-type{grid-column:1/-1}}",
  "@container(max-width:620px){.qcp-commercial-editor .qcp-basic .qcp-editor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}",
  ".qcp-mode{padding:10px 16px;background:#282d32}",
  ".qcp-mode button[aria-pressed=true]{box-shadow:inset 0 0 0 1px #fff}",
  ".qcp-mode button[aria-pressed=true]{border-color:#282d32;background:#282d32;color:#fff}",
  ".qcp-mode button:last-child:not([aria-pressed]){margin-left:auto;background:#a91d28;border-color:#a91d28;color:#fff}",
- ".qcp-commercial-editor .qcp-mode{background:#fff;border-bottom:1px solid #e3e6e9;padding:8px 12px}",
- ".qcp-commercial-editor .qcp-mode button[aria-pressed=true]{background:#edf3ff;border-color:#b9c9e5;color:#174c9d;box-shadow:none}",
+ ".qcp-commercial-editor .qcp-mode{background:#fff;border-bottom:1px solid #e3e6e9;padding:0;gap:8px}",
+ ".qcp-commercial-editor .qcp-mode button[aria-pressed]{flex:0 1 auto;min-height:44px;border:0;border-bottom:2px solid transparent;border-radius:0;background:#fff;padding:8px 12px;color:#50575d}",
+ ".qcp-commercial-editor .qcp-mode button[aria-pressed=true]{border-bottom-color:#2563eb;color:#174c9d;font-weight:700;box-shadow:none}",
+ ".qcp-commercial-editor .qcp-mode button:focus-visible{outline:2px solid #2563eb;outline-offset:-2px}",
  ".qcp-commercial-editor .qcp-mode button:last-child:not([aria-pressed]){background:#2563eb;border-color:#2563eb;color:#fff}",
  ".qcp-commercial-editor .qcp-costing{padding:10px 0;border-top:1px solid #c9cdd1;color:#343a40;font-weight:650}",
  "@container(max-width:780px){.qcp-commercial-editor .qcp-line-head{display:none}.qcp-commercial-editor .qcp-line-row{grid-template-columns:repeat(2,minmax(0,1fr));padding:10px 0}.qcp-commercial-editor .qcp-line-row label>span{position:static;width:auto;height:auto;clip-path:none;white-space:normal}.qcp-commercial-editor .qcp-line-row label:nth-child(3){grid-column:1/-1}.qcp-commercial-editor .qcp-line-row :is(input,select,button){min-height:44px}}",
@@ -273,11 +278,9 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  }
  const basic=details("Quotation and customer details",true);
  if(commercialMode)basic.element.classList.add("qcp-basic");
- for(const [key,name] of [
-  ["quoteNumber","Quote number"],["issueDate","Date (YYYY-MM-DD)"],
-  ["customerName","Customer name"],["customerPhone",commercialMode?"Phone / WhatsApp number":"Customer number"],
-  ["location","Installation/location"]
- ]){
+ const referenceFields=[["quoteNumber","Quote number"],["issueDate","Date (YYYY-MM-DD)"]];
+ const customerFields=[["customerName","Customer name"],["customerPhone",commercialMode?"Phone / WhatsApp number":"Customer number"],["location","Installation/location"]];
+ for(const [key,name] of commercialMode?[...customerFields,...referenceFields]:[...referenceFields,...customerFields]){
   const field=label(name,state[key],v=>{state[key]=v;refresh()});
   if(commercialMode&&key==="quoteNumber"){
    const input=field.querySelector("input");input.maxLength=40;
@@ -293,6 +296,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  if(commercialMode)basic.content.append(taxField);
  const costing=elt("p","qcp-costing");
  const itemsSection=details("Items and prices",true);
+ if(commercialMode)itemsSection.element.classList.add("qcp-items");
  const itemsRoot=elt("div","qcp-editor-grid"),add=elt("button","","Add line item");add.type="button";
  const lineAmounts=[],groupTotals=elt("dl","qcp-group-totals");
  groupTotals.setAttribute("aria-label","Line item group subtotals");
@@ -462,10 +466,8 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
   edit.type=terms.type=preview.type="button";
   syncLayout=()=>{
    if(disposed)return;
-   const split=shell.clientWidth>=900;
-   shell.dataset.split=String(split);
    sidebar.hidden=shell.dataset.mode==="preview";
-   stage.hidden=shell.dataset.mode!=="preview"&&!(split&&shell.dataset.mode==="edit");
+   stage.hidden=shell.dataset.mode!=="preview";
    if(!stage.hidden)stage.style.setProperty("--qcp-preview-scale",String(Math.min(1,Math.max(.1,(stage.clientWidth-32)/794))));
   };
   function show(mode){
@@ -491,7 +493,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  shell.append(sidebar,stage);
  root.replaceChildren(style,shell);
  if(commercialMode){
-  if(typeof ResizeObserver==="function"){layoutObserver=new ResizeObserver(syncLayout);layoutObserver.observe(shell);layoutObserver.observe(stage)}
+  if(typeof ResizeObserver==="function"){layoutObserver=new ResizeObserver(syncLayout);layoutObserver.observe(stage)}
   window.addEventListener("resize",syncLayout);syncLayout();
  }
  function masthead(page,heading){
