@@ -22,7 +22,12 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  .qc-mobile-total{display:none}
  @media(max-width:780px){
   .qc-mobile-total{display:flex;justify-content:space-between;align-items:center;gap:10px;position:sticky;bottom:0;z-index:2;padding:8px 12px;background:#282d32;color:#fff}
-  .qc-layout[data-mode=preview]+.qc-mobile-total{display:none}
+  .qc-heading .qc-primary{display:none}
+  .qc-mobile-total button{min-height:44px;font:inherit;border:0;border-radius:4px;padding:6px 10px}
+  .qc-mobile-total .qc-primary{background:#2563eb;color:#fff;font-weight:650}
+  .qc-mobile-total .qc-primary:disabled{opacity:.6}
+  .qc-mobile-total .qc-mobile-amount{min-width:0;overflow-wrap:anywhere}
+
  }
  @media print{.qc-mobile-total{display:none!important}}
  .qcommercial :is(button,input,select,textarea){max-width:100%;min-height:44px;padding:7px 10px;font:inherit;color:inherit;background:#fff;border:1px solid #aeb4ba;border-radius:4px}
@@ -59,6 +64,11 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  .quotation-workspace-editor .qcp-sidebar{position:static;height:auto}
  .qc-documents select[aria-label="Document type"]{flex:0 1 auto;width:auto}
  .qc-document-search{flex:1 1 220px;min-width:0}
+ .qc-saved-list{flex-basis:100%;width:100%;min-width:0}
+ .qc-saved-list ul{list-style:none;margin:6px 0 0;padding:0;max-height:320px;overflow:auto}
+ .qc-saved-list li+li{border-top:1px solid #e3e6e9}
+ .qc-saved-list li button{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;width:100%;text-align:left;border:0;overflow-wrap:anywhere}
+ .qc-saved-list li button span:last-child{color:#515960}
  .qc-document-count{font-size:12px;color:#59616a;margin:0;flex-basis:100%}
  @media(max-width:780px){.qc-summary{border-left:0;border-top:1px solid #e3e6e9}.qc-mobile-total{bottom:calc(70px + env(safe-area-inset-bottom,0px))}}
  @media print{.qc-layout{display:block;padding:0}.qc-summary{display:none!important}}
@@ -82,7 +92,9 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  primary.disabled=true;heading.append(title,documentStatus,primary);
  const mobileTotal=node('div');mobileTotal.className='qc-mobile-total';
  const mobileAmount=node('strong','—'),reviewTotal=node('button','View total');reviewTotal.type='button';
- mobileTotal.append(node('span','Total'),mobileAmount,reviewTotal);
+ const mobileLabel=node('span','Total ');mobileLabel.className='qc-mobile-amount';mobileLabel.append(mobileAmount);
+ const mobilePrimary=node('button','Save draft');mobilePrimary.type='button';mobilePrimary.className='qc-primary';mobilePrimary.disabled=true;
+ mobileTotal.append(mobileLabel,reviewTotal,mobilePrimary);
  const row=node('div');row.className='qc-row';
  function group(title){
   const section=node('section');section.className='qc-action-group';
@@ -99,6 +111,9 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  for(const [value,label] of [['all','All documents'],['quote','Quotations'],['invoice','Invoices']]){const option=node('option',label);option.value=value;documentType.append(option)}
  const search=node('input');search.type='search';search.placeholder='Search number or customer';search.className='qc-document-search';search.setAttribute('aria-label','Search quotations and invoices');
  const documentCount=node('p');documentCount.className='qc-document-count';let savedDocuments=[];
+ const savedBrowser=node('details'),savedRows=node('ul');
+ savedBrowser.className='qc-saved-list';
+ savedBrowser.append(node('summary','Browse saved documents'),savedRows);
  documents.insertBefore(documentType,selected);documents.insertBefore(search,selected);documents.append(documentCount);
  const editorHost=node('div'),layout=node('div'),summaryPanel=node('section');
  layout.className='qc-layout';summaryPanel.className='qcommercial qc-summary';
@@ -149,7 +164,13 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   if(editor&&!await confirmAction('Start a new quotation? Save your current edits first.'))return;
   const banking=await request('banking');openNew(banking.banking);notice('New quotation. Company banking defaults are filled in; document edits do not change those defaults.');
  }));
- button(documents,'Open saved',()=>run(async()=>{if(!selected.value)return;if(editor&&!await confirmAction('Replace current fields with this saved copy? Unsaved edits will be lost.'))return;open(await request('documents/'+selected.value));notice('Saved '+current.kind+' opened.')}));
+ function openSaved(id){return run(async()=>{
+  if(!id)return;
+  if(editor&&!await confirmAction('Replace current fields with this saved copy? Unsaved edits will be lost.'))return;
+  open(await request('documents/'+id));savedBrowser.open=false;
+  notice('Saved '+current.kind+' opened.');
+ })}
+ button(documents,'Open saved',()=>openSaved(selected.value));
  const reviseButton=button(changes,'Revise quotation',()=>run(async()=>{if(current?.kind!=='quote'||current?.status!=='issued')return;const document=editor.getDraft();document.quoteNumber='DRAFT';current=null;clearPdf();deposit.disabled=instalments.disabled=false;render(document);notice('Revision started as a new draft. The issued quotation remains unchanged.');}));
  async function saveDraft(automatic=false){
   const doc=editor.getDraft();if(current?.status==='issued')throw Error('Issued documents are locked. Start a new quotation.');
@@ -231,7 +252,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  async function sharePdf(){
   if(!prepared||busy||disposed||sharing)return;
   sharing=true;let message;
-  try{const result=await sharePreparedDocumentPdf({navigatorApi:globalThis.navigator,file:prepared,message:{title:current.number,text:'Please review the attached PDF.'}});message=result.shared?'Share sheet completed. Confirm the attachment in WhatsApp.':'Native file sharing is unavailable in this browser. Open this page in Chrome, or download the PDF and attach it in WhatsApp.'}catch(e){message=e.name==='AbortError'?'Sharing cancelled. The PDF is still ready.':'Unable to share. Retry in Chrome, or download the PDF and attach it in WhatsApp.'}finally{sharing=false}
+  try{const result=await sharePreparedDocumentPdf({navigatorApi:globalThis.navigator,file:prepared,message:{title:current.number,text:'Please review the attached PDF.'}});message=result.shared?'PDF handed to your sharing app. Confirm the attachment before sending.':'Native file sharing is unavailable in this browser. Open this page in Chrome, or download the PDF and attach it in WhatsApp.'}catch(e){message=e.name==='AbortError'?'Sharing cancelled. The PDF is still ready.':'Unable to share. Retry in Chrome, or download the PDF and attach it in WhatsApp.'}finally{sharing=false}
   notice(message);return message;
  }
  const share=button(delivery,'Share PDF',sharePdf);
@@ -278,7 +299,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   }
   return saveButton;
  }
- primary.addEventListener('click',()=>{if(!busy&&!disposed)primaryAction().click()});
+ for(const action of [primary,mobilePrimary])action.addEventListener('click',()=>{if(!busy&&!disposed)primaryAction().click()});
  function paint(){
   title.textContent=current?.kind==='invoice'?'Invoice':'Quotation';
   summaryTitle.textContent=current?.kind==='invoice'?'Invoice summary':'Quote summary';
@@ -292,8 +313,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   for(const b of row.querySelectorAll('button'))b.disabled=busy;reviseButton.disabled=busy||current?.kind!=='quote'||current?.status!=='issued';saveButton.disabled=busy||current?.status==='issued';issueButton.disabled=busy||!current||current.status==='issued';convertButton.disabled=busy||!customersReady||current?.kind!=='quote'||current?.status!=='issued';prepare.disabled=busy||current?.status!=='issued';download.disabled=busy||!pdfUrl;share.disabled=busy||!prepared;
   const active=primaryAction();
   sendPrimary.disabled=busy||current?.status!=='issued';
-  primary.textContent=active.textContent;
-  primary.disabled=active.disabled;
+  for(const action of [primary,mobilePrimary]){action.textContent=active.textContent;action.disabled=active.disabled}
   active.hidden=true;
   prepare.hidden=active===prepare;
   share.hidden=active===share;
@@ -320,8 +340,19 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  function filterDocuments(){
   const previous=current?.id||selected.value,query=search.value.trim().toLowerCase();
   const matches=savedDocuments.filter(x=>(documentType.value==='all'||x.kind===documentType.value)&&(!query||[x.number,x.customerName,x.kind].some(value=>String(value||'').toLowerCase().includes(query))));
-  selected.replaceChildren();
-  for(const x of matches){const amount=Number.isSafeInteger(x.total_minor)?'P'+(x.total_minor/100).toFixed(2):'—';const option=node('option',[x.number||(x.kind==='invoice'?'Invoice draft':'Quotation draft'),x.customerName||'',amount,x.status==='issued'?'Issued':'Draft'].filter(Boolean).join(' · '));option.value=x.id;selected.append(option)}
+  selected.replaceChildren();savedRows.replaceChildren();
+  for(const x of matches){
+   const amount=Number.isSafeInteger(x.total_minor)?'P'+(x.total_minor/100).toFixed(2):'—';
+   const reference=x.number||(x.kind==='invoice'?'Invoice draft':'Quotation draft');
+   const state=x.status==='issued'?'Issued':'Draft';
+   const option=node('option',[reference,x.customerName||'',amount,state].filter(Boolean).join(' · '));
+   option.value=x.id;selected.append(option);
+   const line=node('li'),action=button(line,'',()=>openSaved(x.id));
+   const updated=String(x.updated_at||'').match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+   action.append(node('strong',[reference,x.customerName].filter(Boolean).join(' · ')),node('span',[amount,state,updated].filter(Boolean).join(' · ')));
+   action.disabled=busy;savedRows.append(line);
+  }
+  if(!matches.length)savedRows.append(node('li','No matching documents.'));
   if(!matches.length){const option=node('option','No matching documents');option.value='';selected.append(option)}
   if(matches.some(x=>x.id===previous))selected.value=previous;
   documentCount.textContent=matches.length+' of '+savedDocuments.length+' recent documents';
@@ -336,7 +367,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const saveBank=node('button','Save company banking details');saveBank.type='button';saveBank.addEventListener('click',()=>run(async()=>{
   saveBank.disabled=true;try{const result=await request('banking','PUT',{revision:bankingRevision,banking:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]))});bankingRevision=result.revision;notice('Company banking details saved. They will fill new documents automatically. The open document keeps its current details.')}finally{saveBank.disabled=false}
  }));bankForm.append(show,saveBank);banking.append(bankForm);
- documents.append(documentCount);panel.append(css,heading,row,status);summaryPanel.append(summaryTitle,amounts,scheduleSection,banking);layout.append(editorHost,summaryPanel);root.replaceChildren(panel,layout,mobileTotal);
+ documents.append(documentCount,savedBrowser);panel.append(css,heading,row,status);summaryPanel.append(summaryTitle,amounts,scheduleSection,banking);layout.append(editorHost,summaryPanel);root.replaceChildren(panel,layout,mobileTotal);
  reviewTotal.addEventListener('click',()=>{
   summaryTitle.tabIndex=-1;summaryTitle.focus({preventScroll:true});
   summaryPanel.scrollIntoView({block:'start'});
