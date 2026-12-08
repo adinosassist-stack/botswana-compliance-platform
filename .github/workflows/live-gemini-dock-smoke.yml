@@ -168,7 +168,13 @@ jobs:
 
           // The unified composer intentionally replaced the legacy duplicate audio button.
           const idleAudio=page.locator('#thebeAiDock[data-surface="public"] .thebe-ai-conversation-voice');
-          await idleAudio.waitFor({state:'visible'});
+          const dock=page.locator('#thebeAiDock[data-surface="public"]');
+          const lightComposer=await dock.getAttribute('data-chat-style')==='light';
+          const usesDictation=lightComposer&&await page.evaluate(()=>Boolean(window.SpeechRecognition||window.webkitSpeechRecognition));
+          const idleMic=usesDictation?dock.getByRole('button',{name:'Dictate a message',exact:true}):idleAudio;
+          await idleMic.waitFor({state:'visible'});
+          if(lightComposer) await dock.getByRole('button',{name:'Open Thebe voice',exact:true}).waitFor({state:'visible'});
+          if(usesDictation) assert.equal(await idleAudio.isHidden(),true,'dictation replaces the duplicate composer voice action');
           assert.equal(await idleAudio.count(),1,'one unified composer voice control must exist');
           assert.equal(await idleAudio.getAttribute('aria-label'),'Start voice conversation with Thebe','voice control must have its accessible name');
           assert.equal(await page.locator('#thebeAiDock .thebe-ai-audio').count(),0,'legacy duplicate audio control must not return');
@@ -183,7 +189,7 @@ jobs:
           assert.ok(Math.abs(contract.right-16)<=2,`dock right edge must be about 16px: ${JSON.stringify(contract)}`);
           assert.ok(Math.abs(contract.bottom-16)<=2,`dock bottom edge must be about 16px: ${JSON.stringify(contract)}`);
           assert.ok(contract.height>1000,'dock must be near full-height at 1100px viewport');
-          assert.equal(contract.background,'rgb(25, 25, 25)','dock must use flat Gemini-like dark surface');
+          assert.equal(contract.background,lightComposer?'rgb(248, 248, 248)':'rgb(25, 25, 25)','dock must use the expected flat surface');
           assert.equal(contract.quickHidden,true,'suggestion pill row must stay hidden');
           assert.equal(contract.voiceHidden,true,'large standalone voice card must stay hidden');
           assert.equal(contract.publicActionsHidden,true,'extra public CTA row must stay hidden');
@@ -208,7 +214,7 @@ jobs:
           assert.equal(await textarea.inputValue(),'Gemini dock interaction check — do not submit','composer must accept text without submitting');
           assert.equal(await textarea.evaluate(node=>document.activeElement===node),true,'composer must accept focus');
           await textarea.fill('');
-          assert.equal(await idleAudio.isVisible(),true,'clearing restores voice');
+          assert.equal(await idleMic.isVisible(),true,'clearing restores the supported composer control');
 
           await page.setViewportSize({width:1100,height:900});
           await page.waitForTimeout(300);
