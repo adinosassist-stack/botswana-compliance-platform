@@ -6,7 +6,7 @@ const runtime=fs.readFileSync("public/js/workspace-runtime-20261001b.js","utf8")
 const canonical=fs.readFileSync("public/index.html","utf8");
 const report=fs.readFileSync("public/js/daily-report-money-v331.js","utf8");
 const start="async function yieldFirstWorkspacePaint(){";
-const end="async function loadServerState(){";
+const end="async function loadServerState(";
 for(const [name,source] of [["canonical",canonical],["runtime",runtime]]){
   const i=source.indexOf(start),j=source.indexOf(end,i);
   assert(i>=0&&j>i,`${name} must have a paint yielding helper`);

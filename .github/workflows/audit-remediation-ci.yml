@@ -69,6 +69,7 @@ jobs:
           node --check scripts/migrate-production-v217-jit-execution-permits.mjs
           node tests/v82-audit-remediation-static.mjs
           node tests/v82-phase0-launch-audit-deferred-integrations.mjs
+          node tests/workspace-view-reload.mjs
           node tests/v83-surface-boundary-static.mjs
           node --no-warnings tests/v217-jit-execution-permit.mjs
           node tests/v249-voice-motion-visual-contract.mjs

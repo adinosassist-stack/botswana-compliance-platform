@@ -8308,7 +8308,6 @@ function setLazyWorkspaceMessage(target,title,detail,bad=false){
   target.append(card);
 }
 function activateLazyWorkspacePlaceholder(id,target){
-  lastWorkspaceView=id;
   document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));
   target.classList.add("active");
   document.querySelectorAll(".nav button").forEach(b=>{
@@ -8431,7 +8430,26 @@ function scheduleWorkspaceNavigationRender(id,target,epoch){
   else setTimeout(render,0);
 }
 let lastWorkspaceView="dashboard";
-function showView(id,options={}){if(!roleCanView(id)){console.warn("Role denied view",id,currentWorkspaceRole());if(!options?.silent){let sr=document.getElementById("srStatus");if(sr)sr.textContent="This area is not available for your role."}return false}const target=document.getElementById(id);if(!target){console.warn("Unknown view",id);return false}const workspaceNavigationEpoch=options?.preserveNavigationEpoch===true?workspaceViewNavigationEpoch:++workspaceViewNavigationEpoch;if(target.dataset.lazyView==="1"&&options?.lazyHydrated!==true){target.dataset.lazyNavigationEpoch=String(workspaceNavigationEpoch);activateLazyWorkspacePlaceholder(id,target);void hydrateLazyWorkspaceView(id,target,options);return true}lastWorkspaceView=id;document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));target.classList.add("active");if(id==="propertyintelligence")scheduleResidentPropertyVisibility(target);document.querySelectorAll(".nav button").forEach(b=>{let active=b.dataset.view===id;b.classList.toggle("active",active);if(active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});const nb=document.querySelector(`[data-view="${id}"]`),meta=(typeof COMMAND_META!=="undefined"?COMMAND_META[id]:null);document.getElementById("pageTitle").textContent=meta?.[0]||nb?.textContent?.trim()||"BW Compliance OS";updateMobileNav(id);let sr=document.getElementById("srStatus");if(sr)sr.textContent="Opened "+document.getElementById("pageTitle").textContent;window.scrollTo({top:0,behavior:prefersReducedMotion()?"auto":"smooth"});if(options?.skipDataRefresh)setTimeout(animateViewItems,20);if(!options?.skipDataRefresh&&!options?.roleRedirect)scheduleWorkspaceNavigationRender(id,target,workspaceNavigationEpoch);globalThis.dispatchEvent?.(new CustomEvent("thebe:workspace-view-change",{detail:{id}}));if(!STANDALONE_PREVIEW&&!options?.skipDataRefresh&&!options?.roleRedirect){if(id==="billing")queueMicrotask(()=>void loadBilling());if(id==="audit")queueMicrotask(()=>void hydrateWorkspaceAudit())}return true}
+const WORKSPACE_VIEW_SESSION_KEY="thebe_workspace_view";
+function workspaceViewScope(){
+  const {id,tenantId,role}=currentUser||{};
+  return id&&tenantId&&role?JSON.stringify([id,tenantId,role]):null;
+}
+function rememberWorkspaceView(id){
+  lastWorkspaceView=id;
+  const scope=workspaceViewScope();
+  if(scope&&!STANDALONE_PREVIEW)safeSessionSet(WORKSPACE_VIEW_SESSION_KEY,JSON.stringify({scope,id}));
+}
+function restoreWorkspaceView(){
+  const scope=workspaceViewScope();
+  if(!scope)return null;
+  try{
+    const saved=JSON.parse(safeSessionGet(WORKSPACE_VIEW_SESSION_KEY));
+    if(saved?.scope===scope&&typeof saved.id==="string"&&roleCanView(saved.id)&&document.getElementById(saved.id)?.classList.contains("view"))return saved.id;
+  }catch{}
+  return null;
+}
+function showView(id,options={}){if(!roleCanView(id)){console.warn("Role denied view",id,currentWorkspaceRole());if(!options?.silent){let sr=document.getElementById("srStatus");if(sr)sr.textContent="This area is not available for your role."}return false}const target=document.getElementById(id);if(!target){console.warn("Unknown view",id);return false}const workspaceNavigationEpoch=options?.preserveNavigationEpoch===true?workspaceViewNavigationEpoch:++workspaceViewNavigationEpoch;rememberWorkspaceView(id);if(target.dataset.lazyView==="1"&&options?.lazyHydrated!==true){target.dataset.lazyNavigationEpoch=String(workspaceNavigationEpoch);activateLazyWorkspacePlaceholder(id,target);void hydrateLazyWorkspaceView(id,target,options);return true}document.querySelectorAll(".view").forEach(v=>v.classList.remove("active"));target.classList.add("active");if(id==="propertyintelligence")scheduleResidentPropertyVisibility(target);document.querySelectorAll(".nav button").forEach(b=>{let active=b.dataset.view===id;b.classList.toggle("active",active);if(active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});const nb=document.querySelector(`[data-view="${id}"]`),meta=(typeof COMMAND_META!=="undefined"?COMMAND_META[id]:null);document.getElementById("pageTitle").textContent=meta?.[0]||nb?.textContent?.trim()||"BW Compliance OS";updateMobileNav(id);let sr=document.getElementById("srStatus");if(sr)sr.textContent="Opened "+document.getElementById("pageTitle").textContent;window.scrollTo({top:0,behavior:prefersReducedMotion()?"auto":"smooth"});if(options?.skipDataRefresh)setTimeout(animateViewItems,20);if(!options?.skipDataRefresh&&!options?.roleRedirect)scheduleWorkspaceNavigationRender(id,target,workspaceNavigationEpoch);globalThis.dispatchEvent?.(new CustomEvent("thebe:workspace-view-change",{detail:{id}}));if(!STANDALONE_PREVIEW&&!options?.skipDataRefresh&&!options?.roleRedirect){if(id==="billing")queueMicrotask(()=>void loadBilling());if(id==="audit")queueMicrotask(()=>void hydrateWorkspaceAudit())}return true}
 let wizardStep=0;
 let firstValueTopTarget="workhub";
 function scheduleOwnerOnboarding(){
@@ -8730,7 +8748,7 @@ async function submitAuth(){
   if(authMode===submittingMode)authSubmit.textContent=originalSubmitText;else authSubmit.textContent=authMode==="register"?"Create account & workspace":"Sign in"
  }
 }
-async function logoutUser(){platformRegulatoryAccess=false;currentUser=null;syncPlatformBillingControls();void refreshPlatformBillingDashboard();try{await apiFetch("/api/auth/logout",{method:"POST",body:"{}"})}catch{}csrfToken="";currentUser=null;lastWorkspaceView="dashboard";replaceWorkspaceStore({activeCompanyId:null,activeRole:"",companies:[],audit:[]});authPassword.value="";document.querySelectorAll(".modal.open").forEach(m=>m.classList.remove("open"));showMarketing()}
+async function logoutUser(){safeSessionSet(WORKSPACE_VIEW_SESSION_KEY,"");platformRegulatoryAccess=false;currentUser=null;syncPlatformBillingControls();void refreshPlatformBillingDashboard();try{await apiFetch("/api/auth/logout",{method:"POST",body:"{}"})}catch{}csrfToken="";currentUser=null;lastWorkspaceView="dashboard";replaceWorkspaceStore({activeCompanyId:null,activeRole:"",companies:[],audit:[]});authPassword.value="";document.querySelectorAll(".modal.open").forEach(m=>m.classList.remove("open"));showMarketing()}
 function consumeInitialWorkspaceState(){
  const node=document.getElementById("thebe-initial-workspace-state");
  if(!node)return null;
@@ -8752,7 +8770,7 @@ async function yieldFirstWorkspacePaint(){
   if(typeof requestAnimationFrame!=="function"||document.visibilityState==="hidden")return;
   await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
 }
-async function loadServerState(){
+async function loadServerState({restoreView=false}={}){
  if(STANDALONE_PREVIEW){
   const role=isWorkspaceRole(currentUser?.role)?currentUser.role:"owner";currentUser={id:currentUser?.id||"preview-user",email:currentUser?.email||"owner@preview.local",displayName:currentUser?.displayName||"Preview user",role,tenantId:currentUser?.tenantId||"preview-tenant",tenantName:currentUser?.tenantName||"Preview Business",onboardingComplete:true};csrfToken="preview-csrf";serverStateVersion=1;const nextStore=structuredClone(DEFAULT_STATE);nextStore.activeRole=role;replaceWorkspaceStore(nextStore);renderAll();applyRoleUi();hideAuth();const landing=roleLandingView(role);if(landing&&roleCanView(landing))showView(landing,{roleRedirect:true});else showView("dashboard",{roleRedirect:true});const chip=document.querySelector(".prodchip");if(chip)chip.textContent=`PREVIEW · ${role.toUpperCase()}`;return
  }
@@ -8760,7 +8778,8 @@ async function loadServerState(){
  const st=consumeInitialWorkspaceState()||await apiFetch("/api/state");serverStateVersion=st.version||1;let nextStore;
  if(st.state&&st.state.companies?.length){nextStore=structuredClone(st.state)}else if(currentUser.role==="owner"){nextStore=blankWorkspaceState(currentUser.tenantName||"My Business",currentUser.role)}else{throw new Error("The account owner must finish initial workspace setup before this role can enter.")}
  nextStore.activeRole=currentUser.role;nextStore.audit=[];replaceWorkspaceStore(nextStore);
- applyRoleUi();hideAuth();const landing=roleLandingView(currentUser.role);if(landing&&roleCanView(landing))showView(landing,{roleRedirect:true});await yieldFirstWorkspacePaint();renderAll();logEvent("APP_OPENED",{ruleset:"BW-2026.08.30-launch"});handleOAuthResult();handleResetLink();
+ const restoredView=restoreView?restoreWorkspaceView():null;
+ applyRoleUi();hideAuth();const landing=restoredView||roleLandingView(currentUser.role);if(landing&&roleCanView(landing))showView(landing,{roleRedirect:!restoredView});await yieldFirstWorkspacePaint();renderAll();logEvent("APP_OPENED",{ruleset:"BW-2026.08.30-launch"});handleOAuthResult();handleResetLink();
  if(currentUser.role==="owner"&&currentUser.onboardingComplete===false)scheduleOwnerOnboarding();
  if(currentUser.role==="owner"&&currentUser.onboardingComplete===true&&state?.profile?.firstProtectionCheckStatus==="pending")setTimeout(()=>{document.getElementById("firstValuePanel")?.classList.add("show");renderFirstValueFailure("The previous first protection check did not finish. Run it again to generate server-backed actions.")},220);
 }
@@ -8787,7 +8806,7 @@ function markWorkspaceReady(){
  window.__THEBE_WORKSPACE_READY__=true;
  window.dispatchEvent(new Event("thebe:workspace-ready"));
 }
-async function bootstrap(){marketingGate.classList.add("hidden");authGate.classList.add("hidden");concealWorkspaceShell();syncMobileRoleNav("");if(await handleDailyReporterPortal())return;if(await handlePublicPassportFragment())return;if(STANDALONE_PREVIEW){showMarketing();return}try{await loadServerState();if(isWorkspaceRole(currentUser?.role))markWorkspaceReady()}catch(err){csrfToken="";currentUser=null;showMarketing()}}
+async function bootstrap(){marketingGate.classList.add("hidden");authGate.classList.add("hidden");concealWorkspaceShell();syncMobileRoleNav("");if(await handleDailyReporterPortal())return;if(await handlePublicPassportFragment())return;if(STANDALONE_PREVIEW){showMarketing();return}try{await loadServerState({restoreView:true});if(isWorkspaceRole(currentUser?.role))markWorkspaceReady()}catch(err){csrfToken="";currentUser=null;showMarketing()}}
 
 document.getElementById("authPassword").addEventListener("keydown",e=>{if(e.key==="Enter")submitAuth()});
 document.getElementById("authEmail").addEventListener("input",clearWorkspaceChoice);

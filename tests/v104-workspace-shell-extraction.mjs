@@ -29,7 +29,7 @@ assert.match(production,/WORKSPACE_COMMAND_CENTER_V231_CSS_ASSET="\/assets\/work
 assert.ok(commandCenterStyles.includes(".metric-data-only{display:none!important}"),"active visual layer must suppress runtime-only metric hooks");
 assert.ok(Buffer.byteLength(styles)<224_000,"versioned workspace stylesheet must stay below 224 KB raw");
 assert.ok(Buffer.byteLength(commandCenterStyles)<32_000,"active command-center stylesheet must stay below 32 KB raw");
-assert.ok(Buffer.byteLength(runtime)<550_000,"versioned workspace runtime must stay below 550 KB raw");
+assert.ok(Buffer.byteLength(runtime)<551_000,"versioned workspace runtime must stay below 551 KB raw");
 assert.match(runtime,/const DEFAULT_COMPANY=/);
 assert.match(runtime,/async function bootstrap\(\)/);
 assert.match(runtime,/function hydrateLazyWorkspaceView\(id,target,options=\{\}\)/,"versioned runtime must contain lazy hydration without Worker source rewriting");
@@ -58,7 +58,7 @@ assert.match(production,/x-thebe-registration-protection","first-party-proof-v1"
 
 assert.match(budget,/deployedHtml\.length<170_000/);
 assert.match(budget,/normalizedInline===runtimeText/);
-assert.match(budget,/workspaceRuntime\.length<550_000/);
+assert.match(budget,/workspaceRuntime\.length<551_000/);
 assert.match(budget,/workspaceStyles\.length<224_000/);
 
 console.log("v104 workspace production-shell extraction: PASS");
