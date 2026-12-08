@@ -34,9 +34,10 @@ try {
 let server,browser,address;
 test.before(async()=>{
  server=createServer(async(req,res)=>{
-  if(req.url==="/"){res.writeHead(200,{"content-type":"text/html"});res.end(html);return}
-  if(!allowed.has(req.url)){res.writeHead(404);res.end();return}
-  try{res.writeHead(200,{"content-type":"text/javascript"});res.end(await readFile(join(root,req.url)))}
+  const pathname=new URL(req.url,"http://localhost").pathname;
+  if(pathname==="/"){res.writeHead(200,{"content-type":"text/html"});res.end(html);return}
+  if(!allowed.has(pathname)){res.writeHead(404);res.end();return}
+  try{res.writeHead(200,{"content-type":"text/javascript"});res.end(await readFile(join(root,pathname)))}
   catch{res.writeHead(500);res.end()}
  });
  await new Promise(done=>server.listen(0,"127.0.0.1",done));
