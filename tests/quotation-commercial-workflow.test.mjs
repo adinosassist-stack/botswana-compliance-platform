@@ -186,3 +186,45 @@ test('new invoices receive current company banking defaults without changing the
  const replay=await f.call('documents/q1/convert','POST',{customerId:'ca',dueOn:'2026-12-30'});assert.equal(replay.data.document.copy.bankAccount,'00999999');
  }finally{await f.mf.dispose()}
 });
+
+test('custom references survive save, issue and conversion while duplicates and unsafe numbers are rejected',async()=>{
+ const f=await fixture();try{
+  const document={...draft(),quoteNumber:'LOVELY-2026-001'};
+  const saved=await f.call('documents/custom','PUT',{revision:0,document});
+  assert.equal(saved.status,200);assert.equal(saved.data.document.quoteNumber,document.quoteNumber);
+  const issued=await f.call('documents/custom/issue','POST',{revision:1});
+  assert.equal(issued.status,200);assert.equal(issued.data.number,document.quoteNumber);
+  assert.equal(issued.data.document.quoteNumber,document.quoteNumber);
+  assert.equal((await f.call('documents/custom/issue','POST',{revision:1})).data.number,document.quoteNumber);
+  await f.call('documents/duplicate','PUT',{revision:0,document});
+  const duplicate=await f.call('documents/duplicate/issue','POST',{revision:1});
+  assert.equal(duplicate.status,409);assert.equal(duplicate.data.error,'duplicate_document_number');
+  assert.equal((await f.call('documents/duplicate')).data.status,'draft');
+  // Independent tenants may use the same reference.
+  const foreign={...actor,tenant_id:'b'};
+  assert.equal((await f.call('documents/foreign','PUT',{revision:0,document},foreign)).status,200);
+  assert.equal((await f.call('documents/foreign/issue','POST',{revision:1},foreign)).status,200);
+  for(const quoteNumber of ['QT-000001','INV-123','inv-001','../secret','with space','<script>']){
+   const result=await f.call('documents/invalid','PUT',{revision:0,document:{...document,quoteNumber}});
+   assert.equal(result.status,400,quoteNumber);assert.equal(result.data.error,'invalid_document_number');
+  }
+  const converted=await f.call('documents/custom/convert','POST',{customerId:'ca',dueOn:'2026-12-31'});
+  assert.equal(converted.status,200);assert.equal(converted.data.document.quoteNumber,'DRAFT');
+  const invoiceDocument={...converted.data.document,quoteNumber:'LT-INVOICE-001'};
+  assert.equal((await f.call('documents/'+converted.data.id,'PUT',{revision:1,document:invoiceDocument,schedule:converted.data.schedule})).status,200);
+  const invoice=await f.call('documents/'+converted.data.id+'/issue','POST',{revision:2});
+  assert.equal(invoice.status,200);assert.equal(invoice.data.number,'LT-INVOICE-001');
+  assert.equal((await f.db.prepare('SELECT invoice_number FROM finance_invoices WHERE id=?').bind(invoice.data.financeInvoiceId).first()).invoice_number,'LT-INVOICE-001');
+ }finally{await f.mf.dispose()}
+});
+
+test('concurrent custom reference issuance has one winner and one duplicate with no partial write',async()=>{
+ const f=await fixture();try{
+  const document={...draft(),quoteNumber:'SAME-REFERENCE'};
+  for(const id of ['one','two'])await f.call('documents/'+id,'PUT',{revision:0,document});
+  const results=await Promise.all(['one','two'].map(id=>f.call('documents/'+id+'/issue','POST',{revision:1})));
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);
+  assert.equal(results.find(r=>r.status===409).data.error,'duplicate_document_number');
+  assert.equal((await f.db.prepare("SELECT count(*) n FROM quotation_commercial_documents WHERE status='issued'").first()).n,1);
+ }finally{await f.mf.dispose()}
+});

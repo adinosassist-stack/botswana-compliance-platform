@@ -121,7 +121,7 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  await page.getByText('Deposit and instalments',{exact:true}).click();
  await field(page,'Deposit due (P)').fill('2000.00');
  assert.match(await page.locator('.qc-summary dl').innerText(),/P12,000.00/);
- await field(page,'Customer name').fill('Customer A');await field(page,'Customer number').fill('+267 71234567');await field(page,'Installation/location').fill('Mahalapye');
+ await field(page,'Customer name').fill('Customer A');await field(page,'Phone / WhatsApp number').fill('+267 71234567');await field(page,'Installation/location').fill('Mahalapye');
  assert.equal(await field(page,'Group').first().isVisible(),false);
  await page.getByRole('button',{name:'Show item options',exact:true}).click();
  assert.equal(await page.getByRole('button',{name:'Hide item options',exact:true}).getAttribute('aria-expanded'),'true');
@@ -369,5 +369,55 @@ test('quotation navigation retains the workspace sidebar and draft, adapts to co
   await page.evaluate(()=>document.getElementById('roleLabel').textContent='Manager');
   await page.waitForFunction(()=>document.getElementById('quotations').children.length===0);
   assert.equal(await nav.isVisible(),false);
+ }finally{await context.close()}
+});
+
+
+test('desktop custom quote number remains editable through save, reload, issuance and PDF generation',async()=>{
+ const context=await browser.newContext({viewport:{width:1440,height:1000}});
+ try{
+  const page=await context.newPage();await ready(page);
+  const number=field(page,'Quote number');assert.equal(await number.isEditable(),true);
+  await number.fill('LT-CUSTOM-001');
+  await field(page,'Customer name').fill('Custom reference customer');
+  await field(page,'Phone / WhatsApp number').fill('+267 71000000');
+  await field(page,'Installation/location').fill('Gaborone');
+  await field(page,'Price 1').fill('14000.00');
+  assert.equal(await field(page,'Group').first().isVisible(),false);
+  assert.equal(await field(page,'Description 1').evaluate(n=>n.tagName),'TEXTAREA');
+  await page.getByRole('button',{name:'Show item options',exact:true}).click();
+  assert.equal(await field(page,'Group').first().isVisible(),true);
+  await page.getByRole('button',{name:'Hide item options',exact:true}).click();
+  await page.getByRole('button',{name:'Save draft',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Draft saved to your business account'}).waitFor();
+  assert.equal(await number.inputValue(),'LT-CUSTOM-001');
+  await field(page,'Description 1').fill('Tombstone with inscription');
+  await page.getByRole('status').filter({hasText:'Saved automatically'}).waitFor();
+  const id=await page.getByRole('combobox',{name:'Saved quotations and invoices'}).inputValue();
+  const saved=await (await page.request.get(url+'/api/quotation/documents/'+id)).json();
+  assert.equal(saved.document.items[0].description,'Tombstone with inscription');
+  assert.equal(saved.document.quoteNumber,'LT-CUSTOM-001');
+  // Failed autosave retains edits and the dirty warning, then retries on the next edit.
+  await page.route('**/api/quotation/documents/*',route=>route.request().method()==='PUT'?route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'quotation_storage_unavailable'})}):route.continue());
+  await field(page,'Phone / WhatsApp number').fill('+267 71111111');
+  await page.getByRole('status').filter({hasText:'Saving is temporarily unavailable'}).waitFor();
+  assert.equal(await field(page,'Phone / WhatsApp number').inputValue(),'+267 71111111');
+  assert.match(await page.locator('.qc-heading p').innerText(),/Unsaved changes/);
+  assert.equal(await page.evaluate(()=>{const e=new Event('beforeunload',{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented}),true);
+  await page.unroute('**/api/quotation/documents/*');
+  await field(page,'Phone / WhatsApp number').fill('+267 71222222');
+  await page.getByRole('status').filter({hasText:'Saved automatically'}).waitFor();
+  assert.doesNotMatch(await page.locator('.qc-heading p').innerText(),/Unsaved changes/);
+
+  await page.getByRole('button',{name:'Issue document',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Issued LT-CUSTOM-001'}).waitFor();
+  assert.equal(await field(page,'Quote number').isEnabled(),false);
+  await page.locator('summary').filter({hasText:/^More document actions$/}).click();
+  await page.getByRole('button',{name:'Prepare PDF',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'PDF ready.'}).waitFor({timeout:30000});
+  const downloadWait=page.waitForEvent('download');
+  await page.getByRole('button',{name:'Download PDF',exact:true}).click();
+  assert.equal((await downloadWait).suggestedFilename(),'LT-CUSTOM-001.pdf');
  }finally{await context.close()}
 });
