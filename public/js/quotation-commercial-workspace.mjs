@@ -1,4 +1,4 @@
-import {mountQuotationCustomizablePage} from './quotation-customizable-page.mjs?v=quotation-combined-717';
+import {mountQuotationCustomizablePage} from './quotation-customizable-page.mjs?v=quotation-mobile-layout-v2';
 import {quotationCustomSample,quotationDraftAmounts,quotationCustomMoneyCents,validateQuotationCustomPage} from './quotation-customizable-page-model.mjs?v=quotation-combined-717';
 import {prepareDocumentPdf,sharePreparedDocumentPdf} from './essentials-document-share.mjs';
 const node=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n};
@@ -21,12 +21,13 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  .qc-heading .qc-primary{margin-left:auto}
  .qc-mobile-total{display:none}
  @media(max-width:780px){
-  .qc-mobile-total{display:flex;justify-content:space-between;align-items:center;gap:10px;position:sticky;bottom:0;z-index:2;padding:8px 12px;background:#282d32;color:#fff}
+  .qc-mobile-total{display:flex;justify-content:space-between;align-items:center;gap:8px;position:static;padding:8px 12px;background:#282d32;color:#fff;font:14px/1.4 system-ui,sans-serif}
   .qc-heading .qc-primary{display:none}
   .qc-mobile-total button{min-height:44px;font:inherit;border:0;border-radius:4px;padding:6px 10px}
   .qc-mobile-total .qc-primary{background:#2563eb;color:#fff;font-weight:650}
   .qc-mobile-total .qc-primary:disabled{opacity:.6}
   .qc-mobile-total .qc-mobile-amount{min-width:0;overflow-wrap:anywhere}
+  .qcommercial .qc-mobile-total button:not(.qc-primary){color:#24272a}
 
  }
  @media print{.qc-mobile-total{display:none!important}}
@@ -70,7 +71,10 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  .qc-saved-list li button{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;width:100%;text-align:left;border:0;overflow-wrap:anywhere}
  .qc-saved-list li button span:last-child{color:#515960}
  .qc-document-count{font-size:12px;color:#59616a;margin:0;flex-basis:100%}
- @media(max-width:780px){.qc-summary{border-left:0;border-top:1px solid #e3e6e9}.qc-mobile-total{bottom:calc(70px + env(safe-area-inset-bottom,0px))}}
+ @media(max-width:780px){
+  .qc-summary{border-left:0;border-top:1px solid #e3e6e9}
+  html body:has(.quotation-workspace .qcp-commercial-editor :is(input,textarea,select):focus) #thebeAiDockPill[data-surface="workspace"]{display:none!important}
+ }
  @media print{.qc-layout{display:block;padding:0}.qc-summary{display:none!important}}
  #quotation-preview>.qcp-shell,.qcp-commercial-editor{max-width:1280px;margin:auto}
  @media print{.qcommercial{display:none!important}}
@@ -368,7 +372,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const saveBank=node('button','Save company banking details');saveBank.type='button';saveBank.addEventListener('click',()=>run(async()=>{
   saveBank.disabled=true;try{const result=await request('banking','PUT',{revision:bankingRevision,banking:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]))});bankingRevision=result.revision;notice('Company banking details saved. They will fill new documents automatically. The open document keeps its current details.')}finally{saveBank.disabled=false}
  }));bankForm.append(show,saveBank);banking.append(bankForm);
- documents.append(documentCount,savedBrowser);panel.append(css,heading,row,status);summaryPanel.append(summaryTitle,amounts,scheduleSection,banking);layout.append(editorHost,summaryPanel);root.replaceChildren(panel,layout,mobileTotal);
+ documents.append(documentCount,savedBrowser);panel.append(css,heading,mobileTotal,row,status);summaryPanel.append(summaryTitle,amounts,scheduleSection,banking);layout.append(editorHost,summaryPanel);root.replaceChildren(panel,layout);
  reviewTotal.addEventListener('click',()=>{
   summaryTitle.tabIndex=-1;summaryTitle.focus({preventScroll:true});
   summaryPanel.scrollIntoView({block:'start'});

@@ -37,7 +37,7 @@ const css=[
  ".qcp-commercial-editor .qcp-line-row{align-items:center;padding-bottom:4px}",
  ".qcp-group-totals{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;padding:8px 0;border-top:1px solid #dce1e7}.qcp-group-totals div{display:flex;gap:6px}.qcp-group-totals dd{margin:0;font-weight:650}",
  ".qcp-line-amount{font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}",
- ".qcp-commercial-editor .qcp-line-row label{position:relative}",
+ ".qcp-commercial-editor .qcp-line-row label{position:relative;margin:0}",
  ".qcp-commercial-editor .qcp-line-row label>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
  ".qcp-commercial-editor .qcp-basic .qcp-editor-grid{grid-template-columns:repeat(3,minmax(0,1fr))}",
  "@container(max-width:620px){.qcp-commercial-editor .qcp-basic .qcp-editor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}",
@@ -55,6 +55,9 @@ const css=[
  ".qcp-commercial-editor .qcp-items-grid:not(.qcp-show-item-options) .qcp-optional-item-field{display:none}",
  ".qcp-commercial-editor .qcp-items-grid:not(.qcp-show-item-options) :is(.qcp-line-row,.qcp-line-head){grid-template-columns:minmax(140px,1fr) 56px 90px 90px 36px}",
  ".qcp-commercial-editor .qcp-line-row textarea{width:100%;min-width:0;resize:vertical;min-height:44px;font:inherit}",
+ "#appShell .qcp-commercial-editor .qcp-line-row textarea{min-height:56px!important;height:56px;line-height:1.3}",
+ ".qcp-commercial-editor .qcp-line-remove{width:36px;min-width:0;justify-self:end}",
+ "@container(max-width:780px){.qcp-commercial-editor .qcp-line-remove{width:44px;min-width:44px;min-height:44px}}",
  ".qcp-commercial-editor :is(input,textarea,select):focus-visible{outline:2px solid #596574;outline-offset:2px}",
  "@container(max-width:780px){.qcp-item-options{display:block;min-height:44px}.qcp-items-grid:not(.qcp-show-item-options) .qcp-optional-item-field{display:none}.qcp-commercial-editor .qcp-items-grid:not(.qcp-show-item-options) .qcp-line-row{grid-template-columns:repeat(2,minmax(0,1fr))}.qcp-commercial-editor .qcp-line-row{padding:6px 0}}",
  ".qcp-line-row input{width:100%;min-width:0}",
@@ -302,7 +305,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
    const desc=elt(commercialMode?"textarea":"input");if(commercialMode){desc.rows=2;desc.maxLength=100;}desc.value=item.description;desc.setAttribute("aria-label","Description "+(index+1));
    const qty=elt("input");qty.value=item.quantity;qty.setAttribute("aria-label","Qty "+(index+1));
    const price=elt("input");price.value=item.unitPrice;price.setAttribute("aria-label","Price "+(index+1));
-   const remove=elt("button","","×");remove.type="button";remove.setAttribute("aria-label","Remove line "+(index+1));
+   const remove=elt("button",commercialMode?"qcp-line-remove":"","×");remove.type="button";remove.setAttribute("aria-label","Remove line "+(index+1));
    desc.addEventListener("input",()=>{item.description=desc.value;refresh()});
    qty.addEventListener("input",()=>{item.quantity=qty.value;refresh()});
    price.addEventListener("input",()=>{item.unitPrice=price.value;refresh()});
