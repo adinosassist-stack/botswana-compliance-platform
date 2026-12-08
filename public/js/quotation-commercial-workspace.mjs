@@ -166,7 +166,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  }));
  function openSaved(id){return run(async()=>{
   if(!id)return;
-  if(editor&&!await confirmAction('Replace current fields with this saved copy? Unsaved edits will be lost.'))return;
+  if(hasUnsavedChanges()&&!await confirmAction('Replace current fields with this saved copy? Unsaved edits will be lost.'))return;
   open(await request('documents/'+id));savedBrowser.open=false;
   notice('Saved '+current.kind+' opened.');
  })}
@@ -259,11 +259,12 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const sendPrimary=node('button','Send');sendPrimary.type='button';sendPrimary.addEventListener('click',sendDocument);
  function showSendDialog(){
   if(sendDialog)return;
-  const previous=document.activeElement,dialog=node('dialog'),title=node('h2','Send PDF'),feedback=node('p','Preparing your PDF…'),send=node('button','Share PDF'),retry=node('button','Retry preparation'),close=node('button','Close');
+  const previous=document.activeElement,dialog=node('dialog'),title=node('h2','Send PDF'),feedback=node('p','Preparing your PDF…'),send=node('button','Share PDF'),downloadFallback=node('button','Download PDF'),retry=node('button','Retry preparation'),close=node('button','Close');
   title.id='qc-send-title';dialog.setAttribute('aria-labelledby',title.id);
   dialog.style.cssText='max-width:min(440px,calc(100vw - 32px));box-sizing:border-box;padding:20px;border:1px solid #687481;border-radius:12px';
   feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
-  send.type=retry.type=close.type='button';send.disabled=true;retry.hidden=true;
+  send.type=downloadFallback.type=retry.type=close.type='button';send.disabled=downloadFallback.disabled=true;retry.hidden=true;
+  downloadFallback.addEventListener('click',()=>{if(pdfUrl&&!disposed)download.click()});
   const finish=()=>{if(sendDialog!==finish)return;sendDialog=null;dialog.close();dialog.remove();if(!disposed&&previous?.isConnected)previous.focus()};
   sendDialog=finish;close.addEventListener('click',finish);dialog.addEventListener('cancel',event=>{event.preventDefault();finish()});
   send.addEventListener('click',async()=>{
@@ -272,17 +273,17 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
    if(!disposed&&sendDialog===finish){if(message)feedback.textContent=message;send.disabled=!prepared}
   });
   const prepareForSend=()=>run(async()=>{
-   feedback.textContent='Preparing your PDF…';send.disabled=true;retry.hidden=true;
+   feedback.textContent='Preparing your PDF…';send.disabled=downloadFallback.disabled=true;retry.hidden=true;
    try{
     if(!prepared)await preparePdf();
     if(disposed||sendDialog!==finish)return;
     if(!prepared)throw Error('File sharing is unavailable in this browser. Open this page in Chrome.');
     feedback.textContent='PDF ready. Choose WhatsApp or email in the share sheet. No device download is required.';
-    send.disabled=false;send.focus();
+    send.disabled=false;downloadFallback.disabled=!pdfUrl;send.focus();
    }catch(error){if(!disposed&&sendDialog===finish){feedback.textContent=error.message;retry.hidden=false}}
   });
   retry.addEventListener('click',prepareForSend);
-  dialog.append(title,feedback,send,retry,close);panel.append(dialog);dialog.showModal();close.focus();void prepareForSend();
+  dialog.append(title,feedback,send,downloadFallback,retry,close);panel.append(dialog);dialog.showModal();close.focus();void prepareForSend();
  }
  const scheduleSection=node('details'),scheduleSummary=node('summary','Deposit and instalments');scheduleSection.append(scheduleSummary);
  const deposit=node('input');deposit.type='text';deposit.inputMode='decimal';deposit.value='0.00';deposit.setAttribute('aria-label','Deposit due (P)');
@@ -322,7 +323,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  }
  function sendDocument(){
    if(busy||disposed)return;
-   if(current?.status==='issued'&&prepared){share.click();return;}
+   if(current?.status==='issued'&&prepared){showSendDialog();return;}
    if(current?.status!=='issued')notice('Save and issue this document before sending its PDF.');
    else{showSendDialog();return;}
    status.focus({preventScroll:true});
