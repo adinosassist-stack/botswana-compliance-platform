@@ -37,7 +37,7 @@ const css=[
  ".qcp-commercial-editor .qcp-line-row{align-items:center;padding-bottom:4px}",
  ".qcp-group-totals{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;padding:8px 0;border-top:1px solid #dce1e7}.qcp-group-totals div{display:flex;gap:6px}.qcp-group-totals dd{margin:0;font-weight:650}",
  ".qcp-line-amount{font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}",
- ".qcp-commercial-editor .qcp-line-row label{position:relative}",
+ ".qcp-commercial-editor .qcp-line-row label{position:relative;margin:0}",
  ".qcp-commercial-editor .qcp-line-row label>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}",
  ".qcp-commercial-editor .qcp-basic .qcp-editor-grid{grid-template-columns:repeat(3,minmax(0,1fr))}",
  "@container(max-width:620px){.qcp-commercial-editor .qcp-basic .qcp-editor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}",

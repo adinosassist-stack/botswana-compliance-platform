@@ -219,6 +219,36 @@ test('mobile item editing stays compact under workspace styles without floating 
  }
 });
 
+test('desktop quotation rows stay compact and aligned under workspace styles',async()=>{
+ for(const width of [1280,1440,1920]){
+  const context=await browser.newContext({viewport:{width,height:1000}});
+  try{
+   const page=await context.newPage();await ready(page);
+   await page.evaluate(()=>{const root=document.querySelector('#root');root.id='appShell';root.style.marginLeft='240px';root.style.width='calc(100% - 240px)'});
+   for(const path of ['public/assets/workspace-inline-styles-20261001c.css','public/assets/workspace-ui-consolidation-20261010.css'])await page.addStyleTag({content:await readFile(path,'utf8')});
+   const description=field(page,'Description 1');
+   await description.fill('Tombstone with inscription');
+   await field(page,'Price 1').fill('887700');
+   assert.equal(await field(page,'Line amount 1').innerText(),'P887,700.00');
+   assert.equal(await page.locator('.qc-mobile-total').isVisible(),false);
+   for(const expanded of [false,true]){
+    if(expanded)await page.getByRole('button',{name:'Show item options',exact:true}).click();
+    assert.equal(await page.locator('.qcp-line-head').isVisible(),true);
+    const row=page.locator('.qcp-line-row').first(),box=await row.boundingBox();
+    assert.ok(box.height<=76,'compact desktop row at '+width);
+    assert.ok((await description.boundingBox()).height<=64,'compact description at '+width);
+    for(const name of ['Description 1','Qty 1','Price 1','Line amount 1']){
+     const control=await field(page,name).boundingBox();
+     assert.ok(Math.abs(control.y+control.height/2-box.y-box.height/2)<=4,'vertically aligned '+name+' at '+width+' '+JSON.stringify({control,row:box,expanded}));
+    }
+    const remove=await page.getByRole('button',{name:'Remove line 1',exact:true}).boundingBox();
+    assert.ok(remove.width<=40,'compact desktop delete button');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   }
+  }finally{await context.close()}
+ }
+});
+
 test('conversion explains unavailable customers, retries loading, and validates inputs before creating an invoice',async()=>{
  const context=await browser.newContext({viewport:{width:375,height:812}}),page=await context.newPage();
  const quoteId='conversion-validation',document=quotationCustomSample();
