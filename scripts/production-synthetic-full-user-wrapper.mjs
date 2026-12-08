@@ -621,7 +621,7 @@ async function runFullUserJourney(credentials){
         return {width,height,withinViewport:top>=-1&&left>=-1&&right<=innerWidth+1&&bottom<=innerHeight+1};
       });
       assert(voiceGeometry.width>=68&&Math.abs(voiceGeometry.width-voiceGeometry.height)<=1&&voiceGeometry.withinViewport,`workspace voice orb must be square, at least 68 CSS px, and fit the viewport: ${safe(JSON.stringify(voiceGeometry))}`);
-      assert(!(await workspaceComposer.isVisible()),'workspace chat composer must be hidden while voice mode is open');
+      assert(await workspaceComposer.isEditable(),'workspace chat composer must remain editable while voice mode is open');
     } finally {
       if(await endWorkspaceVoice.isVisible())await endWorkspaceVoice.click({timeout:VIEW_TIMEOUT_MS});
     }
