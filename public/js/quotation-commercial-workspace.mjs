@@ -1,5 +1,5 @@
-import {mountQuotationCustomizablePage} from './quotation-customizable-page.mjs?v=quotation-editable-reference';
-import {quotationCustomSample,quotationDraftAmounts,quotationCustomMoneyCents,validateQuotationCustomPage} from './quotation-customizable-page-model.mjs';
+import {mountQuotationCustomizablePage} from './quotation-customizable-page.mjs?v=quotation-combined-717';
+import {quotationCustomSample,quotationDraftAmounts,quotationCustomMoneyCents,validateQuotationCustomPage} from './quotation-customizable-page-model.mjs?v=quotation-combined-717';
 import {prepareDocumentPdf,sharePreparedDocumentPdf} from './essentials-document-share.mjs';
 const node=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n};
 /** Mounted only after the server-authorized customer editor capability. */
