@@ -294,6 +294,10 @@ test('mobile Send prepares the issued PDF and shares its File without a download
    Object.defineProperty(navigator,'share',{configurable:true,value:payload=>{window.shared.push({name:payload.files[0].name});return Promise.resolve()}});
   });
   await page.getByRole('button',{name:'Send',exact:true}).click();
+  assert.equal((await page.evaluate(()=>window.shared)).length,1);
+  assert.equal(await dialog.getByRole('button',{name:'Download PDF',exact:true}).isEnabled(),true);
+  await dialog.getByRole('button',{name:'Share PDF',exact:true}).click();
+  await dialog.getByRole('status').filter({hasText:'PDF handed to your sharing app'}).waitFor();
   assert.equal((await page.evaluate(()=>window.shared)).length,2);
   // A later session must show renderer failures inside Send and allow retry.
   await page.route('**/api/quotation/documents/*/pdf',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'pdf_renderer_unavailable'})}));

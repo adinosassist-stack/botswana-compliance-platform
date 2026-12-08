@@ -33,8 +33,8 @@ const SYNTHETIC_AUTH_ME_BOOT_SOURCE='const info=await productionApiClient.reques
 const SYNTHETIC_STATE_BOOT_SOURCE='const st=consumeInitialWorkspaceState()||await apiFetch("/api/state");serverStateVersion=st.version||1;let nextStore;';
 const SYNTHETIC_STORE_BOOT_SOURCE='nextStore.activeRole=currentUser.role;nextStore.audit=[];replaceWorkspaceStore(nextStore);';
 const SYNTHETIC_RENDER_BOOT_SOURCE='renderAll();applyRoleUi();hideAuth();logEvent("APP_OPENED",{ruleset:"BW-2026.08.30-launch"});';
-const SYNTHETIC_LANDING_BOOT_SOURCE='const landing=roleLandingView(currentUser.role);if(landing&&roleCanView(landing))showView(landing,{roleRedirect:true});';
-const SYNTHETIC_READY_BOOT_SOURCE='try{await loadServerState();if(isWorkspaceRole(currentUser?.role))markWorkspaceReady()}';
+const SYNTHETIC_LANDING_BOOT_SOURCE='const landing=restoredView||roleLandingView(currentUser.role);if(landing&&roleCanView(landing))showView(landing,{roleRedirect:!restoredView});';
+const SYNTHETIC_READY_BOOT_SOURCE='try{await loadServerState({restoreView:true});if(isWorkspaceRole(currentUser?.role))markWorkspaceReady()}';
 
 function withRegulatorySqlGuard(env){
   if(!env?.DB||typeof env.DB.prepare!=="function")return env;
@@ -102,11 +102,11 @@ function injectSyntheticBootTrace(request,html){
     )
     .replace(
       SYNTHETIC_LANDING_BOOT_SOURCE,
-      `console.info("${SYNTHETIC_BOOT_TRACE_PREFIX} landing_start");const landing=roleLandingView(currentUser.role);if(landing&&roleCanView(landing))showView(landing,{roleRedirect:true});console.info("${SYNTHETIC_BOOT_TRACE_PREFIX} landing_complete");`
+      `console.info("${SYNTHETIC_BOOT_TRACE_PREFIX} landing_start");const landing=restoredView||roleLandingView(currentUser.role);if(landing&&roleCanView(landing))showView(landing,{roleRedirect:!restoredView});console.info("${SYNTHETIC_BOOT_TRACE_PREFIX} landing_complete");`
     )
     .replace(
       SYNTHETIC_READY_BOOT_SOURCE,
-      `try{await loadServerState();if(isWorkspaceRole(currentUser?.role)){console.info("${SYNTHETIC_BOOT_TRACE_PREFIX} workspace_ready_start");markWorkspaceReady();console.info("${SYNTHETIC_BOOT_TRACE_PREFIX} workspace_ready_complete")}}`
+      `try{await loadServerState({restoreView:true});if(isWorkspaceRole(currentUser?.role)){console.info("${SYNTHETIC_BOOT_TRACE_PREFIX} workspace_ready_start");markWorkspaceReady();console.info("${SYNTHETIC_BOOT_TRACE_PREFIX} workspace_ready_complete")}}`
     );
 }
 
