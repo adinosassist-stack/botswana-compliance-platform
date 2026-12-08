@@ -43,7 +43,7 @@ test.before(async()=>{
  server=createServer(async(req,res)=>{try{
   const path=new URL(req.url,'http://local').pathname;
   if(path==='/'){res.setHeader('content-type','text/html');res.end(html);return}
-  if(path==='/workspace-test'){res.setHeader('content-type','text/html');res.end(workspaceHtml);return}
+  if(path==='/workspace-test'){res.setHeader('content-type','text/html');res.setHeader('content-security-policy',"img-src 'self' data: https:");res.end(workspaceHtml);return}
   if(path==='/workspace-navigation.js'){const source=await readFile('public/js/components.js','utf8'),start=source.indexOf('(function installLovelyQuotationWorkspaceNavigation(global){'),end=source.indexOf('})(window);',start);res.setHeader('content-type','text/javascript');res.end(source.slice(start,end+11));return}
   if(path==='/app/quotations/customer-ready/'){const response=await quotationBrowserPreview(new Request(url+path,{headers:{cookie:'synthetic=1'}}),{...env,THEBE_QUOTATION_PREVIEW_TENANT_ID:'a'},async()=>Response.json({user:{id:'owner',tenantId:'a',role:'owner',onboardingComplete:true}}));res.writeHead(response.status,Object.fromEntries(response.headers));res.end(await response.text());return}
   if(/^\/js\/[a-z0-9-]+\.mjs$/.test(path)){res.setHeader('content-type','text/javascript');res.end(await readFile('public'+path));return}
@@ -425,6 +425,32 @@ test('quotation navigation retains the workspace sidebar and draft, adapts to co
   await page.getByRole('status').filter({hasText:'Ready. Enter customer details'}).waitFor();
   assert.equal(await page.locator('#quotations.active').count(),1);
   assert.equal(await page.locator('#workspaceSidebar').isVisible(),true);
+  await page.evaluate(()=>history.replaceState(history.state,'',location.pathname));
+  await page.reload();
+  await page.getByRole('status').filter({hasText:'Ready. Enter customer details'}).waitFor();
+  assert.equal(page.url(),url+'/workspace-test?view=quotations','remembered quotation survives loss of its query on refresh');
+  const editorBox=await page.locator('.qcp-sidebar').boundingBox();
+  const summaryBox=await page.locator('.qc-summary').boundingBox();
+  assert.ok(summaryBox.x>=editorBox.x+editorBox.width-1&&summaryBox.y<editorBox.y+100,'quote summary is at the upper right');
+  await page.getByText('Logo sizing and placement',{exact:true}).click();
+  const png=await page.evaluate(()=>{
+   const canvas=document.createElement('canvas');canvas.width=64;canvas.height=32;
+   const ctx=canvas.getContext('2d');ctx.fillStyle='#2563eb';ctx.fillRect(0,0,64,32);
+   return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await page.getByLabel('Upload company logo').setInputFiles({name:'test-logo.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+  await page.getByRole('button',{name:'Preview',exact:true}).click();
+  await page.waitForFunction(()=>{
+   const logo=document.querySelector('#quotations .qcp-stage img[alt="Company logo"]');
+   return logo?.complete&&logo.naturalWidth===64;
+  });
+  await page.getByRole('button',{name:'Edit',exact:true}).click();
+  await page.locator('#nav button[data-view=dashboard]').click();
+  await page.reload();
+  await page.waitForFunction(()=>!document.getElementById('workspaceCustomerQuotationNav')?.disabled);
+  assert.equal(await page.locator('#dashboard.active').count(),1,'intentional Home navigation clears quotation restoration');
+  await nav.click();
+  await page.getByRole('status').filter({hasText:'Ready. Enter customer details'}).waitFor();
   await field(page,'Customer name').fill('Retained workspace draft');
   await page.locator('#nav button[data-view=dashboard]').click();
   assert.equal(page.url(),url+'/workspace-test');
