@@ -1,4 +1,4 @@
-import {mountQuotationCustomizablePage} from './quotation-customizable-page.mjs?v=quotation-mobile-layout-v2';
+import {mountQuotationCustomizablePage} from './quotation-customizable-page.mjs?v=quotation-live-preview-b1';
 import {quotationCustomSample,quotationDraftAmounts,quotationCustomMoneyCents,validateQuotationCustomPage} from './quotation-customizable-page-model.mjs?v=quotation-combined-717';
 import {prepareDocumentPdf,sharePreparedDocumentPdf} from './essentials-document-share.mjs';
 const node=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n};
@@ -38,6 +38,9 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  .qc-row{min-width:0;display:flex;flex-wrap:wrap;align-items:start;gap:8px 18px}
  .qc-action-group{display:flex;min-width:0;flex-wrap:wrap;align-items:center;align-content:start;align-self:start;gap:6px}
  .qc-documents{flex:1 1 100%}
+ .qcommercial .qc-library{flex:1 1 300px;min-width:0;max-width:100%;border:0;padding:0}
+ .qc-library>summary{min-height:44px;display:list-item;padding:10px 0}
+ .qc-library-fields{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0}
  .qc-document-select{flex:2 1 280px;min-width:0}
  .qc-secondary-actions{flex:1 1 260px;min-width:0}
  .qc-secondary-actions>.qc-action-group{padding:8px 0}
@@ -61,7 +64,11 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  .qc-summary .qc-internal{padding-top:8px;border-top:1px solid #dce0e4}
  .qc-layout[data-mode=preview] .qc-summary{display:none}
  .qc-layout .qc-summary :is(input,textarea){width:100%}
- @container quotation (min-width:1100px){.qc-layout:not([data-mode=preview]){grid-template-columns:minmax(0,1fr) 245px}.qc-summary{position:sticky;top:12px}}
+ .qc-layout .qc-summary{border-left:0;border-top:1px solid #e3e6e9;max-width:700px}
+ .qc-layout .qcp-commercial-editor[data-split=true][data-mode=edit]{grid-template-columns:minmax(330px,.85fr) minmax(0,1.15fr);gap:12px}
+ .qc-layout .qcp-commercial-editor[data-split=true][data-mode=edit]>.qcp-sidebar{grid-column:1;grid-row:2;max-height:calc(100dvh - 180px);overflow:auto}
+ .qc-layout .qcp-commercial-editor[data-split=true][data-mode=edit]>.qcp-stage{grid-column:2;grid-row:2;max-height:calc(100dvh - 180px);overflow:auto;align-self:start}
+ .qc-layout .qcp-commercial-editor[data-split=true][data-mode=edit] .qcp-line-head{display:none}
  .quotation-workspace-editor .qcp-sidebar{position:static;height:auto}
  .qc-documents select[aria-label="Document type"]{flex:0 1 auto;width:auto}
  .qc-document-search{flex:1 1 220px;min-width:0}
@@ -174,7 +181,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   open(await request('documents/'+id));savedBrowser.open=false;
   notice('Saved '+current.kind+' opened.');
  })}
- button(documents,'Open saved',()=>openSaved(selected.value));
+ const openSavedButton=button(documents,'Open saved',()=>openSaved(selected.value));
  const reviseButton=button(changes,'Revise quotation',()=>run(async()=>{if(current?.kind!=='quote'||current?.status!=='issued')return;const document=editor.getDraft();document.quoteNumber='DRAFT';current=null;clearPdf();deposit.disabled=instalments.disabled=false;render(document);notice('Revision started as a new draft. The issued quotation remains unchanged.');}));
  async function saveDraft(automatic=false){
   const doc=editor.getDraft();if(current?.status==='issued')throw Error('Issued documents are locked. Start a new quotation.');
@@ -372,7 +379,9 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const saveBank=node('button','Save company banking details');saveBank.type='button';saveBank.addEventListener('click',()=>run(async()=>{
   saveBank.disabled=true;try{const result=await request('banking','PUT',{revision:bankingRevision,banking:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]))});bankingRevision=result.revision;notice('Company banking details saved. They will fill new documents automatically. The open document keeps its current details.')}finally{saveBank.disabled=false}
  }));bankForm.append(show,saveBank);banking.append(bankForm);
- documents.append(documentCount,savedBrowser);panel.append(css,heading,mobileTotal,row,status);summaryPanel.append(summaryTitle,amounts,scheduleSection,banking);layout.append(editorHost,summaryPanel);root.replaceChildren(panel,layout);
+ const library=node('details'),libraryFields=node('div');library.className='qc-library';libraryFields.className='qc-library-fields';
+ libraryFields.append(documentType,search,selected,openSavedButton,documentCount,savedBrowser);library.append(node('summary','Find saved documents'),libraryFields);documents.replaceChildren(newButton,library);
+ panel.append(css,heading,mobileTotal,row,status);summaryPanel.append(summaryTitle,amounts,scheduleSection,banking);layout.append(editorHost,summaryPanel);root.replaceChildren(panel,layout);
  reviewTotal.addEventListener('click',()=>{
   summaryTitle.tabIndex=-1;summaryTitle.focus({preventScroll:true});
   summaryPanel.scrollIntoView({block:'start'});
