@@ -3,6 +3,12 @@ on:
   pull_request:
     paths:
       - 'cloudflare/src/employee-cash.js'
+      - 'cloudflare/src/employee-daily-cash.js'
+      - 'cloudflare/migrations/20261209_employee_daily_cash_reports.sql'
+      - 'public/js/employee-daily-report*.mjs'
+      - 'public/assets/employee-daily-reporting.css'
+      - 'tests/employee-daily-*.test.mjs'
+      - 'tests/helpers/employee-daily-cash-fixture.mjs'
       - 'cloudflare/src/employee-self-service.js'
       - 'cloudflare/src/delivery-installation-reminders.js'
       - 'cloudflare/migrations/20261118_employee_cash_reports.sql'
@@ -46,6 +52,9 @@ jobs:
       - name: Validate module and UI syntax
         run: |
           node --check cloudflare/src/employee-cash.js
+          node --check cloudflare/src/employee-daily-cash.js
+          node --check public/js/employee-daily-reporting.mjs
+          node --check public/js/employee-daily-report-model.mjs
           node --check cloudflare/src/employee-self-service.js
           node --check public/js/employee-cash-portal.js
           node --check public/js/employee-cash-manager.js
@@ -54,5 +63,10 @@ jobs:
           node --check public/js/employee-self-service-manager.js
       - name: Exercise isolated SQLite schema, access and authorization
         run: |
-          node --test tests/employee-cash.test.mjs tests/employee-cash-portal-history.test.mjs tests/employee-report-submit.test.mjs
+          node --test tests/employee-daily-cash.test.mjs tests/employee-cash.test.mjs tests/employee-cash-portal-history.test.mjs tests/employee-report-submit.test.mjs
           node --test tests/employee-self-service-runtime.test.mjs tests/delivery-installation-reminders.test.mjs tests/employee-workflow-navigation.test.mjs
+      - name: Verify Employee and Owner reporting in Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/employee-report-browser" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/employee-report-browser/node_modules/.bin/playwright" install --with-deps chromium
+          EMPLOYEE_BROWSER_ENGINE_ROOT="$RUNNER_TEMP/employee-report-browser" node --test tests/employee-daily-reporting-browser.test.mjs

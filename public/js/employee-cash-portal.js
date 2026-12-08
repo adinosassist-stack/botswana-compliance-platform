@@ -13,6 +13,13 @@
   if(!host||typeof api!=="function")return false;
   let snapshot;
   try{snapshot=await api("/public/employee/cash")}catch{host.hidden=true;return false}
+  if(host.dataset)host.dataset.dailyReporting=String(snapshot.dailyReportingEnabled===true);
+  if(snapshot.dailyReportingEnabled){
+   const {mountEmployeeDailyReporting}=await import("./employee-daily-reporting.mjs");
+   const mounted=await mountEmployeeDailyReporting(host,{api});
+   if(!mounted){host.hidden=false;host.replaceChildren(h("p","Daily reporting could not load. Reload to retry."));}
+   return mounted;
+  }
   host.hidden=false;host.replaceChildren();
   host.append(h("h2","My cash & expenses"),h("p","Record cash spent and count cash physically held. A manager must review your reports. Amounts are not yet posted to Money."));
   const status=h("p","");status.setAttribute("role","status");status.setAttribute("aria-live","polite");

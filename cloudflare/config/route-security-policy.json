@@ -320,6 +320,16 @@
       "pattern": "/public/employee/cash/counts",
       "security": "staff_only_cookie_csrf_origin_rate_limit_feature_flag",
       "feature": "employee_self_service"
+    },
+    {
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "kind": "exact",
+      "pattern": "/public/employee/cash/daily",
+      "security": "staff_only_cookie_csrf_origin_rate_limit_feature_flag",
+      "feature": "employee_self_service"
     }
   ],
   "workspaceFeaturePrefixes": {
