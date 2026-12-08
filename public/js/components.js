@@ -340,7 +340,23 @@
     }
     global.addEventListener("thebe:quotation-access-revoked",revokeEditor);
     global.addEventListener("thebe:quotation-access-rechecked",()=>{if(document.getElementById("quotations")?.classList.contains("active"))void openEditor()});
-    global.addEventListener("thebe:workspace-view-change",event=>{if(event.detail?.id==="quotations")void openEditor()});
+    global.addEventListener("thebe:workspace-view-change",event=>{
+      if(!ready())return;
+      const url=new URL(global.location.href);
+      const wasQuotation=url.searchParams.get("view")==="quotations";
+      if(event.detail?.id==="quotations"){
+        if(!granted)return;
+        deepLinkOpened=true;
+        if(!wasQuotation){
+          url.searchParams.set("view","quotations");
+          global.history.replaceState(global.history.state,"",url);
+        }
+        void openEditor();
+      }else if(wasQuotation){
+        url.searchParams.delete("view");
+        global.history.replaceState(global.history.state,"",url);
+      }
+    });
     let revision=0,scheduled=false,granted=false,deepLinkOpened=false;
     const ready=()=>global.__THEBE_WORKSPACE_READY__===true&&
       roleLabel.textContent.trim().toLowerCase()==="owner"&&
