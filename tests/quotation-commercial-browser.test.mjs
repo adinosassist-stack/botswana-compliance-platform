@@ -116,6 +116,7 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  await page.getByRole('textbox',{name:'Price 1',exact:true}).fill('14000.00');
  assert.match(await page.locator('.qc-summary .qc-total').innerText(),/P14,000.00/);
  assert.match(await page.locator('.qc-mobile-total').innerText(),/P14,000.00/);
+ assert.equal(await page.locator('.qc-mobile-total').getByRole('button',{name:'Save draft',exact:true}).isVisible(),true);
  assert.equal(await page.locator('.qc-heading .qc-primary').innerText(),'Save draft');
  assert.equal(await field(page,'Line amount 1').innerText(),'P14,000.00');
  await page.getByText('Deposit and instalments',{exact:true}).click();
@@ -280,7 +281,7 @@ test('mobile Send prepares the issued PDF and shares its File without a download
   const dialog=page.getByRole('dialog',{name:'Send PDF'});
   await dialog.getByText('PDF ready. Choose WhatsApp or email in the share sheet. No device download is required.',{exact:true}).waitFor();
   await dialog.getByRole('button',{name:'Share PDF',exact:true}).click();
-  await dialog.getByRole('status').filter({hasText:'Share sheet completed'}).waitFor();
+  await dialog.getByRole('status').filter({hasText:'PDF handed to your sharing app'}).waitFor();
   const shared=await page.evaluate(()=>window.shared);assert.equal(shared.length,1);
   assert.equal(shared[0].activation,true);assert.equal(shared[0].type,'application/pdf');assert.ok(shared[0].size>1000);assert.deepEqual(shared[0].keys,['files']);
   assert.equal(downloads,0);assert.equal(pickers,0);
@@ -337,6 +338,10 @@ test('quotation navigation retains the workspace sidebar and draft, adapts to co
   await field(page,'Document type').selectOption('quote');await field(page,'Search quotations and invoices').fill('Workspace QA');
   assert.equal(await field(page,'Saved quotations and invoices').locator('option').count(),1);
   assert.match(await field(page,'Saved quotations and invoices').innerText(),/Workspace QA.*P14000.00.*Issued/);
+  await page.getByText('Browse saved documents',{exact:true}).click();
+  assert.equal(await page.locator('.qc-saved-list li button').count(),1);
+  assert.match(await page.locator('.qc-saved-list li button').innerText(),/Workspace QA[\s\S]*P14000.00.*Issued/);
+  await page.getByText('Browse saved documents',{exact:true}).click();
   await page.getByRole('button',{name:'Open saved',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
   await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Send',exact:true}).count(),1);
