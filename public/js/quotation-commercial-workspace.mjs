@@ -166,7 +166,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  }));
  function openSaved(id){return run(async()=>{
   if(!id)return;
-  if(hasUnsavedChanges()&&!await confirmAction('Replace current fields with this saved copy? Unsaved edits will be lost.'))return;
+  if(editor&&!await confirmAction('Replace current fields with this saved copy? Unsaved edits will be lost.'))return;
   open(await request('documents/'+id));savedBrowser.open=false;
   notice('Saved '+current.kind+' opened.');
  })}
