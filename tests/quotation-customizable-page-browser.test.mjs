@@ -39,13 +39,14 @@ try{
 let server,browser,url;
 test.before(async()=>{
  server=createServer(async(req,res)=>{
-  if(req.url==="/"){
+  const pathname=new URL(req.url,"http://localhost").pathname;
+  if(pathname==="/"){
    res.writeHead(200,{"content-type":"text/html","cache-control":"no-store"});
    res.end(html);return;
   }
-  if(!allowed.has(req.url)){res.writeHead(404);res.end();return}
+  if(!allowed.has(pathname)){res.writeHead(404);res.end();return}
   try{
-   const contents=await readFile(join(root,req.url));
+   const contents=await readFile(join(root,pathname));
    res.writeHead(200,{"content-type":"text/javascript","cache-control":"no-store"});
    res.end(contents);
   }catch{res.writeHead(500);res.end()}
