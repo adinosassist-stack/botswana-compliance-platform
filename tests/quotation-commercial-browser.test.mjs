@@ -260,6 +260,7 @@ test('quotation preview opens separately on desktop and mobile without losing ed
   const page=await context.newPage();await ready(page,{browse:false});
   const sidebar=page.locator('.qcp-sidebar'),stage=page.locator('.qcp-stage');
   assert.equal(await sidebar.isVisible(),true);assert.equal(await stage.isVisible(),false);
+  assert.equal(await sidebar.locator('.qcp-basic input').first().evaluate(input=>input.labels[0].textContent.trim()),'Customer name');
   assert.equal(await stage.locator('.qcp-page').count(),2,'blank draft still has a clearly marked preview');
   await field(page,'Customer name').fill('Live preview customer');
   await field(page,'Phone / WhatsApp number').fill('+267 71000000');
