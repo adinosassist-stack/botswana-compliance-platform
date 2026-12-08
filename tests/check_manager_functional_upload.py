@@ -1,6 +1,13 @@
 import importlib.util
 s=importlib.util.spec_from_file_location('upload','scripts/manager-refreshed-version-upload.py')
 m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+assert m.p.ARTIFACT == 16210034399
+assert m.p.SOURCE == "e20f676cf3d62991618072e44eb67bf712031535"
+assert m.p.ARCHIVE == "fca2ea7f0881f0d58c6fe943f27dda37a677c80a5ee3dcd628f901bb87f59685"
+assert m.p.WORKER == "bb64693ff1ebbdb4bd88ee860ffb6916118ed03bd6113768153f33464e54ee5e"
+assert m.p.MANIFEST == "61821a9cacb68c12a60793b86a2e3960d74ca1161d3442daf9caa7e45517a374"
+assert m.p.ASSET_COUNT == 296
+assert m.p.ROLLBACK_DEPLOYMENT == "8c7e7ee0-6727-4f7b-a1b9-1b1c34f5d501"
 c=m.Client('synthetic-test-value-not-a-real-token')
 for method,path in [('POST',m.SCRIPT+'/deployments'),('POST',m.ROOT+'/d1/database/'+m.p.DB+'/query'),('POST',m.ROOT+'/workers/workers'),('DELETE',m.VERSIONS),('GET','/accounts/production'),('PUT',m.VERSIONS),('POST',m.VERSIONS)]:
     try:c.request(method,path,body={} if method=='POST' else None)

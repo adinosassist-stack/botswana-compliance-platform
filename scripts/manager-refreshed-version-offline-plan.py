@@ -15,17 +15,18 @@ HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("transport", HERE / "manager-standalone-inert-version-transport.py")
 transport = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(transport)
-ARTIFACT = 15928565365
-SOURCE = "c088f4ecfdbe8e4870625f00f306f15e9102da73"
-ARCHIVE = "20f8a1f4964a5b1dacccd3731c8120cfd24051674d9065d0edb3fccfa66b997c"
-WORKER = "c9fb7806fb0d25bce39072ba902a2d98fd8bdbd36a30d5ccbf6c4c529c478bf8"
-MANIFEST = "208e6de0a941dafc85452451811e094ba2f1481a2922ee7d70915675f0730829"
+ARTIFACT = 16210034399
+SOURCE = "e20f676cf3d62991618072e44eb67bf712031535"
+ARCHIVE = "fca2ea7f0881f0d58c6fe943f27dda37a677c80a5ee3dcd628f901bb87f59685"
+WORKER = "bb64693ff1ebbdb4bd88ee860ffb6916118ed03bd6113768153f33464e54ee5e"
+MANIFEST = "61821a9cacb68c12a60793b86a2e3960d74ca1161d3442daf9caa7e45517a374"
 ACCOUNT = "f585813fa376f7c71c7d4a79254168fa"
 DB = "1a2fc702-2592-491c-9f55-80e032a56dd8"
 WORKER_ID = "a83242df903d4fb7b4ad5ea9e5a1a509"
 HOST = "manager-staging.thebedesk-test.win"
 ROLLBACK_VERSION = "89f74c38-6b18-4fa1-947a-a3f9c1defd50"
-ROLLBACK_DEPLOYMENT = "9b9576fe-094a-47cb-8c4f-9a46d232eeac"
+ROLLBACK_DEPLOYMENT = "8c7e7ee0-6727-4f7b-a1b9-1b1c34f5d501"
+ASSET_COUNT = 296
 FUNCTIONAL_FLAGS = (
     "MANAGER_INVITATIONS_PRIVATE_STAGING_ENABLED",
     "MANAGER_INVITATIONS_SCHEMA_READY",
@@ -75,7 +76,7 @@ def verify_archive(path, target):
         expected[key]="false"
     need(c["vars"]==expected,"Activation or environment flags differ")
     asset_checks=checks(values["ASSETS-SHA256SUMS"])
-    need(len(asset_checks)==294,"Asset count mismatch")
+    need(len(asset_checks)==ASSET_COUNT,"Asset count mismatch")
     target=Path(target)
     need(not target.exists(),"Preparation directory must be new")
     target.mkdir(parents=True)
@@ -96,7 +97,7 @@ def verify_archive(path, target):
             destination.write_bytes(b)
             seen.add(name)
     need(seen==set(asset_checks),"Missing asset")
-    manifest=transport.offline.immutable.build_manifest(target/"public",expected_count=294)
+    manifest=transport.offline.immutable.build_manifest(target/"public",expected_count=ASSET_COUNT)
     need(transport._hash_manifest(manifest)==MANIFEST,"Cloudflare asset manifest digest mismatch")
     (target/"worker.js").write_bytes(values["bundle/worker.js"])
     return c,manifest
