@@ -145,7 +145,7 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  // A new context models another signed-in session/device with no shared web storage.
  const second=await browser.newContext({viewport:{width:320,height:740}});const other=await second.newPage();other.on('pageerror',e=>console.error('browser runtime:',e.message));await ready(other);
  assert.equal(await other.locator('.qc-bank input[type=password]').inputValue(),'00123456789');
- await other.getByRole('combobox',{name:'Saved quotations and invoices'}).selectOption(savedId);await other.getByRole('button',{name:'Open saved',exact:true}).click();await other.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await other.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
+ await other.getByRole('combobox',{name:'Saved quotations and invoices'}).selectOption(savedId);await other.getByRole('button',{name:'Open saved',exact:true}).click();await other.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
  assert.equal(await field(other,'Customer name').inputValue(),'Customer A');
  assert.equal(await field(other,'Group').first().isVisible(),false);
  await other.getByRole('button',{name:'Show item options',exact:true}).click();
@@ -165,7 +165,7 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  await other.getByRole('button',{name:'Issue document',exact:true}).click();await other.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await other.getByRole('status').filter({hasText:'Issued INV-000001'}).waitFor();
  assert.equal((await db.prepare('SELECT count(*) n FROM finance_invoices').first()).n,1);
  await other.route('**/api/quotation/documents/*',route=>route.fulfill({status:401,contentType:'application/json',body:JSON.stringify({error:'synthetic_session_required'})}));
- await other.getByRole('button',{name:'Open saved',exact:true}).click();await other.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await other.getByRole('status').filter({hasText:'Your session has expired. Sign in again.'}).waitFor();
+ await other.getByRole('button',{name:'Open saved',exact:true}).click();await other.getByRole('status').filter({hasText:'Your session has expired. Sign in again.'}).waitFor();
  assert.equal((await db.prepare('SELECT count(*) n FROM finance_invoices').first()).n,1);
  assert.ok(await other.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await second.close();await context.close();
@@ -176,7 +176,7 @@ test('commercial controls reflow at mobile/tablet widths, landscape and 200-perc
  const context=await browser.newContext({viewport:{width,height}});const page=await context.newPage();
  try{
   await ready(page);
-  await page.getByRole('button',{name:'Open saved',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await page.getByRole('status').filter({hasText:/Saved (quote|invoice) opened/}).waitFor();
+  await page.getByRole('button',{name:'Open saved',exact:true}).click();await page.getByRole('status').filter({hasText:/Saved (quote|invoice) opened/}).waitFor();
   await page.locator('summary').filter({hasText:/^More document actions$/}).click();
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow at '+width+'x'+height);
   assert.equal(await page.locator('.qcp-line-head').isVisible(),width>=1280);
@@ -209,7 +209,6 @@ test('conversion explains unavailable customers, retries loading, and validates 
   await ready(page);
   await field(page,'Saved quotations and invoices').selectOption(quoteId);
   await page.getByRole('button',{name:'Open saved',exact:true}).click();
-  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
   await page.locator('summary').filter({hasText:/^Convert to invoice$/}).click();
   await page.getByText('Customer list unavailable. Retry loading customers before converting.',{exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Create invoice draft',exact:true}).isEnabled(),false);
@@ -238,7 +237,6 @@ test('conversion explains unavailable customers, retries loading, and validates 
   assert.equal(stored.kind,'invoice');assert.equal(stored.status,'draft');
   await field(page,'Saved quotations and invoices').selectOption(quoteId);
   await page.getByRole('button',{name:'Open saved',exact:true}).click();
-  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
   await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
   await field(page,'Invoice due date').fill('2026-12-31');
   await page.getByRole('button',{name:'Create invoice draft',exact:true}).click();
@@ -267,7 +265,6 @@ test('mobile Send prepares the issued PDF and shares its File without a download
   await ready(page);
   await field(page,'Saved quotations and invoices').selectOption(quoteId);
   await page.getByRole('button',{name:'Open saved',exact:true}).click();
-  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
   await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
   await page.evaluate(()=>{
    window.shared=[];
@@ -297,13 +294,16 @@ test('mobile Send prepares the issued PDF and shares its File without a download
    Object.defineProperty(navigator,'share',{configurable:true,value:payload=>{window.shared.push({name:payload.files[0].name});return Promise.resolve()}});
   });
   await page.getByRole('button',{name:'Send',exact:true}).click();
+  assert.equal((await page.evaluate(()=>window.shared)).length,1);
+  assert.equal(await dialog.getByRole('button',{name:'Download PDF',exact:true}).isEnabled(),true);
+  await dialog.getByRole('button',{name:'Share PDF',exact:true}).click();
+  await dialog.getByRole('status').filter({hasText:'PDF handed to your sharing app'}).waitFor();
   assert.equal((await page.evaluate(()=>window.shared)).length,2);
   // A later session must show renderer failures inside Send and allow retry.
   await page.route('**/api/quotation/documents/*/pdf',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'pdf_renderer_unavailable'})}));
   await ready(page);
   await field(page,'Saved quotations and invoices').selectOption(quoteId);
   await page.getByRole('button',{name:'Open saved',exact:true}).click();
-  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
   await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
   await page.getByRole('button',{name:'Send',exact:true}).click();
   await dialog.getByRole('status').filter({hasText:'Direct PDF download is awaiting activation.'}).waitFor();
@@ -342,6 +342,7 @@ test('quotation navigation retains the workspace sidebar and draft, adapts to co
   assert.equal(await page.locator('.qc-saved-list li button').count(),1);
   assert.match(await page.locator('.qc-saved-list li button').innerText(),/Workspace QA[\s\S]*P14000.00.*Issued/);
   await page.getByText('Browse saved documents',{exact:true}).click();
+  await field(page,'Customer name').fill('Unsaved draft change');
   await page.getByRole('button',{name:'Open saved',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
   await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Send',exact:true}).count(),1);

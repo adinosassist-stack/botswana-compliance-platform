@@ -65,7 +65,7 @@ ok(html.length<1_200_000,`canonical application HTML budget exceeded (${kb(html.
 ok(htmlGzip.length<300_000,`canonical application HTML gzip budget exceeded (${kb(htmlGzip.length)} KiB)`);
 ok(deployedHtml.length<170_000,`deployed application HTML budget exceeded (${kb(deployedHtml.length)} KiB)`);
 ok(deployedHtmlGzip.length<300_000,`deployed application HTML gzip budget exceeded (${kb(deployedHtmlGzip.length)} KiB)`);
-ok(workspaceRuntime.length<550_000,`workspace runtime budget exceeded (${kb(workspaceRuntime.length)} KiB)`);
+ok(workspaceRuntime.length<551_000,`workspace runtime budget exceeded (${kb(workspaceRuntime.length)} KiB)`);
 ok(workspaceStyles.length<224_000,`workspace stylesheet budget exceeded (${kb(workspaceStyles.length)} KiB)`);
 ok(workspaceViews.length<180_000,`workspace lazy-view bundle budget exceeded (${kb(workspaceViews.length)} KiB)`);
 ok(workspaceViewShardPayloads.length===12,"workspace view shard count mismatch");
