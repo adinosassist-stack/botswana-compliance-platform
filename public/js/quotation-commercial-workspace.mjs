@@ -1,4 +1,4 @@
-import {mountQuotationCustomizablePage} from './quotation-customizable-page.mjs';
+import {mountQuotationCustomizablePage} from './quotation-customizable-page.mjs?v=quotation-layout-715';
 import {quotationCustomSample,quotationDraftAmounts,quotationCustomMoneyCents} from './quotation-customizable-page-model.mjs';
 import {prepareDocumentPdf,sharePreparedDocumentPdf} from './essentials-document-share.mjs';
 const node=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n};
