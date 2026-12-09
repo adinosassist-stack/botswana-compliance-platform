@@ -54,7 +54,7 @@ export async function createEmployeeBrowserStaging(request, env, internal) {
       return internal(new Request(internalOrigin + url.pathname + url.search, {
         method: verified.method,
         headers,
-        ...(verified.method === "POST" ? { body: verified.body } : {}),
+        ...(verified.method === "POST" ? { body: verified.body, duplex: "half" } : {}),
       }));
     },
   });
