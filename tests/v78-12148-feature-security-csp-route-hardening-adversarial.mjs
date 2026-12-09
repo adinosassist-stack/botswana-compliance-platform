@@ -72,12 +72,12 @@ ok(api.includes('credentials:"omit"'),"presigned upload omits application creden
 ok(api.includes('referrerPolicy:"no-referrer"'),"presigned upload suppresses referrer leakage");
 ok(api.includes('target.protocol!=="https:"&&!localHttp'),"presigned upload blocks insecure non-local destinations");
 
-ok(policy.preAuthRoutes.flatMap(r=>r.methods).length===39,"pre-auth method/route allowlist includes restricted manager activation");
+ok(policy.preAuthRoutes.flatMap(r=>r.methods).length===41,"pre-auth method/route allowlist includes restricted manager activation and daily Employee reporting");
 const managerActivation=policy.preAuthRoutes.filter(r=>r.pattern==="/api/auth/manager-invite/accept");
 ok(managerActivation.length===1&&JSON.stringify(managerActivation[0].methods)===JSON.stringify(["POST"]),"manager invitation acceptance only permits the explicit POST method");
 const staffPreAuth=policy.preAuthRoutes.filter(r=>r.pattern.includes("/public/employee/")&&r.feature==="employee_self_service");
-ok(staffPreAuth.length===10&&staffPreAuth.every(r=>r.security==="staff_only_cookie_csrf_origin_rate_limit_feature_flag"),"staff pre-auth inventory explicitly classifies ten isolated, feature-flagged employee routes");
-for(const [path,method] of [["reports",["GET","POST"]],["cash",["GET"]],["cash/expenses",["POST"]],["cash/counts",["POST"]]]){
+ok(staffPreAuth.length===11&&staffPreAuth.every(r=>r.security==="staff_only_cookie_csrf_origin_rate_limit_feature_flag"),"staff pre-auth inventory explicitly classifies eleven isolated, feature-flagged employee routes");
+for(const [path,method] of [["reports",["GET","POST"]],["cash/daily",["GET","POST"]],["cash",["GET"]],["cash/expenses",["POST"]],["cash/counts",["POST"]]]){
  const routes=staffPreAuth.filter(r=>r.pattern==="/public/employee/"+path);
  ok(routes.length===1&&routes[0].kind==="exact"&&JSON.stringify(routes[0].methods)===JSON.stringify(method),"staff "+path+" permits only its reviewed method");
 }
