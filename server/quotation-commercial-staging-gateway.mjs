@@ -51,7 +51,7 @@ export function createAccessProtectedGateway({workspaceOrigin,teamOrigin,audienc
    if(claims.iss!==issuer||!(typeof claims.aud==='string'?claims.aud===audience:Array.isArray(claims.aud)&&claims.aud.includes(audience))||!Number.isSafeInteger(claims.exp)||claims.exp<=seconds||(claims.nbf!==undefined&&(!Number.isSafeInteger(claims.nbf)||claims.nbf>seconds))||(claims.iat!==undefined&&(!Number.isSafeInteger(claims.iat)||claims.iat>seconds)))return denied();
    const key=await getKey(head.kid);
    if(!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,decode(parts[2]),new TextEncoder().encode(parts[0]+'.'+parts[1])))return denied();
-   if(!authorizeIdentity(claims))return denied();
+   if(!await authorizeIdentity(claims))return denied();
    // The application independently checks its synthetic HMAC cookie/session.
    return await forward(request);
   }catch{return denied()}

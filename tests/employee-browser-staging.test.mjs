@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { webcrypto } from "node:crypto";
+import { createHash, webcrypto } from "node:crypto";
 import test from "node:test";
 import { createEmployeeBrowserStaging } from "../cloudflare/src/employee-browser-staging.js";
 
@@ -30,7 +30,7 @@ test("Employee browser staging gates assets and APIs with an exact Access identi
   const assets = [];
   const requests = [];
   const env = {
-    APP_ENV: "staging", STAFF_BROWSER_QA_ENABLED: "true", STAFF_BROWSER_ACCESS_EMAIL: email,
+    APP_ENV: "staging", STAFF_BROWSER_QA_ENABLED: "true", STAFF_BROWSER_ACCESS_EMAIL_SHA256: createHash("sha256").update(email).digest("hex"),
     STAFF_BROWSER_ACCESS_TEAM_ORIGIN: issuer, STAFF_BROWSER_ACCESS_AUD: audience,
     ASSETS: { fetch: async request => { assets.push(new URL(request.url).pathname); return new Response("test asset"); } },
   };
