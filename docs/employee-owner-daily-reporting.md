@@ -65,3 +65,32 @@ Existing `notification_outbox` records retain one issue per key, supporting snoo
 Validation added: 12 API/SQLite/AI-context tests, including competing settings saves, and 7 Chromium tests for opt-in, evidence, discussion/navigation, persisted dismissal, failed sources, changed business scope, duplicate prevention and responsive controls. The 60 focused Employee regression tests and 8 existing context/operator/attention/release regression suites pass. Both browser suites together contain 13 tests. Production lint, route-security audit, frontend syntax, bundle budget and a standalone bundled Worker build pass. These checks use synthetic local data; no hosted/physical Android acceptance or production activation is claimed.
 
 External push/WhatsApp/email delivery, automatic collection messages, financial postings, payments, stock predictions and profit estimates are outside this batch. Suggested actions require the owner to review the underlying records. Independent thusico review, required CI, authorized staging setup and live acceptance remain the next gates.
+
+## Private staging coverage prepared for independent review
+
+The existing `employee-cash-private-staging-deploy.yml` now has an opt-in `include_owner_daily` mode. It reuses the same private application Worker, acceptance runner, isolated Employee D1, protected environment, credentials and concurrency group. It creates owner and Employee sessions; it does not create Manager sessions. Legacy acceptance remains the default and retains its existing behavior. All new runtime flags remain false in the checked-in private configuration.
+
+The owner mode qualifies schema and guards with read-only queries before deployment or fixture creation. Both new schema source digests must match explicit workflow inputs. Existing exact-main, owner actor, first-attempt, independent environment, private exposure and rollback/version checks remain intact. The workflow does not apply SQL. Current private authentication was created with Manager-only constraints, so merely dispatching the old workflow cannot verify owner access.
+
+| Reviewed source | SHA-256 | Purpose |
+| --- | --- | --- |
+| `cloudflare/migrations/20261209_employee_daily_cash_reports.sql` | `56b05488da73b0731fa35759d10fc5dcd980182bc5980811267fe211af087729` | Add daily reports, history, reimbursements and concurrency guards. |
+| `cloudflare/staging/employee-owner-authentication-CANDIDATE.sql` | `8a35372df0981bdbbe9d1608988b72f1d93d9daf55b034bd1e19185de9949f9b` | Candidate for the existing empty isolated staging authentication tables; owner-only workspace roles. |
+
+The authentication candidate is a **staging-only table replacement**, separate from the additive production daily-report migration. It checks the exact staging identity and requires both authentication tables to be empty before either is replaced. It must be independently reviewed with the actual foreign-key graph, a fresh recovery bookmark, an approved atomic D1 execution method and a recovery rehearsal. SQLite tests demonstrate rejection and transaction rollback for nonempty or wrong targets; remote D1 execution/recovery is unverified. Never run this candidate against production or a populated staging target. Do not treat a source digest as proof that the remote schema has already been applied.
+
+The shared read-only schema check requires the daily-report tables, business-memory tables, existing outbox/deduplication support, owner-capable authentication, required columns and 23 tenant/concurrency/immutability guards or indexes. Missing dependencies fail before fixture writes. Existing business-memory and outbox schema must be reviewed and present through the established isolated migration process; this mode does not create replacement infrastructure or apply unrelated migrations.
+
+After independent source/schema review and merge, use the **then-current main SHA**, not this PR's historical head. Verify current private Worker/rollback pins, target D1 identity, recovery evidence and schema readiness before a separately approved private deployment. Supply `include_owner_daily=true`, the two digests above, and the existing private redeployment authorization only through the protected workflow. Any pin mismatch requires reconciliation under review; do not weaken the guard. Production activation remains a separate decision.
+
+| Owner-mode acceptance | Evidence required |
+| --- | --- |
+| Real authentication | Owner and Employee sign-in; Manager/non-synthetic rejection; membership revocation. |
+| Daily reporting | Funds received, cash/company/personal expense separation, expected cash and physical count, safe retry, persistence after login. |
+| Corrections and review | Return, two competing corrections with one winner, stale-review denial, approval, full history and export. |
+| In-app suggestions | Missing report, cash variance and closing reminder; source facts, one continuing issue, persistent snooze, source-backed resolution and tenant isolation. |
+| Cleanup | Success or failure removes only the run's synthetic identities, sessions, reports, memory and outbox records; PASS requires checked zero counts. |
+
+This private mode covers three suggestion topics. Overdue invoices and quotation follow-ups retain their local canonical-source tests and still need hosted coverage. It invokes no AI provider and sends no external notifications. It does not substitute for live advisor explanations, the background cron, signed-in desktop UI or a physical Android device. These remain explicit acceptance gates.
+
+Nine new local staging tests exercise the real Worker authentication and existing service-binding entrypoint against SQLite, including legacy compatibility, guarded routes, tenant isolation, concurrent corrections, schema refusal, staging-auth rollback, failure cleanup and revocation. No remote staging or production execution is claimed.
