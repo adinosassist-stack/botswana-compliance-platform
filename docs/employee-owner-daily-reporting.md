@@ -41,3 +41,27 @@ Real Chromium tests exercise the new forms against a local synthetic API/SQLite 
 Required next gates: independent thusico source/schema review and mandatory CI; separately authorized staging migration/flag setup; live signed-in owner/Employee desktop and physical Android acceptance; recovery verification; separately authorized production release. Reuse existing Employee infrastructure.
 
 Local verification: 65 focused API/SQLite/Employee regression tests and 6 Chromium tests passed. Production lint, frontend syntax, route-security audit, bundle budget and a standalone bundled Worker build passed. An additional historical consolidated test (`tests/consolidated-mobile-quote-manager-cash-640.test.mjs`) fails its quotation-actions ordering assertion against untouched quotation source; its six other checks passed. That unrelated quotation assertion is not repaired by this Employee reporting batch.
+
+## Proactive owner suggestions
+
+The owner attention panel now offers opt-in, evidence-backed suggestions alongside Employee reporting. Manager and regulatory activation remain deferred.
+
+| Topic | Source and meaning |
+| --- | --- |
+| Cash variance | Submitted/returned daily cash reports: physical cash counted less expected closing cash. Approval or a corrected matching count resolves the review issue. |
+| Missing employee report | Active employees with active portal accounts, checked against owner-confirmed trading days and reporting deadline, starting at opt-in. The recent seven calendar dates are filtered to trading days; older open issues need an exact recorded submission before resolution. |
+| Overdue customer balances | Canonical issued Finance invoices minus recorded allocations, assessed by due date. This is a receivable, not cash received. |
+| Quotation follow-up | Issued quotations older than the chosen threshold with no recorded invoice conversion. Thebe does not infer that the customer has ignored a message. |
+| Closing reminder | Owner-confirmed trading schedule. Completing the reminder acknowledges an owner review, without claiming financial records were reconciled. |
+
+Preferences are saved with history in existing owner-confirmed business memory, scoped to the business and owner. Concurrent saves require the current settings ID. Owners choose topics, trading days, closing/reporting times, quiet hours and quotation age. All times use Africa/Gaborone. In-app suggestions remain available during quiet hours; this batch creates no interruptions or external deliveries.
+
+Existing `notification_outbox` records retain one issue per key, supporting snooze, dismissal, evidence changes, resolution and bounded history. Dismissal persists until material facts change. Source failures or incomplete scans cannot establish resolution. Record links open existing People, Money and Quotations screens. The existing cron checks at 15-minute scheduled intervals, up to 25 opted-in owners per sweep with a persisted rotation cursor; failures are isolated per owner. No new scheduler, notification tables or delivery service is added. Larger cohorts can take multiple intervals.
+
+“Discuss with Thebe” uses the existing advisor. Its server context independently reads current, authorized source facts, supplies citation references and preserves unknown-source and omission information during compaction. It does not trust alert amounts supplied by the browser. AI explanation runs only on request; cron does not invoke an AI model. This initial context includes at most ten signals, prioritizing representation of every available topic. Sources and omission counts stay explicit. Model output and hosted responses still require signed-in acceptance.
+
+`THEBE_PROACTIVE_ALERTS_ENABLED` must equal `true`; it defaults off and is not added to production configuration. Each owner must then opt in. Daily report topics also require existing Employee cash and daily-report flags; quotation follow-ups require the existing commercial quotation flag. Missing storage yields unavailable information, never a zero balance. Turning the proactive flag off hides its API/UI and stops sweeps while preserving preferences and history. Review existing business-memory/outbox schemas plus the daily-report migration before staging activation.
+
+Validation added: 12 API/SQLite/AI-context tests, including competing settings saves, and 7 Chromium tests for opt-in, evidence, discussion/navigation, persisted dismissal, failed sources, changed business scope, duplicate prevention and responsive controls. The 60 focused Employee regression tests and 8 existing context/operator/attention/release regression suites pass. Both browser suites together contain 13 tests. Production lint, route-security audit, frontend syntax, bundle budget and a standalone bundled Worker build pass. These checks use synthetic local data; no hosted/physical Android acceptance or production activation is claimed.
+
+External push/WhatsApp/email delivery, automatic collection messages, financial postings, payments, stock predictions and profit estimates are outside this batch. Suggested actions require the owner to review the underlying records. Independent thusico review, required CI, authorized staging setup and live acceptance remain the next gates.

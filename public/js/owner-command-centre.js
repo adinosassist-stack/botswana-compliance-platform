@@ -4602,6 +4602,15 @@
       return;
     }
     shell.hidden=false;
+    if(role()!=="owner"){const oldProactive=q("#ownerProactiveAttention",shell);if(oldProactive){oldProactive.replaceChildren();oldProactive.hidden=true;}}
+    if(role()==="owner"){
+      let proactive=q("#ownerProactiveAttention",shell);
+      if(!proactive){proactive=document.createElement("section");proactive.id="ownerProactiveAttention";shell.prepend(proactive);}
+      if(!proactive.dataset.loading){
+        proactive.dataset.loading="true";
+        void import("./owner-proactive-attention.mjs").then(({mountOwnerProactiveAttention})=>mountOwnerProactiveAttention(proactive,{request,askThebe,getScope:()=>JSON.stringify([global.currentUser?.id||null,global.currentUser?.tenantId||global.currentUser?.tenant_id||null,role()]),navigate:route=>{if(["people","moneyhub","quotations"].includes(route)&&typeof global.showView==="function")global.showView(route);}})).catch(()=>{proactive.textContent="Thebe suggestions are unavailable. Refresh to retry.";}).finally(()=>{proactive.dataset.loading="";});
+      }
+    }
     // The factual daily brief loads first. Detailed analysis is requested on demand.
     if(!force&&!q(".owner-analysis-details",shell)?.open)return;
 

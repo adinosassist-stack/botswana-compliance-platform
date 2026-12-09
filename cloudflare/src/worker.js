@@ -1,4 +1,5 @@
 import {BOTSWANA_FOUNDATION_PACK_V1,BOTSWANA_FOUNDATION_PACK_V1_HASH} from "./regulatory-pack-registry.js";
+import {runOwnerAttentionSweep,buildOwnerAttentionContext} from './owner-proactive-attention.js';
 import {validRegistrationLegalAcceptance,registrationLegalAcceptanceValues,REGISTRATION_LEGAL_INSERT_D1} from "../../shared/registration-legal-acceptance.js";
 import {hasFounderAiEntitlement} from "./founder-ai-entitlement.js";
 import {createManagerLocationAdminHttp} from './manager-invitations-location-admin-http.js';
@@ -2481,7 +2482,7 @@ function advisorProfile(state){
   const p=company.profile||state?.profile||{};
   return {companyId:String(company.id||activeId||""),record:{industry:advisorText(p.industry,100)||null,employeeCount:Number(p.employees??p.employee_count??0),town:advisorText(p.town,100)||null,vatRegistered:!!p.vat,payeRegistered:!!p.paye,tradeLicenceTracked:!!p.trade,processesPersonalData:!!p.data,tendering:!!p.tender,manufacturing:!!p.manufacturing,premises:!!p.premises}};
 }
-async function buildAiAdvisorContext(env,tenantId,{includeFinance=false,actorRole="reviewer",proposedSpendMinor=null}={}){
+async function buildAiAdvisorContext(env,tenantId,{includeFinance=false,actorRole="reviewer",actorUserId=null,proposedSpendMinor=null}={}){
   const financePromise=includeFinance
     ?buildBusinessContext(env,tenantId,{actorRole}).then(value=>({ok:true,value,reason:null}),()=>({ok:false,value:null,reason:"business_context_unavailable"}))
     :Promise.resolve(null);
@@ -2598,13 +2599,15 @@ async function buildAiAdvisorContext(env,tenantId,{includeFinance=false,actorRol
     customerCollectionsTodayMinor:Number(businessPayload.finance?.today?.customerCollectionMinor||0),
     provenanceRule:String(businessPayload.provenance?.rule||"")
   }:null;
+  const ownerAttention=await buildOwnerAttentionContext(env,{tenant_id:tenantId,user_id:actorUserId,role:actorRole});
   const context={contextAvailability:{
     financeAndBusiness:includeFinance?(businessContextAvailable?"available":"unavailable"):"role_restricted",
     financeAndBusinessComplete:businessContextAvailable,
     financeAndBusinessReason:includeFinance?(businessContextAvailable?null:(businessContextResult?.reason||"business_context_unavailable")):"role_restricted"
-  },profile:profile.record,workspaceVersion:Number(stateRow?.version||0),market:activeMarket,language:businessPayload?.language||{},protection,finance,propertyContext,businessMemory,obligations,risks,controls,tenders,cipa,operations,sources};
+  },profile:profile.record,workspaceVersion:Number(stateRow?.version||0),market:activeMarket,language:businessPayload?.language||{},protection,finance,propertyContext,businessMemory,ownerAttention,obligations,risks,controls,tenders,cipa,operations,sources};
   const counts={obligations:obligations.length,risks:risks.length,controls:controls.length,tenders:tenders.length,sources:sources.length,cipaSnapshots:cipa?.snapshotAvailable?1:0,operations:operations?1:0,finance:finance?1:0,property:propertyContext?1:0,businessMemory:businessMemory?1:0};
   const referenceCatalog=[
+    ...(ownerAttention?.items||[]).map(item=>({ref:item.ref,type:"owner_attention",label:item.title})),
     ...(businessMemory?[{ref:businessMemory.ref,type:"business_context",label:"Unified Thebe Business Context"}]:[]),
     ...(finance?[{ref:finance.ref,type:"finance",label:"Canonical Finance Core and receivables snapshot"}]:[]),
     ...(propertyContext?[{ref:propertyContext.ref,type:"property",label:"Governed property portfolio snapshot"}]:[]),
@@ -2689,7 +2692,7 @@ function aiAdvisorPrompt(mode,question,bundle,documents=[],conversationHistory=[
 async function runAiAdvisor(env,a,{mode,question,attachments=[],conversationHistory=[]}){
   const timeStage=createAdvisorStageTimer(env);
   const proposedSpendMinor=roleAllowed(a,"owner","manager")?extractSpendWhatIfMinor(question,{marketCode:DEFAULT_RUNTIME_MARKET_CODE}):null;
-  const runId=id(),bundle=await timeStage("context",()=>buildAiAdvisorContext(env,a.tenant_id,{includeFinance:roleAllowed(a,"owner","manager"),actorRole:a.role,proposedSpendMinor})),model=String(env.AI_ADVISOR_MODEL||"@cf/zai-org/glm-4.7-flash");
+  const runId=id(),bundle=await timeStage("context",()=>buildAiAdvisorContext(env,a.tenant_id,{includeFinance:roleAllowed(a,"owner","manager"),actorRole:a.role,actorUserId:a.user_id,proposedSpendMinor})),model=String(env.AI_ADVISOR_MODEL||"@cf/zai-org/glm-4.7-flash");
   let result,generationMode="structured_fallback",status="fallback",usedModel=null,creditsUsed=0,errorCode=null,consumption=null,documents=[];
   if(env.AI){
     consumption=await timeStage("credits",()=>consumeAiCredits(env,a.tenant_id,"business_advisor",runId,a));
@@ -5892,6 +5895,7 @@ export default {
       }
       if(!["GET","HEAD","OPTIONS"].includes(req.method)&&!restrictedWorkspaceMutationAllowed(url.pathname,req.method,a.role))return json({error:"workspace_role_mutation_forbidden"},403);
       if(!evidenceUploadsEnabled(env)&&evidenceMutationDisabled(url,req.method))return json({error:"evidence_uploads_temporarily_disabled",evidenceUploadsEnabled:false},503);
+      if(url.pathname.startsWith("/api/ai/operator/attention"))return secureResponse(await handleOwnerOperatorRequest(req,{auth:a,env}));
       if(url.pathname==="/api/ai/operator/queue"&&req.method==="POST")return secureResponse(await handleOwnerOperatorRequest(req,{auth:a}));
       const popHttpResponse=await handlePopHttp(req,env,{auth:a,platformOwner:platformBillingAdmin(a,env)});
       if(popHttpResponse)return popHttpResponse;
@@ -8028,7 +8032,7 @@ export default {
       if(url.pathname==="/api/notifications"&&req.method==="GET"){
         if(!roleAllowed(a,"owner","manager"))return json({error:"forbidden"},403);
         const r=await env.DB.prepare(
-          "SELECT id,channel,template_key,subject,status,scheduled_at,sent_at,attempts,last_error,provider_status,provider_status_at FROM notification_outbox WHERE tenant_id=? ORDER BY created_at DESC LIMIT 200"
+          "SELECT id,channel,template_key,subject,status,scheduled_at,sent_at,attempts,last_error,provider_status,provider_status_at FROM notification_outbox WHERE tenant_id=? AND template_key NOT IN ('owner_attention_check_v1','owner_attention_v1') ORDER BY created_at DESC LIMIT 200"
         ).bind(a.tenant_id).all();
         return json({items:r.results||[]});
       }
@@ -8803,6 +8807,7 @@ export default {
         claim=await beginPlatformScheduledRun(env,event,requestedRunId);
         if(!claim.ok){console.log("scheduled_run_skipped",{runId:claim.id||requestedRunId,cron:event.cron,reason:claim.reason,status:claim.status||null});return}
         const runId=claim.id;summary={cron:event.cron,scheduledFor:claim.scheduledFor,attempt:claim.attempts,recovered:claim.recovered};
+        if(event.cron!=="15 16 * * *"&&Math.floor(Number(event.scheduledTime||Date.now())/60000)%15===0)summary.ownerAttention=await runOwnerAttentionSweep(env,{limit:25}).catch(()=>({failed:true}));
         if(event.cron==="15 16 * * *"){
           summary.dailyOperations=await runDailyOpsSummarySweep(env,75);
           summary.performanceLearning=await runPerformanceLearningSweep(env,75);

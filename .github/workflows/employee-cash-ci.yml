@@ -2,6 +2,16 @@ name: Employee Cash & Expenses - isolated security CI
 on:
   pull_request:
     paths:
+      - 'cloudflare/src/owner-proactive-attention.js'
+      - 'cloudflare/src/business-memory.js'
+      - 'cloudflare/src/owner-operator-api.js'
+      - 'cloudflare/src/ai-advisor-context-compaction.js'
+      - 'cloudflare/src/production-entry.js'
+      - 'public/js/owner-proactive-attention.mjs'
+      - 'public/js/owner-command-centre.js'
+      - 'public/assets/owner-command-centre.css'
+      - 'tests/owner-proactive-*.mjs'
+      - 'tests/helpers/owner-proactive-fixture.mjs'
       - 'cloudflare/src/employee-cash.js'
       - 'cloudflare/src/employee-daily-cash.js'
       - 'cloudflare/migrations/20261209_employee_daily_cash_reports.sql'
@@ -51,6 +61,11 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Validate module and UI syntax
         run: |
+          node --check cloudflare/src/owner-proactive-attention.js
+          node --check cloudflare/src/business-memory.js
+          node --check cloudflare/src/ai-advisor-context-compaction.js
+          node --check public/js/owner-proactive-attention.mjs
+          node --check public/js/owner-command-centre.js
           node --check cloudflare/src/employee-cash.js
           node --check cloudflare/src/employee-daily-cash.js
           node --check public/js/employee-daily-reporting.mjs
@@ -63,10 +78,11 @@ jobs:
           node --check public/js/employee-self-service-manager.js
       - name: Exercise isolated SQLite schema, access and authorization
         run: |
+          node --test tests/owner-proactive-attention.test.mjs tests/v329-ai-advisor-context-compaction.mjs tests/v157-business-memory-money-intelligence.mjs tests/v331-business-memory-availability.mjs tests/v82-owner-operator-api.mjs tests/v82-owner-operator-governance.mjs tests/owner-attention-contract.mjs tests/owner-attention-entry-contract.mjs
           node --test tests/employee-daily-cash.test.mjs tests/employee-cash.test.mjs tests/employee-cash-portal-history.test.mjs tests/employee-report-submit.test.mjs
           node --test tests/employee-self-service-runtime.test.mjs tests/delivery-installation-reminders.test.mjs tests/employee-workflow-navigation.test.mjs
       - name: Verify Employee and Owner reporting in Chromium
         run: |
           npm install --prefix "$RUNNER_TEMP/employee-report-browser" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
           "$RUNNER_TEMP/employee-report-browser/node_modules/.bin/playwright" install --with-deps chromium
-          EMPLOYEE_BROWSER_ENGINE_ROOT="$RUNNER_TEMP/employee-report-browser" node --test tests/employee-daily-reporting-browser.test.mjs
+          EMPLOYEE_BROWSER_ENGINE_ROOT="$RUNNER_TEMP/employee-report-browser" node --test tests/employee-daily-reporting-browser.test.mjs tests/owner-proactive-browser.test.mjs
