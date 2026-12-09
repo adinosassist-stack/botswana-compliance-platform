@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {createEmployeeCashStagingEntry,ownerDailyStagingRoute} from '../cloudflare/src/employee-cash-authenticated-staging-entry.js';
-import {runWithEmployeeCashFixtures} from '../cloudflare/src/employee-cash-staging-fixtures.js';
+import {createEmployeeFixtureIdentity, removeEmployeeFixtures, runWithEmployeeCashFixtures, seedEmployeeFixtures} from '../cloudflare/src/employee-cash-staging-fixtures.js';
+import {runEmployeeOwnerStagingAcceptance} from "../cloudflare/src/employee-owner-staging-acceptance.js";
 const database='adfa3871-5ecf-4672-8d2f-be9b142d5fc1',origin='https://employee-cash-staging.internal';
 function fixture(t,{ownerSchema=true}={}){
  const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());sql.exec(readFileSync('cloudflare/schema.sql','utf8'));
@@ -66,4 +67,26 @@ test('private owner mode rejects Manager and non-synthetic sessions and honors r
   const request=()=>new Request(origin+'/api/ai/operator/attention',{headers:{origin,cookie:'__Host-bw_session='+raw}});assert.equal((await f.entry.fetch(request(),f.env,{})).status,expected);
   if(id==='owner'){f.sql.exec("UPDATE memberships SET status='disabled' WHERE user_id='owner'");assert.equal((await f.entry.fetch(request(),f.env,{})).status,401);}
  }
+});
+
+test("browser fixtures survive enrollment and are removed by deferred teardown", async t => {
+ const f=fixture(t),mode={reporting:true,ownerDaily:true};
+ const tenantId=crypto.randomUUID(),identity=createEmployeeFixtureIdentity({...mode,browserTenantId:tenantId});
+ assert.equal(identity.manager.email,`owner-${tenantId}@example.test`);
+ assert.equal(identity.employee.email,`employee-${tenantId}@example.test`);
+ assert.ok(!JSON.stringify(identity).includes("password"));
+ const enrolled=await seedEmployeeFixtures(f.env,identity,{...mode,ownerPassword:"a".repeat(48),employeePassword:"b".repeat(48)});
+ try {
+  await runEmployeeOwnerStagingAcceptance(f.env.EMPLOYEE_CASH_STAGING,{
+   owner:enrolled.manager,otherOwner:identity.otherManager,employee:enrolled.employee,
+   reportLocation:identity.reportLocation,enrollmentOnly:true,
+  });
+  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM employee_portal_accounts").get().n,1);
+  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM tenants").get().n,2);
+  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM employee_daily_cash_reports").get().n,0);
+ } finally {
+  await removeEmployeeFixtures(f.env,identity,mode);
+ }
+ assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM tenants").get().n,0);
+ assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM employee_portal_accounts").get().n,0);
 });
