@@ -8,6 +8,10 @@ on:
       - 'cloudflare/src/employee-cash-*staging*.js'
       - 'cloudflare/src/employee-owner-staging-*.js'
       - 'tests/employee-owner-staging.test.mjs'
+      - 'tests/employee-browser-staging.test.mjs'
+      - 'cloudflare/src/employee-browser-staging.js'
+      - 'cloudflare/staging/employee-browser/**'
+      - 'scripts/package-employee-browser-staging.mjs'
       - 'cloudflare/staging/employee-owner-authentication-CANDIDATE.sql'
   workflow_dispatch:
     inputs:
@@ -62,7 +66,7 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: |
-          node --test tests/employee-cash.test.mjs tests/employee-self-service-runtime.test.mjs tests/employee-owner-staging.test.mjs
+          node --test tests/employee-cash.test.mjs tests/employee-self-service-runtime.test.mjs tests/employee-owner-staging.test.mjs tests/employee-browser-staging.test.mjs
           npx --no-install wrangler deploy --dry-run --config cloudflare/wrangler.employee-cash-authenticated-staging.toml
           npx --no-install wrangler deploy --dry-run --config cloudflare/wrangler.employee-cash-staging-acceptance.toml
 

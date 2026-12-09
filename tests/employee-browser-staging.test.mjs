@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+import test from "node:test";
+import { createEmployeeBrowserStaging } from "../cloudflare/src/employee-browser-staging.js";
+
+const origin = "https://employee-staging.thebedesk.com";
+const issuer = "https://employee-qa.cloudflareaccess.com";
+const audience = "synthetic-employee-stage";
+const email = "tester@example.test";
+
+test("Employee browser staging gates assets and APIs with an exact Access identity and origin", async t => {
+  const { publicKey, privateKey } = await webcrypto.subtle.generateKey({
+    name: "RSASSA-PKCS1-v1_5", modulusLength: 2048,
+    publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256",
+  }, true, ["sign", "verify"]);
+  const key = await webcrypto.subtle.exportKey("jwk", publicKey);
+  t.mock.method(globalThis, "fetch", async url => {
+    assert.equal(url, issuer + "/cdn-cgi/access/certs");
+    return Response.json({ keys: [{ ...key, kid: "local-test" }] });
+  });
+  const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+  async function jwt(overrides = {}) {
+    const header = encode({ alg: "RS256", kid: "local-test" });
+    const claims = encode({ iss: issuer, aud: audience, email, exp: Math.floor(Date.now() / 1000) + 60, ...overrides });
+    const data = header + "." + claims;
+    const signature = await webcrypto.subtle.sign("RSASSA-PKCS1-v1_5", privateKey, new TextEncoder().encode(data));
+    return data + "." + Buffer.from(signature).toString("base64url");
+  }
+
+  const assets = [];
+  const requests = [];
+  const env = {
+    APP_ENV: "staging", STAFF_BROWSER_QA_ENABLED: "true", STAFF_BROWSER_ACCESS_EMAIL: email,
+    STAFF_BROWSER_ACCESS_TEAM_ORIGIN: issuer, STAFF_BROWSER_ACCESS_AUD: audience,
+    ASSETS: { fetch: async request => { assets.push(new URL(request.url).pathname); return new Response("test asset"); } },
+  };
+  const run = (path, options, optionsEnv = env) => createEmployeeBrowserStaging(
+    new Request(origin + path, options), optionsEnv,
+    async request => { requests.push(request); return new Response("internal"); },
+  );
+  for (const path of ["/", "/js/employee-daily-reporting.mjs", "/public/employee/cash/daily"]) {
+    assert.equal((await run(path)).status, 404);
+  }
+  for (const claims of [{ email: "other@example.test" }, { aud: "different-audience" }, { exp: 1 }]) {
+    assert.equal((await run("/", { headers: { "cf-access-jwt-assertion": await jwt(claims) } })).status, 404);
+  }
+  assert.deepEqual(assets, []);
+  assert.deepEqual(requests, []);
+
+  const access = { "cf-access-jwt-assertion": await jwt() };
+  assert.equal((await run("/", { headers: access }, { ...env, STAFF_BROWSER_QA_ENABLED: "false" })).status, 404);
+  const page = await run("/", { headers: access });
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(assets, ["/staging/employee-reporting.html"]);
+  assert.equal((await run("/unlisted.js", { headers: access })).status, 404);
+  const path = "/public/employee/cash/daily";
+  assert.equal((await run(path, { method: "POST", headers: { ...access, origin: "https://other.example.test" }, body: "{}" })).status, 404);
+  assert.equal((await run("/api/auth/login", {
+    method: "POST", headers: { ...access, origin }, body: JSON.stringify({ email: "real@invalid.test" }),
+  })).status, 404);
+  assert.equal(requests.length, 0);
+  const saved = await run(path, {
+    method: "POST", body: "{}",
+    headers: { ...access, origin, cookie: "CF_Authorization=ignored; __Host-thebe_staff_session=synthetic", "x-staff-csrf": "test" },
+  });
+  assert.equal(saved.status, 200);
+  const [forwarded] = requests;
+  assert.equal(forwarded.url, "https://employee-cash-staging.internal" + path);
+  assert.equal(forwarded.headers.get("cookie"), "__Host-thebe_staff_session=synthetic");
+  assert.equal(forwarded.headers.get("x-staff-csrf"), "test");
+  assert.equal(forwarded.headers.get("cf-access-jwt-assertion"), null);
+});
