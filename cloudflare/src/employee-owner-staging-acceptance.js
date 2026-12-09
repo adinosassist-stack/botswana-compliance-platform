@@ -14,7 +14,7 @@ export async function runEmployeeOwnerStagingAcceptance(service,{owner,otherOwne
  async function call(method,path,expected,session,payload){
   const headers=new Headers({origin,accept:'application/json'});if(session){headers.set('cookie',session.cookie);headers.set(session.csrfHeader,session.csrf);}if(payload)headers.set('content-type','application/json');
   const response=await service.fetch(new Request(origin+path,{method,headers,...(payload?{body:JSON.stringify(payload)}:{})}));
-  check([expected].flat().includes(response.status),'owner daily endpoint HTTP '+response.status);
+  check([expected].flat().includes(response.status),'owner daily endpoint HTTP '+response.status+' for '+method+' '+path.replace(/[a-f0-9-]{36}/gi,':id').split('?')[0]+' (expected '+[expected].flat().join(' or ')+')');
   return {body:await response.json(),headers:response.headers,status:response.status};
  }
  async function login(account,staff=false){
