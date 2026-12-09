@@ -13,8 +13,13 @@
     loading=true;
     const startedAt=performance.now();
     try{
-      const client=window.BW?.api?.createClient?.();
+      const csrf={value:""};
+      const client=window.BW?.api?.createClient?.({getCsrfToken:()=>csrf.value});
       if(!client)return;
+      const identity=await client.request("/api/auth/me");
+      csrf.value=String(identity?.csrfToken||"");
+      if(!identity?.user||!["owner","manager"].includes(String(identity.user.role||""))||
+         identity.landingPath||csrf.value.length<12||csrf.value.length>4096)return;
       try{
         const staffHost=document.createElement("section");
         staffHost.id="employee-self-service-manager";
