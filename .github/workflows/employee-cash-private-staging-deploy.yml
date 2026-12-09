@@ -248,7 +248,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ddd23cab31928a4bb3d4998df9b26d1d
           CLOUDFLARE_API_TOKEN: ${{ secrets.STAFF_STAGING_WORKERS_DEPLOY_TOKEN }}
           WRANGLER_SEND_METRICS: "false"
-          STAFF_BROWSER_ACCESS_EMAIL: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' && secrets.STAFF_BROWSER_ACCESS_EMAIL || '' }}
+          STAFF_BROWSER_ACCESS_EMAIL_SHA256: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' && secrets.STAFF_BROWSER_ACCESS_EMAIL_SHA256 || '' }}
           STAFF_BROWSER_ACCESS_AUD: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' && vars.STAFF_BROWSER_ACCESS_AUD || '' }}
           STAFF_BROWSER_ACCESS_TEAM_ORIGIN: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' && vars.STAFF_BROWSER_ACCESS_TEAM_ORIGIN || '' }}
         run: |
@@ -272,10 +272,10 @@ jobs:
           const bindings = { SESSION_SECRET: secret() };
           if (env.INCLUDE_REPORTING === "true") bindings.AUDIT_INTEGRITY_SECRET = secret();
           if (env.RELEASE_MODE === "DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING") {
-            assert.match(env.STAFF_BROWSER_ACCESS_EMAIL ?? "", /^[^\s@]+@[^\s@]+\.[^\s@]+$/);
+            assert.match(env.STAFF_BROWSER_ACCESS_EMAIL_SHA256 ?? "", /^[a-f0-9]{64}$/);
             assert.match(env.STAFF_BROWSER_ACCESS_AUD ?? "", /^[a-f0-9]{64}$/);
             assert.equal(env.STAFF_BROWSER_ACCESS_TEAM_ORIGIN, "https://patient-night-bd34.cloudflareaccess.com");
-            for (const key of ["STAFF_BROWSER_ACCESS_EMAIL", "STAFF_BROWSER_ACCESS_AUD", "STAFF_BROWSER_ACCESS_TEAM_ORIGIN"]) {
+            for (const key of ["STAFF_BROWSER_ACCESS_EMAIL_SHA256", "STAFF_BROWSER_ACCESS_AUD", "STAFF_BROWSER_ACCESS_TEAM_ORIGIN"]) {
               bindings[key] = env[key];
             }
           }

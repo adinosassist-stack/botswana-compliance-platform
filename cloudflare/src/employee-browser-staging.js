@@ -13,16 +13,20 @@ const denied = () => new Response("Not Found", { status: 404 });
 
 export async function createEmployeeBrowserStaging(request, env, internal) {
   const url = new URL(request.url);
-  const tester = env.STAFF_BROWSER_ACCESS_EMAIL?.toLowerCase();
+  const tester = env.STAFF_BROWSER_ACCESS_EMAIL_SHA256;
   if (env.APP_ENV !== "staging" || env.STAFF_BROWSER_QA_ENABLED !== "true" ||
-      url.origin !== browserOrigin || !tester || !env.ASSETS?.fetch ||
+      url.origin !== browserOrigin || !/^[a-f0-9]{64}$/.test(tester ?? "") || !env.ASSETS?.fetch ||
       !env.STAFF_BROWSER_ACCESS_TEAM_ORIGIN || !env.STAFF_BROWSER_ACCESS_AUD) return denied();
   try {
     const gateway = createAccessProtectedGateway({
     workspaceOrigin: browserOrigin,
     teamOrigin: env.STAFF_BROWSER_ACCESS_TEAM_ORIGIN,
     audience: env.STAFF_BROWSER_ACCESS_AUD,
-    authorizeIdentity: claims => typeof claims.email === "string" && claims.email.toLowerCase() === tester,
+    async authorizeIdentity(claims) {
+      if (typeof claims.email !== "string" || claims.email.length > 254) return false;
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(claims.email.toLowerCase()));
+      return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("") === tester;
+    },
     async forward(verified) {
       if (verified.method === "GET" && assets.has(url.pathname)) {
         const asset = await env.ASSETS.fetch(new Request(browserOrigin + assets.get(url.pathname)));
