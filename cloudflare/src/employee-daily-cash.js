@@ -73,7 +73,8 @@ async function saveReport({env,staff,b,id}){
  const audit=db.prepare("INSERT INTO employee_daily_cash_history(id,report_id,tenant_id,employee_id,revision,action,actor_kind,actor_id,request_key,request_json,snapshot_json) SELECT ?,id,tenant_id,employee_id,revision,?,'employee',?,?,?,? FROM employee_daily_cash_reports WHERE tenant_id=? AND employee_id=? AND report_date=? AND last_event_id=?")
   .bind(eventId,b.expectedRevision===0?'submit':'correct',staff.account_id,b.requestKey,requestJson,snapshot,tenant,employee,input.reportDate,eventId);
  const result=await db.batch([b.expectedRevision===0?insert:update,audit]);
- if(Number(result[0]?.meta?.changes)!==1){const retry=await replay(db,tenant,employee,b.requestKey,requestJson);return retry||{status:409,error:'daily_report_changed_reload_required'};}
+ // D1 can count reconciliation trigger writes in addition to the report row.
+ if(!(Number(result[0]?.meta?.changes)>0)){const retry=await replay(db,tenant,employee,b.requestKey,requestJson);return retry||{status:409,error:'daily_report_changed_reload_required'};}
  if(Number(result[1]?.meta?.changes)!==1)throw Error('daily_report_audit_failed');
  const saved=await first(db,'SELECT id,revision FROM employee_daily_cash_reports WHERE tenant_id=? AND employee_id=? AND report_date=?',tenant,employee,input.reportDate);
  return {status:b.expectedRevision===0?201:200,body:{ok:true,id:saved.id,revision:saved.revision,status:'submitted',warnings,postedToFinance:false}};
@@ -94,7 +95,7 @@ async function reviewReport({env,auth,b,recordId,id}){
  const audit=db.prepare("INSERT INTO employee_daily_cash_history(id,report_id,tenant_id,employee_id,revision,action,actor_kind,actor_id,snapshot_json) SELECT ?,id,tenant_id,employee_id,revision,?,'owner',?,? FROM employee_daily_cash_reports WHERE tenant_id=? AND id=? AND last_event_id=?")
   .bind(eventId,b.decision,auth.user_id,snapshot,auth.tenant_id,recordId,eventId);
  const result=await db.batch([change,audit]);
- if(Number(result[0]?.meta?.changes)!==1)return {status:409,error:'daily_report_changed_reload_required'};
+ if(!(Number(result[0]?.meta?.changes)>0))return {status:409,error:'daily_report_changed_reload_required'};
  if(Number(result[1]?.meta?.changes)!==1)throw Error('daily_report_audit_failed');
  return {status:200,body:{ok:true,id:recordId,revision:b.expectedRevision+1,status,postedToFinance:false}};
 }

@@ -176,12 +176,12 @@ jobs:
             await verifyRemote(process.env, { verifyWorker: async ({ status, body }) => {
               assert.equal(status, 200);
               assert.equal(body.success, true);
-              const bindings = await verifyPrivate(application, "04b91882-abf1-4945-b199-ff954688aaf4", body.result);
-              assert.equal(bindings.STAFF_STAGING_SOURCE_SHA?.text, "eb63b874527fb90178cf1c74874fa14d18dad04a");
+              const bindings = await verifyPrivate(application, "19f342ae-8ac8-4416-b801-0996cd9ed2ba", body.result);
+              assert.equal(bindings.STAFF_STAGING_SOURCE_SHA?.text, "6cef0b0d8bf3faf940d0d04b46f9d5ef3515db67");
               assert.equal(bindings.DEPLOYMENT_PROFILE?.text, "employee-cash-authenticated-staging");
             } });
             const settings = await read(workerPath(runner) + "/settings");
-            const bindings = await verifyPrivate(runner, "df1f6feb-266b-47b0-b957-96b21e99b5c4", settings);
+            const bindings = await verifyPrivate(runner, "b4db88f8-03b2-4738-b765-6aaa041b9b79", settings);
             assert.deepEqual(Object.keys(bindings).sort(), ["ACCEPTANCE", "APP_ENV", "DB", "EMPLOYEE_CASH_STAGING", "STAFF_STAGING_D1_ID"]);
             assert.equal(bindings.EMPLOYEE_CASH_STAGING?.service, application);
             assert.equal(bindings.ACCEPTANCE?.workflow_name, runner);
