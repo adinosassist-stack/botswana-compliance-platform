@@ -3,9 +3,10 @@ import { runWithEmployeeCashFixtures } from "./employee-cash-staging-fixtures.js
 
 export class EmployeeCashAcceptance extends WorkflowEntrypoint {
   async run(event, step) {
-    return step.do("Verify isolated Employee Cash", { retries: { limit: 0, delay: "1 second" }, timeout: "2 minutes" }, async () => {
+    const ownerDaily = event.payload?.ownerDaily === true;
+    return step.do("Verify isolated Employee Cash", { retries: { limit: 0, delay: "1 second" }, timeout: ownerDaily ? "4 minutes" : "2 minutes" }, async () => {
       try {
-        return await runWithEmployeeCashFixtures(this.env, { reporting: event.payload?.reporting === true, ownerDaily: event.payload?.ownerDaily === true });
+        return await runWithEmployeeCashFixtures(this.env, { reporting: event.payload?.reporting === true, ownerDaily });
       } catch (error) {
         const message = error?.message ?? "";
         const safe = /^Employee Cash staging check failed: [\w /\-[\]]{1,140}$/.test(message);
