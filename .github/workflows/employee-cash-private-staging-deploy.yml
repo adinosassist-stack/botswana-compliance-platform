@@ -45,6 +45,7 @@ on:
           - DEPLOY_PRIVATE_EMPLOYEE_CASH_STAGING
           - REDEPLOY_PRIVATE_EMPLOYEE_CASH_AND_TEST
           - DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING
+          - DEPLOY_PRIVATE_EMPLOYEE_BROWSER_FIXTURE_RUNNER
 
 permissions:
   contents: read
@@ -92,7 +93,8 @@ jobs:
       inputs.expected_main_sha == github.sha &&
       (inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_CASH_STAGING' ||
       inputs.authorization == 'REDEPLOY_PRIVATE_EMPLOYEE_CASH_AND_TEST' ||
-      (inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' && inputs.include_owner_daily))
+      ((inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' ||
+      inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_FIXTURE_RUNNER') && inputs.include_owner_daily))
     environment: employee-self-service-staging-protected
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -164,7 +166,8 @@ jobs:
           const headers = { Authorization: "Bearer " + process.env.STAFF_STAGING_CLOUDFLARE_TOKEN };
           const runner = "bw-employee-cash-staging-acceptance";
           const application = "bw-employee-self-service-staging";
-          const recovery = ["REDEPLOY_PRIVATE_EMPLOYEE_CASH_AND_TEST", "DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING"].includes(process.env.RELEASE_MODE);
+          const runnerOnly = process.env.RELEASE_MODE === "DEPLOY_PRIVATE_EMPLOYEE_BROWSER_FIXTURE_RUNNER";
+          const recovery = runnerOnly || ["REDEPLOY_PRIVATE_EMPLOYEE_CASH_AND_TEST", "DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING"].includes(process.env.RELEASE_MODE);
           const workerPath = name => "/workers/scripts/" + name;
           async function read(path) {
             const response = await fetch(root + path, { headers, redirect: "error", signal: AbortSignal.timeout(15000) });
@@ -173,7 +176,7 @@ jobs:
             assert.equal(payload.success, true, "Staging Worker readback failed");
             return payload.result;
           }
-          async function verifyPrivate(name, version, settings) {
+          async function verifyPrivate(name, version, settings, expectedDomains = []) {
             const binding = Object.fromEntries(settings.bindings.map(item => [item.name, item]));
             assert.equal(binding.DB?.type, "d1");
             assert.equal(binding.DB.id, STAGING_D1);
@@ -182,7 +185,8 @@ jobs:
             const exposure = await read(workerPath(name) + "/subdomain");
             assert.equal(exposure.enabled, false);
             assert.equal(exposure.previews_enabled, false);
-            assert.deepEqual(await read("/workers/domains?service=" + name), []);
+            const domains = await read("/workers/domains?service=" + name);
+            assert.deepEqual(domains.map(domain => [domain.id, domain.hostname, domain.service]), expectedDomains);
             const deployments = await read(workerPath(name) + "/deployments");
             assert.deepEqual(deployments.deployments[0]?.versions, [{ version_id: version, percentage: 100 }]);
             return binding;
@@ -192,8 +196,11 @@ jobs:
             await verifyRemote(process.env, { verifyWorker: async ({ status, body }) => {
               assert.equal(status, 200);
               assert.equal(body.success, true);
-              const bindings = await verifyPrivate(application, "61fe8eaa-d295-4444-acf0-90f9c785f211", body.result);
-              assert.equal(bindings.STAFF_STAGING_SOURCE_SHA?.text, "c0d2b8d6d52de175fc9cf136eb2dbf1106427961");
+              const bindings = await verifyPrivate(application,
+                runnerOnly ? "53ef6b76-2511-49fd-8dd2-2bc0af1baa8c" : "61fe8eaa-d295-4444-acf0-90f9c785f211", body.result,
+                runnerOnly ? [["a73c6b1aa1cbf65a9c4f1642c10b1e068e8d027b", "employee-staging.thebedesk.com", application]] : []);
+              assert.equal(bindings.STAFF_STAGING_SOURCE_SHA?.text, runnerOnly ? "0c34b606d2112dbd10e462e469d7833f9b78cadc" : "c0d2b8d6d52de175fc9cf136eb2dbf1106427961");
+              if (runnerOnly) assert.equal(bindings.STAFF_BROWSER_QA_ENABLED?.text, "true");
               assert.equal(bindings.DEPLOYMENT_PROFILE?.text, "employee-cash-authenticated-staging");
             } });
             const settings = await read(workerPath(runner) + "/settings");
@@ -251,6 +258,8 @@ jobs:
           STAFF_BROWSER_ACCESS_EMAIL_SHA256: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' && secrets.STAFF_BROWSER_ACCESS_EMAIL_SHA256 || '' }}
           STAFF_BROWSER_ACCESS_AUD: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' && vars.STAFF_BROWSER_ACCESS_AUD || '' }}
           STAFF_BROWSER_ACCESS_TEAM_ORIGIN: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' && vars.STAFF_BROWSER_ACCESS_TEAM_ORIGIN || '' }}
+          STAFF_BROWSER_QA_OWNER_PASSWORD: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_FIXTURE_RUNNER' && secrets.STAFF_BROWSER_QA_OWNER_PASSWORD || '' }}
+          STAFF_BROWSER_QA_EMPLOYEE_PASSWORD: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_FIXTURE_RUNNER' && secrets.STAFF_BROWSER_QA_EMPLOYEE_PASSWORD || '' }}
         run: |
           test -n "$CLOUDFLARE_API_TOKEN"
           umask 077
@@ -258,6 +267,20 @@ jobs:
           config=cloudflare/wrangler.employee-cash-authenticated-staging.toml
           package_dir=
           trap 'rm -f -- "$secret_file"; if [[ -n "$package_dir" ]]; then rm -rf -- "$package_dir"; fi' EXIT
+          if [[ "$RELEASE_MODE" == DEPLOY_PRIVATE_EMPLOYEE_BROWSER_FIXTURE_RUNNER ]]; then
+            node --input-type=module > "$secret_file" <<'JS'
+          import assert from "node:assert/strict";
+          const { STAFF_BROWSER_QA_OWNER_PASSWORD, STAFF_BROWSER_QA_EMPLOYEE_PASSWORD } = process.env;
+          for (const password of [STAFF_BROWSER_QA_OWNER_PASSWORD, STAFF_BROWSER_QA_EMPLOYEE_PASSWORD]) {
+            assert.ok(/^[a-f0-9]{48}$/.test(password ?? ""), "Synthetic browser password missing or malformed");
+          }
+          assert.ok(STAFF_BROWSER_QA_OWNER_PASSWORD !== STAFF_BROWSER_QA_EMPLOYEE_PASSWORD, "Distinct synthetic passwords required");
+          process.stdout.write(JSON.stringify({ STAFF_BROWSER_QA_OWNER_PASSWORD, STAFF_BROWSER_QA_EMPLOYEE_PASSWORD }));
+          JS
+            npx --no-install wrangler deploy --config cloudflare/wrangler.employee-cash-staging-acceptance.toml \
+              --var STAFF_BROWSER_QA_FIXTURE_ENABLED:true --secrets-file "$secret_file"
+            exit 0
+          fi
           browser_flags=()
           if [[ "$RELEASE_MODE" == DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING ]]; then
             package_dir="$(node scripts/package-employee-browser-staging.mjs | jq -er '.directory')"
@@ -293,7 +316,7 @@ jobs:
             npx --no-install wrangler deploy --config cloudflare/wrangler.employee-cash-staging-acceptance.toml
           fi
       - name: Run one private hosted acceptance instance
-        if: inputs.authorization != 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING'
+        if: inputs.authorization != 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' && inputs.authorization != 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_FIXTURE_RUNNER'
         env:
           INCLUDE_REPORTING: ${{ inputs.include_reporting || inputs.include_owner_daily }}
           INCLUDE_OWNER_DAILY: ${{ inputs.include_owner_daily }}
