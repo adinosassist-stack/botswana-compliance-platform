@@ -6,8 +6,8 @@ const uuid=/^[a-f0-9-]{36}$/i;
 function check(value,step){if(!value)throw Error('Employee Cash staging check failed: '+step);}
 
 // A new mode of the existing private Employee runner; no Manager session or AI-provider call.
-export async function runEmployeeOwnerStagingAcceptance(service,{owner,otherOwner,employee,reportLocation,date=businessClock().date}){
- for(const item of [owner,otherOwner,employee])check(item?.email?.endsWith('@example.test')&&uuid.test(item.tenantId)&&typeof item.password==='string'&&item.password.length>=12,'synthetic owner fixture');
+export async function runEmployeeOwnerStagingAcceptance(service,{owner,otherOwner,employee,reportLocation,date=businessClock().date,enrollmentOnly=false}){
+ for(const item of enrollmentOnly?[owner,employee]:[owner,otherOwner,employee])check(item?.email?.endsWith('@example.test')&&uuid.test(item.tenantId)&&typeof item.password==='string'&&item.password.length>=12,'synthetic owner fixture');
  check(owner.tenantId===employee.tenantId&&owner.tenantId!==otherOwner.tenantId&&uuid.test(employee.id)&&uuid.test(reportLocation),'owner fixture isolation');
  check(/^\d{4}-\d{2}-\d{2}$/.test(date),'daily report date');
  const sessions=[];
@@ -25,10 +25,11 @@ export async function runEmployeeOwnerStagingAcceptance(service,{owner,otherOwne
   const s={cookie,csrf:r.body.csrfToken,csrfHeader:staff?'x-staff-csrf':'x-csrf-token',staff};sessions.push(s);return s;
  }
  try{
-  const a=await login(owner),b=await login(otherOwner);
+  const a=await login(owner),b=enrollmentOnly?null:await login(otherOwner);
   const invitation=await call('POST','/api/employee-self-service/invitations',201,a,{employeeId:employee.id,email:employee.email});
   const link=new URL(invitation.body.link),token=new URLSearchParams(link.hash.slice(1)).get('invite');check(link.origin===origin&&/^[a-f0-9]{64}$/.test(token||''),'owner invitation');
   await call('POST','/public/employee/accept',200,null,{token,password:employee.password});const staff=await login(employee,true);
+  if(enrollmentOnly)return;
   const settings={enabled:true,scheduleEnabled:true,tradingDays:[0,1,2,3,4,5,6],closingTime:'00:00',reportDeadline:'00:00',quietStart:'00:00',quietEnd:'00:00',quoteFollowUpDays:7,topics:['cash_variance','missing_report','closing_reminder']};
   const initial=await call('GET',attention,200,a);check(initial.body.settings.enabled===false,'suggestions default off');
   await call('POST',attention+'/settings',403,{...a,csrf:'invalid'},{expectedSettingsId:null,settings});
