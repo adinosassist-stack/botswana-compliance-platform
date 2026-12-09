@@ -5,7 +5,7 @@ export class EmployeeCashAcceptance extends WorkflowEntrypoint {
   async run(event, step) {
     return step.do("Verify isolated Employee Cash", { retries: { limit: 0, delay: "1 second" }, timeout: "2 minutes" }, async () => {
       try {
-        return await runWithEmployeeCashFixtures(this.env, { reporting: event.payload?.reporting === true });
+        return await runWithEmployeeCashFixtures(this.env, { reporting: event.payload?.reporting === true, ownerDaily: event.payload?.ownerDaily === true });
       } catch (error) {
         const message = error?.message ?? "";
         const safe = /^Employee Cash staging check failed: [\w /\-[\]]{1,140}$/.test(message);

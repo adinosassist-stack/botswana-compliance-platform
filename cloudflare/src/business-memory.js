@@ -53,7 +53,7 @@ export async function listBusinessMemory(env,tenantId){
     return frozen({schemaReady:false,available:false,recordPresent:null,observedAt,reason:"read_unavailable",items:frozen([]),authoritative:false,source:"owner_confirmed_business_memory"});
   }
 }
-export async function confirmBusinessMemory({env,tenantId,userId,namespace,key,value,id=()=>crypto.randomUUID()}={}){
+export async function confirmBusinessMemory({env,tenantId,userId,namespace,key,value,id=()=>crypto.randomUUID(),expectedItemId=undefined}={}){
   const ns=normalizeNamespace(namespace),memoryKey=normalizeKey(key),encoded=encodeValue(value);
   if(!ns)return frozen({ok:false,error:"invalid_memory_namespace"});
   if(!memoryKey)return frozen({ok:false,error:"invalid_memory_key"});
@@ -62,20 +62,33 @@ export async function confirmBusinessMemory({env,tenantId,userId,namespace,key,v
   try{
     const current=await env.DB.prepare("SELECT id,value_json FROM business_memory_items WHERE tenant_id=? AND namespace=? AND memory_key=? AND status='active' LIMIT 1")
       .bind(tenantId,ns,memoryKey).first();
+    if(expectedItemId!==undefined&&(current?.id||null)!==expectedItemId)return frozen({ok:false,error:"business_memory_changed"});
     const statements=[];
+    const supersededEventId=id();
     if(current?.id){
       statements.push(env.DB.prepare("UPDATE business_memory_items SET status='superseded',superseded_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND tenant_id=? AND status='active'")
         .bind(current.id,tenantId));
       const previousValueHash=await sha256Hex(String(current.value_json||""));
       statements.push(env.DB.prepare("INSERT INTO business_memory_events(id,tenant_id,memory_item_id,event_type,actor_user_id,value_hash) VALUES(?,?,?,?,?,?)")
-        .bind(id(),tenantId,current.id,"superseded",userId||null,previousValueHash));
+        .bind(supersededEventId,tenantId,current.id,"superseded",userId||null,previousValueHash));
     }
     statements.push(env.DB.prepare(`INSERT INTO business_memory_items(
       id,tenant_id,namespace,memory_key,value_json,value_type,source_kind,confidence,status,created_by_user_id
     ) VALUES(?,?,?,?,?,?,'owner_confirmed',1.0,'active',?)`).bind(itemId,tenantId,ns,memoryKey,encoded.json,encoded.type,userId||null));
     statements.push(env.DB.prepare("INSERT INTO business_memory_events(id,tenant_id,memory_item_id,event_type,actor_user_id,value_hash) VALUES(?,?,?,?,?,?)")
       .bind(eventId,tenantId,itemId,"confirmed",userId||null,valueHash));
-    await env.DB.batch(statements);
+    if(expectedItemId!==undefined){
+      if(current?.id){
+        statements[1]=env.DB.prepare("INSERT INTO business_memory_events(id,tenant_id,memory_item_id,event_type,actor_user_id,value_hash) SELECT ?,?,?,'superseded',?,? WHERE changes()=1").bind(supersededEventId,tenantId,current.id,userId||null,await sha256Hex(String(current.value_json||"")));
+      }
+      const condition=current?.id?"EXISTS(SELECT 1 FROM business_memory_events WHERE id=?)":"NOT EXISTS(SELECT 1 FROM business_memory_items WHERE tenant_id=? AND namespace=? AND memory_key=? AND status='active')";
+      const params=current?.id?[supersededEventId]:[tenantId,ns,memoryKey];
+      const insertIndex=current?.id?2:0;
+      statements[insertIndex]=env.DB.prepare("INSERT INTO business_memory_items(id,tenant_id,namespace,memory_key,value_json,value_type,source_kind,confidence,status,created_by_user_id) SELECT ?,?,?,?,?,?,'owner_confirmed',1.0,'active',? WHERE "+condition).bind(itemId,tenantId,ns,memoryKey,encoded.json,encoded.type,userId||null,...params);
+      statements[insertIndex+1]=env.DB.prepare("INSERT INTO business_memory_events(id,tenant_id,memory_item_id,event_type,actor_user_id,value_hash) SELECT ?,?,?,'confirmed',?,? WHERE EXISTS(SELECT 1 FROM business_memory_items WHERE id=? AND tenant_id=?)").bind(eventId,tenantId,itemId,userId||null,valueHash,itemId,tenantId);
+      const results=await env.DB.batch(statements);
+      if(Number(results[insertIndex]?.meta?.changes)!==1)return frozen({ok:false,error:"business_memory_changed"});
+    }else await env.DB.batch(statements);
     return frozen({ok:true,itemId,namespace:ns,key:memoryKey,valueHash});
   }catch{return frozen({ok:false,error:"business_memory_write_failed"})}
 }

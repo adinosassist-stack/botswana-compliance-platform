@@ -1,3 +1,4 @@
+import {handleEmployeeDailyCash,employeeDailyReportingEnabled,dailyCashPeriodLocked} from './employee-daily-cash.js';
 // Gated, tenant-scoped employee cash reporting. This module never moves funds or writes finance_transactions.
 const MAX_ENTRY=10000000,MAX_COUNT=100000000;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -24,6 +25,7 @@ function entryInput(b,kind){
  return {kind,amountMinor,purpose,occurredOn,category,requestKey,receiptReference,jobReference};
 }
 async function addEntry({env,tenantId,employeeId,actorId,actorKind,input,id}){
+ if(employeeDailyReportingEnabled(env)&&await dailyCashPeriodLocked(env.DB,tenantId,employeeId,input.occurredOn)&&!await env.DB.prepare("SELECT id FROM employee_cash_entries WHERE tenant_id=? AND employee_id=? AND idempotency_key=?").bind(tenantId,employeeId,input.requestKey).first())return {status:409,error:"approved_cash_period_locked"};
  const entryId=id(),eventId=id(),status=input.kind==="advance"?"approved":"submitted";
  const insert=env.DB.prepare("INSERT OR IGNORE INTO employee_cash_entries (id,tenant_id,employee_id,actor_kind,actor_id,kind,amount_minor,category,purpose,receipt_reference,job_reference,occurred_on,idempotency_key,status) SELECT ?,e.tenant_id,e.id,?,?,?,?,?,?,?,?,?,?,? FROM employees e WHERE e.tenant_id=? AND e.id=? AND lower(trim(coalesce(e.status,'')))='active'")
   .bind(entryId,actorKind,actorId,input.kind,input.amountMinor,input.category,input.purpose,input.receiptReference,input.jobReference,input.occurredOn,input.requestKey,status,tenantId,employeeId);
@@ -97,15 +99,16 @@ async function review({env,auth,id,which,recordId,b}){
  if(Number(results?.[1]?.meta?.changes||0)!==1)throw Error("cash_audit_failed");
  return {status:200,body:{ok:true,id:recordId,status:next,postedToFinance:false}};
 }
-async function guarded(json,fn){try{return await fn()}catch{return reply(json,{error:"cash_storage_unavailable"},503)}}
+async function guarded(json,fn){try{return await fn()}catch(e){if(String(e?.message||"").includes("approved_cash_period_locked"))return reply(json,{error:"approved_cash_period_locked"},409);return reply(json,{error:"cash_storage_unavailable"},503)}}
 export async function handleEmployeeCashStaff({request,url,env,staff,json,readJson,id,isCsrfValid}){
  if(!url.pathname.startsWith("/public/employee/cash"))return null;
+ const daily=await handleEmployeeDailyCash({request,url,env,staff,json,readJson,id,isCsrfValid});if(daily)return daily;
  if(!enabled(env))return reply(json,{error:"not_found"},404);
  if(!staff)return reply(json,{error:"unauthenticated"},401);
  const path=url.pathname;
  return guarded(json,async()=>{
   if(path==="/public/employee/cash"&&request.method==="GET")
-   return reply(json,await listEmployee(env,staff.tenant_id,staff.employee_id));
+   return reply(json,{...await listEmployee(env,staff.tenant_id,staff.employee_id),dailyReportingEnabled:employeeDailyReportingEnabled(env)});
   if(request.method!=="POST")return reply(json,{error:"method_not_allowed"},405);
   if(!isCsrfValid(request,staff))return reply(json,{error:"csrf_failed"},403);
   const b=await jsonBody(readJson,request);
@@ -115,6 +118,7 @@ export async function handleEmployeeCashStaff({request,url,env,staff,json,readJs
    return reply(json,r.body||{error:r.error},r.status);
   }
   if(path==="/public/employee/cash/counts"){
+   if(employeeDailyReportingEnabled(env))return reply(json,{error:"use_daily_report_for_cash_count"},409);
    const r=await addCount({env,staff,b,id});return reply(json,r.body||{error:r.error},r.status);
   }
   return reply(json,{error:"not_found"},404);
@@ -122,6 +126,7 @@ export async function handleEmployeeCashStaff({request,url,env,staff,json,readJs
 }
 export async function handleEmployeeCashManager({request,url,env,auth,json,readJson,id}){
  if(!url.pathname.startsWith("/api/employee-self-service/cash"))return null;
+ const daily=await handleEmployeeDailyCash({request,url,env,auth,json,readJson,id});if(daily)return daily;
  if(!enabled(env))return reply(json,{error:"not_found"},404);
  if(!auth||!["owner","manager"].includes(auth.role)||!auth.tenant_id||!auth.user_id)
   return reply(json,{error:"forbidden"},403);
@@ -134,7 +139,7 @@ export async function handleEmployeeCashManager({request,url,env,auth,json,readJ
 ,
     env.DB.prepare("SELECT e.id employee_id,e.full_name employee_name,COALESCE(SUM(CASE WHEN c.kind='advance' AND c.status='approved' THEN c.amount_minor ELSE 0 END),0) advances_minor,COALESCE(SUM(CASE WHEN c.kind='expense' THEN c.amount_minor ELSE 0 END),0) spent_minor,COALESCE(SUM(CASE WHEN c.kind='expense' AND c.status='submitted' THEN c.amount_minor ELSE 0 END),0) pending_minor,COALESCE(SUM(CASE WHEN c.kind='expense' AND c.status='rejected' THEN c.amount_minor ELSE 0 END),0) rejected_minor,(SELECT cc.report_date FROM employee_cash_counts cc WHERE cc.tenant_id=e.tenant_id AND cc.employee_id=e.id ORDER BY cc.report_date DESC LIMIT 1) last_count_date,(SELECT cc.counted_minor FROM employee_cash_counts cc WHERE cc.tenant_id=e.tenant_id AND cc.employee_id=e.id ORDER BY cc.report_date DESC LIMIT 1) last_counted_minor FROM employees e LEFT JOIN employee_cash_entries c ON c.tenant_id=e.tenant_id AND c.employee_id=e.id WHERE e.tenant_id=? AND (lower(trim(coalesce(e.status,'')))='active' OR c.id IS NOT NULL) GROUP BY e.id,e.full_name ORDER BY e.full_name ASC,e.id ASC LIMIT 200").bind(auth.tenant_id).all()
    ]);
-   return reply(json,{entries:entries.results||[],counts:counts.results||[],balances:(balances.results||[]).map(row=>({...row,expected_minor:value(row.advances_minor)-value(row.spent_minor)})),financePosted:false});
+   return reply(json,{entries:entries.results||[],counts:counts.results||[],balances:(balances.results||[]).map(row=>({...row,expected_minor:value(row.advances_minor)-value(row.spent_minor)})),financePosted:false,dailyReportingEnabled:employeeDailyReportingEnabled(env)});
   }
   if(request.method!=="POST")return reply(json,{error:"method_not_allowed"},405);
   const b=await jsonBody(readJson,request);

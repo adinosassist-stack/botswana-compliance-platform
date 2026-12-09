@@ -1,3 +1,4 @@
+import {handleOwnerProactiveAttention} from './owner-proactive-attention.js';
 // HTTP adapter for the governed Owner Operator.
 // Kept separate from worker.js so routing remains testable and reviewable.
 import { buildOwnerOperatorQueue, ownerOperatorCapabilities, routeOwnerOperatorWork } from "./owner-operator.js";
@@ -13,7 +14,8 @@ async function boundedJson(req,maxBytes){
 
 export function isOwnerOperatorPath(pathname){return String(pathname||"").startsWith("/api/ai/operator/")}
 
-export async function handleOwnerOperatorRequest(req,{auth}={}){
+export async function handleOwnerOperatorRequest(req,{auth,env}={}){
+  const proactive=await handleOwnerProactiveAttention(req,{env,auth});if(proactive)return proactive;
   const url=new URL(req.url),role=String(auth?.role||"").toLowerCase();
   if(!auth?.tenant_id)return json({error:"unauthorized"},401);
 
