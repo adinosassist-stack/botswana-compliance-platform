@@ -78,7 +78,7 @@ async function apply(env) {
   if (ownerDaily) {
     const dependencies = await request("/query", read, "SELECT name, sql FROM sqlite_schema WHERE type='table' AND sql IS NOT NULL ORDER BY name");
     const inbound = dependencies[0].results.filter(row =>
-      /\\bREFERENCES\\s+["`\\[]?(?:memberships|sessions)\\b/i.test(row.sql));
+      /\bREFERENCES\s+["`\[]?(?:memberships|sessions)\b/i.test(row.sql));
     assert.deepEqual(inbound.map(row => row.name), ["sessions"]);
   }
   const before = await request("/query", read, inspect(expectedObjects));
