@@ -1,3 +1,4 @@
+import { createEmployeeBrowserStaging } from "./employee-browser-staging.js";
 import app, {
   authenticateWorkspaceSession,
   __v782179Test,
@@ -100,7 +101,7 @@ async function handleSyntheticStaffAuth(request, url, env) {
 }
 
 export function createEmployeeCashStagingEntry(application = app) {
-  return {
+  const internal = {
     async fetch(request, env, ctx) {
       const url = new URL(request.url);
       if (url.origin !== origin ||
@@ -142,6 +143,12 @@ export function createEmployeeCashStagingEntry(application = app) {
         return handleSyntheticStaffAuth(request, url, env);
       }
       return application.fetch(request, env, ctx);
+    },
+  };
+  return {
+    fetch(request, env, ctx) {
+      if (new URL(request.url).origin === origin) return internal.fetch(request, env, ctx);
+      return createEmployeeBrowserStaging(request, env, forwarded => internal.fetch(forwarded, env, ctx));
     },
   };
 }

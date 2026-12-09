@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Employee reporting staging</title>
+<link rel="stylesheet" href="/assets/employee-daily-reporting.css">
+<script type="module" src="/js/employee-browser-staging.mjs"></script>
+</head>
+<body>
+<main>
+<h1>Employee reporting staging</h1>
+<form id="sign-in">
+<label>Role <select name="role"><option value="employee">Employee</option><option value="owner">Owner</option></select></label>
+<label>Synthetic email <input name="email" type="email" autocomplete="username" required></label>
+<label>Tenant ID <input name="tenantId" required></label>
+<label>Synthetic password <input name="password" type="password" autocomplete="current-password" required></label>
+<button>Sign in</button>
+</form>
+<button id="sign-out" type="button" hidden>Sign out</button>
+<p id="status" role="status"></p>
+<section id="reporting"></section>
+</main>
+</body>
+</html>
