@@ -69,6 +69,16 @@ jobs:
           node --test tests/employee-cash.test.mjs tests/employee-self-service-runtime.test.mjs tests/employee-owner-staging.test.mjs tests/employee-browser-staging.test.mjs
           npx --no-install wrangler deploy --dry-run --config cloudflare/wrangler.employee-cash-authenticated-staging.toml
           npx --no-install wrangler deploy --dry-run --config cloudflare/wrangler.employee-cash-staging-acceptance.toml
+      - name: Dry-run the isolated browser asset build
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          output="$(node scripts/package-employee-browser-staging.mjs)"
+          package_dir="$(jq -er '.directory' <<< "$output")"
+          test "$(jq -er '.assetCount' <<< "$output")" = 5
+          trap 'rm -rf -- "$package_dir"' EXIT
+          jq -er 'to_entries[] | "\(.value)  \(.key)"' "$package_dir/asset-sha256.json" | (cd "$package_dir/assets" && sha256sum --check)
+          npx --no-install wrangler deploy --dry-run --config "$package_dir/wrangler.toml"
 
   deploy-private:
     needs: offline
