@@ -175,9 +175,13 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const data=await response.json();if(!response.ok)throw Object.assign(Error(messages[data.error]||'The action could not be completed. Check your details and retry.'),{code:data.error,invoiceId:data.invoiceId});return data;
  }
  async function run(fn){if(busy||disposed)return;const returnFocus=document.activeElement;let errorFocus;busy=true;editorHost.inert=true;for(const b of row.querySelectorAll('button'))b.disabled=true;try{await fn()}catch(e){notice(e.message);errorFocus=e.field}finally{busy=false;editorHost.inert=false;if(!disposed){paint();const target=errorFocus||returnFocus;if(target?.isConnected&&!target.disabled)target.focus()}}}
+ const hasBankingDefaults=banking=>['bankName','accountHolder','accountNumber','branch'].every(key=>typeof banking?.[key]==='string'&&banking[key].trim().length>0);
  const newButton=button(documents,'New quotation',()=>run(async()=>{
   if(editor&&!await confirmAction('Start a new quotation? Save your current edits first.'))return;
-  const banking=await request('banking');openNew(banking.banking);notice('New quotation. Company banking defaults are filled in; document edits do not change those defaults.');
+  const banking=await request('banking');openNew(banking.banking);
+  notice(hasBankingDefaults(banking.banking)
+   ?'New quotation. Saved company banking defaults have been applied; document edits do not change those defaults.'
+   :'New quotation. No company banking defaults saved yet. Add them in Company Settings before issuing.');
  }));
  function openSaved(id){return run(async()=>{
   if(!id)return;
