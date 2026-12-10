@@ -12,7 +12,7 @@ const DOCUMENT_RESPONSE_SCHEMA=Object.freeze({
    type:"object",additionalProperties:false,
    required:["documentType","title","recipient","date","subject","language","blocks","references"],
    properties:{
-    documentType:{type:"string",enum:["report","letter","research","proposal"]},
+    documentType:{type:"string",enum:["report","letter","research","proposal","presentation"]},
     title:{type:"string"},recipient:{type:"string"},date:{type:"string"},
     subject:{type:"string"},language:{type:"string"},
     blocks:{type:"array",items:{type:"object",additionalProperties:false,required:["type","text"],
