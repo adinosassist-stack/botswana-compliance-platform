@@ -20,7 +20,11 @@ export function validateInputs(env){
   need(/^[a-f0-9]{40}$/.test(env.EXPECTED_SHA||"")&&env.GITHUB_SHA===env.EXPECTED_SHA,"exact_sha_required");
   need(["PROVISION_INERT_DOCK_STAGING","PREFLIGHT_DOCK_STAGING_ACTIVATION"].includes(env.AUTHORIZATION),"explicit_scope_required");
   need(env.CLOUDFLARE_ACCOUNT_ID===ACCOUNT&&!!env.CLOUDFLARE_API_TOKEN,"dedicated_account_credentials_required");
-  need(UUID.test(env.DOCK_STAGING_BOOTSTRAP_VERSION_ID||""),"reviewed_inert_version_required");
+  if(env.AUTHORIZATION==="PROVISION_INERT_DOCK_STAGING"){
+    need(UUID.test(env.DOCK_STAGING_BOOTSTRAP_VERSION_ID||""),"reviewed_inert_version_required");
+  }else{
+    need(UUID.test(env.DOCK_ROLLBACK_WORKSPACE_VERSION||"")&&UUID.test(env.DOCK_ROLLBACK_BACKEND_VERSION||""),"exact_active_worker_versions_required");
+  }
   const emails=(env.DOCK_STAGING_TESTER_EMAILS||"").split(",").map(s=>s.trim().toLowerCase()).filter(Boolean);
   need(emails.length>=1&&emails.length<=5&&new Set(emails).size===emails.length&&emails.every(e=>safeEmail.test(e)),"reviewed_tester_allowlist_required");
   return emails;
@@ -181,8 +185,11 @@ async function main(){
  const options={api:client(env.CLOUDFLARE_API_TOKEN),emails,assertMain,expectedVersion:env.DOCK_STAGING_BOOTSTRAP_VERSION_ID};
  let report;
  if(env.AUTHORIZATION==="PREFLIGHT_DOCK_STAGING_ACTIVATION"){
+   const workspaceVersion=env.DOCK_ROLLBACK_WORKSPACE_VERSION;
+   const backendVersion=env.DOCK_ROLLBACK_BACKEND_VERSION;
+   need(UUID.test(workspaceVersion||"")&&UUID.test(backendVersion||""),"exact_active_worker_versions_required");
    await assertMain();
-   report=await verifyActivationReadiness({...options,serviceTokenId:env.DOCK_RESEARCH_SERVICE_TOKEN_ID||undefined});
+   report=await verifyActivationReadiness({...options,expectedVersion:workspaceVersion,expectedBackendVersion:backendVersion,serviceTokenId:env.DOCK_RESEARCH_SERVICE_TOKEN_ID||undefined});
    await assertMain();
  }else{
    report=await provisionInertResources(options);
