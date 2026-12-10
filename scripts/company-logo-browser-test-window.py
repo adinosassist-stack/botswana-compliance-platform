@@ -114,7 +114,10 @@ def verify_private(name, baseline, token):
     require(status["enabled"] is False and status["previews_enabled"] is False, "Worker subdomain exposure differs")
     query = urllib.parse.urlencode({"service": name})
     require(cf(DOMAINS + "?" + query, token)["result"] == [], "Worker already has a domain")
-    bindings = {b["name"]: b for b in cf(WORKER + name + "/settings", token)["result"]["bindings"]}
+    # Script settings can describe the latest upload after rolling traffic back.
+    deployed = cf(WORKER + name + "/versions/" + baseline, token)["result"]
+    require(deployed.get("id") == baseline, "Private Worker version metadata differs")
+    bindings = {b["name"]: b for b in deployed["resources"]["bindings"]}
     require([(b["name"], b["id"]) for b in bindings.values() if b["type"] == "d1"] == [("DB", DB)],
             "Worker D1 binding differs")
     if name == BROWSER:
