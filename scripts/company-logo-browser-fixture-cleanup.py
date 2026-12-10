@@ -376,9 +376,12 @@ SELECT database_id FROM company_logo_browser_staging_identity;
     )
 
 
+def verify_authorization(value):
+    require(value == CLEANUP_AUTHORIZATION, "Explicit cleanup authorization missing")
+
+
 def run():
-    require(os.environ.get("LOGO_CLEANUP_AUTHORIZATION") == CLEANUP_AUTHORIZATION,
-            "Explicit cleanup authorization missing")
+    verify_authorization(os.environ.get("LOGO_CLEANUP_AUTHORIZATION"))
     source = os.environ["EXPECTED_MAIN_SHA"]
     require(re.fullmatch(r"[a-f0-9]{40}", source),
             "Invalid expected main SHA")
