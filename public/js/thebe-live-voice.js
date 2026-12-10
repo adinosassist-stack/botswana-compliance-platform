@@ -1735,7 +1735,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       field.rows=block?.type==="heading"?1:block?.type==="bullet"?2:4;
       field.setAttribute("aria-label",`Edit document ${block?.type||"paragraph"} ${index+1}`);
       field.addEventListener("input",()=>{
-        if(activeDocument!==documentModel||!Array.isArray(activeDocument.blocks[index]))return;
+        if(activeDocument!==documentModel||!activeDocument.blocks[index]||typeof activeDocument.blocks[index]!=="object")return;
         activeDocument.blocks[index].text=field.value.slice(0,12000);
       });
       host.append(field);
@@ -2194,7 +2194,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     return "ask";
   }
   function documentAuthoringAvailable(){
-    return automaticAiAvailable()&&document.querySelector('meta[name="thebe-general-ai-documents-enabled"]')?.content==="true";
+    return shellVisible()&&!!workspaceUser().id&&!!workspaceUser().tenantId&&document.querySelector('meta[name="thebe-general-ai-documents-enabled"]')?.content==="true";
   }
   function isDocumentRequest(question){
     return /\b(?:write|draft|create|prepare|compose|generate)\b.{0,80}\b(?:letter|proposal|report|business plan|research brief|memo|notice|document)\b/i.test(question)||
