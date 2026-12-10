@@ -61,6 +61,7 @@ jobs:
       - name: Remove only the two isolated synthetic Company Logo owners
         env:
           EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          LOGO_CLEANUP_AUTHORIZATION: ${{ inputs.authorization }}
           GITHUB_TOKEN: ${{ github.token }}
           COMPANY_LOGO_STAGING_READ_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_READ_TOKEN }}
           COMPANY_LOGO_STAGING_ACCESS_DNS_READ_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_ACCESS_DNS_READ_TOKEN }}
