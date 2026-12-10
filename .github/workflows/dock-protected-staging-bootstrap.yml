@@ -13,11 +13,11 @@ on:
         options: [preflight, bootstrap-inert, provision-inert-resources, bootstrap-private-backend, activation-preflight, rehearse-research, deploy-private-dock]
         default: preflight
       rollback_workspace_version:
-        description: Exact active workspace Worker version for a repeat deployment or research rehearsal
+        description: Exact active workspace Worker version for read-only activation preflight or rollback for a research rehearsal
         required: false
         type: string
       rollback_backend_version:
-        description: Exact active backend Worker version for a repeat deployment or research rehearsal
+        description: Exact active backend Worker version for read-only activation preflight or rollback for a research rehearsal
         required: false
         type: string
       enable_private_voice:
@@ -243,6 +243,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.DOCK_STAGING_PROVISION_CLOUDFLARE_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GENERAL_AI_STAGING_CLOUDFLARE_ACCOUNT_ID }}
           DOCK_STAGING_BOOTSTRAP_VERSION_ID: ${{ vars.DOCK_STAGING_BOOTSTRAP_VERSION_ID }}
+          DOCK_ROLLBACK_WORKSPACE_VERSION: ${{ inputs.rollback_workspace_version }}
+          DOCK_ROLLBACK_BACKEND_VERSION: ${{ inputs.rollback_backend_version }}
           DOCK_STAGING_TESTER_EMAILS: ${{ secrets.DOCK_STAGING_TESTER_EMAILS }}
           DOCK_RESEARCH_SERVICE_TOKEN_ID: ${{ vars.DOCK_STAGING_RESEARCH_SERVICE_TOKEN_ID }}
         run: node scripts/dock-provision-inert-resources.mjs
