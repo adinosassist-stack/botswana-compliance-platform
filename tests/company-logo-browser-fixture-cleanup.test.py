@@ -21,6 +21,9 @@ def valid_snapshot():
 
 
 class TestCleanupScope(unittest.TestCase):
+    def test_requires_the_explicit_cleanup_authorization(self):
+        self.assertEqual(cleanup.CLEANUP_AUTHORIZATION, "CLEANUP_SYNTHETIC_COMPANY_LOGO_OWNERS_ONLY")
+
     def test_accepts_only_the_two_exact_synthetic_owners(self):
         details = cleanup.validate_fixture_snapshot(valid_snapshot())
         self.assertEqual(details, {"sessions": 0, "assets": 0, "settings": 0, "asset_keys": []})
