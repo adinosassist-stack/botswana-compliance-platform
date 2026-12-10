@@ -183,7 +183,7 @@ test('new quotation explains when company banking defaults have not been saved',
   await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
   const expected='New quotation. No company banking defaults saved yet. Add them in Company Settings before issuing.';
   await page.getByRole('status').filter({hasText:expected}).waitFor();
-  assert.equal(await page.getByRole('status').innerText(),expected);
+  assert.equal(await page.getByRole('status').filter({hasText:expected}).innerText(),expected);
  }finally{await page.close()}
 });
 
