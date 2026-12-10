@@ -154,3 +154,26 @@ test("guard requires configured model before reserving budget",async()=>{
  assert.equal((await response.json()).error,"model_unavailable");
  assert.equal(writes,0);
 });
+
+test("structured document authoring is independently disabled by default",async()=>{
+ const request=new Request("https://thebedesk.com/api/ai/general",{
+  method:"POST",headers:{"origin":"https://thebedesk.com","x-csrf-token":"csrf","content-type":"application/json"},
+  body:JSON.stringify({question:"Draft a letter to a supplier",documentMode:true})
+ });
+ const response=await handleGeneralAiRoute({request,path:"/api/ai/general",env,auth});
+ assert.equal(response.status,404);
+ assert.equal((await response.json()).error,"documents_disabled");
+});
+
+test("document mode cannot bypass private finance or employee-data authorization",async()=>{
+ const request=new Request("https://thebedesk.com/api/ai/general",{
+  method:"POST",headers:{"origin":"https://thebedesk.com","x-csrf-token":"csrf","content-type":"application/json"},
+  body:JSON.stringify({question:"Draft a letter using my company invoices and employee salaries",documentMode:true})
+ });
+ const response=await handleGeneralAiRoute({
+  request,path:"/api/ai/general",
+  env:{...env,THEBE_GENERAL_AI_DOCUMENTS_ENABLED:"true"},auth
+ });
+ assert.equal(response.status,403);
+ assert.equal((await response.json()).error,"use_authorized_workspace_ai");
+});
