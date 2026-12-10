@@ -556,7 +556,7 @@ function addGeneralAiCapabilityMeta(html,name){
  * backend. Never expose them on public pages, unexpected origins, or when the
  * provider, rate limiter, or required production shared-budget profile is absent.
  */
-export function injectGeneralAiCapabilityMeta(html,env,workspaceSurface,requestUrl){
+function injectGeneralAiCapabilityMeta(html,env,workspaceSurface,requestUrl){
  if(typeof html!=="string")return html;
  let output=stripGeneralAiCapabilityMeta(html);
  let origin="",incomingOrigin="";
