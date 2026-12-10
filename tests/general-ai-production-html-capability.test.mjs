@@ -10,6 +10,7 @@ const stagingEnv=(overrides={})=>({
  THEBE_GENERAL_AI_UI_ENABLED:"true",
  THEBE_GENERAL_AI_ENABLED:"true",
  THEBE_GENERAL_AI_RESEARCH_ENABLED:"true",
+ THEBE_GENERAL_AI_DOCUMENTS_ENABLED:"true",
  THEBE_GENERAL_AI_MODEL:"gpt-4.1-mini",
  THEBE_GENERAL_AI_RESEARCH_PROVIDER:"openai",
  OPENAI_API_KEY:"synthetic-provider-key-never-render-this",
@@ -21,12 +22,13 @@ test("injects trusted chat and research capability markers only into the enabled
  const result=injectGeneralAiCapabilityMeta(html,stagingEnv(),true,"https://ai-staging.thebedesk.com/app");
  assert.match(result,/<meta name="thebe-general-ai-enabled" content="true">/);
  assert.match(result,/<meta name="thebe-general-ai-research-enabled" content="true">/);
+ assert.match(result,/<meta name="thebe-general-ai-documents-enabled" content="true">/);
  assert.ok(result.indexOf('name="thebe-general-ai-enabled"')<result.indexOf("</head>"));
  assert.doesNotMatch(result,/synthetic-provider-key-never-render-this/);
 });
 
 test("strips stale capability markers when the UI gate is disabled or the page is public",()=>{
- const tagged='<html><head><meta name="thebe-general-ai-enabled" content="true"><meta name="thebe-general-ai-research-enabled" content="true"></head><body></body></html>';
+ const tagged='<html><head><meta name="thebe-general-ai-enabled" content="true"><meta name="thebe-general-ai-research-enabled" content="true"><meta name="thebe-general-ai-documents-enabled" content="true"></head><body></body></html>';
  for(const [env,workspace,url] of [
   [stagingEnv({THEBE_GENERAL_AI_UI_ENABLED:"false"}),true,"https://ai-staging.thebedesk.com/app"],
   [stagingEnv(),false,"https://ai-staging.thebedesk.com/"],
@@ -34,7 +36,7 @@ test("strips stale capability markers when the UI gate is disabled or the page i
   [stagingEnv({THEBE_GENERAL_AI_ENABLED:"false"}),true,"https://ai-staging.thebedesk.com/app"]
  ]){
   const result=injectGeneralAiCapabilityMeta(tagged,env,workspace,url);
-  assert.doesNotMatch(result,/thebe-general-ai-(?:research-)?enabled/);
+  assert.doesNotMatch(result,/thebe-general-ai-(?:research-)?enabled|thebe-general-ai-documents-enabled/);
  }
 });
 
@@ -76,4 +78,5 @@ test("does not add markers when the HTML has no head closing tag",()=>{
 test("production Wrangler profile keeps the user-facing General AI gate disabled",async()=>{
  const config=await readFile(new URL("../cloudflare/wrangler.toml",import.meta.url),"utf8");
  assert.match(config,/^THEBE_GENERAL_AI_UI_ENABLED = "false"$/m);
+ assert.match(config,/^THEBE_GENERAL_AI_DOCUMENTS_ENABLED = "false"$/m);
 });
