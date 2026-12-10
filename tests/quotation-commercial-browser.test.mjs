@@ -109,7 +109,7 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  for(const [title,value] of Object.entries({'Bank name':'FNB','Account holder':'Synthetic Company','Account number':'00123456789','Branch':'Riverwalk','Branch code (optional)':'123','Payment reference (optional)':'Quote number'}))await field(page,title).fill(value);
  await page.getByRole('button',{name:'Save company banking details',exact:true}).click();await page.getByRole('status').filter({hasText:'Company banking details saved'}).waitFor();
  await page.getByRole('button',{name:'New quotation',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();assert.equal(await page.getByRole('dialog').count(),0);
- await page.getByRole('button',{name:'New quotation',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await page.getByRole('status').filter({hasText:'New quotation.'}).waitFor();
+ await page.getByRole('button',{name:'New quotation',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await page.getByRole('status').filter({hasText:'Saved company banking defaults have been applied'}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Export draft JSON',exact:true}).count(),0);
  assert.equal(await page.getByRole('button',{name:'Choose saved PDF to share',exact:true}).count(),0);
  assert.equal(await page.getByText('Invoice drafting and issuance are not available from this editor.',{exact:false}).count(),0);
@@ -169,6 +169,22 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  assert.equal((await db.prepare('SELECT count(*) n FROM finance_invoices').first()).n,1);
  assert.ok(await other.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await second.close();await context.close();
+});
+
+test('new quotation explains when company banking defaults have not been saved',async()=>{
+ const page=await browser.newPage({viewport:{width:375,height:812}});
+ try{
+  await page.route('**/api/quotation/banking',async route=>{
+   if(route.request().method()==='GET')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({banking:null,revision:0})});
+   return route.continue();
+  });
+  await ready(page);
+  await page.getByRole('button',{name:'New quotation',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  const expected='New quotation. No company banking defaults saved yet. Add them in Company Settings before issuing.';
+  await page.getByRole('status').filter({hasText:expected}).waitFor();
+  assert.equal(await page.getByRole('status').innerText(),expected);
+ }finally{await page.close()}
 });
 
 test('commercial controls reflow at mobile/tablet widths, landscape and 200-percent-equivalent widths',async()=>{
