@@ -1,9 +1,11 @@
+import { createEmployeeBrowserStaging } from "./employee-browser-staging.js";
 import app, {
   authenticateWorkspaceSession,
   __v782179Test,
   __v782178Test,
   __v782195Test,
 } from "./worker.js";
+import {handleOwnerProactiveAttention} from "./owner-proactive-attention.js";
 import { handleStaffManager, handleStaffPublic } from "./employee-self-service.js";
 
 const { edgeScopedRateLimit } = __v782178Test;
@@ -33,6 +35,14 @@ const allowed = new Set([
 ]);
 const review = /^\/api\/employee-self-service\/cash\/(entries|counts)\/[a-f0-9-]{36}\/review$/i;
 
+export function ownerDailyStagingRoute(method,path){
+  if(path==="/public/employee/cash/daily")return ["GET","POST"].includes(method);
+  if(method==="GET"&&/^\/api\/employee-self-service\/cash\/daily(?:\/(?:export|[a-f0-9-]{36}))?$/.test(path))return true;
+  if(method==="POST"&&/^\/api\/employee-self-service\/cash\/daily\/[a-f0-9-]{36}\/(?:review|reimbursements)$/.test(path))return true;
+  return (method==="GET"&&path==="/api/ai/operator/attention")||(method==="POST"&&/^\/api\/ai\/operator\/attention\/(?:settings|refresh|[a-f0-9-]{36}\/(?:snooze|dismiss|resolve))$/.test(path));
+}
+const ownerDailyEnabled=env=>env.STAFF_STAGING_OWNER_DAILY_ENABLED==="true"&&env.THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED==="true"&&env.THEBE_PROACTIVE_ALERTS_ENABLED==="true";
+
 const error = (code, status) => Response.json({ error: code }, {
   status,
   headers: { "cache-control": "no-store" },
@@ -49,17 +59,18 @@ function csrfMatches(request, session) {
   return difference === 0;
 }
 
-async function handleSyntheticManager(request, url, env) {
+async function handleSyntheticWorkspace(request, url, env) {
   try {
     const auth = await authenticateWorkspaceSession(request, env);
     if (!auth) return error("unauthenticated", 401);
-    if (auth.role !== "manager" || !auth.email?.endsWith("@example.test")) {
+    if (auth.role !== (ownerDailyEnabled(env)?"owner":"manager") || !auth.email?.endsWith("@example.test")) {
       return error("forbidden", 403);
     }
     if (!requestOriginAllowed(request, env)) return error("origin_failed", 403);
     if (request.method !== "GET" && !csrfMatches(request, auth)) {
       return error("csrf_failed", 403);
     }
+    if(url.pathname.startsWith("/api/ai/operator/attention"))return await handleOwnerProactiveAttention(request,{env,auth});
     return await handleStaffManager({
       request, url, env, auth, readJson,
       id: () => crypto.randomUUID(),
@@ -68,7 +79,7 @@ async function handleSyntheticManager(request, url, env) {
       }),
     }) ?? error("not_found", 404);
   } catch {
-    return error("employee_cash_staging_manager_unavailable", 503);
+    return error(ownerDailyEnabled(env)?"employee_owner_staging_unavailable":"employee_cash_staging_manager_unavailable", 503);
   }
 }
 
@@ -90,12 +101,13 @@ async function handleSyntheticStaffAuth(request, url, env) {
 }
 
 export function createEmployeeCashStagingEntry(application = app) {
-  return {
+  const internal = {
     async fetch(request, env, ctx) {
       const url = new URL(request.url);
       if (url.origin !== origin ||
           !(allowed.has(`${request.method} ${url.pathname}`) ||
-            (request.method === "POST" && review.test(url.pathname)))) {
+            (request.method === "POST" && review.test(url.pathname)) ||
+            (ownerDailyEnabled(env)&&ownerDailyStagingRoute(request.method,url.pathname)))) {
         return error("not_found", 404);
       }
       if (env.APP_ENV !== "staging" ||
@@ -124,13 +136,19 @@ export function createEmployeeCashStagingEntry(application = app) {
       if (url.pathname === "/public/employee/reports" && env.STAFF_STAGING_REPORTS_ENABLED !== "true") {
         return error("not_found", 404);
       }
-      if (url.pathname.startsWith("/api/employee-self-service/")) {
-        return handleSyntheticManager(request, url, env);
+      if (url.pathname.startsWith("/api/employee-self-service/") || url.pathname.startsWith("/api/ai/operator/attention")) {
+        return handleSyntheticWorkspace(request, url, env);
       }
       if (url.pathname === "/public/employee/accept" || url.pathname === "/public/employee/login") {
         return handleSyntheticStaffAuth(request, url, env);
       }
       return application.fetch(request, env, ctx);
+    },
+  };
+  return {
+    fetch(request, env, ctx) {
+      if (new URL(request.url).origin === origin) return internal.fetch(request, env, ctx);
+      return createEmployeeBrowserStaging(request, env, forwarded => internal.fetch(forwarded, env, ctx));
     },
   };
 }

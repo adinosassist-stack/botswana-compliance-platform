@@ -83,6 +83,12 @@ function compactBusinessMemory(memory,nested){
   };
 }
 
+function compactAttention(attention,limit=4){
+  if(!attention)return null;
+  const items=(attention.items||[]).slice(0,limit).map(item=>({ref:item.ref,kind:clean(item.kind,40),title:clean(item.title,100),detail:clean(item.detail,240),facts:bounded(item.facts,{depth:2,arrayLimit:3,keyLimit:12,stringLimit:100}),evidence:bounded(item.evidence,{depth:2,arrayLimit:2,keyLimit:8,stringLimit:100}),executionAllowed:false}));
+  return {available:attention.available===true,reason:attention.reason||null,observedAt:attention.observedAt||null,businessDate:attention.businessDate||null,sourceAvailability:bounded(attention.sourceAvailability,{depth:2,keyLimit:6,stringLimit:80}),totalSignals:attention.totalSignals??null,omittedSignals:(attention.omittedSignals||0)+(attention.items?.length||0)-items.length,executionAllowed:false,provenanceRule:clean(attention.provenanceRule,240),items};
+}
+
 function projected(context,spec){
   const nested={depth:spec.depth,arrayLimit:spec.nestedArrayLimit,keyLimit:spec.keyLimit,stringLimit:spec.stringLimit};
   const base={
@@ -98,6 +104,7 @@ function projected(context,spec){
     finance:compactFinance(context?.finance,{receivables:spec.receivables}),
     propertyContext:compactProperty(context?.propertyContext,{items:spec.propertyItems,nested}),
     businessMemory:compactBusinessMemory(context?.businessMemory,nested),
+    ownerAttention:compactAttention(context?.ownerAttention,spec.nestedArrayLimit),
     obligations:(context?.obligations||[]).slice(0,spec.obligations).map(row=>({...row,title:clean(row?.title,spec.stringLimit),ruleRef:clean(row?.ruleRef,100),sourceRefs:(row?.sourceRefs||[]).slice(0,8)})),
     risks:(context?.risks||[]).slice(0,spec.risks).map(row=>({...row,title:clean(row?.title,spec.stringLimit),recommendedAction:clean(row?.recommendedAction,Math.min(220,spec.stringLimit+60))})),
     controls:(context?.controls||[]).slice(0,spec.controls).map(row=>({...row,name:clean(row?.name,spec.stringLimit)})),
@@ -113,6 +120,7 @@ function essential(context){
   const nested={depth:2,arrayLimit:2,keyLimit:12,stringLimit:110};
   return {
     contextAvailability:{...(context?.contextAvailability||{}),contextCompaction:"compacted",contextComplete:false},
+    ownerAttention:compactAttention(context?.ownerAttention,2),
     profile:bounded(context?.profile,{...nested,depth:2}),workspaceVersion:Number(context?.workspaceVersion||0),
     market:bounded(context?.market,{...nested,depth:2}),language:bounded(context?.language,{...nested,depth:2}),
     protection:context?.protection?{ref:context.protection.ref,score:context.protection.score,grade:context.protection.grade,capturedAt:context.protection.capturedAt||null}:null,
@@ -148,6 +156,7 @@ function omittedCounts(original,final){
   const keys=["obligations","risks","controls","tenders","sources"];
   const out={};
   for(const key of keys)out[key]=Math.max(0,(original?.[key]?.length||0)-(final?.[key]?.length||0));
+  out.ownerAttention=Math.max(0,(original?.ownerAttention?.items?.length||0)-(final?.ownerAttention?.items?.length||0));
   out.receivables=Math.max(0,(original?.finance?.topReceivables?.length||0)-(final?.finance?.topReceivables?.length||0));
   out.properties=Math.max(0,(original?.propertyContext?.items?.length||0)-(final?.propertyContext?.items?.length||0));
   // Distinguish omitted business records from a genuine zero-record workspace.
@@ -187,6 +196,7 @@ export function compactAiAdvisorContext(context,{maxBytes=DEFAULT_MAX_BYTES}={})
     stage="refs_only";
     candidate={
       contextAvailability:{...(context?.contextAvailability||{}),contextCompaction:"compacted",contextComplete:false},
+      ownerAttention:compactAttention(context?.ownerAttention,0),
       profile:bounded(context?.profile,{depth:1,arrayLimit:1,keyLimit:8,stringLimit:80}),
       workspaceVersion:Number(context?.workspaceVersion||0),market:bounded(context?.market,{depth:1,arrayLimit:1,keyLimit:8,stringLimit:80}),
       language:bounded(context?.language,{depth:1,arrayLimit:1,keyLimit:8,stringLimit:80}),
@@ -210,6 +220,7 @@ export function compactAiAdvisorContext(context,{maxBytes=DEFAULT_MAX_BYTES}={})
   if(finalBytes>maxBytes){
     stage="unavailable";
     candidate={contextAvailability:{
+      ownerAttention:"unavailable",
       financeAndBusiness:"unavailable",
       financeAndBusinessComplete:false,
       financeAndBusinessReason:"ai_advisor_context_limit_exceeded",

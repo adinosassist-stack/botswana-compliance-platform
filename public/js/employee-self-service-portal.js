@@ -4,21 +4,23 @@ const byId=id=>document.getElementById(id);
 // All browser transport stays in the shared Thebe API client. The employee-only
 // page opts out of canonical production redirect for private staging acceptance;
 // the main workspace retains its normal production-canonical policy.
-const STAFF_PATH=/^\/public\/employee\/(?:accept|login|logout|me|reports|tasks(?:\/[a-f0-9-]{32,36}\/progress)?|cash(?:\/(?:expenses|counts))?)$/i;
+const STAFF_PATH=/^\/public\/employee\/(?:accept|login|logout|me|reports|tasks(?:\/[a-f0-9-]{32,36}\/progress)?|cash(?:\/(?:expenses|counts|daily))?)$/i;
 const client=globalThis.BW?.api?.createClient?.({timeoutMs:30000,retries:0});
+let dailyCashReporting=false;
 let staffCsrf="",sessionVersion=0,reportEdit=null,reportToday="",reportSubmission=null;
 const reportFields={workSummary:"staffReportWork",wins:"staffReportWins",blockers:"staffReportBlockers",incidents:"staffReportIncidents",nextPlan:"staffReportPlan"};
 const api=async(path,{method="GET",body=null,csrf=false}={})=>{
- if(!STAFF_PATH.test(String(path||"")))throw Error("Unsupported employee service route.");
  if(!client)throw Error("Unable to load the employee service.");
  const current=new URL(location.href),url=new URL(path,current.origin);
+ if(!STAFF_PATH.test(url.pathname))throw Error("Unsupported employee service route.");
+ if(url.search&&(url.pathname!=="/public/employee/cash/daily"||method!=="GET"||[...url.searchParams.keys()].some(key=>key!=="date")))throw Error("Unsupported employee service query.");
  if(url.origin!==current.origin)throw Error("Cross-origin employee access is blocked.");
  if(current.protocol!=="https:"&&!["localhost","127.0.0.1","::1"].includes(current.hostname.toLowerCase()))throw Error("Employee sign-in requires a secure connection.");
  const headers={"accept":"application/json"};
  if(body!==null)headers["content-type"]="application/json";
  if(csrf)headers["x-staff-csrf"]=staffCsrf;
  const version=sessionVersion;
- const response=await client.request(url.pathname,{method,headers,credentials:"same-origin",cache:"no-store",referrerPolicy:"no-referrer",...(body!==null?{body:JSON.stringify(body)}:{})});
+ const response=await client.request(url.pathname+url.search,{method,headers,credentials:"same-origin",cache:"no-store",referrerPolicy:"no-referrer",...(body!==null?{body:JSON.stringify(body)}:{})});
  if(version!==sessionVersion)throw Error("Your employee session changed. Please sign in again.");
  return response;
 };
@@ -88,6 +90,7 @@ function resetReportForm(){
 }
 function editStaffReport(item){
  const form=byId("staffReportForm"),location=byId("staffReportLocation");
+ if(dailyCashReporting&&item?.id)form.hidden=false;
  if(reportSubmission||form.hidden||![...location.options].some(x=>x.value===item.location_id))return;
  reportEdit={locationId:item.location_id,reportDate:item.report_date,revision:Number(item.revision_count||0)};
  location.value=item.location_id;byId("staffReportDate").value=item.report_date;
@@ -103,7 +106,7 @@ async function refreshReports(){
  try{
   const response=await api("/public/employee/reports");
   const location=byId("staffReportLocation"),previous=location.value;reportToday=response.reportDate||"";const dates=byId("staffReportDate");dates.max=reportToday;const oldest=new Date(reportToday+"T00:00:00Z");oldest.setUTCDate(oldest.getUTCDate()-3);dates.min=oldest.toISOString().slice(0,10);if(!dates.value)dates.value=reportToday;
-  location.replaceChildren();for(const branch of response.assignedLocations||[]){const option=element("option",null,branch.name);option.value=branch.id;location.append(option)}if([...location.options].some(x=>x.value===previous))location.value=previous;byId("staffReportForm").hidden=!location.options.length;
+  location.replaceChildren();for(const branch of response.assignedLocations||[]){const option=element("option",null,branch.name);option.value=branch.id;location.append(option)}if([...location.options].some(x=>x.value===previous))location.value=previous;byId("staffReportForm").hidden=dailyCashReporting||!location.options.length;
   const upcoming=response.deliveryReminders||[];
   for(const item of upcoming){
    const card=element("article","thebe-staff-task"),when=item.daysUntil<0?"Overdue":item.daysUntil===0?"Due today":item.daysUntil===1?"Tomorrow":"In "+item.daysUntil+" days";
@@ -123,7 +126,7 @@ async function refreshReports(){
    const decision=notices.find(n=>n.action==="approve"||n.action==="return")||notices.find(n=>n.action==="acknowledge");
    if(decision){card.append(element("strong",null,decision.action==="approve"?"Manager approved":decision.action==="return"?"Manager requested correction":"Manager acknowledged"));if(decision.note)card.append(element("p","thebe-staff-task__note",decision.note));}
 
-   if((response.assignedLocations||[]).some(x=>x.id===item.location_id)&&item.report_date>=dates.min&&item.report_date<=dates.max){const edit=element("button","thebe-staff-secondary","Correct report");edit.type="button";edit.addEventListener("click",()=>editStaffReport(item));card.append(edit)}
+   if((response.assignedLocations||[]).some(x=>x.id===item.location_id)&&item.report_date>=dates.min&&item.report_date<=dates.max){const edit=element("button","thebe-staff-secondary","Correct report");edit.type="button";if(dailyCashReporting)edit.textContent="Correct historical work report";edit.addEventListener("click",()=>editStaffReport(item));card.append(edit)}
    list.append(card);
   }
   status.textContent=list.children.length?"Latest 30 reports.":"No daily reports yet. If no branch is assigned, contact your manager.";
@@ -139,6 +142,15 @@ async function showDashboard(){
  await Promise.all([refreshTasks(),refreshReports()]);
  const cashAvailable=await globalThis.ThebeEmployeeCash?.mount?.({api});
  globalThis.ThebeStaffWorkflowNavigation?.setCashAvailable?.(cashAvailable===true);
+ dailyCashReporting=byId("staffCash").dataset.dailyReporting==="true";
+ if(dailyCashReporting)byId("staffReportForm").hidden=true;
+ const names={cash:dailyCashReporting?"Daily reporting":"Cash & expenses",reports:dailyCashReporting?"Work report history":"Daily reports"};
+ for(const name of ["cash","reports"]){
+  const nav=document.querySelector('[data-staff-section="'+name+'"]');if(nav)nav.textContent=names[name];
+  const quick=document.querySelector('[data-staff-quick="'+name+'"] strong');if(quick)quick.textContent=names[name];
+ }
+ const hint=document.querySelector('[data-staff-quick="cash"] small');if(hint)hint.textContent=dailyCashReporting?"Submit funds received, expenses and cash on hand for owner review.":"Report an expense or count cash held.";
+
 }
 async function bootstrap(){
  const url=new URL(location.href);
@@ -198,7 +210,7 @@ document.addEventListener("DOMContentLoaded",()=>{
   const button=byId("staffSignOut");button.disabled=true;message("");
   try{
    await api("/public/employee/logout",{method:"POST",csrf:true});
-   sessionVersion++;releaseReportSubmission();staffCsrf="";reportToday="";resetReportForm();byId("staffReportLocation").replaceChildren();byId("staffReportForm").hidden=true;byId("staffTasksList").replaceChildren();byId("staffReportsList").replaceChildren();byId("staffDeliveryReminders").replaceChildren();byId("staffCash").replaceChildren();byId("staffProfile").textContent="";panel("staffLogin");message("Signed out.");
+   sessionVersion++;dailyCashReporting=false;releaseReportSubmission();staffCsrf="";reportToday="";resetReportForm();byId("staffReportLocation").replaceChildren();byId("staffReportForm").hidden=true;byId("staffTasksList").replaceChildren();byId("staffReportsList").replaceChildren();byId("staffDeliveryReminders").replaceChildren();byId("staffCash").replaceChildren();byId("staffProfile").textContent="";panel("staffLogin");message("Signed out.");
   }catch(error){message("Sign-out could not be confirmed. Your session may still be active; please retry.")}
   finally{button.disabled=false}
  });

@@ -11,6 +11,13 @@ export async function mountEmployeeCashManager(host,{client,employees=[]}={}){
  if(!host||!client)return false;
  let data;
  try{data=await client.request("/api/employee-self-service/cash")}catch{return false}
+ if(data.dailyReportingEnabled){
+  const {mountEmployeeDailyReporting}=await import("./employee-daily-reporting.mjs");
+  const api=(path,options={})=>client.request(path,{...options,...(options.body?{body:JSON.stringify(options.body)}:{})});
+  const mounted=await mountEmployeeDailyReporting(host,{api,mode:"owner"});
+  if(!mounted){const p=host.ownerDocument.createElement("p");p.textContent="Owner reporting could not load. Reload to retry.";host.replaceChildren(p);}
+  return mounted;
+ }
  const doc=host.ownerDocument,section=node(doc,"section",null,"thebe-staff-manager");
  section.append(node(doc,"h3","Employee cash & expenses"),
   node(doc,"p","Review actual cash counted, cash issued and expenses reported. This register does not move money or post to the Money ledger."));
