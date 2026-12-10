@@ -25,7 +25,9 @@ class TestWindowReadiness(unittest.TestCase):
                 window.request("https://example.test", "redacted", "read")
 
     def test_waits_for_positive_public_dns_answer(self):
-        with patch.object(window.OPENER, "open", return_value=Response(b'{"Status":3}')):
+        with patch.object(window.OPENER, "open", side_effect=[
+            Response(b'{"Status":3}'), Response(b'{"Status":3}')
+        ]):
             self.assertFalse(window.public_dns_ready())
         with patch.object(window.OPENER, "open", return_value=Response(
             b'{"Status":0,"Answer":[{"type":1,"data":"192.0.2.1"}]}'
@@ -34,6 +36,23 @@ class TestWindowReadiness(unittest.TestCase):
             req = called.call_args.args[0]
             self.assertEqual(req.get_header("Accept"), "application/dns-json")
             self.assertIn("name=" + window.HOST, req.full_url)
+            self.assertIn("type=A", req.full_url)
+
+    def test_accepts_ipv6_only_dns(self):
+        with patch.object(window.OPENER, "open", side_effect=[
+            Response(b'{"Status":0,"Answer":[]}'),
+            Response(b'{"Status":0,"Answer":[{"type":28,"data":"2001:db8::1"}]}'),
+        ]) as called:
+            self.assertTrue(window.public_dns_ready())
+            self.assertEqual(called.call_count, 2)
+            self.assertIn("type=AAAA", called.call_args_list[1].args[0].full_url)
+
+    def test_dns_query_failure_for_one_family_does_not_hide_the_other(self):
+        with patch.object(window.OPENER, "open", side_effect=[
+            OSError("temporary DNS-over-HTTPS failure"),
+            Response(b'{"Status":0,"Answer":[{"type":28,"data":"2001:db8::1"}]}'),
+        ]):
+            self.assertTrue(window.public_dns_ready())
 
     def test_redirect_diagnostics_omit_location_and_query(self):
         route = "/app/settings/company-logo/sign-in"
