@@ -2,6 +2,7 @@ from importlib.util import module_from_spec, spec_from_file_location
 from io import BytesIO
 from pathlib import Path
 import unittest
+from urllib.error import HTTPError
 from unittest.mock import patch
 
 script = Path(__file__).resolve().parents[1] / "scripts" / "company-logo-browser-test-window.py"
@@ -34,6 +35,25 @@ class TestWindowReadiness(unittest.TestCase):
             req = called.call_args.args[0]
             self.assertEqual(req.get_header("Accept"), "application/dns-json")
             self.assertIn("name=" + window.HOST, req.full_url)
+
+    def test_redirect_diagnostics_omit_location_and_query(self):
+        route = "/app/settings/company-logo/sign-in"
+        location = f"https://{window.ACCESS_TEAM}/wrong-path?token=example-secret"
+        error = HTTPError(window.ORIGIN + route, 302, "redirect", {"Location": location}, None)
+        details = []
+        with patch.object(window.OPENER, "open", side_effect=error):
+            self.assertFalse(window.anonymous_denied(details))
+        self.assertEqual(details, [{"route": route, "status": 302,
+                                    "expectedAccessOrigin": True, "expectedAccessPath": False}])
+
+    def test_exact_access_redirect_is_still_required_on_all_routes(self):
+        location = f"https://{window.ACCESS_TEAM}/cdn-cgi/access/login/{window.HOST}?token=example-secret"
+        error = HTTPError(window.ORIGIN, 302, "redirect", {"Location": location}, None)
+        details = []
+        with patch.object(window.OPENER, "open", side_effect=[error, error, error]) as called:
+            self.assertTrue(window.anonymous_denied(details))
+            self.assertEqual(called.call_count, 3)
+        self.assertEqual(details, [])
 
 if __name__ == "__main__":
     unittest.main()
