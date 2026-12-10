@@ -163,7 +163,7 @@ def anonymous_denied():
                 return False
     return True
 
-def wait_until(check, seconds, interval=3):
+def wait_until(check, seconds, interval=3, failure="Expected staging state was not verified"):
     end = time.monotonic() + seconds
     last_error = None
     while time.monotonic() < end:
@@ -173,7 +173,7 @@ def wait_until(check, seconds, interval=3):
         except (RuntimeError, OSError) as error:
             last_error = error
         time.sleep(interval)
-    raise RuntimeError("Expected staging state was not verified") from last_error
+    raise RuntimeError(failure) from last_error
 
 def delete_fixture_objects(token):
     for tenant in TENANTS:
@@ -245,7 +245,11 @@ def run():
         require(result.get("hostname") == HOST and result.get("service") == BROWSER and result.get("id"),
                 "Worker domain attachment differs")
         print("Waiting for public staging DNS and anonymous Access redirects; logo access remains disabled.", flush=True)
-        wait_until(lambda: public_dns_ready() and anonymous_denied(), DNS_READY_SECONDS)
+        deadline = time.monotonic() + DNS_READY_SECONDS
+        wait_until(public_dns_ready, DNS_READY_SECONDS,
+                   failure="Company Logo staging public DNS did not resolve before activation")
+        wait_until(anonymous_denied, max(0, deadline - time.monotonic()),
+                   failure="Company Logo staging DNS resolved but anonymous Access redirects were not verified")
         print("Public staging DNS and anonymous Access redirects verified.", flush=True)
         exact_policy(policy)
         current_main(source, github)
