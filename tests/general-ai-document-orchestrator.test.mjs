@@ -45,3 +45,9 @@ test("document identity placeholders do not unlock private finance or employee d
  assert.equal(planGeneralAiRequest("Add my company details to this letter",{documentMode:true}).businessAuthorizationRequired,false);
  assert.equal(planGeneralAiRequest("Use my company invoices and employee salaries",{documentMode:true}).businessAuthorizationRequired,true);
 });
+
+test("simple price edits stay in document mode while explicit current research still requires research",async()=>{
+ const {planGeneralAiRequest}=await import("../cloudflare/src/general-ai-research-policy.js");
+ assert.equal(planGeneralAiRequest("Change the price to P500",{documentMode:true}).researchRequested,false);
+ assert.equal(planGeneralAiRequest("Research current market prices for this proposal",{documentMode:true}).researchRequested,true);
+});
