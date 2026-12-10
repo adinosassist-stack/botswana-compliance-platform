@@ -143,14 +143,24 @@ def fixture_baseline(token):
             "Synthetic fixture baseline differs")
 
 def public_dns_ready():
-    # Consult public DNS before the first HTTPS check to avoid caching NXDOMAIN
-    # in the runner resolver while the new Worker custom domain propagates.
-    query = urllib.parse.urlencode({"name": HOST, "type": "A"})
-    req = urllib.request.Request("https://cloudflare-dns.com/dns-query?" + query,
-                                 headers={"Accept": "application/dns-json"})
-    with OPENER.open(req, timeout=10) as response:
-        payload = json.load(response)
-    return payload.get("Status") == 0 and any(row.get("type") == 1 for row in payload.get("Answer", []))
+    # A Worker custom hostname may publish either address family. Check both
+    # independently so an empty A response does not hide a valid AAAA record.
+    for record, record_type in (("A", 1), ("AAAA", 28)):
+        query = urllib.parse.urlencode({"name": HOST, "type": record})
+        req = urllib.request.Request("https://cloudflare-dns.com/dns-query?" + query,
+                                     headers={"Accept": "application/dns-json"})
+        try:
+            with OPENER.open(req, timeout=10) as response:
+                payload = json.load(response)
+        except (OSError, ValueError):
+            # A transient failure for one query must not prevent checking the
+            # other address family. The caller continues polling if neither works.
+            continue
+        if payload.get("Status") == 0 and any(
+            row.get("type") == record_type for row in payload.get("Answer", [])
+        ):
+            return True
+    return False
 
 def chromium_access_response(path):
     probe = Path(__file__).with_name("manager_private_ingress_chromium.mjs")
