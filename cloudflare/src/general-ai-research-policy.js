@@ -14,7 +14,9 @@ export function planGeneralAiRequest(input,{researchEnabled=false,documentMode=f
     /\b(?:my|our)\s+(?:company|business)\s+(?:details|name|address|contact|branding)\b/i.test(question)&&
     !/\b(?:invoice|reconciliation|employee|payment|subscription|customer|sales|revenue|expense|profit|asset|property|inventory|stock|cash|budget|payroll|tax|paye|burs|financial)\b/i.test(question);
   const businessContext=(BUSINESS.test(question)&&!documentIdentityOnly)||/\b(?:my|our)\s+(?:sales|revenue|expenses|profit|assets|properties|property|inventory|stock|staff|team|projects|documents|reports|cashflow|cash flow|budget|payroll|branches|locations|financial data|business data)\b/i.test(question);
-  const asksForCurrentInfo=CURRENT.test(question);
+  const asksForCurrentInfo=documentMode===true
+    ?/\b(?:research|search(?: the web)?|latest|current|recent|today|this week|this month|right now|verify|look up)\b/i.test(question)
+    :CURRENT.test(question);
   const needsApproval=HIGH_RISK.test(question);
   return Object.freeze({
     ok:true,
