@@ -1,5 +1,5 @@
 /** Shared bounded document model used by AI authoring and private export rendering. */
-export const AI_DOCUMENT_TYPES=Object.freeze(["report","letter","research","proposal"]);
+export const AI_DOCUMENT_TYPES=Object.freeze(["report","letter","research","proposal","presentation"]);
 const BLOCK_TYPES=new Set(["heading","paragraph","bullet"]);
 const cleanText=(value,max)=>typeof value==="string"&&value.length>0&&value.length<=max&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value);
 const optionalText=(value,max)=>value==null?"":typeof value==="string"&&value.length<=max&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value)?value:"invalid";
