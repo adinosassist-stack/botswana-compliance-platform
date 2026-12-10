@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/company-logo-browser-test-window.yml'
       - 'scripts/company-logo-browser-test-window.py'
+      - 'scripts/manager_private_ingress_chromium.mjs'
       - 'tests/company-logo-browser-test-window.test.py'
       - 'cloudflare/src/company-logo-browser-staging-entry.js'
   workflow_dispatch:
@@ -71,8 +72,13 @@ jobs:
           node-version-file: '.nvmrc'
           package-manager-cache: false
       - run: npm ci --ignore-scripts
+      - name: Install pinned Chromium test engine
+        run: |
+          npm install --prefix "$RUNNER_TEMP/logo-browser-engine" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/logo-browser-engine/node_modules/.bin/playwright" install --with-deps chromium
       - name: Open and retire the synthetic browser test window
         env:
+          MANAGER_BROWSER_ENGINE_ROOT: ${{ runner.temp }}/logo-browser-engine
           EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
           GITHUB_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_WORKERS_DEPLOY_TOKEN }}
