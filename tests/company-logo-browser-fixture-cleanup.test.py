@@ -22,7 +22,9 @@ def valid_snapshot():
 
 class TestCleanupScope(unittest.TestCase):
     def test_requires_the_explicit_cleanup_authorization(self):
-        self.assertEqual(cleanup.CLEANUP_AUTHORIZATION, "CLEANUP_SYNTHETIC_COMPANY_LOGO_OWNERS_ONLY")
+        cleanup.verify_authorization("CLEANUP_SYNTHETIC_COMPANY_LOGO_OWNERS_ONLY")
+        with self.assertRaisesRegex(RuntimeError, "Explicit cleanup authorization missing"):
+            cleanup.verify_authorization("DO_NOT_RUN")
 
     def test_accepts_only_the_two_exact_synthetic_owners(self):
         details = cleanup.validate_fixture_snapshot(valid_snapshot())
