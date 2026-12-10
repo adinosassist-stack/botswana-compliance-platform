@@ -2201,7 +2201,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       /\b(?:letter|proposal|report|business plan|research brief|memo|notice|document)\b.{0,80}\b(?:write|draft|create|prepare|compose|generate)\b/i.test(question);
   }
   function isDocumentRevision(question){
-    return /\b(?:revise|rewrite|update|edit|change|add|remove|replace|correct|shorten|expand|reformat|include|insert)\b/i.test(question);
+    return /\b(?:revise|rewrite|update|edit|change|add|remove|replace|correct|shorten|expand|improve|polish|professionalise|professionalize|reformat|include|insert)\b/i.test(question);
   }
   function automaticAiAvailable(){
     return shellVisible()&&!!workspaceUser().id&&!!workspaceUser().tenantId
