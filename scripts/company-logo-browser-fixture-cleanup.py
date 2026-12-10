@@ -21,6 +21,7 @@ BROWSER_BASELINE = "7d5343c9-6eac-410c-bd7b-e73bc646af0b"
 AUTH_BASELINE = "c5fce1fc-8921-4cd5-9abb-9ed1963f7140"
 DB = "5373c42d-940f-4dcc-9f1e-32acebfd0f1b"
 BUCKET = "bw-company-logo-private-staging"
+CLEANUP_AUTHORIZATION = "CLEANUP_SYNTHETIC_COMPANY_LOGO_OWNERS_ONLY"
 FIXTURES = (
     {
         "tenant_id": "341982c4-88b9-4dbf-bd75-20497ff7310a",
@@ -376,6 +377,8 @@ SELECT database_id FROM company_logo_browser_staging_identity;
 
 
 def run():
+    require(os.environ.get("LOGO_CLEANUP_AUTHORIZATION") == CLEANUP_AUTHORIZATION,
+            "Explicit cleanup authorization missing")
     source = os.environ["EXPECTED_MAIN_SHA"]
     require(re.fullmatch(r"[a-f0-9]{40}", source),
             "Invalid expected main SHA")
