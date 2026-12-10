@@ -151,17 +151,39 @@ def public_dns_ready():
         payload = json.load(response)
     return payload.get("Status") == 0 and any(row.get("type") == 1 for row in payload.get("Answer", []))
 
-def anonymous_denied():
+def anonymous_denied(diagnostics=None):
     for path in ("/app/settings/company-logo/sign-in", "/app/settings/company-logo", "/api/quotation/logo"):
         try:
-            with OPENER.open(ORIGIN + path, timeout=10):
+            with OPENER.open(ORIGIN + path, timeout=10) as response:
+                if diagnostics is not None:
+                    diagnostics.append({"route": path, "status": response.status, "reason": "unexpected_success"})
                 return False
         except urllib.error.HTTPError as error:
             redirect = urllib.parse.urlsplit(error.headers.get("Location", ""))
-            if not (error.code in {302, 303, 307, 308} and redirect.scheme == "https" and
-                    redirect.netloc == ACCESS_TEAM and redirect.path == "/cdn-cgi/access/login/" + HOST):
+            valid_status = error.code in {302, 303, 307, 308}
+            valid_origin = redirect.scheme == "https" and redirect.netloc == ACCESS_TEAM
+            valid_path = redirect.path == "/cdn-cgi/access/login/" + HOST
+            if not (valid_status and valid_origin and valid_path):
+                if diagnostics is not None:
+                    diagnostics.append({"route": path, "status": error.code,
+                                        "expectedAccessOrigin": valid_origin, "expectedAccessPath": valid_path})
                 return False
+        except OSError as error:
+            if diagnostics is not None:
+                diagnostics.append({"route": path, "errorType": type(error).__name__})
+            raise
     return True
+
+def wait_for_anonymous_access(seconds, failure):
+    diagnostics = []
+    def check():
+        diagnostics.clear()
+        return anonymous_denied(diagnostics)
+    try:
+        wait_until(check, seconds, failure=failure)
+    except RuntimeError:
+        print(json.dumps({"phase": "anonymous_access_unverified", "lastProbe": diagnostics}), flush=True)
+        raise
 
 def wait_until(check, seconds, interval=3, failure="Expected staging state was not verified"):
     end = time.monotonic() + seconds
@@ -248,8 +270,8 @@ def run():
         deadline = time.monotonic() + DNS_READY_SECONDS
         wait_until(public_dns_ready, DNS_READY_SECONDS,
                    failure="Company Logo staging public DNS did not resolve before activation")
-        wait_until(anonymous_denied, max(0, deadline - time.monotonic()),
-                   failure="Company Logo staging DNS resolved but anonymous Access redirects were not verified")
+        wait_for_anonymous_access(max(0, deadline - time.monotonic()),
+                                  "Company Logo staging DNS resolved but anonymous Access redirects were not verified")
         print("Public staging DNS and anonymous Access redirects verified.", flush=True)
         exact_policy(policy)
         current_main(source, github)
@@ -277,7 +299,7 @@ def run():
             })["result"]
             require(reattached.get("hostname") == HOST and reattached.get("service") == BROWSER,
                     "Worker domain reattachment differs")
-        wait_until(anonymous_denied, 30)
+        wait_for_anonymous_access(30, "Company Logo staging anonymous Access failed after activation")
         print(json.dumps({"phase": "browser_window_ready", "signIn": ORIGIN + "/app/settings/company-logo/sign-in",
                           "expiresAt": expiry_text}), flush=True)
         while datetime.now(timezone.utc) < expiry:
