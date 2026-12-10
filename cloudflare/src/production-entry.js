@@ -536,7 +536,7 @@ function normalizedCompanyLogoRequest(request){
  return new Request(new URL(logical,request.url),request);
 }
 function stripGeneralAiCapabilityMeta(html){
- const names=["thebe-general-ai-enabled","thebe-general-ai-research-enabled"];
+ const names=["thebe-general-ai-enabled","thebe-general-ai-research-enabled","thebe-general-ai-documents-enabled"];
  let output=html;
  for(const name of names){
   const pattern=new RegExp(`<meta\\b(?=[^>]*\\sname\\s*=\\s*["']${name}["'])[^>]*>\\s*`,"gi");
@@ -578,6 +578,9 @@ function injectGeneralAiCapabilityMeta(html,env,workspaceSurface,requestUrl){
  if(env?.THEBE_GENERAL_AI_RESEARCH_ENABLED==="true"&&
     typeof researchCredential==="string"&&researchCredential.length>0){
   output=addGeneralAiCapabilityMeta(output,"thebe-general-ai-research-enabled");
+ }
+ if(env?.THEBE_GENERAL_AI_DOCUMENTS_ENABLED==="true"){
+  output=addGeneralAiCapabilityMeta(output,"thebe-general-ai-documents-enabled");
  }
  return output;
 }
