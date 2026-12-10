@@ -56,14 +56,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Remove only the two isolated synthetic Company Logo owners
         env:
-          EXPECTED_MAIN_SHA: \${{ inputs.expected_main_sha }}
-          GITHUB_TOKEN: \${{ github.token }}
-          COMPANY_LOGO_STAGING_READ_TOKEN: \${{ secrets.COMPANY_LOGO_STAGING_READ_TOKEN }}
-          COMPANY_LOGO_STAGING_ACCESS_DNS_READ_TOKEN: \${{ secrets.COMPANY_LOGO_STAGING_ACCESS_DNS_READ_TOKEN }}
-          COMPANY_LOGO_STAGING_D1_WRITE_TOKEN: \${{ secrets.COMPANY_LOGO_STAGING_D1_WRITE_TOKEN }}
-          COMPANY_LOGO_STAGING_R2_CLEANUP_TOKEN: \${{ secrets.COMPANY_LOGO_STAGING_R2_CLEANUP_TOKEN }}
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          GITHUB_TOKEN: ${{ github.token }}
+          COMPANY_LOGO_STAGING_READ_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_READ_TOKEN }}
+          COMPANY_LOGO_STAGING_ACCESS_DNS_READ_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_ACCESS_DNS_READ_TOKEN }}
+          COMPANY_LOGO_STAGING_D1_WRITE_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_D1_WRITE_TOKEN }}
+          COMPANY_LOGO_STAGING_R2_CLEANUP_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_R2_CLEANUP_TOKEN }}
         run: python3 -u scripts/company-logo-browser-fixture-cleanup.py
