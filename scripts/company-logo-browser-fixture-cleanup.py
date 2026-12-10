@@ -9,7 +9,6 @@ import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
 
 ACCOUNT = "ddd23cab31928a4bb3d4998df9b26d1d"
 ZONE = "33e363d52b69c4a64dbb8a0891dbb3a9"
@@ -378,7 +377,7 @@ SELECT database_id FROM company_logo_browser_staging_identity;
 
 def run():
     source = os.environ["EXPECTED_MAIN_SHA"]
-    require(UUID.fullmatch(source) is None and re.fullmatch(r"[a-f0-9]{40}", source),
+    require(re.fullmatch(r"[a-f0-9]{40}", source),
             "Invalid expected main SHA")
     require(
         subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() == source,
@@ -395,7 +394,7 @@ def run():
     require(cf(D1, read)["result"]["uuid"] == DB, "Isolated Company Logo D1 identity differs")
     snapshot = fixture_snapshot(read)
     details = validate_fixture_snapshot(snapshot)
-    keys = read_bucket_objects(read)
+    keys = read_bucket_objects(cleanup)
     recovery = cf(D1 + "/time_travel/bookmark", read)["result"]
     require(isinstance(recovery.get("bookmark"), str) and recovery["bookmark"],
             "Isolated D1 recovery bookmark unavailable")
@@ -416,14 +415,14 @@ def run():
     verify_closed_environment(read, policy)
     require(cf(D1, read)["result"]["uuid"] == DB, "Isolated Company Logo D1 identity changed")
     require(fixture_snapshot(read) == snapshot, "Synthetic fixture rows changed after preflight")
-    require(read_bucket_objects(read) == keys, "Synthetic R2 objects changed after preflight")
+    require(read_bucket_objects(cleanup) == keys, "Synthetic R2 objects changed after preflight")
     delete_objects(keys, cleanup)
     delete_fixture_rows(write, read)
 
     current_main(source, github)
     verify_closed_environment(read, policy)
     require(cf(D1, read)["result"]["uuid"] == DB, "Isolated Company Logo D1 identity changed after cleanup")
-    require(read_bucket_objects(read) == [], "Private logo bucket is not empty after cleanup")
+    require(read_bucket_objects(cleanup) == [], "Private logo bucket is not empty after cleanup")
     print(json.dumps({
         "phase": "cleanup_verified",
         "sourceSha": source,
