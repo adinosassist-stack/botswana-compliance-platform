@@ -9,6 +9,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 ACCOUNT = "ddd23cab31928a4bb3d4998df9b26d1d"
 ZONE = "33e363d52b69c4a64dbb8a0891dbb3a9"
@@ -151,27 +152,46 @@ def public_dns_ready():
         payload = json.load(response)
     return payload.get("Status") == 0 and any(row.get("type") == 1 for row in payload.get("Answer", []))
 
+def chromium_access_response(path):
+    probe = Path(__file__).with_name("manager_private_ingress_chromium.mjs")
+    browser_env = {key: os.environ[key] for key in (
+        "HOME", "PATH", "TMPDIR", "PLAYWRIGHT_BROWSERS_PATH", "MANAGER_BROWSER_ENGINE_ROOT"
+    ) if key in os.environ}
+    try:
+        result = subprocess.run(["node", str(probe), ORIGIN + path], capture_output=True,
+                                text=True, timeout=20, check=True, env=browser_env)
+        payload = json.loads(result.stdout)
+        status, headers = payload["status"], payload["headers"]
+        if type(status) is not int or not 100 <= status <= 599 or not isinstance(headers, dict):
+            raise ValueError("Invalid navigation response")
+        if not all(isinstance(value, str) for value in headers.values()):
+            raise ValueError("Invalid navigation headers")
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        raise RuntimeError("Anonymous Chromium navigation failed") from None
+    return status, headers
+
 def anonymous_denied(diagnostics=None):
     for path in ("/app/settings/company-logo/sign-in", "/app/settings/company-logo", "/api/quotation/logo"):
         try:
-            with OPENER.open(ORIGIN + path, timeout=10) as response:
-                if diagnostics is not None:
-                    diagnostics.append({"route": path, "status": response.status, "reason": "unexpected_success"})
-                return False
-        except urllib.error.HTTPError as error:
-            redirect = urllib.parse.urlsplit(error.headers.get("Location", ""))
-            valid_status = error.code in {302, 303, 307, 308}
-            valid_origin = redirect.scheme == "https" and redirect.netloc == ACCESS_TEAM
-            valid_path = redirect.path == "/cdn-cgi/access/login/" + HOST
-            if not (valid_status and valid_origin and valid_path):
-                if diagnostics is not None:
-                    diagnostics.append({"route": path, "status": error.code,
-                                        "expectedAccessOrigin": valid_origin, "expectedAccessPath": valid_path})
-                return False
-        except OSError as error:
+            status, headers = chromium_access_response(path)
+        except RuntimeError:
             if diagnostics is not None:
-                diagnostics.append({"route": path, "errorType": type(error).__name__})
+                diagnostics.append({"route": path, "reason": "chromium_navigation_failed"})
             raise
+        redirect = urllib.parse.urlsplit(headers.get("Location", ""))
+        valid_status = status in {302, 303, 307, 308}
+        valid_origin = redirect.scheme == "https" and redirect.netloc == ACCESS_TEAM
+        valid_path = redirect.path == "/cdn-cgi/access/login/" + HOST
+        if not (valid_status and valid_origin and valid_path):
+            if diagnostics is not None:
+                details = {"route": path, "status": status,
+                           "expectedAccessOrigin": valid_origin, "expectedAccessPath": valid_path,
+                           "cloudflareChallenge": headers.get("cf-mitigated", "").lower() == "challenge"}
+                ray = headers.get("CF-Ray", "")
+                if re.fullmatch(r"[a-fA-F0-9]{16,32}(?:-[A-Z]{3})?", ray):
+                    details["cloudflareRay"] = ray
+                diagnostics.append(details)
+            return False
     return True
 
 def wait_for_anonymous_access(seconds, failure):
