@@ -6,8 +6,9 @@ import {createGeneralAiSearchProvider} from "./general-ai-search-provider.js";
 import {reserveAiBudget} from "./ai-budget-reservation.js";
 import {requiresGeneralAiSharedBudget,generalAiBudgetProfileReady,reserveGeneralAiSharedBudget,settleGeneralAiSharedBudget} from "./general-ai-shared-budget.js";
 import {recordAiUsage} from "./ai-usage-journal.js";
+import {validateAiDocumentModel} from "../../shared/ai-document-model.js";
 
-export const generalAiResultStatus=result=>result?.ok?200:result?.error==="authorization_required"||result?.error==="action_request_not_supported"?403:result?.error==="research_sources_unavailable"||result?.error==="model_unavailable"?503:400;
+export const generalAiResultStatus=result=>result?.ok?200:result?.error==="authorization_required"||result?.error==="action_request_not_supported"?403:result?.error==="research_sources_unavailable"||result?.error==="model_unavailable"||result?.error==="document_generation_failed"?503:400;
 const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
 /**
  * Disabled by default. Authentication and CSRF validation are supplied by the
@@ -25,21 +26,42 @@ export async function handleGeneralAiRoute({request,path,env,auth}={}){
   try{allowedOrigin=new URL(expected).origin}catch{}
   if(!origin||!allowedOrigin||origin!==allowedOrigin)return reply({error:"origin_failed"},403);
   if(!auth.csrf_token||request.headers.get("x-csrf-token")!==auth.csrf_token)return reply({error:"csrf_failed"},403);
-  const parsed=await readGeneralAiJsonBody(request);
+  const parsed=await readGeneralAiJsonBody(request,16000);
   if(!parsed.ok)return reply({error:parsed.error},parsed.status);
   const body=parsed.value;
   if(typeof body?.question!=="string")return reply({error:"invalid_question"},400);
-  const planned=planGeneralAiRequest(body.question);
-  if(!planned.ok)return reply({error:planned.error},400);
-  // This endpoint is for general knowledge; private workspace requests stay on
-  // their separately authorized, tenant-scoped business endpoints.
-  if(planned.businessAuthorizationRequired)return reply({error:"use_authorized_workspace_ai"},403);
-  if(planned.approvalRequired)return reply({error:"action_request_not_supported"},403);
+  if(body.documentMode!==undefined&&typeof body.documentMode!=="boolean")return reply({error:"invalid_document_mode"},400);
+  const documentMode=body.documentMode===true;
+  if(documentMode&&env?.THEBE_GENERAL_AI_DOCUMENTS_ENABLED!=="true")return reply({error:"documents_disabled"},404);
+  let conversationHistory=[];
+  let previousDocument=null;
+  if(documentMode){
+    if(body.conversationHistory!==undefined){
+      if(!Array.isArray(body.conversationHistory)||body.conversationHistory.length>6)return reply({error:"invalid_conversation_history"},400);
+      for(const turn of body.conversationHistory){
+        if(!turn||typeof turn!=="object"||!["user","assistant"].includes(turn.role)||
+           typeof turn.content!=="string"||!turn.content.trim()||turn.content.length>500)
+          return reply({error:"invalid_conversation_history"},400);
+        conversationHistory.push({role:turn.role,content:turn.content});
+      }
+    }
+    if(body.previousDocument!==undefined&&body.previousDocument!==null){
+      const checked=validateAiDocumentModel(body.previousDocument);
+      if(!checked.ok)return reply({error:"invalid_previous_document"},400);
+      previousDocument=checked.value;
+    }
+  }
   // A current-information question must not spend provider quota when live search is unavailable.
   const researchProvider=env.THEBE_GENERAL_AI_RESEARCH_PROVIDER??"brave";
   const researchCredential=researchProvider==="openai"
     ?env.OPENAI_API_KEY:researchProvider==="brave"?env.BRAVE_SEARCH_API_KEY:null;
   const researchEnabled=env.THEBE_GENERAL_AI_RESEARCH_ENABLED==="true"&&!!researchCredential;
+  const planned=planGeneralAiRequest(body.question,{researchEnabled,documentMode});
+  if(!planned.ok)return reply({error:planned.error},400);
+  // Private financial, customer, employee and operational data stays on separately
+  // authorized workspace endpoints. Document mode only permits identity placeholders.
+  if(planned.businessAuthorizationRequired)return reply({error:"use_authorized_workspace_ai"},403);
+  if(planned.approvalRequired)return reply({error:"action_request_not_supported"},403);
   if(planned.researchRequested&&!researchEnabled)return reply({error:"research_sources_unavailable",notice:"Live research is not configured."},503);
   // An independently configured Cloudflare rate-limit binding is mandatory
   // before the feature can be enabled; absent binding fails closed.
@@ -92,7 +114,7 @@ export async function handleGeneralAiRoute({request,path,env,auth}={}){
   }
   const search=researchEnabled&&researchProvider==="brave"?createGeneralAiSearchProvider({apiKey:env.BRAVE_SEARCH_API_KEY}):undefined;
   try{
-    const result=await answerGeneralQuestion({question:body.question,model,search,nativeResearch,researchEnabled,authorized:false});
+    const result=await answerGeneralQuestion({question:body.question,model,search,nativeResearch,researchEnabled,authorized:false,documentMode,conversationHistory,previousDocument});
     if(guarded&&result.ok&&!usageRecorded)return reply({error:"ai_usage_unconfirmed"},503);
     if(sharedBudget&&result.ok&&sharedUsageEvents===1){
       // A settlement error never releases quota or retries a paid provider call.
