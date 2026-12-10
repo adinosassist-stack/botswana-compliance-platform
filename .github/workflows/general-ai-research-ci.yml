@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'cloudflare/src/general-ai-*.js'
+      - 'cloudflare/src/production-entry.js'
+      - 'tests/general-ai-production-html-capability.test.mjs'
       - 'tests/general-ai-*.test.mjs'
       - 'tests/ai-budget*.test.mjs'
       - 'tests/ai-usage-journal.test.mjs'
@@ -39,7 +41,7 @@ jobs:
       - name: General AI security and behavior tests
         run: node --test tests/general-ai-*.test.mjs tests/ai-budget*.test.mjs tests/ai-usage-journal.test.mjs
 
-      - name: Bundle production with General AI switches still off
+      - name: Bundle production with the user-facing General AI UI gate off
         run: npx --no-install wrangler deploy --dry-run --config cloudflare/wrangler.toml --outdir /tmp/thebe-general-ai-budget-production-build
 
       - name: Bundle private staging entrypoint without deploying

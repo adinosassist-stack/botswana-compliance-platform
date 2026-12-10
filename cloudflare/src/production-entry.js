@@ -3,6 +3,7 @@ import {handleCompanyLogoRoute,companyLogoRoute} from "./company-logo-settings.j
 import {quotationBrowserPreview} from "./quotation-browser-preview.js";
 import worker from "./worker.js";
 import {handleAgenticRequest} from "./agentic-core.js";
+import {generalAiBudgetProfileReady,requiresGeneralAiSharedBudget} from "./general-ai-shared-budget.js";
 import {durableRegistrationChallengeGate,registrationClientIp,registrationProofSecret,validateAndClaimRegistrationProof} from "./registration-boundary.js";
 
 /**
@@ -534,6 +535,52 @@ function normalizedCompanyLogoRequest(request){
  if(!companyLogoRoute(logical)||logical===new URL(request.url).pathname)return request;
  return new Request(new URL(logical,request.url),request);
 }
+function stripGeneralAiCapabilityMeta(html){
+ const names=["thebe-general-ai-enabled","thebe-general-ai-research-enabled"];
+ let output=html;
+ for(const name of names){
+  const pattern=new RegExp(`<meta\\b(?=[^>]*\\sname\\s*=\\s*["']${name}["'])[^>]*>\\s*`,"gi");
+  output=output.replace(pattern,"");
+ }
+ return output;
+}
+function addGeneralAiCapabilityMeta(html,name){
+ const pattern=new RegExp(`<meta\\b(?=[^>]*\\sname\\s*=\\s*["']${name}["'])[^>]*>`,"i");
+ if(pattern.test(html))return html;
+ const closing=/<\/head\s*>/i.exec(html);
+ if(!closing)return html;
+ return html.slice(0,closing.index)+`<meta name="${name}" content="true">`+html.slice(closing.index);
+}
+/**
+ * Server-rendered UI capabilities are a separate gate from the authenticated
+ * backend. Never expose them on public pages, unexpected origins, or when the
+ * provider, rate limiter, or required production shared-budget profile is absent.
+ */
+function injectGeneralAiCapabilityMeta(html,env,workspaceSurface,requestUrl){
+ if(typeof html!=="string")return html;
+ let output=stripGeneralAiCapabilityMeta(html);
+ let origin="",incomingOrigin="";
+ try{
+  origin=new URL(String(env?.PUBLIC_ORIGIN||env?.PUBLIC_APP_URL||"")).origin;
+  incomingOrigin=new URL(String(requestUrl||"")).origin;
+ }catch{}
+ const enabled=workspaceSurface===true&&origin&&incomingOrigin===origin&&
+  env?.THEBE_GENERAL_AI_UI_ENABLED==="true"&&env?.THEBE_GENERAL_AI_ENABLED==="true"&&
+  typeof env?.OPENAI_API_KEY==="string"&&env.OPENAI_API_KEY.length>0&&
+  typeof env?.THEBE_GENERAL_AI_MODEL==="string"&&env.THEBE_GENERAL_AI_MODEL.length>0&&
+  typeof env?.GENERAL_AI_RATE_LIMITER?.limit==="function"&&
+  (!requiresGeneralAiSharedBudget(env,origin)||generalAiBudgetProfileReady(env));
+ if(!enabled)return output;
+ output=addGeneralAiCapabilityMeta(output,"thebe-general-ai-enabled");
+ const provider=env?.THEBE_GENERAL_AI_RESEARCH_PROVIDER??"brave";
+ const researchCredential=provider==="openai"?env?.OPENAI_API_KEY:
+  provider==="brave"?env?.BRAVE_SEARCH_API_KEY:null;
+ if(env?.THEBE_GENERAL_AI_RESEARCH_ENABLED==="true"&&
+    typeof researchCredential==="string"&&researchCredential.length>0){
+  output=addGeneralAiCapabilityMeta(output,"thebe-general-ai-research-enabled");
+ }
+ return output;
+}
 async function fetchWithTurnstileCspRepair(request,env,ctx){
    const companyLogo=await handleCompanyLogoRoute({request:normalizedCompanyLogoRequest(request),
     env,fetchSession:inner=>worker.fetch(inner,env,ctx)});
@@ -591,10 +638,11 @@ async function fetchWithTurnstileCspRepair(request,env,ctx){
   const workspaceSurface=path==="/"||path==="/app"||path==="/app/";
   const surfaceHtml=workspaceSurface?externalizeWorkspaceViews(externalizeWorkspaceHeadStyles(externalizeWorkspaceRuntime(baseHtml))):baseHtml;
   const repaired=workspaceSurface?injectOwnerCommandCentreAssets(surfaceHtml):publicSurface?injectPublicThebeAssets(surfaceHtml):surfaceHtml;
+  const withGeneralAi=injectGeneralAiCapabilityMeta(repaired,env,workspaceSurface,request.url);
   const canShowCompanyLogo=workspaceSurface&&env?.THEBE_COMPANY_LOGO_ENABLED==="true"&&
     typeof env?.COMPANY_LOGOS?.get==="function"&&
     await companyLogoWorkspaceMemberAllowed(request,env,ctx);
-  const withCompanyLogo=canShowCompanyLogo?injectCompanyLogoBusinessLink(repaired):repaired;
+  const withCompanyLogo=canShowCompanyLogo?injectCompanyLogoBusinessLink(withGeneralAi):withGeneralAi;
   if(withCompanyLogo===html)return response;
   const headers=new Headers(response.headers);
   headers.set("x-thebe-csp-meta","server-header-authoritative");
@@ -613,6 +661,7 @@ async function fetchWithTurnstileCspRepair(request,env,ctx){
 
 export {
   normalizedCompanyLogoRequest,
+  injectGeneralAiCapabilityMeta,
   injectCompanyLogoBusinessLink,
   createRegistrationProofChallenge,
   injectFirstPartyRegistrationClient,

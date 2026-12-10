@@ -177,7 +177,8 @@ test("business navigation is feature-and-bucket gated; static branding links do 
  const entry=readFileSync(new URL("../cloudflare/src/production-entry.js",import.meta.url),"utf8");
  const link=readFileSync(new URL("../public/js/company-logo-business-link.js",import.meta.url),"utf8");
  const html=readFileSync(new URL("../cloudflare/src/company-logo-settings.js",import.meta.url),"utf8");
- assert.match(entry,/injectCompanyLogoBusinessLink\(repaired\)/);
+ assert.match(entry,/injectGeneralAiCapabilityMeta\(repaired,env,workspaceSurface,request\.url\)/);
+ assert.match(entry,/injectCompanyLogoBusinessLink\(withGeneralAi\)/);
  assert.match(entry,/THEBE_COMPANY_LOGO_ENABLED==="true"/);
  assert.match(entry,/COMPANY_LOGOS\?\.get/);
  assert.match(link,/businesshub/);
