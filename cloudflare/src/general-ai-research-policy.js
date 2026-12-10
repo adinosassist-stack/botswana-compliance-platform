@@ -7,10 +7,13 @@ const CURRENT= /\b(today|latest|current|recent|this week|this month|right now|no
 const BUSINESS=/\b(my (?:company|business|invoices?|reconciliation|employees?|payments?|subscriptions?|workspace|customers?)|our (?:company|accounts?|payments?|clients?)|thebe (?:workspace|account|billing))\b/i;
 const HIGH_RISK=/\b(transfer money|send payment|approve payment|activate subscription|file tax|delete records|change payroll|sign contract)\b/i;
 const URL_LIMIT=8;
-export function planGeneralAiRequest(input,{researchEnabled=false}={}){
+export function planGeneralAiRequest(input,{researchEnabled=false,documentMode=false}={}){
   if(typeof input!=="string"||!input.trim()||input.length>8000)return {ok:false,error:"invalid_question"};
   const question=input.trim();
-  const businessContext=BUSINESS.test(question)||/\b(?:my|our)\s+(?:sales|revenue|expenses|profit|assets|properties|property|inventory|stock|staff|team|projects|documents|reports|cashflow|cash flow|budget|payroll|branches|locations|financial data|business data)\b/i.test(question);
+  const documentIdentityOnly=documentMode===true&&
+    /\b(?:my|our)\s+(?:company|business)\s+(?:details|name|address|contact|branding)\b/i.test(question)&&
+    !/\b(?:invoice|reconciliation|employee|payment|subscription|customer|sales|revenue|expense|profit|asset|property|inventory|stock|cash|budget|payroll|tax|paye|burs|financial)\b/i.test(question);
+  const businessContext=(BUSINESS.test(question)&&!documentIdentityOnly)||/\b(?:my|our)\s+(?:sales|revenue|expenses|profit|assets|properties|property|inventory|stock|staff|team|projects|documents|reports|cashflow|cash flow|budget|payroll|branches|locations|financial data|business data)\b/i.test(question);
   const asksForCurrentInfo=CURRENT.test(question);
   const needsApproval=HIGH_RISK.test(question);
   return Object.freeze({
