@@ -8,6 +8,9 @@ on:
       - 'scripts/manager_private_ingress_chromium.mjs'
       - 'tests/company-logo-browser-test-window.test.py'
       - 'cloudflare/src/company-logo-browser-staging-entry.js'
+      - '.github/workflows/company-logo-browser-fixture-cleanup.yml'
+      - 'scripts/company-logo-browser-fixture-cleanup.py'
+      - 'tests/company-logo-browser-fixture-cleanup.test.py'
   workflow_dispatch:
     inputs:
       expected_main_sha:
@@ -46,6 +49,8 @@ jobs:
       - run: |
           python3 -m py_compile scripts/company-logo-browser-test-window.py
           python3 tests/company-logo-browser-test-window.test.py
+          python3 -m py_compile scripts/company-logo-browser-fixture-cleanup.py
+          python3 tests/company-logo-browser-fixture-cleanup.test.py
           node --test tests/company-logo-browser-staging-entry.test.mjs
           npx --no-install wrangler deploy --dry-run --config cloudflare/wrangler.company-logo-browser-staging.toml
 
