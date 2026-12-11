@@ -170,7 +170,9 @@ jobs:
           const application = "bw-employee-self-service-staging";
           const runnerOnly = process.env.RELEASE_MODE === "DEPLOY_PRIVATE_EMPLOYEE_BROWSER_FIXTURE_RUNNER";
           const testExisting = process.env.RELEASE_MODE === "TEST_EXISTING_PRIVATE_EMPLOYEE_OWNER_DAILY";
-          const browserApplication = runnerOnly || testExisting;
+          const browserRefresh = process.env.RELEASE_MODE === "DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING";
+          const browserApplication = runnerOnly || testExisting || browserRefresh;
+          const fixtureRunner = testExisting || browserRefresh;
           const recovery = browserApplication || ["REDEPLOY_PRIVATE_EMPLOYEE_CASH_AND_TEST", "DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING"].includes(process.env.RELEASE_MODE);
           const workerPath = name => "/workers/scripts/" + name;
           async function read(path) {
@@ -214,10 +216,10 @@ jobs:
               assert.equal(bindings.DEPLOYMENT_PROFILE?.text, "employee-cash-authenticated-staging");
             } });
             const settings = await read(workerPath(runner) + "/settings");
-            const bindings = await verifyPrivate(runner, testExisting
+            const bindings = await verifyPrivate(runner, fixtureRunner
               ? "b3b189f6-dfdc-45b7-9ac4-aa971420b568" : "bb62c0b7-e3ea-4331-964e-9656ff370fa3", settings);
             const expectedBindings = ["ACCEPTANCE", "APP_ENV", "DB", "EMPLOYEE_CASH_STAGING", "STAFF_STAGING_D1_ID"];
-            if (testExisting) {
+            if (fixtureRunner) {
               expectedBindings.push("STAFF_BROWSER_QA_EMPLOYEE_PASSWORD", "STAFF_BROWSER_QA_FIXTURE_ENABLED", "STAFF_BROWSER_QA_OWNER_PASSWORD");
               assert.equal(bindings.STAFF_BROWSER_QA_FIXTURE_ENABLED?.text, "true");
               assert.equal(bindings.STAFF_BROWSER_QA_OWNER_PASSWORD?.type, "secret_text");
@@ -226,6 +228,13 @@ jobs:
             assert.deepEqual(Object.keys(bindings).sort(), expectedBindings.sort());
             assert.equal(bindings.EMPLOYEE_CASH_STAGING?.service, application);
             assert.equal(bindings.ACCEPTANCE?.workflow_name, runner);
+            if (browserRefresh) {
+              for (const path of ["/", "/js/owner-proactive-attention.mjs", "/api/ai/operator/attention"]) {
+                const r = await fetch("https://employee-staging.thebedesk.com" + path, {redirect:"manual",signal:AbortSignal.timeout(15000)});
+                assert.ok([302,303,307,308].includes(r.status), "Anonymous staging access must redirect");
+                assert.equal(new URL(r.headers.get("location")).origin, "https://patient-night-bd34.cloudflareaccess.com");
+              }
+            }
           } else {
             await verifyRemote();
             const absent = await fetch(root + workerPath(runner) + "/settings", { headers, redirect: "error", signal: AbortSignal.timeout(15000) });
@@ -315,7 +324,8 @@ jobs:
           const bindings = { SESSION_SECRET: secret() };
           if (env.INCLUDE_REPORTING === "true") bindings.AUDIT_INTEGRITY_SECRET = secret();
           if (env.RELEASE_MODE === "DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING") {
-            if (env.THEBE_OPEN_METEO_API_KEY) bindings.THEBE_OPEN_METEO_API_KEY = env.THEBE_OPEN_METEO_API_KEY;
+            assert.ok(env.THEBE_OPEN_METEO_API_KEY, "Protected Open-Meteo credential required for live weather acceptance");
+            bindings.THEBE_OPEN_METEO_API_KEY = env.THEBE_OPEN_METEO_API_KEY;
             assert.match(env.STAFF_BROWSER_ACCESS_EMAIL_SHA256 ?? "", /^[a-f0-9]{64}$/);
             assert.match(env.STAFF_BROWSER_ACCESS_AUD ?? "", /^[a-f0-9]{64}$/);
             assert.equal(env.STAFF_BROWSER_ACCESS_TEAM_ORIGIN, "https://patient-night-bd34.cloudflareaccess.com");
@@ -336,6 +346,51 @@ jobs:
           if [[ "$RELEASE_MODE" != DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING ]]; then
             npx --no-install wrangler deploy --config cloudflare/wrangler.employee-cash-staging-acceptance.toml
           fi
+      - name: Verify refreshed browser staging boundaries
+        if: inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING'
+        env:
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          STAFF_STAGING_CLOUDFLARE_TOKEN: ${{ secrets.STAFF_STAGING_CLOUDFLARE_TOKEN }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          const root = "https://api.cloudflare.com/client/v4/accounts/ddd23cab31928a4bb3d4998df9b26d1d";
+          const application = "bw-employee-self-service-staging";
+          const runner = "bw-employee-cash-staging-acceptance";
+          const headers = {Authorization:"Bearer "+process.env.STAFF_STAGING_CLOUDFLARE_TOKEN};
+          async function read(path){
+            const r=await fetch(root+path,{headers,redirect:"error",signal:AbortSignal.timeout(15000)});
+            assert.ok(r.ok); const b=await r.json(); assert.equal(b.success,true); return b.result;
+          }
+          for(const name of [application,runner]){
+            const p="/workers/scripts/"+name;
+            const [settings,exposure,domains,deployments]=await Promise.all([read(p+"/settings"),read(p+"/subdomain"),read("/workers/domains?service="+name),read(p+"/deployments")]);
+            const bindings=Object.fromEntries(settings.bindings.map(x=>[x.name,x]));
+            assert.equal(bindings.DB?.id,"adfa3871-5ecf-4672-8d2f-be9b142d5fc1");
+            assert.equal(settings.bindings.filter(x=>x.type==="d1").length,1);
+            assert.equal(bindings.APP_ENV?.text,"staging");
+            assert.equal(exposure.enabled,false);assert.equal(exposure.previews_enabled,false);
+            const versions=deployments.deployments[0]?.versions;
+            assert.equal(versions?.length,1);assert.equal(versions[0].percentage,100);
+            assert.deepEqual(domains.map(d=>[d.id,d.hostname,d.service]),name===application?[["a73c6b1aa1cbf65a9c4f1642c10b1e068e8d027b","employee-staging.thebedesk.com",application]]:[]);
+            if(name===application){
+              assert.equal(bindings.STAFF_STAGING_SOURCE_SHA?.text,process.env.EXPECTED_MAIN_SHA);
+              assert.notEqual(versions[0].version_id,"53ef6b76-2511-49fd-8dd2-2bc0af1baa8c");
+              assert.equal(bindings.THEBE_OPEN_METEO_API_KEY?.type,"secret_text");
+              assert.equal(bindings.STAFF_BROWSER_QA_ENABLED?.text,"true");
+              assert.equal(bindings.THEBE_PROACTIVE_ALERTS_ENABLED?.text,"true");
+            }else{
+              assert.equal(versions[0].version_id,"b3b189f6-dfdc-45b7-9ac4-aa971420b568");
+              assert.equal(bindings.STAFF_BROWSER_QA_FIXTURE_ENABLED?.text,"true");
+            }
+            console.log(JSON.stringify({worker:name,version:versions[0].version_id,boundariesVerified:true}));
+          }
+          for(const path of ["/","/js/owner-proactive-attention.mjs","/api/ai/operator/attention"]){
+            const r=await fetch("https://employee-staging.thebedesk.com"+path,{redirect:"manual",signal:AbortSignal.timeout(15000)});
+            assert.ok([302,303,307,308].includes(r.status));
+            assert.equal(new URL(r.headers.get("location")).origin,"https://patient-night-bd34.cloudflareaccess.com");
+          }
+          JS
       - name: Run one private hosted acceptance instance
         if: inputs.authorization != 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' && inputs.authorization != 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_FIXTURE_RUNNER'
         env:
