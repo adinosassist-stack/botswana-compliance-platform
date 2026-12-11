@@ -95,8 +95,20 @@ async function main() {
     CLOUDFLARE_API_TOKEN: env.DOCK_WORKER_WRITE_TOKEN,
   };
 
-  function wrangler(...args) {
-    return execFileSync(process.execPath, [resolve('node_modules/wrangler/bin/wrangler.js'), ...args], {
+  function runCommand(stage, executable, args, options) {
+    try {
+      return execFileSync(executable, args, options);
+    } catch (error) {
+      // Subprocess output and arguments can contain sensitive configuration.
+      const reason = error.code === 'ETIMEDOUT'
+        ? 'timed out'
+        : Number.isInteger(error.status) ? 'exit status ' + error.status : 'execution error';
+      throw new Error('Dock ' + stage + ' failed (' + reason + ')');
+    }
+  }
+
+  function wrangler(stage, ...args) {
+    return runCommand(stage, process.execPath, [resolve('node_modules/wrangler/bin/wrangler.js'), ...args], {
       env: childEnv,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -142,8 +154,8 @@ async function main() {
         ? ['--access-team-origin', env.DOCK_ACCESS_TEAM_ORIGIN, '--access-audience', accessAudience]
         : [];
       if (nativeReuse && role === 'workspace') admissionArgs.push('--native-run-id',nativeReuse.runId,'--native-deadline',String(nativeReuse.deadline));
-      const profile = execFileSync('python3', ['scripts/build-dock-staging-research-config.py', role, suffix, ...(voice ? ['--voice'] : []), ...(workersAi ? ['--workers-ai'] : []), ...admissionArgs], {
-        env: {PATH: env.PATH}, encoding: 'utf8', timeout: 15000,
+      const profile = runCommand(role + ' profile build', 'python3', ['scripts/build-dock-staging-research-config.py', role, suffix, ...(voice ? ['--voice'] : []), ...(workersAi ? ['--workers-ai'] : []), ...admissionArgs], {
+        env: {PATH: env.PATH}, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15000,
       });
       const secrets = {SESSION_SECRET: sessionSecret};
       if (nativeReuse && role === 'workspace') Object.assign(secrets,{
@@ -157,7 +169,7 @@ async function main() {
       writeFileSync(secretsPath, JSON.stringify(secrets), {mode: 0o600});
       files[role] = config;
       await assertMain();
-      const output = wrangler('versions', 'upload', '--config', config, '--secrets-file', secretsPath);
+      const output = wrangler(role + ' Worker version upload', 'versions', 'upload', '--config', config, '--secrets-file', secretsPath);
       rmSync(secretsPath);
       const id = output.match(/Worker Version ID:\s*([a-f0-9-]+)/)?.[1];
       if (!versionPattern.test(id ?? '')) throw new Error('Dock Worker upload did not report a version');
@@ -166,7 +178,7 @@ async function main() {
     for (const role of ['backend', 'workspace']) {
       await assertMain();
       attempted.add(role);
-      wrangler('versions', 'deploy', versions[role] + '@100%', '--config', files[role], '--yes');
+      wrangler(role + ' Worker version deploy', 'versions', 'deploy', versions[role] + '@100%', '--config', files[role], '--yes');
     }
     return versions;
   }
@@ -176,7 +188,7 @@ async function main() {
     for (const role of roles) {
       if (!attempted.has(role)) continue;
       try {
-        wrangler('rollback', versions[role], '--config', files[role], '--yes');
+        wrangler(role + ' Worker rollback', 'rollback', versions[role], '--config', files[role], '--yes');
         attempted.delete(role);
       } catch {
         failed.push(role);
