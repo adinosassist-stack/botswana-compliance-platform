@@ -119,6 +119,16 @@ export async function mountEmployeeDailyReporting(host,{api,mode='employee'}={})
    try{const next=await api(base+'?date='+date.value+(append&&data.next?'&after='+data.next:''));if(!alive()||seq!==sequence)return;data=next;all=append?[...all,...next.items]:[...next.items];currentDate=next.date;render();message.textContent='Reports loaded.';}
    catch(e){if(alive())message.textContent=notice(e);}finally{if(alive()){loading=false;more.disabled=false;refresh.disabled=false;}}
   }
+  root.addEventListener('thebe:focus-owner-attention-record',async event=>{
+   const record=event.detail;
+   if(record?.source!=='employee_daily_cash_reports'||!record.id||!record.reportDate)return;
+   date.value=record.reportDate;query.value='';status.value='all';branch.value='';exceptions.checked=false;
+   await load(false);
+   if(!alive()||date.value!==record.reportDate)return;
+   const target=[...queue.querySelectorAll('details.edr-report')].find(row=>row.dataset.reportId===record.id);
+   if(target){target.open=true;target.querySelector('summary')?.focus();target.scrollIntoView({block:'nearest'});}
+   else{date.focus();message.textContent='The selected report is outside the records shown. Load more employees to review it.';}
+  });
   function render(){
    const names=[...new Set(all.flatMap(r=>r.location_name?[r.location_name]:(r.assignedBranches||[])).filter(Boolean))].sort(),selected=branch.value;branch.replaceChildren();for(const [value,label] of [['','All branches'],...names.map(n=>[n,n])]){const o=el('option',label);o.value=value;branch.append(o);}branch.value=names.includes(selected)?selected:'';
    const isException=r=>r.status==='missing'||r.status==='returned'||r.varianceMinor!==0||r.warnings?.length||r.opening_provisional;
@@ -127,7 +137,7 @@ export async function mountEmployeeDailyReporting(host,{api,mode='employee'}={})
    const sum=key=>visible.reduce((n,r)=>n+(r.totals?.[key]||0),0);summary(amounts,[['Employees shown',String(visible.length)],['Not submitted',String(visible.filter(r=>r.status==='missing').length)],['Funds received — shown reports',money(sum('fundsReceivedMinor'))],['Expenses — shown reports',money(sum('expensesMinor'))],['Cash on hand — shown reports',money(visible.reduce((n,r)=>n+(r.counted_minor||0),0))]]);
    const selectedEmployee=advanceEmployee.value;advanceEmployee.replaceChildren();for(const r of all){const o=el('option',r.employee_name);o.value=r.employee_id;advanceEmployee.append(o);}if(all.some(r=>r.employee_id===selectedEmployee))advanceEmployee.value=selectedEmployee;more.hidden=!data.next;queue.replaceChildren();if(!visible.length)queue.append(el('p','No reports match these filters.'));
    for(const r of visible){
-    const article=el('details',undefined,'edr-report');article.append(el('summary',r.employee_name+' · '+(r.location_name||r.assignedBranches?.join(', ')||'Branch not assigned')+' · '+reportStatusLabel(r.status)+(r.id?' · Cash on hand '+money(r.counted_minor):'')));const detail=el('div',undefined,'edr-detail');article.append(detail);queue.append(article);
+    const article=el('details',undefined,'edr-report');if(r.id)article.dataset.reportId=r.id;article.append(el('summary',r.employee_name+' · '+(r.location_name||r.assignedBranches?.join(', ')||'Branch not assigned')+' · '+reportStatusLabel(r.status)+(r.id?' · Cash on hand '+money(r.counted_minor):'')));const detail=el('div',undefined,'edr-detail');article.append(detail);queue.append(article);
     if(!r.id){detail.append(el('p','Daily report has not been submitted.'));continue;}
     let loaded=false;article.addEventListener('toggle',async()=>{if(!article.open||loaded)return;loaded=true;detail.textContent='Loading report…';
      try{const response=await api(base+'/'+r.id);if(!alive()||!article.isConnected)return;const current=response.report;reportDetail(detail,current,response);

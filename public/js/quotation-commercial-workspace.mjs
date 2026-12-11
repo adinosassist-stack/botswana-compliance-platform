@@ -184,9 +184,9 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
    :'New quotation. No company banking defaults saved yet. Add them in Company Settings before issuing.');
  }));
  function openSaved(id){return run(async()=>{
-  if(!id)return;
+  if(typeof id!=='string'||!id||id.length>100)return;
   if(hasUnsavedChanges()&&!await confirmAction('Replace current fields with this saved copy? Unsaved edits will be lost.'))return;
-  open(await request('documents/'+id));savedBrowser.open=false;
+  const saved=await request('documents/'+encodeURIComponent(id));if(disposed)return;open(saved);savedBrowser.open=false;
   notice('Saved '+current.kind+' opened.');
  })}
  const openSavedButton=button(documents,'Open saved',()=>openSaved(selected.value));
@@ -420,5 +420,5 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  await list();await loadCustomers();
  busy=false;openNew(bank.banking);notice('Ready. Enter customer details and amounts, then save your quotation.');
  }catch(e){notice(e.message);newButton.disabled=true;saveButton.disabled=true;issueButton.disabled=true;convertButton.disabled=true;prepare.disabled=true;download.disabled=true;share.disabled=true;}
- return {ready:!!editor,destroy(){disposed=true;clearTimeout(autosaveTimer);window.removeEventListener('beforeunload',beforeUnload);pendingConfirmation?.(false);sendDialog?.();editor?.destroy();clearPdf();root.replaceChildren();root.classList.remove('quotation-workspace')}};
+ return {ready:!!editor,openSaved,destroy(){disposed=true;clearTimeout(autosaveTimer);window.removeEventListener('beforeunload',beforeUnload);pendingConfirmation?.(false);sendDialog?.();editor?.destroy();clearPdf();root.replaceChildren();root.classList.remove('quotation-workspace')}};
 }

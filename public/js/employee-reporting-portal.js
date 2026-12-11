@@ -174,12 +174,18 @@ function createJobRow(){
     const input=document.createElement(kind==="select"?"select":"input");input.dataset.jobField=key;
     if(kind==="select"){for(const [value,text] of options){const option=document.createElement("option");option.value=value;option.textContent=text;input.append(option)}}
     else{input.type=kind; if(key==="jobReference"){input.maxLength=80;input.autocomplete="off";input.placeholder="e.g. LT-1025"}}
+    if(key==="siteLatitude"||key==="siteLongitude")input.inputMode="decimal";
     label.append(input);box.append(label);grid.append(box);
   }
   field("jobReference","Order / job reference","text");
   field("jobType","Work type","select",[["","Select type"],["delivery","Delivery"],["installation","Installation"]]);
   field("scheduledDate","Scheduled delivery / installation date","date");
   field("jobStatus","Job status","select",[["scheduled","Scheduled"],["completed","Completed"],["cancelled","Cancelled"]]);
+  field("siteLatitude","Installation site latitude (decimal degrees)","text");
+  field("siteLongitude","Installation site longitude (decimal degrees)","text");
+  field("startTime","Start time (Botswana)","time");
+  field("endTime","End time (Botswana)","time");
+  field("readiness","Job readiness","select",[["","Unconfirmed"],["ready","Ready"],["blocked","Blocked"]]);
   row.append(grid);return row;
 }
 function updateJobCount(){
@@ -193,18 +199,27 @@ function collectReportJobs(){
   for(const row of jobRows()){
     const val=key=>String(row.querySelector(`[data-job-field="${key}"]`)?.value||"").trim();
     const jobReference=val("jobReference"),jobType=val("jobType"),scheduledDate=val("scheduledDate"),jobStatus=val("jobStatus")||"scheduled";
-    if(!jobReference&&!jobType&&!scheduledDate&&jobStatus==="scheduled")continue;
+    const lat=val("siteLatitude"),lon=val("siteLongitude"),startTime=val("startTime"),endTime=val("endTime"),readiness=val("readiness");
+    if(!jobReference&&!jobType&&!scheduledDate&&jobStatus==="scheduled"&&!lat&&!lon&&!startTime&&!endTime&&!readiness)continue;
+    if((lat||lon)&&(!lat||!lon||jobType!=="installation"||!/^[-+]?\d+(?:\.\d+)?$/.test(lat)||!/^[-+]?\d+(?:\.\d+)?$/.test(lon)||Math.abs(Number(lat))>90||Math.abs(Number(lon))>180))
+      return {error:"Enter both decimal coordinates for the actual installation site."};
+    if((startTime||endTime)&&(!startTime||!endTime||startTime>=endTime))
+      return {error:"Enter a job start and end time. The end must be after the start."};
     if(!jobReference||!jobType||!scheduledDate)return {error:"For each delivery or installation, enter a job reference, work type and scheduled date."};
     const key=jobType+"|"+jobReference.toLocaleLowerCase("en");
     if(seen.has(key))return {error:"This job reference and work type is entered twice. Keep only one update per job."};
-    seen.add(key);jobs.push({jobReference,jobType,scheduledDate,jobStatus});
+    seen.add(key);
+    jobs.push({jobReference,jobType,scheduledDate,jobStatus,
+      ...(lat?{site:{latitude:Number(lat),longitude:Number(lon)}}:{}),
+      ...(startTime?{startTime,endTime}:{}),...(readiness?{readiness}:{})});
   }
   return {jobs};
 }
 function fillJobRow(row,job){
-  for(const field of ["jobReference","jobType","scheduledDate","jobStatus"]){
+  const values={...job,siteLatitude:job?.site?.latitude,siteLongitude:job?.site?.longitude};
+  for(const field of ["jobReference","jobType","scheduledDate","jobStatus","siteLatitude","siteLongitude","startTime","endTime","readiness"]){
     const node=row.querySelector(`[data-job-field="${field}"]`);
-    if(node)node.value=String(job?.[field]|| (field==="jobStatus"?"scheduled":""));
+    if(node)node.value=String(values[field]?? (field==="jobStatus"?"scheduled":""));
   }
 }
 function restoreTodayDraft(draft){

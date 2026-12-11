@@ -4,13 +4,29 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {join} from 'node:path';
+import {createHmac,randomUUID} from 'node:crypto';
+import {authenticateWorkspaceSession} from '../cloudflare/src/worker.js';
 import {proactiveFixture} from './helpers/owner-proactive-fixture.mjs';
 const {chromium}=createRequire(join(process.env.EMPLOYEE_BROWSER_ENGINE_ROOT||'/opt/codex/cua_node/lib','owner-proactive.cjs'))('playwright');
 let browser;
 test.before(async()=>{browser=await chromium.launch({headless:true,...(process.env.EMPLOYEE_CHROMIUM_EXECUTABLE?{executablePath:process.env.EMPLOYEE_CHROMIUM_EXECUTABLE}:{}),args:['--no-sandbox']});});
 test.after(async()=>browser?.close());
-async function site(t,{optIn=false}={}){
+async function site(t,{optIn=false,signedIn=false}={}){
  const f=proactiveFixture(t);f.invoice({allocated:25000});if(optIn)await f.optIn({topics:['overdue_invoice']});
+ const token=signedIn?randomUUID():null;
+ if(signedIn){
+  f.env.SESSION_SECRET=randomUUID();
+  f.sql.exec(`ALTER TABLE tenants ADD COLUMN name TEXT;
+   ALTER TABLE users ADD COLUMN email TEXT;
+   ALTER TABLE users ADD COLUMN display_name TEXT;
+   ALTER TABLE users ADD COLUMN onboarding_complete INTEGER DEFAULT 1;
+   ALTER TABLE users ADD COLUMN session_generation INTEGER DEFAULT 0;
+   CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,tenant_id TEXT,role TEXT,public_id TEXT,
+    csrf_token TEXT,created_at TEXT,last_seen_at TEXT,expires_at TEXT,session_generation INTEGER);`);
+  const hash=createHmac('sha256',f.env.SESSION_SECRET).update(token).digest('hex');
+  f.sql.prepare("INSERT INTO sessions VALUES(?,?,?,'owner','local-owner',?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,datetime('now','+1 day'),0)")
+   .run(hash,f.owner.user_id,f.owner.tenant_id,f.owner.csrf_token);
+ }
  const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://fixture').pathname;
   try{
@@ -18,7 +34,7 @@ async function site(t,{optIn=false}={}){
     res.setHeader('content-type','text/html');res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/owner-command-centre.css"><style>body{margin:0;padding:12px;font:14px system-ui}main{min-width:0;max-width:1200px;margin:auto}</style><main></main><script type="module">
 import {mountOwnerProactiveAttention} from '/js/owner-proactive-attention.mjs';
 window.scope='owner-tenant-A';window.discuss=[];window.routes=[];
-window.api=async(path,options={})=>{const r=await fetch(path,options),b=await r.json();if(!r.ok){const e=Error(b.error);e.code=b.error;e.status=r.status;throw e;}return b;};
+window.api=async(path,options={})=>{const r=await fetch(path,{...options,headers:{...options.headers,'x-csrf-token':'owner-csrf'}}),b=await r.json();if(!r.ok){const e=Error(b.error);e.code=b.error;e.status=r.status;throw e;}return b;};
 window.mount=()=>mountOwnerProactiveAttention(document.querySelector('main'),{request:window.api,getScope:()=>window.scope,askThebe:q=>window.discuss.push(q),navigate:r=>window.routes.push(r)});
 window.ready=await window.mount();
 </script>`);return;
@@ -26,11 +42,12 @@ window.ready=await window.mount();
    if(['/js/owner-proactive-attention.mjs','/assets/owner-command-centre.css'].includes(path)){res.setHeader('content-type',path.endsWith('css')?'text/css':'text/javascript');res.end(await readFile('public'+path));return;}
    if(path.startsWith('/api/ai/operator/attention')){
     const chunks=[];for await(const c of req)chunks.push(c);const text=Buffer.concat(chunks).toString();
-    const result=await f.attention(path.slice('/api/ai/operator/attention'.length),{method:req.method,...(text?{body:JSON.parse(text)}:{})});res.writeHead(result.status,{'content-type':'application/json'});res.end(JSON.stringify(result.body));return;
+    const actor=signedIn?await authenticateWorkspaceSession(new Request('http://fixture'+req.url,{headers:req.headers}),f.env):f.owner;
+    const result=await f.attention(path.slice('/api/ai/operator/attention'.length),{method:req.method,actor,validCsrf:!signedIn||req.headers['x-csrf-token']===actor?.csrf_token,...(text?{body:JSON.parse(text)}:{})});res.writeHead(result.status,{'content-type':'application/json'});res.end(JSON.stringify(result.body));return;
    }
    res.writeHead(404);res.end();
   }catch{res.writeHead(500);res.end('{}');}
- });await new Promise(ok=>server.listen(0,'127.0.0.1',ok));t.after(()=>new Promise(ok=>{server.closeAllConnections();server.close(ok);}));return {f,url:'http://127.0.0.1:'+server.address().port};
+ });await new Promise(ok=>server.listen(0,'127.0.0.1',ok));t.after(()=>new Promise(ok=>{server.closeAllConnections();server.close(ok);}));return {f,url:'http://127.0.0.1:'+server.address().port,token};
 }
 const ready=async(page,url)=>{await page.goto(url);await page.waitForFunction(()=>window.ready===true);};
 const overdue=page=>page.locator('article').filter({has:page.getByRole('heading',{name:'Follow up overdue customer balances',exact:true})});
@@ -59,3 +76,27 @@ test('scope changes prevent stale responses and old business actions',async t=>{
  let release;const pending=new Promise(ok=>release=ok);await page.route('**/api/ai/operator/attention',async route=>{await pending;await route.continue();});
  await page.evaluate(()=>{window.mounting=window.mount();});await page.evaluate(()=>window.scope='owner-tenant-C');release();await page.evaluate(()=>window.mounting);assert.equal(await page.locator('article').count(),0);
 });
+for(const [name,viewport] of [['desktop',{width:1280,height:900}],['Android emulation',{width:393,height:851,isMobile:true,hasTouch:true,deviceScaleFactor:2.75}]]){
+ test(`owner reviews a briefing and approves a customer draft on ${name}`,async t=>{
+  const {isMobile,hasTouch,deviceScaleFactor,...size}=viewport;
+  const {f,url,token}=await site(t,{signedIn:true});
+  await f.optIn({topics:['daily_briefing','overdue_invoice']});
+  const ctx=await browser.newContext({viewport:size,isMobile,hasTouch,deviceScaleFactor,permissions:['clipboard-read','clipboard-write']});
+  t.after(()=>ctx.close());
+  assert.equal((await ctx.request.get(url+'/api/ai/operator/attention')).status(),401);
+  await ctx.addCookies([{name:'bw_session',value:token,url,httpOnly:true}]);
+  const page=await ctx.newPage();await ready(page,url);
+  await page.getByRole('heading',{name:'Daily business briefing'}).waitFor();
+  await overdue(page).getByText('Customer communication drafts',{exact:true}).click();
+  const draft=overdue(page).getByRole('textbox',{name:'Draft for INV-TEST'});
+  await draft.fill('Hello, please let us know when we can expect payment.');
+  const copy=overdue(page).getByRole('button',{name:'Copy approved draft'});
+  assert.equal(await copy.isDisabled(),true);
+  await overdue(page).getByRole('button',{name:'Approve draft',exact:true}).click();
+  await page.getByText(/Draft approved for copying/).waitFor();
+  await copy.click();
+  await page.getByText('Approved draft copied.',{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),'Hello, please let us know when we can expect payment.');
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true);
+ });
+}
