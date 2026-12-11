@@ -172,7 +172,7 @@ jobs:
           const testExisting = process.env.RELEASE_MODE === "TEST_EXISTING_PRIVATE_EMPLOYEE_OWNER_DAILY";
           const browserRefresh = process.env.RELEASE_MODE === "DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING";
           const browserApplication = runnerOnly || testExisting || browserRefresh;
-          const fixtureRunner = testExisting || browserRefresh;
+          const fixtureRunner = runnerOnly || testExisting || browserRefresh;
           const recovery = browserApplication || ["REDEPLOY_PRIVATE_EMPLOYEE_CASH_AND_TEST", "DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING"].includes(process.env.RELEASE_MODE);
           const workerPath = name => "/workers/scripts/" + name;
           async function read(path) {
@@ -203,9 +203,16 @@ jobs:
               assert.equal(status, 200);
               assert.equal(body.success, true);
               const bindings = await verifyPrivate(application,
-                browserApplication ? "53ef6b76-2511-49fd-8dd2-2bc0af1baa8c" : "61fe8eaa-d295-4444-acf0-90f9c785f211", body.result,
+                runnerOnly ? "7fb97fe6-2644-48b3-b0ab-983852d5ba3a"
+                  : browserApplication ? "53ef6b76-2511-49fd-8dd2-2bc0af1baa8c" : "61fe8eaa-d295-4444-acf0-90f9c785f211", body.result,
                 browserApplication ? [["a73c6b1aa1cbf65a9c4f1642c10b1e068e8d027b", "employee-staging.thebedesk.com", application]] : []);
-              assert.equal(bindings.STAFF_STAGING_SOURCE_SHA?.text, browserApplication ? "0c34b606d2112dbd10e462e469d7833f9b78cadc" : "c0d2b8d6d52de175fc9cf136eb2dbf1106427961");
+              const applicationSource = runnerOnly ? "781e8203c751655e77a584b33f29a66e99574cf9"
+                : browserApplication ? "0c34b606d2112dbd10e462e469d7833f9b78cadc" : "c0d2b8d6d52de175fc9cf136eb2dbf1106427961";
+              assert.equal(bindings.STAFF_STAGING_SOURCE_SHA?.text, applicationSource);
+              if (runnerOnly) {
+                assert.equal(bindings.THEBE_VISUAL_CROSSING_API_KEY?.type, "secret_text");
+                assert.equal(bindings.THEBE_PROACTIVE_ALERTS_ENABLED?.text, "true");
+              }
               if (browserApplication) assert.equal(bindings.STAFF_BROWSER_QA_ENABLED?.text, "true");
               if (testExisting) {
                 for (const flag of ["STAFF_STAGING_REPORTS_ENABLED", "STAFF_STAGING_OWNER_DAILY_ENABLED",
