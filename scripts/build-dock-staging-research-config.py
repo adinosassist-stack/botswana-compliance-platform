@@ -18,11 +18,18 @@ WORKERS = {
 }
 
 
-def build_profile(role, fixture_suffix, voice=False, access_team_origin=None, access_audience=None, workers_ai=False):
+def build_profile(role, fixture_suffix, voice=False, access_team_origin=None, access_audience=None, workers_ai=False,
+                  native_run_id=None, native_deadline=None):
+    native_reuse = native_run_id is not None or native_deadline is not None
+    if native_reuse and (role != "workspace" or not workers_ai or voice
+            or not re.fullmatch(r"[a-f0-9]{32}", native_run_id or "")
+            or not re.fullmatch(r"[0-9]{13}", native_deadline or "")
+            or not access_team_origin or not access_audience):
+        raise ValueError("Native Dock reuse requires exact protected workspace, run, deadline and Access identity")
     if workers_ai and voice:
         raise ValueError("Workers AI document rehearsal does not use the voice provider")
     if access_team_origin is not None or access_audience is not None:
-        if (role != "workspace" or not voice
+        if (role != "workspace" or not (voice or native_reuse)
                 or not re.fullmatch(r"https://[a-z0-9-]+\.cloudflareaccess\.com", access_team_origin or "")
                 or not re.fullmatch(r"[a-f0-9]{64}", access_audience or "")):
             raise ValueError("Dock invitation admission requires a voice workspace and exact Access issuer and audience")
@@ -81,9 +88,16 @@ def build_profile(role, fixture_suffix, voice=False, access_team_origin=None, ac
         }]
     if access_team_origin:
         variables.update(
-            DOCK_STAGING_ADMISSION_ENABLED="true",
             DOCK_STAGING_ACCESS_TEAM_ORIGIN=access_team_origin,
             DOCK_STAGING_ACCESS_AUD=access_audience,
+        )
+        if voice:
+            variables["DOCK_STAGING_ADMISSION_ENABLED"] = "true"
+    if native_reuse:
+        variables.update(
+            DOCK_NATIVE_REUSE_ENABLED="true",
+            DOCK_NATIVE_REUSE_RUN_ID=native_run_id,
+            DOCK_NATIVE_REUSE_DEADLINE=native_deadline,
         )
     if workers_ai:
         variables["THEBE_GENERAL_AI_DOCUMENTS_ENABLED"] = "true"
@@ -110,8 +124,11 @@ def main():
     parser.add_argument("--workers-ai", action="store_true")
     parser.add_argument("--access-team-origin")
     parser.add_argument("--access-audience")
+    parser.add_argument("--native-run-id")
+    parser.add_argument("--native-deadline")
     args = parser.parse_args()
-    print(json.dumps(build_profile(args.role, args.fixture_suffix, args.voice, args.access_team_origin, args.access_audience, args.workers_ai), indent=2))
+    print(json.dumps(build_profile(args.role, args.fixture_suffix, args.voice, args.access_team_origin, args.access_audience,
+                                   args.workers_ai, args.native_run_id, args.native_deadline), indent=2))
 
 
 if __name__ == "__main__":

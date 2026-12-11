@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
+import {createHmac,randomBytes} from 'node:crypto';
 import {ACCOUNT, verifyActivationReadiness} from './dock-provision-inert-resources.mjs';
-import {createDockStagingD1, withDockStagingFixture, withExistingDockOwner} from './run-dock-staging-fixture.mjs';
+import {createDockStagingD1, withDockStagingFixture, selectExistingDockOwner} from './run-dock-staging-fixture.mjs';
 import {checkDockStagingResearch} from './check-dock-staging-research.mjs';
 
 const budgetTables = ["ai_usage_journal", "ai_budget_reservation", "ai_monthly_budget"];
@@ -67,13 +68,80 @@ async function clearWorkersAiBudget(db, tenantId) {
   }
 }
 
+// Native reuse avoids external REST INSERTs for both the session and budget.
+export async function runNativeDockReuse({db, baseline, readiness, assertMain, activate, restore,
+  sessionSecret, accessToken, serviceAuth, fetchImpl = fetch}) {
+  if (!/^[a-f0-9]{64}$/.test(baseline.accessAudience ?? '')) throw new Error('Native reuse Access audience unverified');
+  const owner = await selectExistingDockOwner({db,verifiedDatabaseId:baseline.databaseId});
+  const workspace = db.prepare('SELECT version,state_json,updated_at FROM app_state WHERE tenant_id=?').bind(owner.tenantId);
+  const before = await workspace.first();
+  if (!before) throw new Error('Existing synthetic workspace unverified');
+  const sessionToken = randomBytes(32).toString('hex');
+  const nativeReuse = {
+    runId:randomBytes(16).toString('hex'),deadline:Date.now()+12*60*1000,
+    control:randomBytes(32).toString('hex'),csrf:randomBytes(32).toString('hex'),
+    hash:createHmac('sha256',sessionSecret).update(sessionToken).digest('hex'),
+  };
+  const fixture = {...owner,sessionToken,csrfToken:nativeReuse.csrf};
+  const accessHeaders = serviceAuth ? {
+    'CF-Access-Client-Id':serviceAuth.clientId,'CF-Access-Client-Secret':serviceAuth.clientSecret,
+  } : {cookie:'CF_Authorization='+accessToken};
+  const origin = 'https://dock-staging.thebedesk.com';
+  async function control(action) {
+    const response = await fetchImpl(origin+'/dock-staging/rehearsal-session',{
+      method:'POST',headers:{...accessHeaders,origin,'x-dock-rehearsal-action':action,
+        'x-dock-rehearsal-control':nativeReuse.control},redirect:'manual',signal:AbortSignal.timeout(30000),
+    });
+    if (response.status !== 200 || (await response.json()).ok !== true) {
+      throw new Error('Native Dock '+action+' failed (HTTP '+response.status+')');
+    }
+  }
+  let activated = false;
+  try {
+    await assertMain();
+    await activate({suffix:owner.suffix,rollbackVersions:baseline.rollbackVersions,
+      accessAudience:baseline.accessAudience,nativeReuse});
+    activated = true;
+    await assertMain();
+    await control('create');
+    console.log(JSON.stringify({phase:'dock_native_session_budget_created'}));
+    const evidence = await checkDockStagingResearch({accessToken,serviceAuth,fixture,fetchImpl,workersAi:true});
+    await checkWorkersAiUsage(db,owner.tenantId);
+    return evidence;
+  } finally {
+    try {
+      // Stop the provider before clearing temporary accounting. Keep only the
+      // private workspace control available for its exact cleanup operation.
+      await restore(baseline.rollbackVersions,['backend']);
+      if (activated) await control('cleanup');
+    } finally {
+      await restore(baseline.rollbackVersions);
+      const restored = await verifyActivationReadiness(readiness);
+      if (restored.rollbackVersions.backend !== baseline.rollbackVersions.backend ||
+          restored.rollbackVersions.workspace !== baseline.rollbackVersions.workspace) throw new Error('Dock native rollback unverified');
+      const session = await db.prepare('SELECT count(*) AS n FROM sessions WHERE token_hash=? OR public_id=?')
+        .bind(nativeReuse.hash,'dock-reuse-'+nativeReuse.runId).first();
+      if (session?.n !== 0) throw new Error('Native Dock session cleanup unverified; isolated recovery required');
+      for (const table of budgetTables) {
+        const row = await db.prepare('SELECT count(*) AS n FROM '+table+' WHERE tenant_id=?').bind(owner.tenantId).first();
+        if (row?.n !== 0) throw new Error('Native Dock accounting cleanup unverified; isolated recovery required');
+      }
+      const after = await workspace.first();
+      if (after?.version !== before.version || after.state_json !== before.state_json ||
+          after.updated_at !== before.updated_at) throw new Error('Native Dock synthetic workspace changed');
+      console.log(JSON.stringify({phase:'dock_native_reuse_cleanup_and_rollback_verified'}));
+    }
+  }
+}
+
 // The protected job supplies exact-main verification and the two Worker deployment operations.
 export async function runDockStagingResearch({
   api, emails, expectedVersion, expectedBackendVersion, sessionSecret, accessToken, serviceAuth, assertMain,
   activate, restore, importBudgetSchema, fetchImpl, voice = false, workersAi = false, reuseSyntheticOwner = false,
 }) {
   await assertMain();
-  const readiness = {api, emails, expectedVersion, expectedBackendVersion, serviceTokenId: serviceAuth?.tokenId};
+  const readiness = {api, emails, expectedVersion, expectedBackendVersion, serviceTokenId: serviceAuth?.tokenId,
+    includeAccessAudience:reuseSyntheticOwner};
   const baseline = await verifyActivationReadiness(readiness);
   const db = createDockStagingD1(api);
   if (reuseSyntheticOwner && (!workersAi || voice)) throw new Error("Workers AI reuse requires voice disabled");
@@ -88,6 +156,7 @@ export async function runDockStagingResearch({
     if (!recovery.result?.bookmark) throw new Error("Dock staging recovery bookmark unavailable");
     console.log(JSON.stringify({phase: "dock_existing_owner_recovery_verified", recoveryTimestamp: new Date().toISOString()}));
     await assertMain();
+    return runNativeDockReuse({db,baseline,readiness,assertMain,activate,restore,sessionSecret,accessToken,serviceAuth,fetchImpl});
   }
   if (voice) {
     const identity = await db.prepare('SELECT database_id,environment FROM dock_staging_identity WHERE id=1').bind().first();
@@ -98,8 +167,7 @@ export async function runDockStagingResearch({
     const schema = readFileSync(new URL('../cloudflare/schema/dock-staging-voice-audit.sql', import.meta.url), 'utf8');
     await db.batch([db.prepare(schema).bind()]);
   }
-  const withFixture = reuseSyntheticOwner ? withExistingDockOwner : withDockStagingFixture;
-  return withFixture({
+  return withDockStagingFixture({
     db,
     verifiedDatabaseId: baseline.databaseId,
     sessionSecret,

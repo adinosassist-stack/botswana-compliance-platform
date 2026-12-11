@@ -119,11 +119,8 @@ export async function qualifyDockStagingD1Fixture({api, verifiedDatabaseId, asse
   return {insertsVerified: 5, cleanup: "verified"};
 }
 
-export async function withExistingDockOwner({db, verifiedDatabaseId, sessionSecret}, testFixture) {
+export async function selectExistingDockOwner({db, verifiedDatabaseId}) {
   if (verifiedDatabaseId !== DATABASE_ID) throw new Error('Isolated Dock database required');
-  if (typeof sessionSecret !== 'string' || sessionSecret.length < 32) {
-    throw new Error('Staging session secret required');
-  }
   const marker = await db.prepare('SELECT database_id, environment FROM dock_staging_identity WHERE id=1').bind().first();
   if (marker?.database_id !== DATABASE_ID || marker.environment !== 'dock-hosted-staging') {
     throw new Error('Dock staging database identity mismatch');
@@ -149,14 +146,22 @@ export async function withExistingDockOwner({db, verifiedDatabaseId, sessionSecr
   if (!owner) throw new Error('No isolated synthetic Owner workspace is eligible for reuse');
 
   const {tenantId, userId, generation} = owner;
+  const suffix = tenantId.slice(13, 45);
+  if (!/^[a-f0-9]{32}$/.test(suffix) || tenantId !== 'dock-fixture-' + suffix + '-tenant' ||
+      userId !== 'dock-fixture-' + suffix + '-user') throw new Error('Synthetic Owner identity mismatch');
+  return {tenantId, userId, generation, suffix};
+}
+
+export async function withExistingDockOwner({db, verifiedDatabaseId, sessionSecret}, testFixture) {
+  if (typeof sessionSecret !== 'string' || sessionSecret.length < 32) throw new Error('Staging session secret required');
+  const {tenantId, userId, generation, suffix} = await selectExistingDockOwner({db, verifiedDatabaseId});
   const workspace = db.prepare('SELECT version, state_json, updated_at FROM app_state WHERE tenant_id=?').bind(tenantId);
   const before = await workspace.first();
   if (!before) throw new Error('Existing synthetic workspace could not be verified');
-  const suffix = randomBytes(16).toString('hex');
   const sessionToken = randomBytes(32).toString('hex');
   const csrfToken = randomBytes(32).toString('hex');
   const tokenHash = createHmac('sha256', sessionSecret).update(sessionToken).digest('hex');
-  const publicId = 'dock-reuse-' + suffix;
+  const publicId = 'dock-reuse-' + randomBytes(16).toString('hex');
   try {
     const [insert] = await db.batch([db.prepare(`INSERT INTO sessions
       (token_hash,public_id,user_id,tenant_id,role,csrf_token,session_generation,expires_at)
