@@ -14,8 +14,9 @@ const repository = 'adinosassist-stack/botswana-compliance-platform';
 const versionPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
 async function main() {
+  const workersAi = env.AUTHORIZATION === 'REHEARSE_DOCK_WORKERS_AI';
   const deployOnly = env.AUTHORIZATION === 'DEPLOY_DOCK_PRIVATE_STAGING';
-  if (!deployOnly && env.AUTHORIZATION !== 'REHEARSE_DOCK_STAGING_RESEARCH') throw new Error('Protected rehearsal authorization required');
+  if (!deployOnly && !workersAi && env.AUTHORIZATION !== 'REHEARSE_DOCK_STAGING_RESEARCH') throw new Error('Protected rehearsal authorization required');
   const workspacePin = env.DOCK_ROLLBACK_WORKSPACE_VERSION;
   const backendPin = env.DOCK_ROLLBACK_BACKEND_VERSION;
   if ((workspacePin || backendPin) &&
@@ -23,6 +24,9 @@ async function main() {
     throw new Error('Both exact rollback versions are required for a post-deployment rehearsal');
   }
   const voiceDeployment = env.DOCK_ENABLE_PRIVATE_VOICE === 'true';
+  if (workersAi && (voiceDeployment || !workspacePin || !backendPin)) {
+    throw new Error('Workers AI rehearsal requires both rollback pins and voice disabled');
+  }
   if (voiceDeployment) {
     if (!deployOnly || !workspacePin || !backendPin) {
       throw new Error('Private voice requires deploy-private-dock and both rollback versions');
@@ -37,7 +41,7 @@ async function main() {
       throw new Error('DOCK_STAGING_VOICE_INVITATION must be dock-test- followed by 64 lowercase hex characters');
     }
   }
-  const voice = voiceDeployment || (!deployOnly && Boolean(env.DOCK_VOICE_OPENAI_KEY));
+  const voice = voiceDeployment || (!deployOnly && !workersAi && Boolean(env.DOCK_VOICE_OPENAI_KEY));
   if (voice && !workspacePin) throw new Error("Voice rehearsal requires exact deployed rollback versions");
   const emails = validateInputs({...env, AUTHORIZATION: 'PREFLIGHT_DOCK_STAGING_ACTIVATION'});
   const serviceAuth = env.DOCK_RESEARCH_SERVICE_TOKEN_ID ? {
@@ -48,7 +52,7 @@ async function main() {
   const invalidCredentials = [];
   if (!env.GH_TOKEN?.trim()) invalidCredentials.push('GITHUB_TOKEN');
   if (!env.DOCK_WORKER_WRITE_TOKEN?.trim()) invalidCredentials.push('DOCK_STAGING_BOOTSTRAP_CLOUDFLARE_TOKEN');
-  if (!env.DOCK_RESEARCH_OPENAI_KEY?.trim()) invalidCredentials.push('DOCK_STAGING_RESEARCH_OPENAI_KEY');
+  if (!workersAi && !env.DOCK_RESEARCH_OPENAI_KEY?.trim()) invalidCredentials.push('DOCK_STAGING_RESEARCH_OPENAI_KEY');
   if (!deployOnly) {
     if (serviceAuth) {
       if (!versionPattern.test(serviceAuth.tokenId)) invalidCredentials.push('DOCK_STAGING_RESEARCH_SERVICE_TOKEN_ID');
@@ -104,11 +108,11 @@ async function main() {
       const admissionArgs = voiceDeployment && role === 'workspace'
         ? ['--access-team-origin', env.DOCK_ACCESS_TEAM_ORIGIN, '--access-audience', accessAudience]
         : [];
-      const profile = execFileSync('python3', ['scripts/build-dock-staging-research-config.py', role, suffix, ...(voice ? ['--voice'] : []), ...admissionArgs], {
+      const profile = execFileSync('python3', ['scripts/build-dock-staging-research-config.py', role, suffix, ...(voice ? ['--voice'] : []), ...(workersAi ? ['--workers-ai'] : []), ...admissionArgs], {
         env: {PATH: env.PATH}, encoding: 'utf8', timeout: 15000,
       });
       const secrets = {SESSION_SECRET: sessionSecret};
-      if (role === 'backend') secrets.OPENAI_API_KEY = env.DOCK_RESEARCH_OPENAI_KEY;
+      if (!workersAi && role === 'backend') secrets.OPENAI_API_KEY = env.DOCK_RESEARCH_OPENAI_KEY;
       if (voice && role === 'workspace') secrets.OPENAI_API_KEY = env.DOCK_VOICE_OPENAI_KEY;
       writeFileSync(config, profile, {mode: 0o600});
       writeFileSync(secretsPath, JSON.stringify(secrets), {mode: 0o600});
@@ -207,7 +211,7 @@ async function main() {
     const evidence = await runDockStagingResearch({
       api, emails, expectedVersion: workspacePin || env.DOCK_STAGING_BOOTSTRAP_VERSION_ID,
       expectedBackendVersion: backendPin || undefined,
-      sessionSecret, voice,
+      sessionSecret, voice, workersAi,
       accessToken: env.DOCK_RESEARCH_ACCESS_TOKEN, serviceAuth,
       assertMain, activate, restore,
     });

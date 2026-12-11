@@ -9,9 +9,9 @@ The new pure module `cloudflare/src/general-ai-research-policy.js` classifies ge
 1. Preserve the existing authenticated `/api/ai/general` route, origin/CSRF checks, tenant isolation, rate limiter and shared-budget enforcement.
 2. Emit server-rendered chat/research capability markers only behind the separate `THEBE_GENERAL_AI_UI_ENABLED` gate, on the configured workspace origin and only when provider, rate-limit and required budget configuration are ready.
 3. Keep the production UI gate false until hosted signed-in desktop and Android acceptance is complete and separately approved.
-4. Complete document creation, same-conversation iterative revisions, PDF/DOCX export and image generation; these are not established by the current General AI route.
+4. Structured document authoring is now implemented behind `THEBE_GENERAL_AI_DOCUMENTS_ENABLED`: strict letter/report/research/proposal output, bounded prior-turn context and same-page revision of the previous draft. The client preview is editable. The draft is not persisted across reloads; PDF/DOCX/PPTX export remains unmounted, and image generation is not implemented.
 5. Keep citations tied to actual provider research, disclose snippet-level limitations, and complete source freshness/provenance and prompt-injection regression checks.
-6. Cover cross-tenant auth, failure modes, model costs, accessibility, Setswana/English and mobile voice regression testing.
+6. Complete cross-tenant auth, failure modes, model costs, accessibility, Setswana/English and mobile voice regression testing. Add server-side persistence for structured drafts before claiming reload continuity.
 7. Require CI, independent review by thusico and explicit release approval before any user-facing production activation.
 
 No production deployment, credential changes, billing activation or autonomous business writes are authorized by this batch.
@@ -31,7 +31,7 @@ No production deployment, credential changes, billing activation or autonomous b
 
 The current production Worker has the General AI backend and research flags enabled, the OpenAI provider/model credential, the `GENERAL_AI_RATE_LIMITER` binding, and the shared-budget D1 reservation/settlement tables. Its `THEBE_GENERAL_AI_UI_ENABLED` flag is absent, which is false by default. The production Wrangler profile now states this UI gate explicitly as `false`. This preserves the backend's existing configuration without exposing the general chat route through the normal Ask Thebe UI.
 
-A dedicated staging Worker still needs its own independently verified provider secret, `GENERAL_AI_RATE_LIMITER`, workspace origin, authenticated synthetic identity and budget configuration. Use a unique namespace and conservative per-actor limits; do not reuse the production binding or copy production secrets. Exercise model and research with non-sensitive prompts and record actual response evidence.
+A dedicated staging Worker still needs its own independently verified provider secret, `GENERAL_AI_RATE_LIMITER`, workspace origin, authenticated synthetic identity and budget configuration. The new document-authoring flag must remain false until the same-session workflow is verified and a persistence design is approved. Use a unique namespace and conservative per-actor limits; do not reuse the production binding or copy production secrets. Exercise model and research with non-sensitive prompts and record actual response evidence.
 
 Do not equate successful mocked-provider CI with staging qualification or independent approval of the final head. Any new commit after human approval must be reviewed against current governance rules.
 
@@ -47,3 +47,9 @@ A read-only Cloudflare inspection on 10 December 2026 confirmed the production b
 6. Re-run all current-head required checks, obtain fresh thusico approval, and follow main-production-governance. This checklist does **not** authorize production deployment.
 
 Smoke script: `scripts/general-ai-staging-preflight.mjs`. It is not scheduled or invoked by ordinary CI because it requires live credentials and can incur costs.
+
+### Workers AI staging provider
+
+Set `THEBE_GENERAL_AI_MODEL_PROVIDER=workers-ai` only in an approved isolated staging profile with the `AI` Worker binding, the existing General AI rate limiter, and tenant budget enforcement (`THEBE_AI_BUDGET_ENFORCEMENT_ENABLED=true`, `AI_BUDGET_DB`, and a positive reviewed `THEBE_AI_BUDGET_RESERVATION_MICRO_USD`). It runs the pinned Cloudflare-hosted Llama model for chat and structured documents without an OpenAI key. Keep the existing UI and document flags subject to staging approval. Production and the OpenAI-specific shared-budget profile reject this selection. Live research can use the independently configured Brave path. Voice, image generation, PDF download, and signed-in desktop and Android acceptance remain separate.
+
+The existing protected Dock workflow accepts `rehearse-workers-ai` with `REHEARSE_DOCK_WORKERS_AI`, both exact rollback versions and voice disabled. It reuses the isolated Dock D1 and existing Access policy, captures recovery evidence before applying the two idempotent staging budget SQL candidates, and caps the synthetic tenant at USD 0.30 in conservative reservations. The rehearsal checks chat, a proposal draft, a revision, and three metered usage records. It restores both Worker versions and verifies fixture and budget-row cleanup. The additive staging schema remains in place. Browser and Android interaction still need signed-in acceptance.

@@ -154,3 +154,63 @@ test("guard requires configured model before reserving budget",async()=>{
  assert.equal((await response.json()).error,"model_unavailable");
  assert.equal(writes,0);
 });
+
+test("structured document authoring is independently disabled by default",async()=>{
+ const request=new Request("https://thebedesk.com/api/ai/general",{
+  method:"POST",headers:{"origin":"https://thebedesk.com","x-csrf-token":"csrf","content-type":"application/json"},
+  body:JSON.stringify({question:"Draft a letter to a supplier",documentMode:true})
+ });
+ const response=await handleGeneralAiRoute({request,path:"/api/ai/general",env,auth});
+ assert.equal(response.status,404);
+ assert.equal((await response.json()).error,"documents_disabled");
+});
+
+test("document mode cannot bypass private finance or employee-data authorization",async()=>{
+ const request=new Request("https://thebedesk.com/api/ai/general",{
+  method:"POST",headers:{"origin":"https://thebedesk.com","x-csrf-token":"csrf","content-type":"application/json"},
+  body:JSON.stringify({question:"Draft a letter using my company invoices and employee salaries",documentMode:true})
+ });
+ const response=await handleGeneralAiRoute({
+  request,path:"/api/ai/general",
+  env:{...env,THEBE_GENERAL_AI_DOCUMENTS_ENABLED:"true"},auth
+ });
+ assert.equal(response.status,403);
+ assert.equal((await response.json()).error,"use_authorized_workspace_ai");
+});
+
+test("Workers AI drafts and revises without an OpenAI key, with a reservation and journal per call",async()=>{
+ const origin="https://ai-staging.example.test";
+ const operations=[];
+ const draft={documentType:"proposal",title:"Delivery proposal",recipient:"",date:"",subject:"",
+  language:"en",blocks:[{type:"paragraph",text:"Delivery service for P4,500."}],references:[]};
+ const revised={...draft,blocks:[{type:"paragraph",text:"Example Test Trading will deliver the service for P5,200."}]};
+ const staging={...env,APP_ENV:"staging",PUBLIC_ORIGIN:origin,THEBE_GENERAL_AI_MODEL_PROVIDER:"workers-ai",
+  THEBE_GENERAL_AI_DOCUMENTS_ENABLED:"true",THEBE_AI_BUDGET_ENFORCEMENT_ENABLED:"true",
+  THEBE_AI_BUDGET_RESERVATION_MICRO_USD:"100",GENERAL_AI_RATE_LIMITER:{limit:async()=>({success:true})},
+  AI_BUDGET_DB:{prepare:sql=>({bind:(...args)=>({run:async()=>{
+   operations.push([sql.includes("ai_budget_reservation")?"reserve":"journal",args]);
+   return {success:true};
+  }})})},
+  AI:{run:async(model,input)=>{
+   operations.push(["model",model,input]);
+   assert.equal(input.response_format.type,"json_schema");
+   const context=JSON.parse(input.messages.at(-1).content);
+   return {response:{answer:"Here is your draft.",document:context.previousDocument?revised:draft},
+    usage:{prompt_tokens:20,completion_tokens:10}};
+  }}};
+ const request=(body)=>new Request(origin+"/api/ai/general",{method:"POST",
+  headers:{origin,"x-csrf-token":"csrf","content-type":"application/json"},
+  body:JSON.stringify({...body,documentMode:true})});
+ const call=(body,settings=staging)=>handleGeneralAiRoute({request:request(body),path:"/api/ai/general",env:settings,auth});
+ const first=await call({question:"Draft a delivery proposal for P4,500."});
+ assert.equal(first.status,200);
+ assert.deepEqual((await first.json()).document,draft);
+ const second=await call({question:"Change the price to P5,200 and add Example Test Trading.",previousDocument:draft});
+ assert.equal(second.status,200);
+ assert.deepEqual((await second.json()).document,revised);
+ assert.deepEqual(operations.map(item=>item[0]),["reserve","model","journal","reserve","model","journal"]);
+ assert.ok(operations[2][1].includes("workers-ai"));
+ assert.equal((await call({question:"Draft a delivery proposal."},{...staging,APP_ENV:"production"})).status,503);
+ assert.equal((await call({question:"Draft a delivery proposal."},{...staging,THEBE_AI_BUDGET_ENFORCEMENT_ENABLED:"false"})).status,503);
+ assert.equal(operations.length,6);
+});

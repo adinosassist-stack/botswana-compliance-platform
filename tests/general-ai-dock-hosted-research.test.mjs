@@ -38,3 +38,32 @@ test('machine authentication sends Access headers without a personal cookie',asy
   return new Response(null,{status:302});
  }}),/Missing session expected HTTP 401/);
 });
+
+test('Workers AI rehearsal verifies proposal consistency without calling web research',async()=>{
+ const fixture={sessionToken:'a'.repeat(64),csrfToken:'b'.repeat(64)};
+ const accessToken='header.payload.signature';
+ const original={documentType:'proposal',title:'Delivery proposal',
+  blocks:[{type:'paragraph',text:'[Company name] proposes a delivery service for P4,500.'}]};
+ for(const stalePrice of [false,true]){
+  const statuses=[401,403,403];
+  let paidCalls=0;
+  const fetchImpl=async(_url,{body})=>{
+   if(statuses.length)return new Response(null,{status:statuses.shift()});
+   const request=JSON.parse(body);
+   paidCalls++;
+   if(paidCalls===1){
+    assert.match(request.question,/2 plus 2/);
+    return Response.json({ok:true,researchPerformed:false,answer:'4'});
+   }
+   assert.equal(request.documentMode,true);
+   if(paidCalls===2)return Response.json({ok:true,document:original});
+   assert.deepEqual(request.previousDocument,original);
+   return Response.json({ok:true,document:{...original,blocks:[{type:'paragraph',
+    text:'Example Test Trading proposes the delivery service for P5,200.'+(stalePrice?' The amount is P4,500.':'') }]}});
+  };
+  const result=checkDockStagingResearch({fixture,accessToken,fetchImpl,workersAi:true});
+  if(stalePrice)await assert.rejects(result,/consistently update/);
+  else assert.deepEqual(await result,{chatVerified:true,documentDraftVerified:true,documentRevisionVerified:true});
+  assert.equal(paidCalls,3);
+ }
+});

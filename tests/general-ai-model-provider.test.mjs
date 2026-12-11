@@ -76,3 +76,24 @@ test("partial token counts normalize to wholly unknown and can be journaled",asy
  assert.deepEqual(events,[{provider:"openai",model:"gpt-4.1-mini",
   usageKnown:false,inputTokens:null,outputTokens:null,cachedInputTokens:null}]);
 });
+
+test("document mode uses strict structured output and forwards bounded revision context",async()=>{
+ const doc={documentType:"letter",title:"Supplier letter",recipient:"Supplier",date:"10 December 2026",subject:"Delivery dates",language:"en",blocks:[{type:"paragraph",text:"Please confirm the revised delivery date."}],references:[]};
+ const previous={...doc,title:"Earlier letter",blocks:[{type:"paragraph",text:"Original request."}]};
+ const history=[{role:"user",content:"Draft a supplier letter."},{role:"assistant",content:"I drafted it."}];
+ let request;
+ const model=createGeneralAiModelProvider({apiKey:"test-token",model:"gpt-4.1-mini",
+  fetchImpl:async(url,options)=>{
+   request={url,options};
+   return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({answer:"Updated the delivery request.",document:doc})}}]}),{status:200});
+  }});
+ const result=await model({question:"Change the date and subject",mode:"document_authoring",documentMode:true,conversationHistory:history,previousDocument:previous});
+ assert.match(result,/Updated the delivery request/);
+ const payload=JSON.parse(request.options.body);
+ assert.equal(payload.response_format.type,"json_schema");
+ assert.equal(payload.response_format.json_schema.strict,true);
+ assert.equal(payload.response_format.json_schema.name,"thebe_document_response");
+ assert.ok(payload.messages.some(item=>item.role==="assistant"&&item.content==="I drafted it."));
+ assert.match(payload.messages.at(-1).content,/"previousDocument"/);
+ assert.match(payload.messages.at(-1).content,/"Earlier letter"/);
+});

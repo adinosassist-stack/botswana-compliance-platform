@@ -814,6 +814,7 @@
   const TEXT_HISTORY_LIMIT=24;
   // Only successful, attachment-free ordinary chat pairs are eligible for model context.
   const advisorConversation=[];
+  let activeDocument=null;
   function advisorPriorTurns(){return advisorConversation.slice(-6).map(turn=>({role:turn.role,content:turn.content}));}
   function retainAdvisorPair(question,answer){
     advisorConversation.push({role:"user",content:clean(question,400)},{role:"assistant",content:clean(answer,400)});
@@ -823,6 +824,7 @@
   // Restore complete recent text exchanges only; ignore an unmatched page edge.
   function restoreSavedAdvisorContext(items){
     advisorConversation.splice(0);
+    activeDocument=null;
     const chronological=Array.isArray(items)?items.slice(0,50).reverse():[];
     let question="";
     for(const item of chronological){
@@ -953,6 +955,7 @@
     openedSavedThread=null;
     conversationHistory?.replaceChildren();
     advisorConversation.splice(0);
+    activeDocument=null;
     resetConversationFind();
     voiceCompletedTurns.splice(0);syncVoiceChatActivity();
     textAbortController?.abort("conversation-cleared");
@@ -1716,6 +1719,56 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     }
     return result;
   }
+  function renderDocumentPreview(documentModel){
+    const host=el("section","thebe-ai-document-preview");
+    host.setAttribute("aria-label","Editable AI document draft");
+    const heading=el("div","thebe-ai-document-preview-heading");
+    heading.append(el("b","",clean(documentModel?.title||"Untitled document",160)));
+    heading.append(el("span","",String(documentModel?.documentType||"document").replaceAll("_"," ")));
+    host.append(heading);
+    const metadata=[documentModel?.recipient&&"To: "+documentModel.recipient,documentModel?.date,documentModel?.subject&&"Subject: "+documentModel.subject].filter(Boolean);
+    if(metadata.length)host.append(el("p","thebe-ai-document-metadata",metadata.join(" · ")));
+    const blocks=Array.isArray(documentModel?.blocks)?documentModel.blocks:[];
+    blocks.slice(0,300).forEach((block,index)=>{
+      const field=el("textarea","thebe-ai-document-block");
+      field.value=String(block?.text||"").slice(0,12000);
+      field.rows=block?.type==="heading"?1:block?.type==="bullet"?2:4;
+      field.setAttribute("aria-label",`Edit document ${block?.type||"paragraph"} ${index+1}`);
+      field.addEventListener("input",()=>{
+        if(activeDocument!==documentModel||!activeDocument.blocks[index]||typeof activeDocument.blocks[index]!=="object")return;
+        activeDocument.blocks[index].text=field.value.slice(0,12000);
+      });
+      host.append(field);
+    });
+    const references=Array.isArray(documentModel?.references)?documentModel.references:[];
+    if(references.length){
+      host.append(el("b","thebe-ai-document-references-title","Sources"));
+      const list=el("ul","thebe-ai-document-references");
+      references.slice(0,12).forEach(item=>{
+        try{
+          const url=new URL(item.url);
+          if(url.protocol!=="https:"||url.username||url.password)return;
+          const link=el("a","",clean(item.label||url.hostname,180));
+          link.href=url.href;link.target="_blank";link.rel="noopener noreferrer";
+          const row=el("li","");row.append(link);list.append(row);
+        }catch{}
+      });
+      if(list.children.length)host.append(list);
+    }
+    const copy=el("button","thebe-ai-open-full","Copy document");
+    copy.type="button";
+    copy.addEventListener("click",async()=>{
+      const text=[documentModel.title,...metadata,...blocks.map(block=>block.type==="bullet"?"• "+block.text:block.text),
+        ...(references.length?["Sources",...references.map(item=>item.label+" — "+item.url)]:[])].filter(Boolean).join("\n\n");
+      try{
+        if(!global.navigator?.clipboard?.writeText)throw new Error("clipboard_unavailable");
+        await global.navigator.clipboard.writeText(text);
+        copy.textContent="Document copied";
+      }catch{copy.textContent="Copy unavailable"}
+    });
+    host.append(copy);
+    return host;
+  }
   function renderResult(result,presentation="workspace"){
     setMascotFocus("response");
     setMascotState("success");
@@ -1723,11 +1776,12 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     responseBox.dataset.state="ready";
     responseBox.setAttribute("aria-busy","false");
     responseBox.replaceChildren();
-    const workspaceResponse=presentation!=="general";
-    responseBox.append(el("div","thebe-ai-response-title",!workspaceResponse?"Thebe":result?.generationMode==="workers_ai"?"Grounded workspace response":"Thebe workspace response"));
+    const workspaceResponse=presentation==="workspace";
+    responseBox.append(el("div","thebe-ai-response-title",presentation==="document"?"Thebe document draft":!workspaceResponse?"Thebe":result?.generationMode==="workers_ai"?"Grounded workspace response":"Thebe workspace response"));
     if(workspaceResponse)appendAdvisorRunSummary(result);
     lastAnswer=cleanMultiline(result?.answer||"No grounded answer was returned.",3200);
     responseBox.append(responseAnswer(lastAnswer));
+    if(result?.document&&typeof result.document==="object")responseBox.append(renderDocumentPreview(result.document));
     // Capture the rendered answer; later responses must not change this button's content.
     const answerForCopy=lastAnswer;
     if(answerForCopy){
@@ -2139,6 +2193,16 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(/^(?:what (?:is|are|was|were)|who was|explain|define|how (?:does|do|did|can (?:a|an)\b)|why (?:is|are|does|do))\b/i.test(q))return "general";
     return "ask";
   }
+  function documentAuthoringAvailable(){
+    return shellVisible()&&!!workspaceUser().id&&!!workspaceUser().tenantId&&document.querySelector('meta[name="thebe-general-ai-documents-enabled"]')?.content==="true";
+  }
+  function isDocumentRequest(question){
+    return /\b(?:write|draft|create|prepare|compose|generate)\b.{0,80}\b(?:letter|proposal|report|business plan|research brief|memo|notice|document)\b/i.test(question)||
+      /\b(?:letter|proposal|report|business plan|research brief|memo|notice|document)\b.{0,80}\b(?:write|draft|create|prepare|compose|generate)\b/i.test(question);
+  }
+  function isDocumentRevision(question){
+    return /\b(?:revise|rewrite|update|edit|change|add|remove|replace|correct|shorten|expand|improve|polish|professionalise|professionalize|reformat|include|insert)\b/i.test(question);
+  }
   function automaticAiAvailable(){
     return shellVisible()&&!!workspaceUser().id&&!!workspaceUser().tenantId
       &&document.querySelector('meta[name="thebe-general-ai-enabled"]')?.content==="true"
@@ -2156,7 +2220,8 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     }
     if(requestScope!==null)lastWorkspaceScope=requestScope;
     const priorTurns=advisorPriorTurns();
-    if(mode==="ask")mode=chooseAutomaticAiRoute(q,{enabled:automaticAiAvailable(),researchEnabled:webResearchAvailable(),hasContext:!!(files.length||pendingFiles.length||priorTurns.length||lastAnswer||conversationHistory?.children.length)});
+    if(mode==="ask"&&documentAuthoringAvailable()&&(isDocumentRequest(q)||(activeDocument&&isDocumentRevision(q))))mode="document";
+    else if(mode==="ask")mode=chooseAutomaticAiRoute(q,{enabled:automaticAiAvailable(),researchEnabled:webResearchAvailable(),hasContext:!!(files.length||pendingFiles.length||priorTurns.length||lastAnswer||conversationHistory?.children.length)});
     dock.dataset.conversation="true";
       dock.dataset.home="false";
     archiveCurrentAnswer();
@@ -2181,6 +2246,22 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     scrollResponseIntoView(true);
     try{
       if(mode==="research_unavailable")throw new Error("Live research is not available; current information cannot be verified.");
+      if(mode==="document"){
+        const result=await api("/api/ai/general",{
+          method:"POST",headers:{"content-type":"application/json"},
+          body:JSON.stringify({question:q,documentMode:true,conversationHistory:priorTurns,previousDocument:activeDocument}),
+          timeoutMs:45000,signal:controller.signal
+        });
+        if(runId!==textRunId||controller.signal.aborted||!documentAuthoringAvailable()||requestScope!==currentWorkspaceScope())return;
+        if(result?.ok!==true||!result.document||typeof result.document!=="object")throw new Error("Thebe could not create a valid document. Please retry.");
+        activeDocument=result.document;
+        renderResult(result,"document");
+        const title=responseBox?.querySelector(".thebe-ai-response-title");
+        if(title)title.textContent="Editable document draft";
+        retainAdvisorPair(q,result.answer);
+        await saveAnswer();
+        return;
+      }
       if(mode==="general"){
         const result=await api("/api/ai/general",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({question:q}),timeoutMs:45000,signal:controller.signal});
         if(runId!==textRunId||controller.signal.aborted||!automaticAiAvailable()||requestScope!==currentWorkspaceScope())return;
