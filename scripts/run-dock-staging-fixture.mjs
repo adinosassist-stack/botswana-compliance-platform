@@ -118,3 +118,62 @@ export async function qualifyDockStagingD1Fixture({api, verifiedDatabaseId, asse
   }, async () => {});
   return {insertsVerified: 5, cleanup: "verified"};
 }
+
+export async function withExistingDockOwner({db, verifiedDatabaseId, sessionSecret}, testFixture) {
+  if (verifiedDatabaseId !== DATABASE_ID) throw new Error('Isolated Dock database required');
+  if (typeof sessionSecret !== 'string' || sessionSecret.length < 32) {
+    throw new Error('Staging session secret required');
+  }
+  const marker = await db.prepare('SELECT database_id, environment FROM dock_staging_identity WHERE id=1').bind().first();
+  if (marker?.database_id !== DATABASE_ID || marker.environment !== 'dock-hosted-staging') {
+    throw new Error('Dock staging database identity mismatch');
+  }
+
+  const owner = await db.prepare(`SELECT t.id AS tenantId, u.id AS userId, u.session_generation AS generation
+    FROM tenants t
+    JOIN memberships m ON m.tenant_id=t.id
+    JOIN users u ON u.id=m.user_id
+    JOIN app_state a ON a.tenant_id=t.id
+    WHERE t.id GLOB 'dock-fixture-*-tenant'
+      AND length(t.id)=52 AND substr(t.id,14,32) NOT GLOB '*[^0-9a-f]*'
+      AND u.id=substr(t.id,1,45)||'-user' AND u.email=substr(t.id,1,45)||'@dock.invalid'
+      AND u.onboarding_complete=1 AND m.role='owner' AND m.status='active'
+      AND NOT EXISTS (SELECT 1 FROM sessions s WHERE (s.tenant_id=t.id OR s.user_id=u.id)
+        AND datetime(s.expires_at)>datetime('now'))
+      AND NOT EXISTS (SELECT 1 FROM memberships other WHERE other.tenant_id=t.id AND other.user_id<>u.id)
+      AND NOT EXISTS (SELECT 1 FROM memberships other WHERE other.user_id=u.id AND other.tenant_id<>t.id)
+      AND NOT EXISTS (SELECT 1 FROM ai_monthly_budget b WHERE b.tenant_id=t.id)
+      AND NOT EXISTS (SELECT 1 FROM ai_budget_reservation r WHERE r.tenant_id=t.id)
+      AND NOT EXISTS (SELECT 1 FROM ai_usage_journal j WHERE j.tenant_id=t.id)
+    ORDER BY t.id LIMIT 1`).bind().first();
+  if (!owner) throw new Error('No isolated synthetic Owner workspace is eligible for reuse');
+
+  const {tenantId, userId, generation} = owner;
+  const workspace = db.prepare('SELECT version, state_json, updated_at FROM app_state WHERE tenant_id=?').bind(tenantId);
+  const before = await workspace.first();
+  if (!before) throw new Error('Existing synthetic workspace could not be verified');
+  const suffix = randomBytes(16).toString('hex');
+  const sessionToken = randomBytes(32).toString('hex');
+  const csrfToken = randomBytes(32).toString('hex');
+  const tokenHash = createHmac('sha256', sessionSecret).update(sessionToken).digest('hex');
+  const publicId = 'dock-reuse-' + suffix;
+  try {
+    const [insert] = await db.batch([db.prepare(`INSERT INTO sessions
+      (token_hash,public_id,user_id,tenant_id,role,csrf_token,session_generation,expires_at)
+      VALUES (?,?,?,?,'owner',?,?,datetime('now','+10 minutes'))`)
+      .bind(tokenHash, publicId, userId, tenantId, csrfToken, generation)]);
+    if (insert.meta?.changes !== 1) throw new Error('Synthetic Owner session could not be verified');
+    return await testFixture({suffix, tenantId, userId, sessionToken, csrfToken});
+  } finally {
+    await db.batch([db.prepare('DELETE FROM sessions WHERE token_hash=? AND public_id=? AND tenant_id=? AND user_id=?')
+      .bind(tokenHash, publicId, tenantId, userId)]);
+    const remaining = await db.prepare('SELECT count(*) AS n FROM sessions WHERE token_hash=? OR public_id=?')
+      .bind(tokenHash, publicId).first();
+    if (remaining?.n !== 0) throw new Error('Synthetic Owner session cleanup could not be verified');
+    const after = await workspace.first();
+    if (after?.version !== before.version || after.state_json !== before.state_json || after.updated_at !== before.updated_at) {
+      throw new Error('Existing synthetic workspace state changed during the rehearsal');
+    }
+    console.log(JSON.stringify({phase: 'dock_existing_owner_session_cleanup_verified'}));
+  }
+}
