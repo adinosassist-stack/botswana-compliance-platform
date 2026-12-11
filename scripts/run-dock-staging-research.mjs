@@ -1,6 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {ACCOUNT, verifyActivationReadiness} from './dock-provision-inert-resources.mjs';
-import {createDockStagingD1, withDockStagingFixture} from './run-dock-staging-fixture.mjs';
+import {createDockStagingD1, withDockStagingFixture, withExistingDockOwner} from './run-dock-staging-fixture.mjs';
 import {checkDockStagingResearch} from './check-dock-staging-research.mjs';
 
 const budgetTables = ["ai_usage_journal", "ai_budget_reservation", "ai_monthly_budget"];
@@ -70,13 +70,25 @@ async function clearWorkersAiBudget(db, tenantId) {
 // The protected job supplies exact-main verification and the two Worker deployment operations.
 export async function runDockStagingResearch({
   api, emails, expectedVersion, expectedBackendVersion, sessionSecret, accessToken, serviceAuth, assertMain,
-  activate, restore, importBudgetSchema, fetchImpl, voice = false, workersAi = false,
+  activate, restore, importBudgetSchema, fetchImpl, voice = false, workersAi = false, reuseSyntheticOwner = false,
 }) {
   await assertMain();
   const readiness = {api, emails, expectedVersion, expectedBackendVersion, serviceTokenId: serviceAuth?.tokenId};
   const baseline = await verifyActivationReadiness(readiness);
   const db = createDockStagingD1(api);
-  if (workersAi) await prepareWorkersAiBudget({db, api, databaseId: baseline.databaseId, assertMain, importBudgetSchema});
+  if (reuseSyntheticOwner && (!workersAi || voice)) throw new Error("Workers AI reuse requires voice disabled");
+  if (workersAi) {
+    await prepareWorkersAiBudget({
+      db, api, databaseId: baseline.databaseId, assertMain,
+      importBudgetSchema: reuseSyntheticOwner ? undefined : importBudgetSchema,
+    });
+  }
+  if (reuseSyntheticOwner) {
+    const recovery = await api("GET", "/accounts/" + ACCOUNT + "/d1/database/" + baseline.databaseId + "/time_travel/bookmark");
+    if (!recovery.result?.bookmark) throw new Error("Dock staging recovery bookmark unavailable");
+    console.log(JSON.stringify({phase: "dock_existing_owner_recovery_verified", recoveryTimestamp: new Date().toISOString()}));
+    await assertMain();
+  }
   if (voice) {
     const identity = await db.prepare('SELECT database_id,environment FROM dock_staging_identity WHERE id=1').bind().first();
     if (identity?.database_id !== baseline.databaseId || identity.environment !== 'dock-hosted-staging') {
@@ -86,7 +98,8 @@ export async function runDockStagingResearch({
     const schema = readFileSync(new URL('../cloudflare/schema/dock-staging-voice-audit.sql', import.meta.url), 'utf8');
     await db.batch([db.prepare(schema).bind()]);
   }
-  return withDockStagingFixture({
+  const withFixture = reuseSyntheticOwner ? withExistingDockOwner : withDockStagingFixture;
+  return withFixture({
     db,
     verifiedDatabaseId: baseline.databaseId,
     sessionSecret,

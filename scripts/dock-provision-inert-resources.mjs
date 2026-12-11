@@ -1,12 +1,12 @@
 /** Protected provisioning of *inert* Dock resources only.
  * Run from the owner-dispatched, independently approved staging environment.
- * No production resource mutation, provider calls, session minting or flag activation.
+ * Fixture qualification uses a disposable synthetic session in the isolated database.
  */
 import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {DOCK_HOST,DOCK_WORKER,AI_WORKER,PRIVATE_DOCK_BACKEND,verifyDockIngress} from "./dock-hosted-ingress-guard.mjs";
-export const ACCOUNT="ddd23cab31928a4bb3d4998df9b26d1d";
-const DATABASE_ID="c63255cf-c589-4f6b-99c7-2d2e437566b5";
+import {ACCOUNT,DATABASE_ID,qualifyDockStagingD1Fixture} from "./run-dock-staging-fixture.mjs";
+export {ACCOUNT};
 export const DATABASE="bw-dock-hosted-synthetic-staging";
 const REPO="adinosassist-stack/botswana-compliance-platform";
 const APP_NAME="Thebe Dock Private Staging";
@@ -18,7 +18,7 @@ const safeEmail=/^[^@\s*]+@[^@\s*]+\.[^@\s*]+$/;
 export function validateInputs(env){
   need(env.GITHUB_REPOSITORY===REPO&&env.GITHUB_REF==="refs/heads/main"&&env.GITHUB_ACTOR==="adinosassist-stack","owner_main_required");
   need(/^[a-f0-9]{40}$/.test(env.EXPECTED_SHA||"")&&env.GITHUB_SHA===env.EXPECTED_SHA,"exact_sha_required");
-  need(["PROVISION_INERT_DOCK_STAGING","PREFLIGHT_DOCK_STAGING_ACTIVATION"].includes(env.AUTHORIZATION),"explicit_scope_required");
+  need(["PROVISION_INERT_DOCK_STAGING","PREFLIGHT_DOCK_STAGING_ACTIVATION","QUALIFY_DOCK_STAGING_D1_WRITE","QUALIFY_DOCK_STAGING_D1_FIXTURE"].includes(env.AUTHORIZATION),"explicit_scope_required");
   need(env.CLOUDFLARE_ACCOUNT_ID===ACCOUNT&&!!env.CLOUDFLARE_API_TOKEN,"dedicated_account_credentials_required");
   if(env.AUTHORIZATION==="PROVISION_INERT_DOCK_STAGING"){
     need(UUID.test(env.DOCK_STAGING_BOOTSTRAP_VERSION_ID||""),"reviewed_inert_version_required");
@@ -61,8 +61,22 @@ export function client(token,fetchImpl=fetch){
  return async(method,path,body)=>{
    const response=await fetchImpl("https://api.cloudflare.com/client/v4"+path,{method,headers:{Authorization:"Bearer "+token,...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined,redirect:"error",signal:AbortSignal.timeout(30000)});
    const data=await response.json().catch(()=>null);
-   // Error bodies can contain account configuration. Never log them.
-   need(response.ok&&data?.success===true,"cloudflare_request_failed_"+method+"_"+response.status);
+   // Cloudflare responses can contain request data. Derive only fixed labels and error codes.
+   if(!response.ok||data?.success!==true){
+     const error=Error("cloudflare_request_failed_"+method+"_"+response.status);
+     if(method==="POST"&&path==="/accounts/"+ACCOUNT+"/d1/database/"+DATABASE_ID+"/query"){
+       const entries=Array.isArray(data?.errors)?data.errors.slice(0,5):[];
+       const codes=entries.map(item=>item?.code).filter(code=>Number.isInteger(code)&&code>0&&code<=9999999);
+       const messages=entries.map(item=>typeof item?.message==="string"?item.message:"").join(" ");
+       const reason=response.status===401||response.status===403||codes.includes(10000)||
+         /not authorized|permission denied|read.only|authentication error/i.test(messages)?"authorization":
+         /constraint|FOREIGN KEY|UNIQUE constraint/i.test(messages)?"constraint":
+         /no such (table|column)|syntax error|incomplete input/i.test(messages)?"sql":
+         /invalid|missing required/i.test(messages)?"request":"unclassified";
+       error.dockD1Failure={status:response.status,reason,codes};
+     }
+     throw error;
+   }
    return data;
  };
 }
@@ -175,6 +189,31 @@ export async function verifyActivationReadiness({api, emails, expectedVersion, s
    ...(includeAccessAudience?{accessAudience:apps[0].aud}:{}),
    rollbackVersions:{workspace:expectedVersion,backend:backendVersion}};
 }
+// Qualify statement and batch transport with an UPDATE that cannot match a row.
+export async function qualifyDockStagingD1Write({api,databaseId,assertMain}){
+ need(databaseId===DATABASE_ID,"dedicated_dock_database_required");
+ const endpoint="/accounts/"+ACCOUNT+"/d1/database/"+DATABASE_ID+"/query";
+ const marker=(await api("POST",endpoint,{sql:"SELECT database_id,environment FROM dock_staging_identity WHERE id=1"})).result?.[0]?.results;
+ need(marker?.length===1&&marker[0].database_id===DATABASE_ID&&marker[0].environment==="dock-hosted-staging","dock_staging_identity_mismatch");
+ const probe={sql:"UPDATE tenants SET name=name WHERE id=? AND 0",params:["dock-fixture-no-op"]};
+ async function qualify(label,body,count){
+   await assertMain();
+   let response;
+   try{response=await api("POST",endpoint,body)}
+   catch(error){
+     const d=error?.dockD1Failure;
+     throw Error("dock_d1_"+label+"_write_failed"+(d?"_HTTP_"+d.status+"_"+d.reason+"_codes_"+d.codes.join("_"):""));
+   }
+   const results=response.result;
+   need(Array.isArray(results)&&results.length===count&&results.every(r=>r?.success===true&&r.meta?.changes===0),
+     "dock_d1_"+label+"_zero_changes_unverified");
+   console.log(JSON.stringify({phase:"dock_d1_"+label+"_write_verified",changes:0}));
+ }
+ await qualify("single",probe,1);
+ await qualify("batch",{batch:[probe,probe]},2);
+ return {singleWrite:"verified",batchWrite:"verified",rowsChanged:0};
+}
+
 async function main(){
  const env=process.env,emails=validateInputs(env);
  need(!!env.GH_TOKEN,"github_read_token_required");
@@ -184,12 +223,17 @@ async function main(){
  };
  const options={api:client(env.CLOUDFLARE_API_TOKEN),emails,assertMain,expectedVersion:env.DOCK_STAGING_BOOTSTRAP_VERSION_ID};
  let report;
- if(env.AUTHORIZATION==="PREFLIGHT_DOCK_STAGING_ACTIVATION"){
+ if(env.AUTHORIZATION!=="PROVISION_INERT_DOCK_STAGING"){
    const workspaceVersion=env.DOCK_ROLLBACK_WORKSPACE_VERSION;
    const backendVersion=env.DOCK_ROLLBACK_BACKEND_VERSION;
    need(UUID.test(workspaceVersion||"")&&UUID.test(backendVersion||""),"exact_active_worker_versions_required");
    await assertMain();
    report=await verifyActivationReadiness({...options,expectedVersion:workspaceVersion,expectedBackendVersion:backendVersion,serviceTokenId:env.DOCK_RESEARCH_SERVICE_TOKEN_ID||undefined});
+   if(env.AUTHORIZATION==="QUALIFY_DOCK_STAGING_D1_WRITE"){
+     report.d1WriteQualification=await qualifyDockStagingD1Write({api:options.api,databaseId:report.databaseId,assertMain});
+   }else if(env.AUTHORIZATION==="QUALIFY_DOCK_STAGING_D1_FIXTURE"){
+     report.d1FixtureQualification=await qualifyDockStagingD1Fixture({api:options.api,verifiedDatabaseId:report.databaseId,assertMain});
+   }
    await assertMain();
  }else{
    report=await provisionInertResources(options);

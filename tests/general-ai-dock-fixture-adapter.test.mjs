@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {createHmac} from 'node:crypto';
-import {createDockStagingD1,withDockStagingFixture} from '../scripts/run-dock-staging-fixture.mjs';
+import {createDockStagingD1,withDockStagingFixture,withExistingDockOwner} from '../scripts/run-dock-staging-fixture.mjs';
 import {readFileSync} from 'node:fs';
 import {createDockFixtureAdapter} from '../cloudflare/src/general-ai-dock-fixture-adapter.js';
 const schema=readFileSync(new URL('../cloudflare/schema/dock-hosted-staging-auth-candidate.sql',import.meta.url),'utf8');
@@ -84,6 +84,89 @@ test('D1 transport pins the isolated endpoint and sends one batch per fixture mu
     assert.deepEqual(mutations,[5,5]);
     assert.equal(sql.prepare('SELECT count(*) AS n FROM sessions').get().n,0);
   }finally{
+    sql.close();
+  }
+});
+
+
+test("Dock D1 errors name the operation and safely omit Cloudflare request data",async()=>{
+ const {client}=await import("../scripts/dock-provision-inert-resources.mjs");
+ const api=client("fake credential",async()=>Response.json({
+  success:false,errors:[{code:7500,message:"FOREIGN KEY constraint failed: private payload"}],
+ },{status:400}));
+ const db=createDockStagingD1(api);
+ await assert.rejects(db.batch([db.prepare("INSERT INTO tenants(id,name) VALUES(?,?)")
+  .bind("private identifier","private name")]),{
+  message:"Dock staging D1 batch starting with insert tenants failed (HTTP 400; constraint; Cloudflare 7500)"
+ });
+});
+
+test('individual fixture inserts clean up after a partial creation failure', async () => {
+  const {sql, options} = setup();
+  const verifiedDatabaseId = 'c63255cf-c589-4f6b-99c7-2d2e437566b5';
+  const inserts = [];
+  try {
+    sql.prepare('UPDATE dock_staging_identity SET database_id=?').run(verifiedDatabaseId);
+    const db = createDockStagingD1(async (_method, _path, body) => {
+      if (body.batch) {
+        assert.ok(body.batch.every(statement => statement.sql.startsWith('DELETE FROM ')));
+        const statements = body.batch.map(statement => options.db.prepare(statement.sql).bind(...statement.params));
+        return {result: await options.db.batch(statements)};
+      }
+      const statement = sql.prepare(body.sql);
+      if (body.sql.startsWith('INSERT INTO ')) {
+        inserts.push(body.sql.split(' ')[2].split('(')[0]);
+        if (inserts.length === 3) throw new Error('simulated membership insert failure');
+        return {result: [{success: true, meta: statement.run(...body.params)}]};
+      }
+      const row = statement.get(...body.params);
+      return {result: [{success: true, results: row ? [row] : []}]};
+    }, {qualifyInserts: true});
+    await assert.rejects(withDockStagingFixture({
+      db, verifiedDatabaseId, sessionSecret: 'offline-staging-secret-32-characters',
+    }, async () => assert.fail('partially created fixture reached acceptance')),
+    /simulated membership insert failure/);
+    assert.deepEqual(inserts, ['tenants', 'users', 'memberships']);
+    assert.equal(sql.prepare('SELECT count(*) AS n FROM users').get().n, 0);
+    assert.equal(sql.prepare('SELECT count(*) AS n FROM tenants').get().n, 0);
+  } finally {
+    sql.close();
+  }
+});
+
+test('reuse clears only its temporary Owner session when acceptance fails', async () => {
+  const {sql} = setup();
+  const verifiedDatabaseId = 'c63255cf-c589-4f6b-99c7-2d2e437566b5';
+  try {
+    sql.prepare('UPDATE dock_staging_identity SET database_id=?').run(verifiedDatabaseId);
+    const db = {
+      prepare(query) {
+        return {bind(...params) {return {query, params, first: async () => sql.prepare(query).get(...params)};}};
+      },
+      async batch(statements) {
+        return statements.map(({query, params}) => ({success: true, meta: sql.prepare(query).run(...params)}));
+      },
+    };
+    const baseline = createDockFixtureAdapter({
+      db, databaseId: verifiedDatabaseId, qualifiedDatabaseId: verifiedDatabaseId,
+      fixtureId: 'dock-fixture-' + 'a'.repeat(32), tokenHash: 'b'.repeat(64), csrfToken: 'c'.repeat(64),
+    });
+    await baseline.create();
+    sql.exec(`UPDATE sessions SET created_at=datetime('now','-20 minutes'),expires_at=datetime('now','-10 minutes');
+      CREATE TABLE ai_monthly_budget(tenant_id TEXT);
+      CREATE TABLE ai_budget_reservation(tenant_id TEXT);
+      CREATE TABLE ai_usage_journal(tenant_id TEXT);`);
+    await assert.rejects(withExistingDockOwner({
+      db, verifiedDatabaseId, sessionSecret: 'offline-staging-secret-32-characters',
+    }, async (fixture) => {
+      assert.equal(fixture.tenantId, baseline.tenantId);
+      assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 2);
+      throw new Error('acceptance stopped');
+    }), /acceptance stopped/);
+    assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 1);
+    assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM tenants').get().n, 1);
+    assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM app_state').get().n, 1);
+  } finally {
     sql.close();
   }
 });
