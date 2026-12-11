@@ -10,7 +10,7 @@ on:
         description: Verify policy, bootstrap a disabled Worker, or provision protected inert resources
         required: true
         type: choice
-        options: [preflight, bootstrap-inert, provision-inert-resources, bootstrap-private-backend, activation-preflight, qualify-d1-write, qualify-d1-fixture, rehearse-research, rehearse-workers-ai, deploy-private-dock]
+        options: [preflight, bootstrap-inert, provision-inert-resources, bootstrap-private-backend, activation-preflight, qualify-d1-write, qualify-d1-fixture, rehearse-research, rehearse-workers-ai, rehearse-workers-ai-reuse, deploy-private-dock]
         default: preflight
       rollback_workspace_version:
         description: Exact active workspace Worker version for read-only activation preflight or rollback for a research rehearsal
@@ -25,7 +25,7 @@ on:
         type: boolean
         default: false
       authorization:
-        description: PREFLIGHT_ONLY, BOOTSTRAP_INERT_DOCK_STAGING, PROVISION_INERT_DOCK_STAGING or BOOTSTRAP_PRIVATE_DOCK_BACKEND or PREFLIGHT_DOCK_STAGING_ACTIVATION or QUALIFY_DOCK_STAGING_D1_WRITE or REHEARSE_DOCK_STAGING_RESEARCH or REHEARSE_DOCK_WORKERS_AI or DEPLOY_DOCK_PRIVATE_STAGING
+        description: PREFLIGHT_ONLY, BOOTSTRAP_INERT_DOCK_STAGING, PROVISION_INERT_DOCK_STAGING or BOOTSTRAP_PRIVATE_DOCK_BACKEND or PREFLIGHT_DOCK_STAGING_ACTIVATION or QUALIFY_DOCK_STAGING_D1_WRITE or REHEARSE_DOCK_STAGING_RESEARCH or REHEARSE_DOCK_WORKERS_AI or REHEARSE_DOCK_WORKERS_AI_REUSE or DEPLOY_DOCK_PRIVATE_STAGING
         required: true
         type: string
 permissions:
@@ -52,7 +52,7 @@ jobs:
           [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ ]]
           test "$GITHUB_SHA" = "$EXPECTED_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$EXPECTED_SHA"
-          [[ "$MODE:$AUTHORIZATION" == "preflight:PREFLIGHT_ONLY" || "$MODE:$AUTHORIZATION" == "bootstrap-inert:BOOTSTRAP_INERT_DOCK_STAGING" || "$MODE:$AUTHORIZATION" == "provision-inert-resources:PROVISION_INERT_DOCK_STAGING" || "$MODE:$AUTHORIZATION" == "bootstrap-private-backend:BOOTSTRAP_PRIVATE_DOCK_BACKEND" || "$MODE:$AUTHORIZATION" == "activation-preflight:PREFLIGHT_DOCK_STAGING_ACTIVATION" || "$MODE:$AUTHORIZATION" == "qualify-d1-write:QUALIFY_DOCK_STAGING_D1_WRITE" || "$MODE:$AUTHORIZATION" == "qualify-d1-fixture:QUALIFY_DOCK_STAGING_D1_FIXTURE" || "$MODE:$AUTHORIZATION" == "rehearse-research:REHEARSE_DOCK_STAGING_RESEARCH" || "$MODE:$AUTHORIZATION" == "rehearse-workers-ai:REHEARSE_DOCK_WORKERS_AI" || "$MODE:$AUTHORIZATION" == "deploy-private-dock:DEPLOY_DOCK_PRIVATE_STAGING" ]]
+          [[ "$MODE:$AUTHORIZATION" == "preflight:PREFLIGHT_ONLY" || "$MODE:$AUTHORIZATION" == "bootstrap-inert:BOOTSTRAP_INERT_DOCK_STAGING" || "$MODE:$AUTHORIZATION" == "provision-inert-resources:PROVISION_INERT_DOCK_STAGING" || "$MODE:$AUTHORIZATION" == "bootstrap-private-backend:BOOTSTRAP_PRIVATE_DOCK_BACKEND" || "$MODE:$AUTHORIZATION" == "activation-preflight:PREFLIGHT_DOCK_STAGING_ACTIVATION" || "$MODE:$AUTHORIZATION" == "qualify-d1-write:QUALIFY_DOCK_STAGING_D1_WRITE" || "$MODE:$AUTHORIZATION" == "qualify-d1-fixture:QUALIFY_DOCK_STAGING_D1_FIXTURE" || "$MODE:$AUTHORIZATION" == "rehearse-research:REHEARSE_DOCK_STAGING_RESEARCH" || "$MODE:$AUTHORIZATION" == "rehearse-workers-ai:REHEARSE_DOCK_WORKERS_AI" || "$MODE:$AUTHORIZATION" == "rehearse-workers-ai-reuse:REHEARSE_DOCK_WORKERS_AI_REUSE" || "$MODE:$AUTHORIZATION" == "deploy-private-dock:DEPLOY_DOCK_PRIVATE_STAGING" ]]
           api="repos/$GITHUB_REPOSITORY/environments/general-ai-private-staging"
           reviewer="$(gh api users/thusico --jq .id)"
           gh api "$api" | jq -e --argjson reviewer "$reviewer" '
@@ -256,7 +256,7 @@ jobs:
 
   rehearse-research:
     needs: verify
-    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && ((inputs.mode == 'rehearse-research' && inputs.authorization == 'REHEARSE_DOCK_STAGING_RESEARCH') || (inputs.mode == 'rehearse-workers-ai' && inputs.authorization == 'REHEARSE_DOCK_WORKERS_AI' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1') || (inputs.mode == 'deploy-private-dock' && inputs.authorization == 'DEPLOY_DOCK_PRIVATE_STAGING'))
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && ((inputs.mode == 'rehearse-research' && inputs.authorization == 'REHEARSE_DOCK_STAGING_RESEARCH') || (((inputs.mode == 'rehearse-workers-ai' && inputs.authorization == 'REHEARSE_DOCK_WORKERS_AI') || (inputs.mode == 'rehearse-workers-ai-reuse' && inputs.authorization == 'REHEARSE_DOCK_WORKERS_AI_REUSE')) && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1') || (inputs.mode == 'deploy-private-dock' && inputs.authorization == 'DEPLOY_DOCK_PRIVATE_STAGING'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: general-ai-private-staging

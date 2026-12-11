@@ -14,7 +14,8 @@ const repository = 'adinosassist-stack/botswana-compliance-platform';
 const versionPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
 async function main() {
-  const workersAi = env.AUTHORIZATION === 'REHEARSE_DOCK_WORKERS_AI';
+  const reuseSyntheticOwner = env.AUTHORIZATION === 'REHEARSE_DOCK_WORKERS_AI_REUSE';
+  const workersAi = reuseSyntheticOwner || env.AUTHORIZATION === 'REHEARSE_DOCK_WORKERS_AI';
   const deployOnly = env.AUTHORIZATION === 'DEPLOY_DOCK_PRIVATE_STAGING';
   if (!deployOnly && !workersAi && env.AUTHORIZATION !== 'REHEARSE_DOCK_STAGING_RESEARCH') throw new Error('Protected rehearsal authorization required');
   const workspacePin = env.DOCK_ROLLBACK_WORKSPACE_VERSION;
@@ -240,7 +241,7 @@ async function main() {
     const evidence = await runDockStagingResearch({
       api, emails, expectedVersion: workspacePin || env.DOCK_STAGING_BOOTSTRAP_VERSION_ID,
       expectedBackendVersion: backendPin || undefined,
-      sessionSecret, voice, workersAi,
+      sessionSecret, voice, workersAi, reuseSyntheticOwner,
       accessToken: env.DOCK_RESEARCH_ACCESS_TOKEN, serviceAuth,
       assertMain, activate, restore, importBudgetSchema,
     });
