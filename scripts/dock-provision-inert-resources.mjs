@@ -1,12 +1,12 @@
 /** Protected provisioning of *inert* Dock resources only.
  * Run from the owner-dispatched, independently approved staging environment.
- * No production resource mutation, provider calls, session minting or flag activation.
+ * Fixture qualification uses a disposable synthetic session in the isolated database.
  */
 import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {DOCK_HOST,DOCK_WORKER,AI_WORKER,PRIVATE_DOCK_BACKEND,verifyDockIngress} from "./dock-hosted-ingress-guard.mjs";
-export const ACCOUNT="ddd23cab31928a4bb3d4998df9b26d1d";
-const DATABASE_ID="c63255cf-c589-4f6b-99c7-2d2e437566b5";
+import {ACCOUNT,DATABASE_ID,qualifyDockStagingD1Fixture} from "./run-dock-staging-fixture.mjs";
+export {ACCOUNT};
 export const DATABASE="bw-dock-hosted-synthetic-staging";
 const REPO="adinosassist-stack/botswana-compliance-platform";
 const APP_NAME="Thebe Dock Private Staging";
@@ -232,7 +232,6 @@ async function main(){
    if(env.AUTHORIZATION==="QUALIFY_DOCK_STAGING_D1_WRITE"){
      report.d1WriteQualification=await qualifyDockStagingD1Write({api:options.api,databaseId:report.databaseId,assertMain});
    }else if(env.AUTHORIZATION==="QUALIFY_DOCK_STAGING_D1_FIXTURE"){
-     const {qualifyDockStagingD1Fixture}=await import("./run-dock-staging-fixture.mjs");
      report.d1FixtureQualification=await qualifyDockStagingD1Fixture({api:options.api,verifiedDatabaseId:report.databaseId,assertMain});
    }
    await assertMain();
