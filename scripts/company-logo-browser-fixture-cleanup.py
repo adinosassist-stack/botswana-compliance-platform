@@ -351,6 +351,11 @@ def delete_fixture_rows(write, read):
              second["tenant_id"], second["tenant_name"],
          ]},
     ]
+    has_rate_limits = query(read, "SELECT name FROM sqlite_master WHERE name='auth_rate_limits'") == [
+        [{"name": "auth_rate_limits"}],
+    ]
+    if has_rate_limits:
+        statements.append({"sql": "DELETE FROM auth_rate_limits", "params": []})
     result = cf(D1 + "/query", write, "POST", {"batch": statements})["result"]
     require(
         isinstance(result, list) and len(result) == len(statements) and
@@ -374,6 +379,9 @@ SELECT database_id FROM company_logo_browser_staging_identity;
         ],
         "Synthetic Company Logo D1 cleanup readback differs",
     )
+    if has_rate_limits:
+        require(query(read, "SELECT count(*) AS count FROM auth_rate_limits") == [[{"count": 0}]],
+                "Synthetic auth rate limit cleanup unverified")
 
 
 def verify_authorization(value):
