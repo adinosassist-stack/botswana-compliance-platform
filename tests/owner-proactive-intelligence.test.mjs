@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {proactiveFixture,TENANT,OTHER,EMP,BRANCH,date} from './helpers/owner-proactive-fixture.mjs';
 import {runOwnerAttentionSweep} from '../cloudflare/src/owner-proactive-attention.js';
+import {installationForecasts} from '../cloudflare/src/owner-installation-intelligence.js';
 import {scheduleEntriesFromInput} from '../cloudflare/src/delivery-installation-reminders.js';
 
 const offset=(days,clock='08:00')=>new Date(Date.parse(date+'T'+clock+':00Z')+days*86400000);
@@ -30,15 +31,14 @@ test('scheduled sweep uses actual coordinates on D−4 through D0, throttles req
  f.report([job('Site one',{site:{latitude:-24.613,longitude:25.915}}),job('Older record')]);
  f.report([job('Outside window',{scheduledDate:day(5)})],{at:day(-1)});
  f.report([job('Other tenant')],{tenant:OTHER});
- f.env.THEBE_OPEN_METEO_API_KEY='test-weather-key';
+ f.env.THEBE_VISUAL_CROSSING_API_KEY='test-weather-key';
  let fail=false;
  const provider=t.mock.method(globalThis,'fetch',async url=>{
-  assert.equal(url.hostname,'customer-api.open-meteo.com');
-  assert.equal(url.searchParams.get('latitude'),'-24.613');
-  assert.equal(url.searchParams.get('longitude'),'25.915');
-  assert.equal(url.searchParams.get('timezone'),'Africa/Gaborone');
-  return fail?new Response(null,{status:503}):Response.json({daily:{time:[day(4)],weather_code:[95],
-   precipitation_probability_max:[70],wind_gusts_10m_max:[32]}});
+  assert.equal(url.hostname,'weather.visualcrossing.com');
+  assert.match(url.pathname,/\/timeline\/-24\.613,25\.915\//);
+  assert.equal(url.searchParams.get('unitGroup'),'metric');
+  assert.equal(url.searchParams.get('include'),'days');
+  return fail?new Response(null,{status:503}):Response.json({days:[{datetime:day(4),conditions:'Thunderstorms',icon:'rain',precipprob:70,windgust:32}]});
  });
  await f.optIn({topics:['installation_weather']});
  const firstAt=offset(0);
@@ -94,4 +94,15 @@ test('draft requires current evidence and owner approval for an exact revision',
  assert.equal(byKind(await f.attention(),'overdue_invoice')[0].drafts.length,0);
  assert.equal((await approve({expectedRevision:saved.body.revision})).status,409);
  assert.equal(byKind(await refresh(f,f.now),'overdue_invoice')[0].drafts[0].approvedText,null);
+});
+
+test('shared weather quota counts reservations from other tenants without exposing their forecast data',async t=>{
+ const f=setup(t),now=offset(0);
+ f.env.THEBE_VISUAL_CROSSING_API_KEY='test-weather-key';
+ f.env.APP_ENV='staging';
+ const insert=f.sql.prepare("INSERT INTO notification_outbox(id,tenant_id,recipient_ref,channel,template_key,payload_json,status,dedupe_key,created_at) VALUES(?,?,?,'in_app','owner_attention_check_v1','{}','sent',?,?)");
+ for(let i=0;i<20;i++)insert.run(randomUUID(),OTHER,OTHER,'owner-weather-quota:prior:'+i,now.toISOString());
+ const provider=t.mock.method(globalThis,'fetch',async()=>{throw Error('quota must block fetch')});
+ assert.deepEqual(await installationForecasts(f.env,TENANT,[job('Site',{site:{latitude:-24.613,longitude:25.915}})],day(0),now,true),{});
+ assert.equal(provider.mock.callCount(),0);
 });
