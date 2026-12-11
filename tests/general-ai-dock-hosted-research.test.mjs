@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {describeDockBudgetImportError, prepareWorkersAiBudget} from '../scripts/run-dock-staging-research.mjs';
 import {checkDockStagingResearch} from '../scripts/check-dock-staging-research.mjs';
 
 test('Dock hosted probe checks the staging boundary before spending a research request', async () => {
@@ -66,4 +67,40 @@ test('Workers AI rehearsal verifies proposal consistency without calling web res
   else assert.deepEqual(await result,{chatVerified:true,documentDraftVerified:true,documentRevisionVerified:true});
   assert.equal(paidCalls,3);
  }
+});
+
+test('budget import diagnostics retain only safe Cloudflare codes and categories',()=>{
+  assert.equal(describeDockBudgetImportError({stderr: 'HTTP 403: Authentication error [code: 10000] token=sensitive'}),
+    'Dock Workers AI staging SQL file import failed (authorization; HTTP 403; Cloudflare 10000)');
+  assert.equal(describeDockBudgetImportError({stdout: 'SQLITE_ERROR: private payload'}),
+    'Dock Workers AI staging SQL file import failed (sql)');
+  assert.equal(describeDockBudgetImportError({stderr: 'unknown sensitive payload'}),
+    'Dock Workers AI staging SQL file import failed (unclassified)');
+});
+
+test('budget schema preflight reuses a complete schema and rejects a partial schema without writing',async()=>{
+  const databaseId="c63255cf-c589-4f6b-99c7-2d2e437566b5";
+  for(const objects of [5,2,0]){
+    let count=objects;
+    const operations=[];
+    const db={prepare:sql=>({bind:()=>({first:async()=>sql.includes("dock_staging_identity")
+      ?{database_id:databaseId,environment:"dock-hosted-staging"}:{objects:count}})})};
+    const run=prepareWorkersAiBudget({db,databaseId,
+      assertMain:async()=>operations.push("main"),
+      api:async(method,path)=>{
+        assert.equal(method,"GET");
+        assert.ok(path.endsWith(databaseId+"/time_travel/bookmark"));
+        operations.push("bookmark");
+        return {result:{bookmark:"test-only"}};
+      },
+      importBudgetSchema:async input=>{
+        assert.equal(input.databaseId,databaseId);
+        assert.match(input.sql,/CREATE TRIGGER IF NOT EXISTS ai_budget_reservation_guard/);
+        operations.push("import");
+        count=5;
+      }});
+    if(objects===2)await assert.rejects(run,/Partial Dock/);
+    else await run;
+    assert.deepEqual(operations,objects===0?["main","bookmark","import"]:[]);
+  }
 });
