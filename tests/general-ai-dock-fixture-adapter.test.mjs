@@ -87,3 +87,16 @@ test('D1 transport pins the isolated endpoint and sends one batch per fixture mu
     sql.close();
   }
 });
+
+
+test("Dock D1 errors name the operation and safely omit Cloudflare request data",async()=>{
+ const {client}=await import("../scripts/dock-provision-inert-resources.mjs");
+ const api=client("fake credential",async()=>Response.json({
+  success:false,errors:[{code:7500,message:"FOREIGN KEY constraint failed: private payload"}],
+ },{status:400}));
+ const db=createDockStagingD1(api);
+ await assert.rejects(db.batch([db.prepare("INSERT INTO tenants(id,name) VALUES(?,?)")
+  .bind("private identifier","private name")]),{
+  message:"Dock staging D1 batch starting with insert tenants failed (HTTP 400; constraint; Cloudflare 7500)"
+ });
+});

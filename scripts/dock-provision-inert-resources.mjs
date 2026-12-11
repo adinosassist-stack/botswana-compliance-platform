@@ -61,8 +61,22 @@ export function client(token,fetchImpl=fetch){
  return async(method,path,body)=>{
    const response=await fetchImpl("https://api.cloudflare.com/client/v4"+path,{method,headers:{Authorization:"Bearer "+token,...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined,redirect:"error",signal:AbortSignal.timeout(30000)});
    const data=await response.json().catch(()=>null);
-   // Error bodies can contain account configuration. Never log them.
-   need(response.ok&&data?.success===true,"cloudflare_request_failed_"+method+"_"+response.status);
+   // Cloudflare responses can contain request data. Derive only fixed labels and error codes.
+   if(!response.ok||data?.success!==true){
+     const error=Error("cloudflare_request_failed_"+method+"_"+response.status);
+     if(method==="POST"&&path==="/accounts/"+ACCOUNT+"/d1/database/"+DATABASE_ID+"/query"){
+       const entries=Array.isArray(data?.errors)?data.errors.slice(0,5):[];
+       const codes=entries.map(item=>item?.code).filter(code=>Number.isInteger(code)&&code>0&&code<=9999999);
+       const messages=entries.map(item=>typeof item?.message==="string"?item.message:"").join(" ");
+       const reason=response.status===401||response.status===403||codes.includes(10000)||
+         /not authorized|permission denied|read.only|authentication error/i.test(messages)?"authorization":
+         /constraint|FOREIGN KEY|UNIQUE constraint/i.test(messages)?"constraint":
+         /no such (table|column)|syntax error|incomplete input/i.test(messages)?"sql":
+         /invalid|missing required/i.test(messages)?"request":"unclassified";
+       error.dockD1Failure={status:response.status,reason,codes};
+     }
+     throw error;
+   }
    return data;
  };
 }
