@@ -18,7 +18,7 @@ const safeEmail=/^[^@\s*]+@[^@\s*]+\.[^@\s*]+$/;
 export function validateInputs(env){
   need(env.GITHUB_REPOSITORY===REPO&&env.GITHUB_REF==="refs/heads/main"&&env.GITHUB_ACTOR==="adinosassist-stack","owner_main_required");
   need(/^[a-f0-9]{40}$/.test(env.EXPECTED_SHA||"")&&env.GITHUB_SHA===env.EXPECTED_SHA,"exact_sha_required");
-  need(["PROVISION_INERT_DOCK_STAGING","PREFLIGHT_DOCK_STAGING_ACTIVATION","QUALIFY_DOCK_STAGING_D1_WRITE"].includes(env.AUTHORIZATION),"explicit_scope_required");
+  need(["PROVISION_INERT_DOCK_STAGING","PREFLIGHT_DOCK_STAGING_ACTIVATION","QUALIFY_DOCK_STAGING_D1_WRITE","QUALIFY_DOCK_STAGING_D1_FIXTURE"].includes(env.AUTHORIZATION),"explicit_scope_required");
   need(env.CLOUDFLARE_ACCOUNT_ID===ACCOUNT&&!!env.CLOUDFLARE_API_TOKEN,"dedicated_account_credentials_required");
   if(env.AUTHORIZATION==="PROVISION_INERT_DOCK_STAGING"){
     need(UUID.test(env.DOCK_STAGING_BOOTSTRAP_VERSION_ID||""),"reviewed_inert_version_required");
@@ -231,6 +231,9 @@ async function main(){
    report=await verifyActivationReadiness({...options,expectedVersion:workspaceVersion,expectedBackendVersion:backendVersion,serviceTokenId:env.DOCK_RESEARCH_SERVICE_TOKEN_ID||undefined});
    if(env.AUTHORIZATION==="QUALIFY_DOCK_STAGING_D1_WRITE"){
      report.d1WriteQualification=await qualifyDockStagingD1Write({api:options.api,databaseId:report.databaseId,assertMain});
+   }else if(env.AUTHORIZATION==="QUALIFY_DOCK_STAGING_D1_FIXTURE"){
+     const {qualifyDockStagingD1Fixture}=await import("./run-dock-staging-fixture.mjs");
+     report.d1FixtureQualification=await qualifyDockStagingD1Fixture({api:options.api,verifiedDatabaseId:report.databaseId,assertMain});
    }
    await assertMain();
  }else{

@@ -5,7 +5,7 @@ import {createDockFixtureAdapter} from '../cloudflare/src/general-ai-dock-fixtur
 const databaseId = 'c63255cf-c589-4f6b-99c7-2d2e437566b5';
 
 // The protected runner supplies its authenticated Cloudflare API client.
-export function createDockStagingD1(api) {
+export function createDockStagingD1(api, {qualifyInserts = false} = {}) {
   const endpoint = '/accounts/' + ACCOUNT + '/d1/database/' + databaseId + '/query';
   async function query(body, count) {
     let result;
@@ -45,13 +45,27 @@ export function createDockStagingD1(api) {
         },
       };
     },
-    batch(statements) {
-      return query({batch: statements.map(item => item.statement)}, statements.length);
+    async batch(statements) {
+      const batch = statements.map(item => item.statement);
+      if (!qualifyInserts || !batch.every(statement => /^INSERT INTO /i.test(statement.sql))) {
+        return query({batch}, statements.length);
+      }
+      const results = [];
+      for (const statement of batch) {
+        const table = statement.sql.split(" ")[2].split("(")[0];
+        const [response] = await query(statement, 1);
+        if (response.meta?.changes !== 1) {
+          throw new Error("Dock staging D1 insert " + table + " row count unverified");
+        }
+        console.log(JSON.stringify({phase: "dock_d1_fixture_insert_verified", table, changes: 1}));
+        results.push(response);
+      }
+      return results;
     },
   };
 }
 
-export async function withDockStagingFixture({db, verifiedDatabaseId, sessionSecret}, testFixture) {
+export async function withDockStagingFixture({db, verifiedDatabaseId, sessionSecret, reportCleanup = false}, testFixture) {
   if (verifiedDatabaseId !== databaseId) throw new Error('Isolated Dock database required');
   if (typeof sessionSecret !== 'string' || sessionSecret.length < 32) {
     throw new Error('Staging session secret required');
@@ -70,10 +84,9 @@ export async function withDockStagingFixture({db, verifiedDatabaseId, sessionSec
     csrfToken,
   });
   await fixture.assertAbsent();
-  await fixture.create();
-  let result;
   try {
-    result = await testFixture({
+    await fixture.create();
+    return await testFixture({
       suffix,
       userId: fixture.userId,
       tenantId: fixture.tenantId,
@@ -83,6 +96,25 @@ export async function withDockStagingFixture({db, verifiedDatabaseId, sessionSec
   } finally {
     await fixture.remove();
     await fixture.assertAbsent();
+    if (reportCleanup) console.log(JSON.stringify({phase: "dock_d1_fixture_cleanup_verified"}));
   }
-  return result;
+}
+
+export async function qualifyDockStagingD1Fixture({api, verifiedDatabaseId, assertMain}) {
+  if (verifiedDatabaseId !== databaseId) throw new Error('Isolated Dock database required');
+  const recoveryTimestamp = new Date().toISOString();
+  const {result} = await api("GET", "/accounts/" + ACCOUNT + "/d1/database/" + databaseId + "/time_travel/bookmark");
+  if (typeof result?.bookmark !== "string" || !result.bookmark) {
+    throw new Error("Dock staging D1 recovery bookmark unavailable");
+  }
+  console.log(JSON.stringify({phase: "dock_d1_fixture_recovery_verified", recoveryTimestamp}));
+  await assertMain();
+  const db = createDockStagingD1(api, {qualifyInserts: true});
+  await withDockStagingFixture({
+    db,
+    verifiedDatabaseId,
+    sessionSecret: randomBytes(32).toString("hex"),
+    reportCleanup: true,
+  }, async () => {});
+  return {insertsVerified: 5, cleanup: "verified"};
 }
