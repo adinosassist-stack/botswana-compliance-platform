@@ -39,7 +39,7 @@ export function ownerDailyStagingRoute(method,path){
   if(path==="/public/employee/cash/daily")return ["GET","POST"].includes(method);
   if(method==="GET"&&/^\/api\/employee-self-service\/cash\/daily(?:\/(?:export|[a-f0-9-]{36}))?$/.test(path))return true;
   if(method==="POST"&&/^\/api\/employee-self-service\/cash\/daily\/[a-f0-9-]{36}\/(?:review|reimbursements)$/.test(path))return true;
-  return (method==="GET"&&path==="/api/ai/operator/attention")||(method==="POST"&&/^\/api\/ai\/operator\/attention\/(?:settings|refresh|[a-f0-9-]{36}\/(?:snooze|dismiss|resolve))$/.test(path));
+  return (method==="GET"&&path==="/api/ai/operator/attention")||(method==="POST"&&/^\/api\/ai\/operator\/attention\/(?:settings|refresh|[a-f0-9-]{36}\/(?:snooze|dismiss|resolve|approve-draft))$/.test(path));
 }
 const ownerDailyEnabled=env=>env.STAFF_STAGING_OWNER_DAILY_ENABLED==="true"&&env.THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED==="true"&&env.THEBE_PROACTIVE_ALERTS_ENABLED==="true";
 

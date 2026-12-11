@@ -537,6 +537,7 @@ function refreshAfterWorkspaceChange(){
   clearRemindersAfterReadFailure();
   if(!document.hidden)queueMicrotask(()=>void load());
 }
+window.addEventListener("thebe:open-scheduled-job",event=>{if(event.detail?.sourceReportId)openReminderTask(event.detail);});
 document.addEventListener("DOMContentLoaded",()=>{
  setTimeout(load,1200);
  setInterval(load,60*60*1000);

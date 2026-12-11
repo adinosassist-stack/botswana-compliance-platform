@@ -110,3 +110,27 @@ The first executable agent surface is limited to internal `task.create`. It requ
 Migration `068_agent_cost_accounting.sql` adds disabled-by-default tenant budget accounting with immutable journals and governed tenant purge. Installing it grants no provider execution authority. Existing or partial accounting objects must pass the pinned read-only schema preflight before migration.
 
 Migration 072 adds tenant-scoped PAYE payment-month confirmations. Applying it does not enable PAYE confirmation or scheduler execution, publish a rule, or authorize a production rollout.
+
+
+### Owner proactive intelligence
+
+The existing owner attention sweep uses Botswana business dates and owner-confirmed
+preferences. Owners can enable the daily briefing, installation weather, readiness
+and conflict topics in Suggestion settings. Existing selections are preserved.
+The first available sweep after 06:00 and outside quiet hours records the day's
+briefing. Suggestions and customer draft approvals are in-app only. Approval
+enables manual copying of the approved text. The owner chooses where to send it.
+
+For installation forecasts, configure the existing Worker secret
+`THEBE_OPEN_METEO_API_KEY` with an Open-Meteo commercial subscription via the
+approved staging or release process. No fallback location or free endpoint is
+used. Only the job-site coordinates rounded to three decimal places, the Botswana
+timezone and the requested dates are shared with Open-Meteo. Use coordinates for
+the actual installation site in Daily Reports. Owner cards distinguish reported
+status and times from forecasts and unavailable information. Forecasts are checked
+from day −4 through installation day and cached per tenant in the existing outbox.
+The cache allows one batched provider request per tenant per three-hour window,
+with up to 12 distinct sites per request. Excess sites rotate and report weather
+as unavailable when there is no current forecast. Rain probability of at least
+60%, gusts of at least 45 km/h, or a thunderstorm forecast prompt a timing review.
+The advisory leaves the schedule decision to the owner.

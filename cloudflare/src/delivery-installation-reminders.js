@@ -21,14 +21,33 @@ export function scheduleFieldsFromInput(input){
   const jobType=String(source.jobType||"").trim().toLowerCase();
   const scheduledDate=String(source.scheduledDate||"").trim();
   const jobStatus=String(source.jobStatus||"scheduled").trim().toLowerCase();
-  const supplied=Boolean(jobReference||jobType||scheduledDate||source.jobStatus);
+  const supplied=Boolean(jobReference||jobType||scheduledDate||source.jobStatus||source.site||
+    source.readiness||source.startTime||source.endTime);
   if(!supplied)return {fields:{}};
   if(!jobReference||jobReference.length>80||!/^[\p{L}\p{N}][\p{L}\p{N}._\-/ ]*$/u.test(jobReference))
     return {error:"invalid_delivery_job_reference"};
   if(!JOB_TYPES.has(jobType))return {error:"delivery_or_installation_type_required"};
   if(!validDate(scheduledDate))return {error:"valid_delivery_installation_date_required"};
   if(!JOB_STATUSES.has(jobStatus))return {error:"invalid_delivery_installation_status"};
-  return {fields:{jobReference,jobType,scheduledDate,jobStatus}};
+  const fields={jobReference,jobType,scheduledDate,jobStatus};
+  if(source.site!==undefined){
+    const {latitude,longitude}=source.site||{};
+    if(jobType!=="installation"||!Number.isFinite(latitude)||!Number.isFinite(longitude)||
+      Math.abs(latitude)>90||Math.abs(longitude)>180)return {error:"invalid_installation_site"};
+    fields.site={latitude:Number(latitude.toFixed(3)),longitude:Number(longitude.toFixed(3))};
+  }
+  if(source.readiness){
+    if(!["ready","blocked"].includes(source.readiness))return {error:"invalid_job_readiness"};
+    fields.readiness=source.readiness;
+  }
+  if(source.startTime||source.endTime){
+    const clock=/^(?:[01]\d|2[0-3]):[0-5]\d$/;
+    if(!clock.test(source.startTime)||!clock.test(source.endTime)||source.startTime>=source.endTime)
+      return {error:"invalid_job_time_window"};
+    fields.startTime=source.startTime;
+    fields.endTime=source.endTime;
+  }
+  return {fields};
 }
 
 // Backward compatible: old reports store one flat job; new reports may store
@@ -39,7 +58,7 @@ export function scheduleEntriesFromInput(input){
     const checked=scheduleFieldsFromInput(source);
     return checked.error?checked:{fields:checked.fields,entries:checked.fields.scheduledDate?[checked.fields]:[]};
   }
-  if(source.jobReference||source.jobType||source.scheduledDate||source.jobStatus)return {error:"conflicting_delivery_job_formats"};
+  if(source.jobReference||source.jobType||source.scheduledDate||source.jobStatus||source.site||source.readiness||source.startTime||source.endTime)return {error:"conflicting_delivery_job_formats"};
   if(!Array.isArray(source.jobs)||source.jobs.length>MAX_REPORT_JOBS)return {error:"invalid_delivery_jobs"};
   const entries=[],seen=new Set();
   for(const job of source.jobs){
@@ -83,7 +102,7 @@ export function dueRemindersFromRows(rows,today){
   // Overdue first, then due today and the next four days.
   return items.sort((a,b)=>a.daysUntil-b.daysUntil||a.scheduledDate.localeCompare(b.scheduledDate)||a.jobReference.localeCompare(b.jobReference)).slice(0,100);
 }
-export async function dueDeliveryReminders(env,{tenantId,employeeId=null,locationId=null,today}){
+export async function readDeliveryScheduleRows(env,{tenantId,employeeId=null,locationId=null,today}){
   if(!tenantId||!validDate(today))return [];
   // Tenant + employee/location filters apply inside SQL BEFORE private rows are read.
   const rows=await env.DB.prepare(`SELECT r.id,r.employee_id,r.location_id,r.report_date,r.updated_at,r.kpi_json,
@@ -97,5 +116,10 @@ export async function dueDeliveryReminders(env,{tenantId,employeeId=null,locatio
       AND r.kpi_json LIKE '%"jobReference"%'
     ORDER BY r.report_date DESC,r.updated_at DESC,r.id DESC LIMIT 3000`)
     .bind(tenantId,today,today,employeeId,employeeId,locationId,locationId).all();
-  return dueRemindersFromRows(rows.results||[],today);
+  return rows.results||[];
+}
+
+
+export async function dueDeliveryReminders(env,scope){
+  return dueRemindersFromRows(await readDeliveryScheduleRows(env,scope),scope.today);
 }
