@@ -330,7 +330,7 @@
     }
     let quotationHost=null,quotationHostModule=null,hostEpoch=0;
     function revokeEditor(){hostEpoch++;quotationHost?.destroy();quotationHost=null;quotationHostModule=null;document.getElementById("quotations")?.replaceChildren()}
-    async function openEditor(){
+    async function openEditor(documentId){
       const root=document.getElementById("quotations");if(!root||!granted||!ready())return;
       const epoch=hostEpoch;
       try{
@@ -353,9 +353,12 @@
               return true;
             }});
         }
-        await quotationHost.open();
+        if(await quotationHost.open()&&documentId&&epoch===hostEpoch)await quotationHost.openDocument(documentId);
       }catch{if(epoch===hostEpoch){quotationHostModule=null;root.textContent="Unable to open quotations. Select Quotations & invoices to retry."}}
     }
+    global.addEventListener("thebe:open-saved-quotation",event=>{
+      if(document.getElementById("quotations")?.classList.contains("active"))void openEditor(event.detail);
+    });
     global.addEventListener("thebe:quotation-access-revoked",revokeEditor);
     global.addEventListener("thebe:quotation-access-rechecked",()=>{if(document.getElementById("quotations")?.classList.contains("active"))void openEditor()});
     global.addEventListener("thebe:workspace-view-change",event=>{

@@ -4608,7 +4608,29 @@
       if(!proactive){proactive=document.createElement("section");proactive.id="ownerProactiveAttention";shell.prepend(proactive);}
       if(!proactive.dataset.loading){
         proactive.dataset.loading="true";
-        void import("./owner-proactive-attention.mjs").then(({mountOwnerProactiveAttention})=>mountOwnerProactiveAttention(proactive,{request,askThebe,getScope:()=>JSON.stringify([global.currentUser?.id||null,global.currentUser?.tenantId||global.currentUser?.tenant_id||null,role()]),navigate:route=>{if(["people","moneyhub","quotations"].includes(route)&&typeof global.showView==="function")global.showView(route);}})).catch(()=>{proactive.textContent="Thebe suggestions are unavailable. Refresh to retry.";}).finally(()=>{proactive.dataset.loading="";});
+        void import("./owner-proactive-attention.mjs").then(({mountOwnerProactiveAttention})=>mountOwnerProactiveAttention(proactive,{request,askThebe,getScope:()=>JSON.stringify([global.currentUser?.id||null,global.currentUser?.tenantId||global.currentUser?.tenant_id||null,role()]),navigate:(route,record)=>{
+          if(!["people","moneyhub","quotations","dailyreports"].includes(route)||typeof global.showView!=="function")return;
+          if(route==="dailyreports"&&record){
+            global.dispatchEvent(new CustomEvent("thebe:open-scheduled-job",{detail:{...record,sourceReportId:record.id}}));
+            return;
+          }
+          const view=route==="people"?"peopleops":route;
+          if(global.showView(view)!==true||!record)return;
+          if(route==="quotations")global.dispatchEvent(new CustomEvent("thebe:open-saved-quotation",{detail:record.id}));
+          const targetSelector=route==="moneyhub"?"#moneyhub.active .money-invoices":
+            route==="people"?"#peopleops.active .employee-daily-reporting":"";
+          if(!targetSelector)return;
+          const currentScope=()=>JSON.stringify([global.currentUser?.id,global.currentUser?.tenantId||global.currentUser?.tenant_id,role()]);
+          const scope=currentScope();
+          const started=Date.now();
+          const focusRecord=()=>{
+            if(currentScope()!==scope||!document.getElementById(view)?.classList.contains("active"))return;
+            const target=document.querySelector(targetSelector);
+            if(target)target.dispatchEvent(new CustomEvent("thebe:focus-owner-attention-record",{detail:record}));
+            else if(Date.now()-started<3000)setTimeout(focusRecord,100);
+          };
+          focusRecord();
+        }})).catch(()=>{proactive.textContent="Thebe suggestions are unavailable. Refresh to retry.";}).finally(()=>{proactive.dataset.loading="";});
       }
     }
     // The factual daily brief loads first. Detailed analysis is requested on demand.

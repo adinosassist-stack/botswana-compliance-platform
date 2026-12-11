@@ -47,7 +47,7 @@
 
         <fieldset class="thebe-delivery-fields">
           <legend>Delivery / installation jobs</legend>
-          <p>Optional. Record up to 8 jobs per daily report. Each job is tracked separately. Both you and your manager see reminders from four days before its date, and overdue alerts for up to seven days. To close or reschedule a job, use the same reference and work type in a newer daily report.</p>
+          <p>Optional. Record up to 8 jobs per daily report. Each job is tracked separately. Reminders start four days before the scheduled date. Use the actual installation site coordinates for weather forecasts. To close or reschedule a job, use the same reference and work type in a newer daily report.</p>
           <div id="reporterJobs" class="thebe-delivery-jobs">
             <div class="thebe-delivery-job">
               <div class="thebe-delivery-grid">
@@ -55,6 +55,11 @@
                 <div class="field"><label for="reporterJobType">Work type</label><select id="reporterJobType" data-job-field="jobType"><option value="">Select type</option><option value="delivery">Delivery</option><option value="installation">Installation</option></select></div>
                 <div class="field"><label for="reporterScheduledDate">Scheduled delivery / installation date</label><input id="reporterScheduledDate" data-job-field="scheduledDate" type="date"></div>
                 <div class="field"><label for="reporterJobStatus">Job status</label><select id="reporterJobStatus" data-job-field="jobStatus"><option value="scheduled">Scheduled</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></div>
+                <div class="field"><label>Installation site latitude (decimal degrees)<input data-job-field="siteLatitude" inputmode="decimal"></label></div>
+                <div class="field"><label>Installation site longitude (decimal degrees)<input data-job-field="siteLongitude" inputmode="decimal"></label></div>
+                <div class="field"><label>Start time (Botswana)<input type="time" data-job-field="startTime"></label></div>
+                <div class="field"><label>End time (Botswana)<input type="time" data-job-field="endTime"></label></div>
+                <div class="field"><label>Job readiness<select data-job-field="readiness"><option value="">Unconfirmed</option><option value="ready">Ready</option><option value="blocked">Blocked</option></select></label></div>
               </div>
             </div>
           </div>
