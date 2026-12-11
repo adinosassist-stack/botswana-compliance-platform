@@ -44,6 +44,7 @@ on:
           - DO_NOT_RUN
           - DEPLOY_PRIVATE_EMPLOYEE_CASH_STAGING
           - REDEPLOY_PRIVATE_EMPLOYEE_CASH_AND_TEST
+          - TEST_EXISTING_PRIVATE_EMPLOYEE_OWNER_DAILY
           - DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING
           - DEPLOY_PRIVATE_EMPLOYEE_BROWSER_FIXTURE_RUNNER
 
@@ -94,7 +95,8 @@ jobs:
       (inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_CASH_STAGING' ||
       inputs.authorization == 'REDEPLOY_PRIVATE_EMPLOYEE_CASH_AND_TEST' ||
       ((inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' ||
-      inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_FIXTURE_RUNNER') && inputs.include_owner_daily))
+      inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_FIXTURE_RUNNER' ||
+      inputs.authorization == 'TEST_EXISTING_PRIVATE_EMPLOYEE_OWNER_DAILY') && inputs.include_owner_daily))
     environment: employee-self-service-staging-protected
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -167,7 +169,9 @@ jobs:
           const runner = "bw-employee-cash-staging-acceptance";
           const application = "bw-employee-self-service-staging";
           const runnerOnly = process.env.RELEASE_MODE === "DEPLOY_PRIVATE_EMPLOYEE_BROWSER_FIXTURE_RUNNER";
-          const recovery = runnerOnly || ["REDEPLOY_PRIVATE_EMPLOYEE_CASH_AND_TEST", "DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING"].includes(process.env.RELEASE_MODE);
+          const testExisting = process.env.RELEASE_MODE === "TEST_EXISTING_PRIVATE_EMPLOYEE_OWNER_DAILY";
+          const browserApplication = runnerOnly || testExisting;
+          const recovery = browserApplication || ["REDEPLOY_PRIVATE_EMPLOYEE_CASH_AND_TEST", "DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING"].includes(process.env.RELEASE_MODE);
           const workerPath = name => "/workers/scripts/" + name;
           async function read(path) {
             const response = await fetch(root + path, { headers, redirect: "error", signal: AbortSignal.timeout(15000) });
@@ -197,15 +201,29 @@ jobs:
               assert.equal(status, 200);
               assert.equal(body.success, true);
               const bindings = await verifyPrivate(application,
-                runnerOnly ? "53ef6b76-2511-49fd-8dd2-2bc0af1baa8c" : "61fe8eaa-d295-4444-acf0-90f9c785f211", body.result,
-                runnerOnly ? [["a73c6b1aa1cbf65a9c4f1642c10b1e068e8d027b", "employee-staging.thebedesk.com", application]] : []);
-              assert.equal(bindings.STAFF_STAGING_SOURCE_SHA?.text, runnerOnly ? "0c34b606d2112dbd10e462e469d7833f9b78cadc" : "c0d2b8d6d52de175fc9cf136eb2dbf1106427961");
-              if (runnerOnly) assert.equal(bindings.STAFF_BROWSER_QA_ENABLED?.text, "true");
+                browserApplication ? "53ef6b76-2511-49fd-8dd2-2bc0af1baa8c" : "61fe8eaa-d295-4444-acf0-90f9c785f211", body.result,
+                browserApplication ? [["a73c6b1aa1cbf65a9c4f1642c10b1e068e8d027b", "employee-staging.thebedesk.com", application]] : []);
+              assert.equal(bindings.STAFF_STAGING_SOURCE_SHA?.text, browserApplication ? "0c34b606d2112dbd10e462e469d7833f9b78cadc" : "c0d2b8d6d52de175fc9cf136eb2dbf1106427961");
+              if (browserApplication) assert.equal(bindings.STAFF_BROWSER_QA_ENABLED?.text, "true");
+              if (testExisting) {
+                for (const flag of ["STAFF_STAGING_REPORTS_ENABLED", "STAFF_STAGING_OWNER_DAILY_ENABLED",
+                  "THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED", "THEBE_PROACTIVE_ALERTS_ENABLED"]) {
+                  assert.equal(bindings[flag]?.text, "true", flag);
+                }
+              }
               assert.equal(bindings.DEPLOYMENT_PROFILE?.text, "employee-cash-authenticated-staging");
             } });
             const settings = await read(workerPath(runner) + "/settings");
-            const bindings = await verifyPrivate(runner, "bb62c0b7-e3ea-4331-964e-9656ff370fa3", settings);
-            assert.deepEqual(Object.keys(bindings).sort(), ["ACCEPTANCE", "APP_ENV", "DB", "EMPLOYEE_CASH_STAGING", "STAFF_STAGING_D1_ID"]);
+            const bindings = await verifyPrivate(runner, testExisting
+              ? "b3b189f6-dfdc-45b7-9ac4-aa971420b568" : "bb62c0b7-e3ea-4331-964e-9656ff370fa3", settings);
+            const expectedBindings = ["ACCEPTANCE", "APP_ENV", "DB", "EMPLOYEE_CASH_STAGING", "STAFF_STAGING_D1_ID"];
+            if (testExisting) {
+              expectedBindings.push("STAFF_BROWSER_QA_EMPLOYEE_PASSWORD", "STAFF_BROWSER_QA_FIXTURE_ENABLED", "STAFF_BROWSER_QA_OWNER_PASSWORD");
+              assert.equal(bindings.STAFF_BROWSER_QA_FIXTURE_ENABLED?.text, "true");
+              assert.equal(bindings.STAFF_BROWSER_QA_OWNER_PASSWORD?.type, "secret_text");
+              assert.equal(bindings.STAFF_BROWSER_QA_EMPLOYEE_PASSWORD?.type, "secret_text");
+            }
+            assert.deepEqual(Object.keys(bindings).sort(), expectedBindings.sort());
             assert.equal(bindings.EMPLOYEE_CASH_STAGING?.service, application);
             assert.equal(bindings.ACCEPTANCE?.workflow_name, runner);
           } else {
@@ -247,6 +265,7 @@ jobs:
           assert.deepEqual(payload.result[1].results, []);
           JS
       - name: Deploy the qualified private staging Workers
+        if: inputs.authorization != 'TEST_EXISTING_PRIVATE_EMPLOYEE_OWNER_DAILY'
         env:
           INCLUDE_REPORTING: ${{ inputs.include_reporting || inputs.include_owner_daily }}
           INCLUDE_OWNER_DAILY: ${{ inputs.include_owner_daily }}

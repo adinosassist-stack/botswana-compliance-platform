@@ -45,13 +45,22 @@ async function main() {
     clientId: env.DOCK_RESEARCH_SERVICE_CLIENT_ID,
     clientSecret: env.DOCK_RESEARCH_SERVICE_CLIENT_SECRET,
   } : undefined;
-  const validAccess = serviceAuth
-    ? versionPattern.test(serviceAuth.tokenId) && [serviceAuth.clientId, serviceAuth.clientSecret]
-      .every(value => /^[a-zA-Z0-9_.-]{16,256}$/.test(value ?? ''))
-    : /^[\w-]+\.[\w-]+\.[\w-]+$/.test(env.DOCK_RESEARCH_ACCESS_TOKEN ?? '');
-  if (!env.GH_TOKEN || !env.DOCK_WORKER_WRITE_TOKEN || !env.DOCK_RESEARCH_OPENAI_KEY ||
-      (!deployOnly && !validAccess)) {
-    throw new Error('Protected Dock rehearsal credentials are missing or malformed');
+  const invalidCredentials = [];
+  if (!env.GH_TOKEN?.trim()) invalidCredentials.push('GITHUB_TOKEN');
+  if (!env.DOCK_WORKER_WRITE_TOKEN?.trim()) invalidCredentials.push('DOCK_STAGING_BOOTSTRAP_CLOUDFLARE_TOKEN');
+  if (!env.DOCK_RESEARCH_OPENAI_KEY?.trim()) invalidCredentials.push('DOCK_STAGING_RESEARCH_OPENAI_KEY');
+  if (!deployOnly) {
+    if (serviceAuth) {
+      if (!versionPattern.test(serviceAuth.tokenId)) invalidCredentials.push('DOCK_STAGING_RESEARCH_SERVICE_TOKEN_ID');
+      const validServiceCredential = value => /^[a-zA-Z0-9_.-]{16,256}$/.test(value ?? '');
+      if (!validServiceCredential(serviceAuth.clientId)) invalidCredentials.push('DOCK_STAGING_RESEARCH_SERVICE_CLIENT_ID');
+      if (!validServiceCredential(serviceAuth.clientSecret)) invalidCredentials.push('DOCK_STAGING_RESEARCH_SERVICE_CLIENT_SECRET');
+    } else if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(env.DOCK_RESEARCH_ACCESS_TOKEN ?? '')) {
+      invalidCredentials.push('DOCK_STAGING_RESEARCH_ACCESS_TOKEN (or configure the Access service token ID and credentials)');
+    }
+  }
+  if (invalidCredentials.length) {
+    throw new Error('Protected Dock rehearsal credentials are missing or malformed: ' + invalidCredentials.join(', '));
   }
 
   async function assertMain() {
