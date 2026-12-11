@@ -84,7 +84,7 @@ export async function collectOwnerAttention(env,auth,settings,{now=new Date(),re
     if(wants('installation_weather')&&job.jobType==='installation'){
      const forecast=forecastForJob(job,forecasts);
      const detail=forecast
-      ?`Open-Meteo forecast for the installation site. Peak rain probability ${forecast.rain}%. Gusts up to ${Math.round(forecast.gust)} km/h.${forecast.thunderstorm?' Thunderstorms possible.':''} ${forecast.review?'Review site conditions and timing before confirming the job.':'Check conditions before work begins.'}`
+      ?`Weather Data Provided by Visual Crossing. Forecast for the installation site. Precipitation probability ${forecast.rain}%. Gusts up to ${Math.round(forecast.gust)} km/h.${forecast.thunderstorm?' Thunderstorms possible.':''} ${forecast.review?'Review site conditions and timing before confirming the job.':'Check conditions before work begins.'}`
       :job.site?'Forecast unavailable for the recorded installation site. Check local conditions before confirming the job.':'Forecast unavailable. Add the actual installation site coordinates to the job record.';
      signals.push({...signal('installation_weather','weather:'+job.key,label,detail,
       {scheduledDate:job.scheduledDate,forecast},[evidence(job)],'dailyreports','Review installation'),

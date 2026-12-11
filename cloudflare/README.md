@@ -122,17 +122,21 @@ briefing. Suggestions and customer draft approvals are in-app only. Approval
 enables manual copying of the approved text. The owner chooses where to send it.
 
 For installation forecasts, configure the existing Worker secret
-`THEBE_OPEN_METEO_API_KEY` with an Open-Meteo commercial subscription via the
-approved staging or release process. No fallback location or free endpoint is
-used. Only the job-site coordinates rounded to three decimal places, the Botswana
-timezone and the requested dates are shared with Open-Meteo. Use coordinates for
-the actual installation site in Daily Reports. Owner cards distinguish reported
-status and times from forecasts and unavailable information. Forecasts are checked
-from day −4 through installation day and cached per tenant in the existing outbox.
-The cache allows one batched provider request per tenant per three-hour window,
-with up to 12 distinct sites per request. Excess sites rotate and report weather
-as unavailable when there is no current forecast. Rain probability of at least
-60%, gusts of at least 45 km/h, or a thunderstorm forecast prompt a timing review.
+`THEBE_VISUAL_CROSSING_API_KEY` with a Visual Crossing registered free account
+via the approved staging or release process. No fallback location is used.
+Only the actual job-site coordinates rounded to three decimal places and forecast
+dates are sent to the provider. Owner cards distinguish forecasts from recorded
+facts and unavailable information and display provider attribution.
+Forecasts are checked from day −4 through installation day, with the existing
+tenant-scoped three-hour outbox cache. Up to three sites rotate per refresh.
+Before every outbound request the database atomically reserves a slot against
+a rolling 24-hour aggregate cap (20 staging, 100 production per database).
+Each request retrieves at most five daily forecast records. Keep the account
+on a hard free plan without paid overage; the limit is shared by the application,
+not per tenant. Missing data, exhausted quota or provider failure yields
+unavailable weather, never a fabricated safe forecast.
+Precipitation probability of at least 60%, gusts of at least 45 km/h, or
+thunderstorms prompt a timing review.
 The advisory leaves the schedule decision to the owner.
 
 
@@ -143,9 +147,9 @@ are scheduled four Botswana calendar days ahead and overlap for the same
 employee. The installation is recorded as blocked. In Suggestion settings,
 select the daily briefing, weather, readiness and scheduling topics. Confirm
 the job appears as blocked, the overlap is described from recorded times, and
-the weather card labels the Open-Meteo forecast or marks it unavailable. Repeat
+the weather card labels the Visual Crossing forecast or marks it unavailable. Repeat
 the sign-in and check on desktop and physical Android, sign out, and verify the
-existing fixture teardown. Set the optional `THEBE_OPEN_METEO_API_KEY` secret
+existing fixture teardown. Set the required `THEBE_VISUAL_CROSSING_API_KEY` secret
 in the protected GitHub environment before the forecast acceptance run.
 The isolated page qualifies suggestions and employee reporting. Workspace
 deep links and quote and invoice draft acceptance require the full workspace.

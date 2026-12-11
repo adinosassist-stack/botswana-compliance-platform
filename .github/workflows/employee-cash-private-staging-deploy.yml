@@ -286,7 +286,7 @@ jobs:
           STAFF_BROWSER_ACCESS_EMAIL_SHA256: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' && secrets.STAFF_BROWSER_ACCESS_EMAIL_SHA256 || '' }}
           STAFF_BROWSER_ACCESS_AUD: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' && vars.STAFF_BROWSER_ACCESS_AUD || '' }}
           STAFF_BROWSER_ACCESS_TEAM_ORIGIN: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' && vars.STAFF_BROWSER_ACCESS_TEAM_ORIGIN || '' }}
-          THEBE_OPEN_METEO_API_KEY: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' && secrets.THEBE_OPEN_METEO_API_KEY || '' }}
+          THEBE_VISUAL_CROSSING_API_KEY: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' && secrets.THEBE_VISUAL_CROSSING_API_KEY || '' }}
           STAFF_BROWSER_QA_OWNER_PASSWORD: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_FIXTURE_RUNNER' && secrets.STAFF_BROWSER_QA_OWNER_PASSWORD || '' }}
           STAFF_BROWSER_QA_EMPLOYEE_PASSWORD: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_FIXTURE_RUNNER' && secrets.STAFF_BROWSER_QA_EMPLOYEE_PASSWORD || '' }}
         run: |
@@ -324,8 +324,8 @@ jobs:
           const bindings = { SESSION_SECRET: secret() };
           if (env.INCLUDE_REPORTING === "true") bindings.AUDIT_INTEGRITY_SECRET = secret();
           if (env.RELEASE_MODE === "DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING") {
-            assert.ok(env.THEBE_OPEN_METEO_API_KEY, "Protected Open-Meteo credential required for live weather acceptance");
-            bindings.THEBE_OPEN_METEO_API_KEY = env.THEBE_OPEN_METEO_API_KEY;
+            assert.ok(env.THEBE_VISUAL_CROSSING_API_KEY, "Protected Visual Crossing credential required for live weather acceptance");
+            bindings.THEBE_VISUAL_CROSSING_API_KEY = env.THEBE_VISUAL_CROSSING_API_KEY;
             assert.match(env.STAFF_BROWSER_ACCESS_EMAIL_SHA256 ?? "", /^[a-f0-9]{64}$/);
             assert.match(env.STAFF_BROWSER_ACCESS_AUD ?? "", /^[a-f0-9]{64}$/);
             assert.equal(env.STAFF_BROWSER_ACCESS_TEAM_ORIGIN, "https://patient-night-bd34.cloudflareaccess.com");
@@ -376,7 +376,7 @@ jobs:
             if(name===application){
               assert.equal(bindings.STAFF_STAGING_SOURCE_SHA?.text,process.env.EXPECTED_MAIN_SHA);
               assert.notEqual(versions[0].version_id,"53ef6b76-2511-49fd-8dd2-2bc0af1baa8c");
-              assert.equal(bindings.THEBE_OPEN_METEO_API_KEY?.type,"secret_text");
+              assert.equal(bindings.THEBE_VISUAL_CROSSING_API_KEY?.type,"secret_text");
               assert.equal(bindings.STAFF_BROWSER_QA_ENABLED?.text,"true");
               assert.equal(bindings.THEBE_PROACTIVE_ALERTS_ENABLED?.text,"true");
             }else{
