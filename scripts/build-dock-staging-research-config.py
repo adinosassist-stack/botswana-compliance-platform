@@ -18,7 +18,9 @@ WORKERS = {
 }
 
 
-def build_profile(role, fixture_suffix, voice=False, access_team_origin=None, access_audience=None):
+def build_profile(role, fixture_suffix, voice=False, access_team_origin=None, access_audience=None, workers_ai=False):
+    if workers_ai and voice:
+        raise ValueError("Workers AI document rehearsal does not use the voice provider")
     if access_team_origin is not None or access_audience is not None:
         if (role != "workspace" or not voice
                 or not re.fullmatch(r"https://[a-z0-9-]+\.cloudflareaccess\.com", access_team_origin or "")
@@ -83,6 +85,19 @@ def build_profile(role, fixture_suffix, voice=False, access_team_origin=None, ac
             DOCK_STAGING_ACCESS_TEAM_ORIGIN=access_team_origin,
             DOCK_STAGING_ACCESS_AUD=access_audience,
         )
+    if workers_ai:
+        variables["THEBE_GENERAL_AI_DOCUMENTS_ENABLED"] = "true"
+        variables["DOCK_STAGING_PROVIDER"] = "workers-ai"
+        if role == "backend":
+            variables.update(
+                THEBE_GENERAL_AI_MODEL_PROVIDER="workers-ai",
+                THEBE_GENERAL_AI_RESEARCH_PROVIDER="brave",
+                THEBE_GENERAL_AI_RESEARCH_ENABLED="false",
+                THEBE_AI_BUDGET_ENFORCEMENT_ENABLED="true",
+                THEBE_AI_BUDGET_RESERVATION_MICRO_USD="100000",
+            )
+            profile["ai"] = {"binding": "AI"}
+            profile["d1_databases"].append({**DATABASE, "binding": "AI_BUDGET_DB"})
     profile["vars"] = variables
     return profile
 
@@ -92,10 +107,11 @@ def main():
     parser.add_argument("role", choices=WORKERS)
     parser.add_argument("fixture_suffix")
     parser.add_argument("--voice", action="store_true")
+    parser.add_argument("--workers-ai", action="store_true")
     parser.add_argument("--access-team-origin")
     parser.add_argument("--access-audience")
     args = parser.parse_args()
-    print(json.dumps(build_profile(args.role, args.fixture_suffix, args.voice, args.access_team_origin, args.access_audience), indent=2))
+    print(json.dumps(build_profile(args.role, args.fixture_suffix, args.voice, args.access_team_origin, args.access_audience, args.workers_ai), indent=2))
 
 
 if __name__ == "__main__":

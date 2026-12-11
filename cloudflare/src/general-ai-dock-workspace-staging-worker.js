@@ -51,8 +51,11 @@ export default {
     const html = new Response(response.body, {status: response.status, headers});
     return new HTMLRewriter().on("head", {
       element(head) {
-        head.prepend('<meta name="thebe-general-ai-enabled" content="true">' +
-          '<meta name="thebe-general-ai-research-enabled" content="true">', {html: true});
+        const capability = env.DOCK_STAGING_PROVIDER === "workers-ai"
+          ? (env.THEBE_GENERAL_AI_DOCUMENTS_ENABLED === "true"
+            ? '<meta name="thebe-general-ai-documents-enabled" content="true">' : "")
+          : '<meta name="thebe-general-ai-research-enabled" content="true">';
+        head.prepend('<meta name="thebe-general-ai-enabled" content="true">' + capability, {html: true});
       }
     }).transform(html);
   }
