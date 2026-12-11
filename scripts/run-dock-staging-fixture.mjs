@@ -1,12 +1,12 @@
 import {createHmac, randomBytes} from 'node:crypto';
-import {ACCOUNT} from './dock-provision-inert-resources.mjs';
 import {createDockFixtureAdapter} from '../cloudflare/src/general-ai-dock-fixture-adapter.js';
 
-const databaseId = 'c63255cf-c589-4f6b-99c7-2d2e437566b5';
+export const ACCOUNT = 'ddd23cab31928a4bb3d4998df9b26d1d';
+export const DATABASE_ID = 'c63255cf-c589-4f6b-99c7-2d2e437566b5';
 
 // The protected runner supplies its authenticated Cloudflare API client.
 export function createDockStagingD1(api, {qualifyInserts = false} = {}) {
-  const endpoint = '/accounts/' + ACCOUNT + '/d1/database/' + databaseId + '/query';
+  const endpoint = '/accounts/' + ACCOUNT + '/d1/database/' + DATABASE_ID + '/query';
   async function query(body, count) {
     let result;
     try {
@@ -66,7 +66,7 @@ export function createDockStagingD1(api, {qualifyInserts = false} = {}) {
 }
 
 export async function withDockStagingFixture({db, verifiedDatabaseId, sessionSecret, reportCleanup = false}, testFixture) {
-  if (verifiedDatabaseId !== databaseId) throw new Error('Isolated Dock database required');
+  if (verifiedDatabaseId !== DATABASE_ID) throw new Error('Isolated Dock database required');
   if (typeof sessionSecret !== 'string' || sessionSecret.length < 32) {
     throw new Error('Staging session secret required');
   }
@@ -77,7 +77,7 @@ export async function withDockStagingFixture({db, verifiedDatabaseId, sessionSec
   const csrfToken = randomBytes(32).toString('hex');
   const fixture = createDockFixtureAdapter({
     db,
-    databaseId,
+    databaseId: DATABASE_ID,
     qualifiedDatabaseId: verifiedDatabaseId,
     fixtureId: 'dock-fixture-' + suffix,
     tokenHash: createHmac('sha256', sessionSecret).update(sessionToken).digest('hex'),
@@ -101,9 +101,9 @@ export async function withDockStagingFixture({db, verifiedDatabaseId, sessionSec
 }
 
 export async function qualifyDockStagingD1Fixture({api, verifiedDatabaseId, assertMain}) {
-  if (verifiedDatabaseId !== databaseId) throw new Error('Isolated Dock database required');
+  if (verifiedDatabaseId !== DATABASE_ID) throw new Error('Isolated Dock database required');
   const recoveryTimestamp = new Date().toISOString();
-  const {result} = await api("GET", "/accounts/" + ACCOUNT + "/d1/database/" + databaseId + "/time_travel/bookmark");
+  const {result} = await api("GET", "/accounts/" + ACCOUNT + "/d1/database/" + DATABASE_ID + "/time_travel/bookmark");
   if (typeof result?.bookmark !== "string" || !result.bookmark) {
     throw new Error("Dock staging D1 recovery bookmark unavailable");
   }
