@@ -100,6 +100,35 @@ async function main() {
     });
   }
 
+  async function importBudgetSchema({databaseId, sql}) {
+    if (databaseId !== "c63255cf-c589-4f6b-99c7-2d2e437566b5") {
+      throw new Error("Isolated Dock staging database required for budget import");
+    }
+    const config = join(directory, "budget-import.json");
+    const file = join(directory, "budget-schema.sql");
+    writeFileSync(config, JSON.stringify({
+      account_id: ACCOUNT,
+      d1_databases: [{
+        binding: "AI_BUDGET_DB",
+        database_name: "bw-dock-hosted-synthetic-staging",
+        database_id: databaseId,
+      }],
+    }), {mode: 0o600});
+    writeFileSync(file, sql, {mode: 0o600});
+    await assertMain();
+    try {
+      execFileSync(process.execPath, [
+        resolve("node_modules/wrangler/bin/wrangler.js"), "d1", "execute", "AI_BUDGET_DB",
+        "--config", config, "--remote", "--file", file, "--yes",
+      ], {
+        env: {...childEnv, CLOUDFLARE_API_TOKEN: env.CLOUDFLARE_API_TOKEN},
+        stdio: ["ignore", "pipe", "pipe"], timeout: 90000,
+      });
+    } catch {
+      throw new Error("Dock Workers AI staging SQL file import failed");
+    }
+  }
+
   async function activate({suffix, accessAudience}) {
     const versions = {};
     for (const role of ['backend', 'workspace']) {
@@ -213,7 +242,7 @@ async function main() {
       expectedBackendVersion: backendPin || undefined,
       sessionSecret, voice, workersAi,
       accessToken: env.DOCK_RESEARCH_ACCESS_TOKEN, serviceAuth,
-      assertMain, activate, restore,
+      assertMain, activate, restore, importBudgetSchema,
     });
     console.log(JSON.stringify(evidence));
   } finally {

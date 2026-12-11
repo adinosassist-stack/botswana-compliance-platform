@@ -1,12 +1,11 @@
 import {readFileSync} from 'node:fs';
-import {execFileSync} from 'node:child_process';
 import {ACCOUNT, verifyActivationReadiness} from './dock-provision-inert-resources.mjs';
 import {createDockStagingD1, withDockStagingFixture} from './run-dock-staging-fixture.mjs';
 import {checkDockStagingResearch} from './check-dock-staging-research.mjs';
 
 const budgetTables = ["ai_usage_journal", "ai_budget_reservation", "ai_monthly_budget"];
 
-async function prepareWorkersAiBudget({db, api, databaseId, assertMain}) {
+async function prepareWorkersAiBudget({db, api, databaseId, assertMain, importBudgetSchema}) {
   const marker = await db.prepare("SELECT database_id,environment FROM dock_staging_identity WHERE id=1").bind().first();
   if (marker?.database_id !== databaseId || marker.environment !== "dock-hosted-staging") {
     throw new Error("Dock staging budget database marker did not match");
@@ -14,25 +13,18 @@ async function prepareWorkersAiBudget({db, api, databaseId, assertMain}) {
   const sql = ["ai-budget-reservation", "ai-usage-journal"]
     .map(name => readFileSync(new URL("../docs/audits/" + name + "-private-staging.sql", import.meta.url), "utf8"))
     .join("\n");
-  const statements = JSON.parse(execFileSync("python3", ["-c", `
-import json, sqlite3, sys
-statements = []
-pending = ""
-for line in sys.stdin:
-    if line.lstrip().startswith("--") or not line.strip():
-        continue
-    pending += line
-    if sqlite3.complete_statement(pending):
-        statements.append(pending)
-        pending = ""
-assert not pending.strip()
-print(json.dumps(statements))
-`], {input: sql, encoding: "utf8", timeout: 5000}));
+  if (typeof importBudgetSchema !== "function") throw new Error("Dock staging SQL importer required");
   await assertMain();
   const recovery = await api("GET", "/accounts/" + ACCOUNT + "/d1/database/" + databaseId + "/time_travel/bookmark");
   if (!recovery.result?.bookmark) throw new Error("Dock staging budget recovery bookmark unavailable");
   console.log(JSON.stringify({phase: "dock_budget_pre_write", recoveryTimestamp: new Date().toISOString()}));
-  await db.batch(statements.map(statement => db.prepare(statement).bind()));
+  await importBudgetSchema({databaseId, sql});
+  const {objects} = await db.prepare(`SELECT count(*) AS objects FROM sqlite_master
+    WHERE (type='table' AND name IN ('ai_monthly_budget','ai_budget_reservation','ai_usage_journal'))
+       OR (type='trigger' AND name='ai_budget_reservation_guard' AND tbl_name='ai_budget_reservation')
+       OR (type='index' AND name='ai_usage_journal_tenant_date' AND tbl_name='ai_usage_journal')`).bind().first() ?? {};
+  if (objects !== 5) throw new Error("Dock Workers AI budget schema readback differs");
+  console.log(JSON.stringify({phase: "dock_budget_schema_verified"}));
 }
 
 async function checkWorkersAiUsage(db, tenantId) {
@@ -56,13 +48,13 @@ async function clearWorkersAiBudget(db, tenantId) {
 // The protected job supplies exact-main verification and the two Worker deployment operations.
 export async function runDockStagingResearch({
   api, emails, expectedVersion, expectedBackendVersion, sessionSecret, accessToken, serviceAuth, assertMain,
-  activate, restore, fetchImpl, voice = false, workersAi = false,
+  activate, restore, importBudgetSchema, fetchImpl, voice = false, workersAi = false,
 }) {
   await assertMain();
   const readiness = {api, emails, expectedVersion, expectedBackendVersion, serviceTokenId: serviceAuth?.tokenId};
   const baseline = await verifyActivationReadiness(readiness);
   const db = createDockStagingD1(api);
-  if (workersAi) await prepareWorkersAiBudget({db, api, databaseId: baseline.databaseId, assertMain});
+  if (workersAi) await prepareWorkersAiBudget({db, api, databaseId: baseline.databaseId, assertMain, importBudgetSchema});
   if (voice) {
     const identity = await db.prepare('SELECT database_id,environment FROM dock_staging_identity WHERE id=1').bind().first();
     if (identity?.database_id !== baseline.databaseId || identity.environment !== 'dock-hosted-staging') {
