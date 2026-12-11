@@ -8,7 +8,21 @@ const databaseId = 'c63255cf-c589-4f6b-99c7-2d2e437566b5';
 export function createDockStagingD1(api) {
   const endpoint = '/accounts/' + ACCOUNT + '/d1/database/' + databaseId + '/query';
   async function query(body, count) {
-    const {result} = await api('POST', endpoint, body);
+    let result;
+    try {
+      ({result} = await api('POST', endpoint, body));
+    } catch (error) {
+      const diagnostic = error?.dockD1Failure;
+      if (!diagnostic) throw error;
+      const sql = body.batch?.[0]?.sql ?? body.sql ?? "";
+      const allowedTables = /\b(?:FROM|INTO)\s+(dock_staging_identity|app_state|sessions|memberships|users|tenants|ai_monthly_budget|ai_budget_reservation|ai_usage_journal|sqlite_master)\b/i;
+      const table = sql.match(allowedTables)?.[1]?.toLowerCase() ?? "other";
+      const verb = sql.trim().match(/^(SELECT|INSERT|DELETE)\b/i)?.[1]?.toLowerCase() ?? "other";
+      const operation = body.batch ? "batch starting with " + verb : verb;
+      const codes = diagnostic.codes.length ? "; Cloudflare " + diagnostic.codes.join(",") : "";
+      throw new Error("Dock staging D1 " + operation + " " + table + " failed (HTTP " +
+        diagnostic.status + "; " + diagnostic.reason + codes + ")");
+    }
     if (!Array.isArray(result) || result.length !== count || result.some(row => row?.success !== true)) {
       throw new Error('Dock staging D1 query failed');
     }
