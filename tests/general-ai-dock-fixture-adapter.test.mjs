@@ -100,3 +100,36 @@ test("Dock D1 errors name the operation and safely omit Cloudflare request data"
   message:"Dock staging D1 batch starting with insert tenants failed (HTTP 400; constraint; Cloudflare 7500)"
  });
 });
+
+test('individual fixture inserts clean up after a partial creation failure', async () => {
+  const {sql, options} = setup();
+  const verifiedDatabaseId = 'c63255cf-c589-4f6b-99c7-2d2e437566b5';
+  const inserts = [];
+  try {
+    sql.prepare('UPDATE dock_staging_identity SET database_id=?').run(verifiedDatabaseId);
+    const db = createDockStagingD1(async (_method, _path, body) => {
+      if (body.batch) {
+        assert.ok(body.batch.every(statement => statement.sql.startsWith('DELETE FROM ')));
+        const statements = body.batch.map(statement => options.db.prepare(statement.sql).bind(...statement.params));
+        return {result: await options.db.batch(statements)};
+      }
+      const statement = sql.prepare(body.sql);
+      if (body.sql.startsWith('INSERT INTO ')) {
+        inserts.push(body.sql.split(' ')[2].split('(')[0]);
+        if (inserts.length === 3) throw new Error('simulated membership insert failure');
+        return {result: [{success: true, meta: statement.run(...body.params)}]};
+      }
+      const row = statement.get(...body.params);
+      return {result: [{success: true, results: row ? [row] : []}]};
+    }, {qualifyInserts: true});
+    await assert.rejects(withDockStagingFixture({
+      db, verifiedDatabaseId, sessionSecret: 'offline-staging-secret-32-characters',
+    }, async () => assert.fail('partially created fixture reached acceptance')),
+    /simulated membership insert failure/);
+    assert.deepEqual(inserts, ['tenants', 'users', 'memberships']);
+    assert.equal(sql.prepare('SELECT count(*) AS n FROM users').get().n, 0);
+    assert.equal(sql.prepare('SELECT count(*) AS n FROM tenants').get().n, 0);
+  } finally {
+    sql.close();
+  }
+});
