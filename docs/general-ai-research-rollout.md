@@ -47,3 +47,7 @@ A read-only Cloudflare inspection on 10 December 2026 confirmed the production b
 6. Re-run all current-head required checks, obtain fresh thusico approval, and follow main-production-governance. This checklist does **not** authorize production deployment.
 
 Smoke script: `scripts/general-ai-staging-preflight.mjs`. It is not scheduled or invoked by ordinary CI because it requires live credentials and can incur costs.
+
+### Workers AI staging provider
+
+Set `THEBE_GENERAL_AI_MODEL_PROVIDER=workers-ai` only in an approved isolated staging profile with the `AI` Worker binding, the existing General AI rate limiter, and tenant budget enforcement (`THEBE_AI_BUDGET_ENFORCEMENT_ENABLED=true`, `AI_BUDGET_DB`, and a positive reviewed `THEBE_AI_BUDGET_RESERVATION_MICRO_USD`). It runs the pinned Cloudflare-hosted Llama model for chat and structured documents without an OpenAI key. Keep the existing UI and document flags subject to staging approval. Production and the OpenAI-specific shared-budget profile reject this selection. Live research can use the independently configured Brave path. Voice, image generation, PDF download, and signed-in desktop and Android acceptance remain separate.

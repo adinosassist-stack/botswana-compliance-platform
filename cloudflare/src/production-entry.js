@@ -3,6 +3,7 @@ import {handleCompanyLogoRoute,companyLogoRoute} from "./company-logo-settings.j
 import {quotationBrowserPreview} from "./quotation-browser-preview.js";
 import worker from "./worker.js";
 import {handleAgenticRequest} from "./agentic-core.js";
+import {generalAiModelReady} from "./general-ai-model-provider.js";
 import {generalAiBudgetProfileReady,requiresGeneralAiSharedBudget} from "./general-ai-shared-budget.js";
 import {durableRegistrationChallengeGate,registrationClientIp,registrationProofSecret,validateAndClaimRegistrationProof} from "./registration-boundary.js";
 
@@ -566,14 +567,13 @@ function injectGeneralAiCapabilityMeta(html,env,workspaceSurface,requestUrl){
  }catch{}
  const enabled=workspaceSurface===true&&origin&&incomingOrigin===origin&&
   env?.THEBE_GENERAL_AI_UI_ENABLED==="true"&&env?.THEBE_GENERAL_AI_ENABLED==="true"&&
-  typeof env?.OPENAI_API_KEY==="string"&&env.OPENAI_API_KEY.length>0&&
-  typeof env?.THEBE_GENERAL_AI_MODEL==="string"&&env.THEBE_GENERAL_AI_MODEL.length>0&&
+  generalAiModelReady(env,origin)&&
   typeof env?.GENERAL_AI_RATE_LIMITER?.limit==="function"&&
   (!requiresGeneralAiSharedBudget(env,origin)||generalAiBudgetProfileReady(env));
  if(!enabled)return output;
  output=addGeneralAiCapabilityMeta(output,"thebe-general-ai-enabled");
  const provider=env?.THEBE_GENERAL_AI_RESEARCH_PROVIDER??"brave";
- const researchCredential=provider==="openai"?env?.OPENAI_API_KEY:
+ const researchCredential=provider==="openai"&&env?.THEBE_GENERAL_AI_MODEL_PROVIDER!=="workers-ai"?env?.OPENAI_API_KEY:
   provider==="brave"?env?.BRAVE_SEARCH_API_KEY:null;
  if(env?.THEBE_GENERAL_AI_RESEARCH_ENABLED==="true"&&
     typeof researchCredential==="string"&&researchCredential.length>0){

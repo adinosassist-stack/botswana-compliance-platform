@@ -1,7 +1,7 @@
 import {readGeneralAiJsonBody} from "./general-ai-request-body.js";
 import {answerGeneralQuestion} from "./general-ai-research-orchestrator.js";
 import {planGeneralAiRequest} from "./general-ai-research-policy.js";
-import {createGeneralAiModelProvider,createOpenAiResearchProvider} from "./general-ai-model-provider.js";
+import {createGeneralAiModelProvider,createWorkersAiGeneralModelProvider,createOpenAiResearchProvider,generalAiModelReady} from "./general-ai-model-provider.js";
 import {createGeneralAiSearchProvider} from "./general-ai-search-provider.js";
 import {reserveAiBudget} from "./ai-budget-reservation.js";
 import {requiresGeneralAiSharedBudget,generalAiBudgetProfileReady,reserveGeneralAiSharedBudget,settleGeneralAiSharedBudget} from "./general-ai-shared-budget.js";
@@ -53,7 +53,8 @@ export async function handleGeneralAiRoute({request,path,env,auth}={}){
   }
   // A current-information question must not spend provider quota when live search is unavailable.
   const researchProvider=env.THEBE_GENERAL_AI_RESEARCH_PROVIDER??"brave";
-  const researchCredential=researchProvider==="openai"
+  const useWorkersAi=env.THEBE_GENERAL_AI_MODEL_PROVIDER==="workers-ai";
+  const researchCredential=researchProvider==="openai"&&!useWorkersAi
     ?env.OPENAI_API_KEY:researchProvider==="brave"?env.BRAVE_SEARCH_API_KEY:null;
   const researchEnabled=env.THEBE_GENERAL_AI_RESEARCH_ENABLED==="true"&&!!researchCredential;
   const planned=planGeneralAiRequest(body.question,{researchEnabled,documentMode});
@@ -74,6 +75,7 @@ export async function handleGeneralAiRoute({request,path,env,auth}={}){
   const amount=Number(env.THEBE_AI_BUDGET_RESERVATION_MICRO_USD);
   if(guarded&&(!env.AI_BUDGET_DB?.prepare||!Number.isSafeInteger(amount)||amount<=0))
     return reply({error:"ai_budget_unavailable"},503);
+  if(!generalAiModelReady(env,allowedOrigin))return reply({error:"model_unavailable"},503);
   let model,nativeResearch,sharedUsage=null,sharedUsageEvents=0;
   const options={
     apiKey:env.OPENAI_API_KEY,model:env.THEBE_GENERAL_AI_MODEL,
@@ -88,7 +90,7 @@ export async function handleGeneralAiRoute({request,path,env,auth}={}){
     }
   };
   try{
-    model=createGeneralAiModelProvider(options);
+    model=useWorkersAi?createWorkersAiGeneralModelProvider({ai:env.AI,onUsage:options.onUsage}):createGeneralAiModelProvider(options);
     if(researchEnabled&&researchProvider==="openai")nativeResearch=createOpenAiResearchProvider(options);
   }catch{return reply({error:"model_unavailable"},503)}
   let budgetRequestId="",usageRecorded=false;
