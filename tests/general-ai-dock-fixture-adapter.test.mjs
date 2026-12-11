@@ -160,6 +160,8 @@ test('reuse clears only its temporary Owner session when acceptance fails', asyn
       db, verifiedDatabaseId, sessionSecret: 'offline-staging-secret-32-characters',
     }, async (fixture) => {
       assert.equal(fixture.tenantId, baseline.tenantId);
+      assert.equal(fixture.suffix, 'a'.repeat(32));
+      assert.equal(fixture.userId, 'dock-fixture-' + fixture.suffix + '-user');
       assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM sessions').get().n, 2);
       throw new Error('acceptance stopped');
     }), /acceptance stopped/);

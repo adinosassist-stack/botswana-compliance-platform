@@ -42,6 +42,9 @@ async function main() {
       throw new Error('DOCK_STAGING_VOICE_INVITATION must be dock-test- followed by 64 lowercase hex characters');
     }
   }
+  if (reuseSyntheticOwner && !/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(env.DOCK_ACCESS_TEAM_ORIGIN ?? '')) {
+    throw new Error('Native reuse requires the exact Dock Access team origin');
+  }
   const voice = voiceDeployment || (!deployOnly && !workersAi && Boolean(env.DOCK_VOICE_OPENAI_KEY));
   if (voice && !workspacePin) throw new Error("Voice rehearsal requires exact deployed rollback versions");
   const emails = validateInputs({...env, AUTHORIZATION: 'PREFLIGHT_DOCK_STAGING_ACTIVATION'});
@@ -130,18 +133,24 @@ async function main() {
     }
   }
 
-  async function activate({suffix, accessAudience}) {
+  async function activate({suffix, accessAudience, nativeReuse}) {
     const versions = {};
     for (const role of ['backend', 'workspace']) {
       const config = join(directory, role + '.json');
       const secretsPath = join(directory, role + '-secrets.json');
-      const admissionArgs = voiceDeployment && role === 'workspace'
+      const admissionArgs = (voiceDeployment || nativeReuse) && role === 'workspace'
         ? ['--access-team-origin', env.DOCK_ACCESS_TEAM_ORIGIN, '--access-audience', accessAudience]
         : [];
+      if (nativeReuse && role === 'workspace') admissionArgs.push('--native-run-id',nativeReuse.runId,'--native-deadline',String(nativeReuse.deadline));
       const profile = execFileSync('python3', ['scripts/build-dock-staging-research-config.py', role, suffix, ...(voice ? ['--voice'] : []), ...(workersAi ? ['--workers-ai'] : []), ...admissionArgs], {
         env: {PATH: env.PATH}, encoding: 'utf8', timeout: 15000,
       });
       const secrets = {SESSION_SECRET: sessionSecret};
+      if (nativeReuse && role === 'workspace') Object.assign(secrets,{
+        DOCK_NATIVE_REUSE_CONTROL:nativeReuse.control,
+        DOCK_NATIVE_REUSE_SESSION_HASH:nativeReuse.hash,
+        DOCK_NATIVE_REUSE_CSRF:nativeReuse.csrf,
+      });
       if (!workersAi && role === 'backend') secrets.OPENAI_API_KEY = env.DOCK_RESEARCH_OPENAI_KEY;
       if (voice && role === 'workspace') secrets.OPENAI_API_KEY = env.DOCK_VOICE_OPENAI_KEY;
       writeFileSync(config, profile, {mode: 0o600});
@@ -162,12 +171,13 @@ async function main() {
     return versions;
   }
 
-  async function restore(versions) {
+  async function restore(versions, roles = ['workspace', 'backend']) {
     const failed = [];
-    for (const role of ['workspace', 'backend']) {
+    for (const role of roles) {
       if (!attempted.has(role)) continue;
       try {
         wrangler('rollback', versions[role], '--config', files[role], '--yes');
+        attempted.delete(role);
       } catch {
         failed.push(role);
       }
