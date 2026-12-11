@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {describeDockBudgetImportError, prepareWorkersAiBudget} from '../scripts/run-dock-staging-research.mjs';
+import {qualifyDockStagingD1Write} from '../scripts/dock-provision-inert-resources.mjs';
 import {checkDockStagingResearch} from '../scripts/check-dock-staging-research.mjs';
 
 test('Dock hosted probe checks the staging boundary before spending a research request', async () => {
@@ -103,4 +104,26 @@ test('budget schema preflight reuses a complete schema and rejects a partial sch
     else await run;
     assert.deepEqual(operations,objects===0?["main","bookmark","import"]:[]);
   }
+});
+
+test('protected D1 write qualification uses only zero-row updates on the isolated database',async()=>{
+  const databaseId="c63255cf-c589-4f6b-99c7-2d2e437566b5";
+  const sequence=[];
+  const api=async(method,path,body)=>{
+    assert.equal(method,"POST");
+    assert.ok(path.endsWith(databaseId+"/query"));
+    if(body.sql?.startsWith("SELECT"))return {result:[{results:[{database_id:databaseId,environment:"dock-hosted-staging"}]}]};
+    const statements=body.batch??[body];
+    for(const statement of statements){
+      assert.equal(statement.sql,"UPDATE tenants SET name=name WHERE id=? AND 0");
+      assert.deepEqual(statement.params,["dock-fixture-no-op"]);
+    }
+    sequence.push(body.batch?"batch":"single");
+    return {result:statements.map(()=>({success:true,meta:{changes:0}}))};
+  };
+  const assertMain=async()=>sequence.push("main");
+  assert.deepEqual(await qualifyDockStagingD1Write({api,databaseId,assertMain}),
+    {singleWrite:"verified",batchWrite:"verified",rowsChanged:0});
+  assert.deepEqual(sequence,["main","single","main","batch"]);
+  await assert.rejects(qualifyDockStagingD1Write({api,databaseId:"wrong",assertMain}),/dedicated_dock_database_required/);
 });
