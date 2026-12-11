@@ -3,6 +3,8 @@ import { createAccessProtectedGateway } from "../../server/quotation-commercial-
 const browserOrigin = "https://employee-staging.thebedesk.com";
 const internalOrigin = "https://employee-cash-staging.internal";
 const assets = new Map([
+  ["/js/owner-proactive-attention.mjs", "/js/owner-proactive-attention.mjs"],
+  ["/assets/owner-command-centre.css", "/assets/owner-command-centre.css"],
   ["/", "/staging/employee-reporting.html"],
   ["/js/employee-browser-staging.mjs", "/js/employee-browser-staging.mjs"],
   ["/js/employee-daily-reporting.mjs", "/js/employee-daily-reporting.mjs"],
@@ -11,7 +13,7 @@ const assets = new Map([
 ]);
 const denied = () => new Response("Not Found", { status: 404 });
 
-export async function createEmployeeBrowserStaging(request, env, internal) {
+export async function createEmployeeBrowserStaging(request, env, internal, allowOwnerDaily = () => false) {
   const url = new URL(request.url);
   const tester = env.STAFF_BROWSER_ACCESS_EMAIL_SHA256;
   if (env.APP_ENV !== "staging" || env.STAFF_BROWSER_QA_ENABLED !== "true" ||
@@ -40,7 +42,9 @@ export async function createEmployeeBrowserStaging(request, env, internal) {
       const isSession = /^(?:\/api\/auth|\/public\/employee)\/(?:login|logout)$/.test(url.pathname);
       const isReport = url.pathname === "/public/employee/cash/daily" ||
         /^\/api\/employee-self-service\/cash\/(?:daily(?:\/(?:export|[a-f0-9-]{36}(?:\/(?:review|reimbursements))?))?|advances)$/.test(url.pathname);
-      if ((!isSession && !isReport) || !["GET", "POST"].includes(verified.method)) return denied();
+      const isAttention = url.pathname.startsWith("/api/ai/operator/attention") &&
+        allowOwnerDaily(verified.method, url.pathname);
+      if ((!isSession && !isReport && !isAttention) || !["GET", "POST"].includes(verified.method)) return denied();
       if (verified.method === "POST" && verified.headers.get("origin") !== browserOrigin) return denied();
       if (url.pathname.endsWith("/login")) {
         const data = await verified.clone().json();

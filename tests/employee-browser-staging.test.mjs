@@ -34,9 +34,9 @@ test("Employee browser staging gates assets and APIs with an exact Access identi
     STAFF_BROWSER_ACCESS_TEAM_ORIGIN: issuer, STAFF_BROWSER_ACCESS_AUD: audience,
     ASSETS: { fetch: async request => { assets.push(new URL(request.url).pathname); return new Response("test asset"); } },
   };
-  const run = (path, options, optionsEnv = env) => createEmployeeBrowserStaging(
+  const run = (path, options, optionsEnv = env, allowOwnerDaily) => createEmployeeBrowserStaging(
     new Request(origin + path, options), optionsEnv,
-    async request => { requests.push(request); return new Response("internal"); },
+    async request => { requests.push(request); return new Response("internal"); }, allowOwnerDaily,
   );
   for (const path of ["/", "/js/employee-daily-reporting.mjs", "/public/employee/cash/daily"]) {
     assert.equal((await run(path)).status, 404);
@@ -70,4 +70,13 @@ test("Employee browser staging gates assets and APIs with an exact Access identi
   assert.equal(forwarded.headers.get("cookie"), "__Host-thebe_staff_session=synthetic");
   assert.equal(forwarded.headers.get("x-staff-csrf"), "test");
   assert.equal(forwarded.headers.get("cf-access-jwt-assertion"), null);
+
+  const attention = "/api/ai/operator/attention";
+  const allowOwnerDaily = (method, path) => method === "GET" && path === attention;
+  assert.equal((await run("/js/owner-proactive-attention.mjs")).status, 404);
+  assert.equal((await run("/js/owner-proactive-attention.mjs", { headers: access })).status, 200);
+  assert.equal((await run(attention, { headers: access })).status, 404);
+  assert.equal((await run(attention + "/unexpected", { headers: access }, env, allowOwnerDaily)).status, 404);
+  assert.equal((await run(attention, { headers: access }, env, allowOwnerDaily)).status, 200);
+  assert.equal(requests.at(-1).url, "https://employee-cash-staging.internal" + attention);
 });

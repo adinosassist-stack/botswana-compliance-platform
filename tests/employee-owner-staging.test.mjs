@@ -84,6 +84,9 @@ test("browser fixtures survive enrollment and are removed by deferred teardown",
   assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM employee_portal_accounts").get().n,1);
   assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM tenants").get().n,2);
   assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM employee_daily_cash_reports").get().n,0);
+  const schedule=JSON.parse(f.sql.prepare("SELECT kpi_json FROM daily_employee_reports WHERE tenant_id=?").get(tenantId).kpi_json);
+  assert.equal(schedule.jobs.length,2);
+  assert.equal(schedule.jobs[0].readiness,"blocked");
  } finally {
   await removeEmployeeFixtures(f.env,identity,mode);
  }
