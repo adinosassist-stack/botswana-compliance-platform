@@ -7,7 +7,7 @@ import {ACCOUNT, client, validateInputs, verifyActivationReadiness, verifyCurren
 import {DOCK_WORKER, PRIVATE_DOCK_BACKEND} from './dock-hosted-ingress-guard.mjs';
 import {createDockStagingD1} from './run-dock-staging-fixture.mjs';
 import {createDockFixtureAdapter} from '../cloudflare/src/general-ai-dock-fixture-adapter.js';
-import {runDockStagingResearch} from './run-dock-staging-research.mjs';
+import {describeDockBudgetImportError, runDockStagingResearch} from './run-dock-staging-research.mjs';
 
 const env = process.env;
 const repository = 'adinosassist-stack/botswana-compliance-platform';
@@ -124,8 +124,8 @@ async function main() {
         env: {...childEnv, CLOUDFLARE_API_TOKEN: env.CLOUDFLARE_API_TOKEN},
         stdio: ["ignore", "pipe", "pipe"], timeout: 90000,
       });
-    } catch {
-      throw new Error("Dock Workers AI staging SQL file import failed");
+    } catch (error) {
+      throw new Error(describeDockBudgetImportError(error));
     }
   }
 

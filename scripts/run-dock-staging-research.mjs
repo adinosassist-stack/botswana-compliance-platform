@@ -5,11 +5,37 @@ import {checkDockStagingResearch} from './check-dock-staging-research.mjs';
 
 const budgetTables = ["ai_usage_journal", "ai_budget_reservation", "ai_monthly_budget"];
 
-async function prepareWorkersAiBudget({db, api, databaseId, assertMain, importBudgetSchema}) {
+// Wrangler captures Cloudflare's response. Emit only derived categories and numeric codes.
+export function describeDockBudgetImportError(error) {
+  const output = [error?.stdout, error?.stderr].map(part => String(part ?? "")).join("\n");
+  const codes = [...new Set([...output.matchAll(/\[code:\s*(\d{1,7})\]/gi)].map(match => match[1]))].slice(0, 5);
+  const status = output.match(/(?:HTTP(?: status)?|status code)\s*[:=]?\s*(401|403|404|429|5\d\d)\b/i)?.[1];
+  let reason = "unclassified";
+  if (error?.code === "ETIMEDOUT") reason = "timeout";
+  else if (status === "401" || status === "403" || codes.includes("10000") ||
+           /authentication error|unauthorized|permission denied|not authorized/i.test(output)) reason = "authorization";
+  else if (/SQLITE_ERROR|syntax error|incomplete input/i.test(output)) reason = "sql";
+  else if (/upload|presigned/i.test(output)) reason = "upload";
+  else if (/configuration file|unknown argument|invalid configuration/i.test(output)) reason = "configuration";
+  return "Dock Workers AI staging SQL file import failed (" +
+    [reason, status && "HTTP " + status, codes.length && "Cloudflare " + codes.join(",")].filter(Boolean).join("; ") + ")";
+}
+
+export async function prepareWorkersAiBudget({db, api, databaseId, assertMain, importBudgetSchema}) {
   const marker = await db.prepare("SELECT database_id,environment FROM dock_staging_identity WHERE id=1").bind().first();
   if (marker?.database_id !== databaseId || marker.environment !== "dock-hosted-staging") {
     throw new Error("Dock staging budget database marker did not match");
   }
+  const countSchemaObjects = async () => (await db.prepare(`SELECT count(*) AS objects FROM sqlite_master
+    WHERE (type='table' AND name IN ('ai_monthly_budget','ai_budget_reservation','ai_usage_journal'))
+       OR (type='trigger' AND name='ai_budget_reservation_guard' AND tbl_name='ai_budget_reservation')
+       OR (type='index' AND name='ai_usage_journal_tenant_date' AND tbl_name='ai_usage_journal')`).bind().first())?.objects;
+  const before = await countSchemaObjects();
+  if (before === 5) {
+    console.log(JSON.stringify({phase: "dock_budget_schema_verified", source: "existing"}));
+    return;
+  }
+  if (before !== 0) throw new Error("Partial Dock Workers AI budget schema requires inspection");
   const sql = ["ai-budget-reservation", "ai-usage-journal"]
     .map(name => readFileSync(new URL("../docs/audits/" + name + "-private-staging.sql", import.meta.url), "utf8"))
     .join("\n");
@@ -19,11 +45,7 @@ async function prepareWorkersAiBudget({db, api, databaseId, assertMain, importBu
   if (!recovery.result?.bookmark) throw new Error("Dock staging budget recovery bookmark unavailable");
   console.log(JSON.stringify({phase: "dock_budget_pre_write", recoveryTimestamp: new Date().toISOString()}));
   await importBudgetSchema({databaseId, sql});
-  const {objects} = await db.prepare(`SELECT count(*) AS objects FROM sqlite_master
-    WHERE (type='table' AND name IN ('ai_monthly_budget','ai_budget_reservation','ai_usage_journal'))
-       OR (type='trigger' AND name='ai_budget_reservation_guard' AND tbl_name='ai_budget_reservation')
-       OR (type='index' AND name='ai_usage_journal_tenant_date' AND tbl_name='ai_usage_journal')`).bind().first() ?? {};
-  if (objects !== 5) throw new Error("Dock Workers AI budget schema readback differs");
+  if (await countSchemaObjects() !== 5) throw new Error("Dock Workers AI budget schema readback differs");
   console.log(JSON.stringify({phase: "dock_budget_schema_verified"}));
 }
 
