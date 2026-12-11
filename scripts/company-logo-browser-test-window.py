@@ -114,7 +114,10 @@ def verify_private(name, baseline, token):
     require(status["enabled"] is False and status["previews_enabled"] is False, "Worker subdomain exposure differs")
     query = urllib.parse.urlencode({"service": name})
     require(cf(DOMAINS + "?" + query, token)["result"] == [], "Worker already has a domain")
-    bindings = {b["name"]: b for b in cf(WORKER + name + "/settings", token)["result"]["bindings"]}
+    # Script settings can describe the latest upload after rolling traffic back.
+    deployed = cf(WORKER + name + "/versions/" + baseline, token)["result"]
+    require(deployed.get("id") == baseline, "Private Worker version metadata differs")
+    bindings = {b["name"]: b for b in deployed["resources"]["bindings"]}
     require([(b["name"], b["id"]) for b in bindings.values() if b["type"] == "d1"] == [("DB", DB)],
             "Worker D1 binding differs")
     if name == BROWSER:
@@ -131,6 +134,8 @@ def query(token, sql, params=None):
     return [row["results"] for row in results]
 
 def fixture_baseline(token):
+    require(query(token, "SELECT count(*) AS count FROM auth_rate_limits") == [[{"count": 0}]],
+            "Synthetic auth rate limits are not empty")
     result = query(token, "SELECT database_id FROM company_logo_browser_staging_identity; "
                    "SELECT tenant_id, user_id FROM memberships WHERE role='owner' AND status='active' ORDER BY tenant_id; "
                    "SELECT (SELECT count(*) FROM tenants) AS tenants, (SELECT count(*) FROM users) AS users, "
@@ -231,7 +236,7 @@ def delete_fixture_objects(token):
         require(cf(listing, token)["result"] == [], "Fixture object cleanup unverified")
 
 def remove_fixtures(write, read):
-    batch = []
+    batch = [{"sql": "DELETE FROM auth_rate_limits", "params": []}]
     for tenant, user in zip(TENANTS, USERS):
         for statement, params in (
             ("DELETE FROM quotation_logo_settings WHERE tenant_id=?", [tenant]),
@@ -250,6 +255,8 @@ def remove_fixtures(write, read):
                    "(SELECT count(*) FROM quotation_logo_settings) AS settings; PRAGMA foreign_key_check")
     require(counts == [[{"tenants": 0, "users": 0, "memberships": 0, "sessions": 0, "assets": 0, "settings": 0}], []],
             "Fixture cleanup or foreign-key verification failed")
+    require(query(read, "SELECT count(*) AS count FROM auth_rate_limits") == [[{"count": 0}]],
+            "Synthetic auth rate limit cleanup unverified")
 
 def run():
     source = os.environ["EXPECTED_MAIN_SHA"]

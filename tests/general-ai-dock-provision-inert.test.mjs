@@ -11,6 +11,9 @@ function inventory(){return {apps:[],domains:[],routes:[],dns:[],databases:[],wo
 test("rejects production, credentials absent, wrong version, collisions, and active binding",()=>{
  const env={GITHUB_REPOSITORY:"adinosassist-stack/botswana-compliance-platform",GITHUB_REF:"refs/heads/main",GITHUB_ACTOR:"adinosassist-stack",GITHUB_SHA:"a".repeat(40),EXPECTED_SHA:"a".repeat(40),AUTHORIZATION:"PROVISION_INERT_DOCK_STAGING",CLOUDFLARE_ACCOUNT_ID:ACCOUNT,CLOUDFLARE_API_TOKEN:"mock",DOCK_STAGING_BOOTSTRAP_VERSION_ID:version,DOCK_STAGING_TESTER_EMAILS:"test@example.invalid"};
  assert.deepEqual(validateInputs(env),["test@example.invalid"]);
+ const preflightEnv={...env,AUTHORIZATION:"PREFLIGHT_DOCK_STAGING_ACTIVATION",DOCK_STAGING_BOOTSTRAP_VERSION_ID:"",DOCK_ROLLBACK_WORKSPACE_VERSION:version,DOCK_ROLLBACK_BACKEND_VERSION:db};
+ assert.deepEqual(validateInputs(preflightEnv),["test@example.invalid"]);
+ for(const patch of [{DOCK_ROLLBACK_WORKSPACE_VERSION:""},{DOCK_ROLLBACK_BACKEND_VERSION:"not-a-uuid"}])assert.throws(()=>validateInputs({...preflightEnv,...patch}));
  for(const patch of [{GITHUB_REF:"refs/heads/test"},{GITHUB_ACTOR:"thusico"},{EXPECTED_SHA:"b".repeat(40)},{AUTHORIZATION:"PREFLIGHT_ONLY"},{CLOUDFLARE_API_TOKEN:""},{DOCK_STAGING_TESTER_EMAILS:"*"}])assert.throws(()=>validateInputs({...env,...patch}));
  assert.equal(verifyInitialInventory(inventory()),true);
  for(const mutate of [x=>x.dns.push({name:DOCK_HOST}),x=>x.apps.push({domain:"*.thebedesk.com"}),x=>x.databases.push({name:DATABASE}),x=>x.domains.push({service:AI_WORKER}),x=>x.settings.bindings.push({name:"DB",type:"d1"}),x=>x.workspaceSubdomain={enabled:true,previews_enabled:false}]){

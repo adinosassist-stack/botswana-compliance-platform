@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/company-logo-browser-auth-schema.yml'
       - 'cloudflare/staging/company-logo-browser-authentication.sql'
+      - 'cloudflare/staging/company-logo-browser-auth-rate-limits.sql'
   workflow_dispatch:
     inputs:
       expected_main_sha:
@@ -23,6 +24,7 @@ on:
         options:
           - DO_NOT_RUN
           - APPLY_PRIVATE_COMPANY_LOGO_BROWSER_AUTH_SCHEMA
+          - APPLY_PRIVATE_COMPANY_LOGO_AUTH_RATE_LIMITS
 
 permissions:
   contents: read
@@ -51,7 +53,8 @@ jobs:
           assert db.execute("PRAGMA foreign_key_check").fetchall() == []
           assert db.execute("SELECT database_id FROM company_logo_browser_staging_identity").fetchall() == [
               ("5373c42d-940f-4dcc-9f1e-32acebfd0f1b",)]
-          for table in ("users", "memberships", "sessions"):
+          db.executescript(Path("cloudflare/staging/company-logo-browser-auth-rate-limits.sql").read_text())
+          for table in ("users", "memberships", "sessions", "auth_rate_limits"):
               assert db.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
           PY
 
@@ -64,7 +67,8 @@ jobs:
       github.triggering_actor == 'adinosassist-stack' &&
       github.run_attempt == '1' &&
       inputs.expected_main_sha == github.sha &&
-      inputs.authorization == 'APPLY_PRIVATE_COMPANY_LOGO_BROWSER_AUTH_SCHEMA'
+      (inputs.authorization == 'APPLY_PRIVATE_COMPANY_LOGO_BROWSER_AUTH_SCHEMA' ||
+       inputs.authorization == 'APPLY_PRIVATE_COMPANY_LOGO_AUTH_RATE_LIMITS')
     environment: corporate-assets-staging-protected
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -77,6 +81,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          LOGO_SCHEMA_AUTHORIZATION: ${{ inputs.authorization }}
           EXPECTED_SQL_SHA256: ${{ inputs.expected_sql_sha256 }}
           LOGO_STAGING_READ_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_READ_TOKEN }}
           LOGO_STAGING_D1_WRITE_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_D1_WRITE_TOKEN }}
@@ -100,7 +105,10 @@ jobs:
           assert read_token and write_token
           assert re.fullmatch("[a-f0-9]{40}", source)
           assert subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip() == source
-          sql = Path("cloudflare/staging/company-logo-browser-authentication.sql").read_bytes()
+          repair = os.environ["LOGO_SCHEMA_AUTHORIZATION"] == "APPLY_PRIVATE_COMPANY_LOGO_AUTH_RATE_LIMITS"
+          filename = ("company-logo-browser-auth-rate-limits.sql" if repair
+                      else "company-logo-browser-authentication.sql")
+          sql = (Path("cloudflare/staging") / filename).read_bytes()
           checksum = hashlib.sha256(sql).hexdigest()
           assert checksum == os.environ["EXPECTED_SQL_SHA256"], "SQL checksum differs"
 
@@ -138,9 +146,19 @@ jobs:
               "(SELECT count(*) FROM quotation_logo_assets) AS assets, "
               "(SELECT count(*) FROM quotation_logo_settings) AS settings; "
               "SELECT name FROM sqlite_master WHERE name IN "
-              "('users','memberships','sessions','company_logo_browser_staging_identity'); "
+              "('users','memberships','sessions','company_logo_browser_staging_identity','auth_rate_limits') ORDER BY name; "
               "PRAGMA foreign_key_check")
-          assert baseline == [[{"tenants": 0, "assets": 0, "settings": 0}], [], []], "Unexpected isolated baseline"
+          expected_tables = ["company_logo_browser_staging_identity", "memberships", "sessions", "users"] if repair else []
+          assert baseline == [[{"tenants": 0, "assets": 0, "settings": 0}],
+                              [{"name": name} for name in expected_tables], []], "Unexpected isolated baseline"
+          auth_state_query = (
+              "SELECT database_id FROM company_logo_browser_staging_identity; "
+              "SELECT (SELECT count(*) FROM users) AS users, "
+              "(SELECT count(*) FROM memberships) AS memberships, "
+              "(SELECT count(*) FROM sessions) AS sessions; PRAGMA foreign_key_check")
+          empty_auth_state = [[{"database_id": database}], [{"users": 0, "memberships": 0, "sessions": 0}], []]
+          if repair:
+              assert query(auth_state_query) == empty_auth_state, "Unexpected isolated auth state"
           branch = request(
               "https://api.github.com/repos/adinosassist-stack/botswana-compliance-platform/branches/main",
               os.environ["GITHUB_TOKEN"], "GitHub main readback")
@@ -151,11 +169,8 @@ jobs:
           print(json.dumps({"phase": "before_write", "database": database,
                             "recoveryTimestamp": recovery_timestamp, "checksum": checksum}), flush=True)
           cloudflare("/query", write_token, sql.decode())
-          after = query(
-              "SELECT database_id FROM company_logo_browser_staging_identity; "
-              "SELECT (SELECT count(*) FROM users) AS users, "
-              "(SELECT count(*) FROM memberships) AS memberships, "
-              "(SELECT count(*) FROM sessions) AS sessions; PRAGMA foreign_key_check")
-          assert after == [[{"database_id": database}], [{"users": 0, "memberships": 0, "sessions": 0}], []]
+          assert query(auth_state_query) == empty_auth_state
+          if repair:
+              assert query("SELECT count(*) AS count FROM auth_rate_limits") == [[{"count": 0}]]
           print(json.dumps({"phase": "verified", "database": database, "sourceSha": source, "checksum": checksum}))
           PY
