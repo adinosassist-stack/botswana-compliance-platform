@@ -134,3 +134,18 @@ with up to 12 distinct sites per request. Excess sites rotate and report weather
 as unavailable when there is no current forecast. Rain probability of at least
 60%, gusts of at least 45 km/h, or a thunderstorm forecast prompt a timing review.
 The advisory leaves the schedule decision to the owner.
+
+
+For protected browser acceptance, use the existing Employee Cash browser
+application and fixture runner. The browser package mounts the Owner suggestion
+panel after synthetic Owner sign-in. Its synthetic installation and delivery
+are scheduled four Botswana calendar days ahead and overlap for the same
+employee. The installation is recorded as blocked. In Suggestion settings,
+select the daily briefing, weather, readiness and scheduling topics. Confirm
+the job appears as blocked, the overlap is described from recorded times, and
+the weather card labels the Open-Meteo forecast or marks it unavailable. Repeat
+the sign-in and check on desktop and physical Android, sign out, and verify the
+existing fixture teardown. Set the optional `THEBE_OPEN_METEO_API_KEY` secret
+in the protected GitHub environment before the forecast acceptance run.
+The isolated page qualifies suggestions and employee reporting. Workspace
+deep links and quote and invoice draft acceptance require the full workspace.

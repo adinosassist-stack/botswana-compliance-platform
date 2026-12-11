@@ -148,7 +148,8 @@ export function createEmployeeCashStagingEntry(application = app) {
   return {
     fetch(request, env, ctx) {
       if (new URL(request.url).origin === origin) return internal.fetch(request, env, ctx);
-      return createEmployeeBrowserStaging(request, env, forwarded => internal.fetch(forwarded, env, ctx));
+      return createEmployeeBrowserStaging(request, env, forwarded => internal.fetch(forwarded, env, ctx),
+        (method, path) => ownerDailyEnabled(env) && ownerDailyStagingRoute(method, path));
     },
   };
 }

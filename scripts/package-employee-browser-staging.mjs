@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const entries = [
+  ["public/js/owner-proactive-attention.mjs", "js/owner-proactive-attention.mjs"],
+  ["public/assets/owner-command-centre.css", "assets/owner-command-centre.css"],
   ["cloudflare/staging/employee-browser/employee-reporting.html", "staging/employee-reporting.html"],
   ["cloudflare/staging/employee-browser/employee-browser-staging.mjs", "js/employee-browser-staging.mjs"],
   ["public/js/employee-daily-reporting.mjs", "js/employee-daily-reporting.mjs"],

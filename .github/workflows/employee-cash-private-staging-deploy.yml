@@ -78,7 +78,7 @@ jobs:
         run: |
           output="$(node scripts/package-employee-browser-staging.mjs)"
           package_dir="$(jq -er '.directory' <<< "$output")"
-          test "$(jq -er '.assetCount' <<< "$output")" = 5
+          test "$(jq -er '.assetCount' <<< "$output")" = 7
           trap 'rm -rf -- "$package_dir"' EXIT
           jq -er 'to_entries[] | "\(.value)  \(.key)"' "$package_dir/asset-sha256.json" | (cd "$package_dir/assets" && sha256sum --check)
           npx --no-install wrangler deploy --dry-run --config "$package_dir/wrangler.toml"
@@ -277,6 +277,7 @@ jobs:
           STAFF_BROWSER_ACCESS_EMAIL_SHA256: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' && secrets.STAFF_BROWSER_ACCESS_EMAIL_SHA256 || '' }}
           STAFF_BROWSER_ACCESS_AUD: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' && vars.STAFF_BROWSER_ACCESS_AUD || '' }}
           STAFF_BROWSER_ACCESS_TEAM_ORIGIN: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' && vars.STAFF_BROWSER_ACCESS_TEAM_ORIGIN || '' }}
+          THEBE_OPEN_METEO_API_KEY: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING' && secrets.THEBE_OPEN_METEO_API_KEY || '' }}
           STAFF_BROWSER_QA_OWNER_PASSWORD: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_FIXTURE_RUNNER' && secrets.STAFF_BROWSER_QA_OWNER_PASSWORD || '' }}
           STAFF_BROWSER_QA_EMPLOYEE_PASSWORD: ${{ inputs.authorization == 'DEPLOY_PRIVATE_EMPLOYEE_BROWSER_FIXTURE_RUNNER' && secrets.STAFF_BROWSER_QA_EMPLOYEE_PASSWORD || '' }}
         run: |
@@ -314,6 +315,7 @@ jobs:
           const bindings = { SESSION_SECRET: secret() };
           if (env.INCLUDE_REPORTING === "true") bindings.AUDIT_INTEGRITY_SECRET = secret();
           if (env.RELEASE_MODE === "DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING") {
+            if (env.THEBE_OPEN_METEO_API_KEY) bindings.THEBE_OPEN_METEO_API_KEY = env.THEBE_OPEN_METEO_API_KEY;
             assert.match(env.STAFF_BROWSER_ACCESS_EMAIL_SHA256 ?? "", /^[a-f0-9]{64}$/);
             assert.match(env.STAFF_BROWSER_ACCESS_AUD ?? "", /^[a-f0-9]{64}$/);
             assert.equal(env.STAFF_BROWSER_ACCESS_TEAM_ORIGIN, "https://patient-night-bd34.cloudflareaccess.com");
