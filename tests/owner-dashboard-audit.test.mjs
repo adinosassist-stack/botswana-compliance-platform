@@ -144,3 +144,21 @@ test('late payment load failure does not overwrite UI after billing permission i
  await load;
  assert.doesNotMatch(f.elements.get('manualPaymentAdminList').textContent,/Could not load payments|access was denied/);
 });
+
+test('late subscription response is discarded when billing permission is revoked',async()=>{
+ const f=dashboard();let release;
+ f.context.apiJson=async()=>await new Promise(resolve=>{release=resolve});
+ const pending=f.run('loadPlatformSubscriptions()');
+ f.context.roleCanView=()=>false;
+ release({items:[{tenant_id:'private',tenant_name:'Private subscription',status:'active',current_period:1}],counts:{active:1,paused:0}});
+ await pending;assert.doesNotMatch(f.elements.get('platformSubscriptionList').safeHTML,/Private subscription/);
+ assert.equal(f.elements.get('platformActiveCount').textContent,'—');
+});
+test('verified payment remains confirmed when the dashboard refresh rejects',async()=>{
+ const f=dashboard();let refreshes=0;
+ f.context.refreshPlatformBillingDashboard=async()=>{refreshes++;throw Error('readback unavailable')};
+ await f.run('reviewManualPayment("submission","approve")');
+ assert.equal(refreshes,1);
+ assert.equal(f.calls.filter(x=>x.options?.method==='POST').length,1);
+ assert.match(f.notifications.at(-1),/Payment verified and purchase activated.*Dashboard refresh unavailable/);
+});
