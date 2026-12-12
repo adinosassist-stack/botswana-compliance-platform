@@ -1,7 +1,7 @@
 import {readGeneralAiJsonBody} from "./general-ai-request-body.js";
 import {answerGeneralQuestion} from "./general-ai-research-orchestrator.js";
 import {planGeneralAiRequest} from "./general-ai-research-policy.js";
-import {createGeneralAiModelProvider,createWorkersAiGeneralModelProvider,createOpenAiResearchProvider,generalAiModelReady} from "./general-ai-model-provider.js";
+import {createGeneralAiModelProvider,createWorkersAiGeneralModelProvider,createOpenAiResearchProvider,generalAiModelReady,generalAiResearchProviderReady} from "./general-ai-model-provider.js";
 import {createGeneralAiSearchProvider} from "./general-ai-search-provider.js";
 import {reserveAiBudget} from "./ai-budget-reservation.js";
 import {requiresGeneralAiSharedBudget,generalAiBudgetProfileReady,reserveGeneralAiSharedBudget,settleGeneralAiSharedBudget} from "./general-ai-shared-budget.js";
@@ -52,11 +52,9 @@ export async function handleGeneralAiRoute({request,path,env,auth}={}){
     }
   }
   // A current-information question must not spend provider quota when live search is unavailable.
-  const researchProvider=env.THEBE_GENERAL_AI_RESEARCH_PROVIDER??"brave";
+  const researchProvider=generalAiResearchProviderReady(env);
   const useWorkersAi=env.THEBE_GENERAL_AI_MODEL_PROVIDER==="workers-ai";
-  const researchCredential=researchProvider==="openai"&&!useWorkersAi
-    ?env.OPENAI_API_KEY:researchProvider==="brave"?env.BRAVE_SEARCH_API_KEY:null;
-  const researchEnabled=env.THEBE_GENERAL_AI_RESEARCH_ENABLED==="true"&&!!researchCredential;
+  const researchEnabled=researchProvider!==null;
   const planned=planGeneralAiRequest(body.question,{researchEnabled,documentMode});
   if(!planned.ok)return reply({error:planned.error},400);
   // Private financial, customer, employee and operational data stays on separately
