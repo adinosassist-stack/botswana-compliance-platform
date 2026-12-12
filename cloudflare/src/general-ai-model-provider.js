@@ -59,6 +59,15 @@ export function generalAiModelReady(env,origin){
     MODEL_RE.test(String(env.THEBE_GENERAL_AI_MODEL||""));
 }
 
+/** Shared, secret-free readiness result for the UI and authorized request route. */
+export function generalAiResearchProviderReady(env){
+  if(env?.THEBE_GENERAL_AI_RESEARCH_ENABLED!=="true")return null;
+  const provider=env.THEBE_GENERAL_AI_RESEARCH_PROVIDER??"brave";
+  const credential=provider==="openai"&&env.THEBE_GENERAL_AI_MODEL_PROVIDER!=="workers-ai"
+    ?env.OPENAI_API_KEY:provider==="brave"?env.BRAVE_SEARCH_API_KEY:null;
+  return typeof credential==="string"&&credential.trim().length>0?provider:null;
+}
+
 export function createWorkersAiGeneralModelProvider({ai,onUsage}={}){
   if(typeof ai?.run!=="function")throw Error("model_provider_not_configured");
   return async function runModel(input){
