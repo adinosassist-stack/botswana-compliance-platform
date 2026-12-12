@@ -408,6 +408,32 @@ test('mobile Send prepares the issued PDF and shares its File without a download
   await dialog.getByRole('button',{name:'Share PDF',exact:true}).click();
   await dialog.getByRole('status').filter({hasText:'PDF handed to your sharing app'}).waitFor();
   assert.equal((await page.evaluate(()=>window.shared)).length,2);
+  // A browser without the File constructor still receives a validated Blob.
+  // Download must remain available without repeating the renderer request.
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
+  await ready(page);
+  await field(page,'Saved quotations and invoices').selectOption(quoteId);
+  await page.getByRole('button',{name:'Open saved',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
+  await page.evaluate(()=>Object.defineProperty(globalThis,'File',{configurable:true,value:undefined}));
+  let pdfRequests=0;
+  const countPdf=request=>{if(request.url().includes('/api/quotation/documents/'+quoteId+'/pdf'))pdfRequests++};
+  page.on('request',countPdf);
+  await page.getByRole('button',{name:'Send',exact:true}).click();
+  await dialog.getByRole('status').filter({hasText:'Native file sharing is unavailable. Download the PDF'}).waitFor();
+  assert.equal(await dialog.getByRole('button',{name:'Share PDF',exact:true}).isEnabled(),false);
+  const fallback=dialog.getByRole('button',{name:'Download PDF',exact:true});
+  assert.equal(await fallback.isEnabled(),true);
+  const downloadPromise=page.waitForEvent('download');
+  await fallback.click();
+  const downloaded=await downloadPromise;
+  assert.match(downloaded.suggestedFilename(),/^QT-\d+\.pdf$/);
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
+  await page.getByRole('button',{name:'Send',exact:true}).click();
+  await dialog.getByRole('status').filter({hasText:'Native file sharing is unavailable. Download the PDF'}).waitFor();
+  assert.equal(pdfRequests,1);
+  page.off('request',countPdf);
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
   // A later session must show renderer failures inside Send and allow retry.
   await page.route('**/api/quotation/documents/*/pdf',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'pdf_renderer_unavailable'})}));
   await ready(page);
@@ -421,7 +447,7 @@ test('mobile Send prepares the issued PDF and shares its File without a download
   await dialog.getByRole('button',{name:'Retry preparation',exact:true}).click();
   await dialog.getByRole('button',{name:'Share PDF',exact:true}).waitFor();
   await page.waitForFunction(()=>Array.from(document.querySelectorAll('dialog button')).some(b=>b.textContent==='Share PDF'&&!b.disabled));
-  assert.equal(downloads,0);assert.equal(pickers,0);
+  assert.equal(downloads,1);assert.equal(pickers,0);
  }finally{await context.close()}
 });
 

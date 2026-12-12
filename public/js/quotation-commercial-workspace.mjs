@@ -257,14 +257,15 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
    const reader=response.body.getReader(),parts=[];let size=0;
    try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>20*1024*1024)throw Error('PDF exceeds the download limit.');parts.push(value)}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
    const blob=new Blob(parts,{type:'application/pdf'});const file=await prepareDocumentPdf({blob,filename:current.number+'.pdf'});
-   if(disposed||current.id!==id)return;clearPdf();prepared=file;pdfUrl=URL.createObjectURL(blob);notice('PDF ready. Tap Share PDF to choose WhatsApp or email, or download it.');
+   if(disposed||current.id!==id)return;clearPdf();prepared=file;pdfUrl=URL.createObjectURL(blob);notice(prepared?'PDF ready. Tap Share PDF to choose WhatsApp or email, or download it.':'PDF ready. Download it and attach it in WhatsApp or email.');
   }catch(error){
    if(controller.signal.aborted)throw Error('PDF preparation timed out. Retry or use Print / Save PDF below.');
    throw error;
   }finally{clearTimeout(timeout)}
  }
  const prepare=button(delivery,'Prepare PDF',()=>run(preparePdf));
- const download=button(delivery,'Download PDF',()=>{if(!pdfUrl)return;const a=node('a');a.href=pdfUrl;a.download=current.number+'.pdf';a.click()});
+ function downloadPdf(){if(!pdfUrl||disposed||busy||current?.status!=='issued')return;const a=node('a');a.href=pdfUrl;a.download=current.number+'.pdf';a.click()}
+ const download=button(delivery,'Download PDF',downloadPdf);
  // The prepared File exists before this user gesture; no asynchronous work
  // precedes navigator.share, preserving Android's transient activation.
  let sharing=false,sendDialog=null;
@@ -283,7 +284,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   dialog.style.cssText='max-width:min(440px,calc(100vw - 32px));box-sizing:border-box;padding:20px;border:1px solid #687481;border-radius:12px';
   feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
   send.type=downloadFallback.type=retry.type=close.type='button';send.disabled=downloadFallback.disabled=true;retry.hidden=true;
-  downloadFallback.addEventListener('click',()=>{if(pdfUrl&&!disposed)download.click()});
+  downloadFallback.addEventListener('click',downloadPdf);
   const finish=()=>{if(sendDialog!==finish)return;sendDialog=null;dialog.close();dialog.remove();if(!disposed&&previous?.isConnected)previous.focus()};
   sendDialog=finish;close.addEventListener('click',finish);dialog.addEventListener('cancel',event=>{event.preventDefault();finish()});
   send.addEventListener('click',async()=>{
@@ -294,11 +295,11 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   const prepareForSend=()=>run(async()=>{
    feedback.textContent='Preparing your PDF…';send.disabled=downloadFallback.disabled=true;retry.hidden=true;
    try{
-    if(!prepared)await preparePdf();
+    if(!pdfUrl)await preparePdf();
     if(disposed||sendDialog!==finish)return;
-    if(!prepared)throw Error('File sharing is unavailable in this browser. Open this page in Chrome.');
-    feedback.textContent='PDF ready. Choose WhatsApp or email in the share sheet. No device download is required.';
-    send.disabled=false;downloadFallback.disabled=!pdfUrl;send.focus();
+    if(!pdfUrl)throw Error('PDF could not be prepared. Retry or use Print / Save PDF.');
+    feedback.textContent=prepared?'PDF ready. Choose WhatsApp or email in the share sheet. No device download is required.':'PDF ready. Native file sharing is unavailable. Download the PDF and attach it in WhatsApp or email.';
+    send.disabled=!prepared;downloadFallback.disabled=false;(prepared?send:downloadFallback).focus();
    }catch(error){if(!disposed&&sendDialog===finish){feedback.textContent=error.message;retry.hidden=false}}
   });
   retry.addEventListener('click',prepareForSend);
