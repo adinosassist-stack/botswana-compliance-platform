@@ -214,3 +214,13 @@ test("Workers AI drafts and revises without an OpenAI key, with a reservation an
  assert.equal((await call({question:"Draft a delivery proposal."},{...staging,THEBE_AI_BUDGET_ENFORCEMENT_ENABLED:"false"})).status,503);
  assert.equal(operations.length,6);
 });
+
+test("invalid or blank research credentials fail before rate limit and provider spending",async()=>{
+ for(const credential of [undefined,"","  ",{},true]){
+  let quotaCalls=0;
+  const settings={...env,THEBE_GENERAL_AI_RESEARCH_ENABLED:"true",THEBE_GENERAL_AI_RESEARCH_PROVIDER:"brave",BRAVE_SEARCH_API_KEY:credential,
+   GENERAL_AI_RATE_LIMITER:{limit:async()=>{quotaCalls++;return {success:true}}}};
+  const r=await handleGeneralAiRoute({request:req("Research the latest Botswana energy news"),path:"/api/ai/general",env:settings,auth});
+  assert.equal(r.status,503);assert.equal((await r.json()).error,"research_sources_unavailable");assert.equal(quotaCalls,0);
+ }
+});
