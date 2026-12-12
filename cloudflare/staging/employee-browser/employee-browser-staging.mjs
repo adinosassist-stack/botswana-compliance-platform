@@ -31,8 +31,12 @@ form.addEventListener("submit", async event => {
   status.textContent = "Signing in…";
   const data = new FormData(form);
   const mode = data.get("role");
-  const base = mode === "owner" ? "/api/auth" : "/public/employee";
   try {
+    if (mode !== "owner" && mode !== "employee") {
+      status.textContent = "Select the assigned staging role.";
+      return;
+    }
+    const base = mode === "owner" ? "/api/auth" : "/public/employee";
     const email = String(data.get("email")).trim();
     if (!email.toLowerCase().endsWith("@example.test")) {
       status.textContent = "Enter the assigned synthetic email ending in @example.test.";
