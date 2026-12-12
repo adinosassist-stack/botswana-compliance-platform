@@ -73,3 +73,26 @@ test('the existing Employee portal opens consolidated reporting without Manager 
  await page.getByRole('button',{name:'Submit report',exact:true}).click();await page.locator('.employee-daily-reporting [role="status"]').filter({hasText:'Report submitted.'}).waitFor();assert.equal(await page.getByRole('button',{name:'Submit correction',exact:true}).isEnabled(),true);
 
 });
+
+test('confirmed report cannot be corrected after failed date readback until a fresh report loads',async t=>{
+ const {f,url}=await site(t),context=await browser.newContext({viewport:{width:375,height:850}});t.after(()=>context.close());const page=await context.newPage();
+ await ready(page,url+'/staff');await page.getByLabel('Work completed',{exact:true}).fill('Completed installation.');
+ await add(page,'receipt','100','Customer deposit');
+ await page.getByLabel('Cash on hand — closing physical count (BWP)',{exact:true}).fill('100');
+ const routePattern='**/public/employee/cash/daily?date=*';
+ const failRead=route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'readback_unavailable'})});
+ await page.route(routePattern,failRead);
+ await page.getByRole('button',{name:'Submit report',exact:true}).click();
+ await page.getByRole('status').filter({hasText:'History could not reload'}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Submit report',exact:true}).isDisabled(),true);
+ const earlier=new Date(Date.parse(date+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+ await page.getByLabel('Report date',{exact:true}).fill(earlier);
+ await page.getByRole('status').filter({hasText:'not confirmed'}).waitFor();
+ assert.equal(await page.getByLabel('Report date',{exact:true}).inputValue(),date);
+ assert.equal(await page.getByRole('button',{name:'Submit report',exact:true}).isDisabled(),true);
+ assert.equal(await page.getByLabel('Work completed',{exact:true}).isDisabled(),true);
+ assert.equal(f.sql.prepare('SELECT count(*) n FROM employee_daily_cash_reports').get().n,1);
+ await page.unroute(routePattern,failRead);
+ await ready(page,url+'/staff');
+ assert.equal(await page.getByRole('button',{name:'Submit correction',exact:true}).isEnabled(),true);
+});
