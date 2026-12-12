@@ -67,7 +67,7 @@ export function mountQuotationLogoEditor(root,options={}) {
  let disposed=false,objectUrl=null,file=null,assetId=options.logoAssetId||null,ratio=options.initialAspectRatio||2;
  let layout=normalizeQuotationLogoLayout(options.initialLayout||DEFAULT_QUOTE_LOGO_LAYOUT,PAGE_W,PAGE_H,ratio);
  let dragging=null,dirty=false,editRevision=0;
- let saving=false,previewing=false;
+ let saving=false,previewing=false,loadingImage=!!options.initialLogoBlob;
  const setStatus=(message)=>{if(!disposed)status.textContent=message};
  function paint(){
   const p=normalizeQuotationLogoLayout(layout,PAGE_W,PAGE_H,ratio);layout=p;
@@ -76,12 +76,15 @@ export function mountQuotationLogoEditor(root,options={}) {
   slider.value=String(Math.round(p.widthPercent));
   heightSlider.value=String(Math.round(p.heightPercent));
   dimensions.textContent=`Width ${p.widthPercent.toFixed(1)}% / 60% · Height ${p.heightPercent.toFixed(1)}% / 30% · proportions locked`;
-  save.disabled=saving||!(dirty&&typeof options.onSave==='function'&&(assetId||(!file?false:typeof options.onUpload==='function')));
-  previewPdf.disabled=dirty||saving||previewing||!assetId||typeof options.onPreviewPdf!=='function';
+  input.disabled=loadingImage;
+  slider.disabled=heightSlider.disabled=reset.disabled=loadingImage;
+  save.disabled=saving||loadingImage||!(dirty&&typeof options.onSave==='function'&&(assetId||(!file?false:typeof options.onUpload==='function')));
+  previewPdf.disabled=dirty||saving||previewing||loadingImage||!assetId||typeof options.onPreviewPdf!=='function';
  }
  function markChanged(){editRevision++;dirty=true;paint();setStatus('Preview only — changes are not saved.');}
  async function changeFile(){
-  const selected=input.files?.[0];if(!selected)return;
+  const selected=input.files?.[0];if(!selected||loadingImage||disposed)return;
+  loadingImage=true;paint();setStatus('Loading logo preview…');
   try {
    if(selected.size>MAX_LOGO_BYTES)throw Error('Logo must be 2 MB or smaller.');
    const bytes=new Uint8Array(await selected.arrayBuffer());inspectLogoSignature(bytes,selected.type);
@@ -94,6 +97,7 @@ export function mountQuotationLogoEditor(root,options={}) {
    logo.style.display='block';layout=normalizeQuotationLogoLayout(DEFAULT_QUOTE_LOGO_LAYOUT,PAGE_W,PAGE_H,ratio);
    markChanged();
   }catch(e){setStatus('Logo rejected: '+e.message);input.value=''}
+  finally{loadingImage=false;if(!disposed)paint()}
  }
  if(options.initialLogoBlob){
   // An authenticated read supplies this binary; never accept an arbitrary image URL.
@@ -107,7 +111,8 @@ export function mountQuotationLogoEditor(root,options={}) {
    objectUrl=next.url;ratio=aspect;image.src=objectUrl;
    layout=normalizeQuotationLogoLayout(options.initialLayout||DEFAULT_QUOTE_LOGO_LAYOUT,PAGE_W,PAGE_H,ratio);
    logo.style.display='block';paint();setStatus('Saved company logo loaded.');
-  }).catch(()=>setStatus('Saved logo could not be displayed.'));
+  }).catch(()=>setStatus('Saved logo could not be displayed.'))
+    .finally(()=>{loadingImage=false;if(!disposed)paint()});
  }
  input.addEventListener('change',changeFile);
  slider.addEventListener('input',()=>{layout={...layout,widthPercent:Number(slider.value)};markChanged()});
@@ -118,17 +123,18 @@ export function mountQuotationLogoEditor(root,options={}) {
  });
  reset.addEventListener('click',()=>{layout=normalizeQuotationLogoLayout(DEFAULT_QUOTE_LOGO_LAYOUT,PAGE_W,PAGE_H,ratio);markChanged()});
  logo.addEventListener('keydown',e=>{
+  if(loadingImage)return;
   const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!delta)return;
   e.preventDefault();layout={...layout,xPercent:layout.xPercent+delta[0],yPercent:layout.yPercent+delta[1]};markChanged();
  });
  logo.addEventListener('pointerdown',e=>{
-  if(!objectUrl)return;
+  if(!objectUrl||loadingImage)return;
   e.preventDefault();const rect=preview.getBoundingClientRect();
   dragging={id:e.pointerId,x:e.clientX,y:e.clientY,rect,start:{...layout},resize:e.target===handle};
   logo.setPointerCapture?.(e.pointerId);
  });
  logo.addEventListener('pointermove',e=>{
-  if(!dragging||dragging.id!==e.pointerId)return;
+  if(loadingImage||!dragging||dragging.id!==e.pointerId)return;
   const dx=(e.clientX-dragging.x)/dragging.rect.width*100;
   const dy=(e.clientY-dragging.y)/dragging.rect.height*100;
   layout=dragging.resize?{...dragging.start,widthPercent:dragging.start.widthPercent+dx}:
@@ -137,7 +143,7 @@ export function mountQuotationLogoEditor(root,options={}) {
  });
  const stop=()=>{dragging=null};logo.addEventListener('pointerup',stop);logo.addEventListener('pointercancel',stop);
  previewPdf.addEventListener('click',async()=>{
-  if(dirty||saving||previewing||!assetId||typeof options.onPreviewPdf!=='function')return;
+  if(dirty||saving||previewing||loadingImage||!assetId||typeof options.onPreviewPdf!=='function')return;
   previewing=true;paint();setStatus('Preparing two-page PDF preview…');
   let url=null;
   try{
@@ -157,7 +163,7 @@ export function mountQuotationLogoEditor(root,options={}) {
   }
  });
  save.addEventListener('click',async()=>{
-  if(!dirty||saving||typeof options.onSave!=='function')return;
+  if(!dirty||saving||typeof options.onSave!=='function'||loadingImage)return;
   // Snapshot the exact state the user confirmed. Async upload/save may resolve
   // after a subsequent resize, drag or replacement selection.
   const revision=editRevision,selectedFile=file,savedLayout={...layout},savedRatio=ratio;
