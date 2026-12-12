@@ -97,3 +97,17 @@ test("protected Employee staging uses one reviewed pin per browser Worker withou
   assert.ok(job.includes("assert.deepEqual(deployments.deployments[0]?.versions, [{ version_id: version, percentage: 100 }])"));
   assert.ok(job.includes("assert.equal(exposure.previews_enabled, false)"));
 });
+
+
+test("Employee browser staging requires an explicit role before routing credentials", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../cloudflare/staging/employee-browser/employee-reporting.html", import.meta.url), "utf8");
+  const script = await readFile(new URL("../cloudflare/staging/employee-browser/employee-browser-staging.mjs", import.meta.url), "utf8");
+  assert.match(html, /<select name="role" required>/);
+  assert.match(html, /<option value="" selected disabled>Choose assigned role<\/option>/);
+  assert.match(html, /<option value="owner">Owner<\/option>/);
+  assert.match(html, /<option value="employee">Employee<\/option>/);
+  assert.match(script, /if \(mode !== "owner" && mode !== "employee"\)/);
+  assert.match(script, /const base = mode === "owner" \? "\/api\/auth" : "\/public\/employee"/);
+  assert.ok(script.indexOf('if (mode !== "owner"') < script.indexOf('const base = mode === "owner"'));
+});
