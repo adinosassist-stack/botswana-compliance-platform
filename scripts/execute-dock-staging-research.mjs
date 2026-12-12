@@ -103,7 +103,11 @@ async function main() {
       const reason = error.code === 'ETIMEDOUT'
         ? 'timed out'
         : Number.isInteger(error.status) ? 'exit status ' + error.status : 'execution error';
-      throw new Error('Dock ' + stage + ' failed (' + reason + ')');
+      const providerCodes = stage.endsWith('Worker version upload')
+        ? [...new Set([error.stdout, error.stderr].join('\n').match(/\[code: [0-9]{4,6}\]/g) ?? [])]
+        : [];
+      const details = [reason, ...providerCodes.slice(0, 3)].join(', ');
+      throw new Error('Dock ' + stage + ' failed (' + details + ')');
     }
   }
 
