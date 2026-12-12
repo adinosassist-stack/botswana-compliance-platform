@@ -203,11 +203,9 @@ jobs:
               assert.equal(status, 200);
               assert.equal(body.success, true);
               const bindings = await verifyPrivate(application,
-                runnerOnly ? "0106d2fd-44a9-4b5c-bd10-d9382368ccf6" :
-                  browserApplication ? "7fb97fe6-2644-48b3-b0ab-983852d5ba3a" : "61fe8eaa-d295-4444-acf0-90f9c785f211", body.result,
+                browserApplication ? "0106d2fd-44a9-4b5c-bd10-d9382368ccf6" : "61fe8eaa-d295-4444-acf0-90f9c785f211", body.result,
                 browserApplication ? [["a73c6b1aa1cbf65a9c4f1642c10b1e068e8d027b", "employee-staging.thebedesk.com", application]] : []);
-              const applicationSource = runnerOnly ? "3031504837775f14a7e94208d35680804c9c555e" :
-                browserApplication ? "781e8203c751655e77a584b33f29a66e99574cf9" : "c0d2b8d6d52de175fc9cf136eb2dbf1106427961";
+              const applicationSource = browserApplication ? "3031504837775f14a7e94208d35680804c9c555e" : "c0d2b8d6d52de175fc9cf136eb2dbf1106427961";
               assert.equal(bindings.STAFF_STAGING_SOURCE_SHA?.text, applicationSource);
               if (runnerOnly) {
                 assert.equal(bindings.THEBE_VISUAL_CROSSING_API_KEY?.type, "secret_text");
@@ -224,7 +222,7 @@ jobs:
             } });
             const settings = await read(workerPath(runner) + "/settings");
             const bindings = await verifyPrivate(runner, fixtureRunner
-              ? "342202fb-7b97-4a87-8ea1-9efee9a1d8b1" : "bb62c0b7-e3ea-4331-964e-9656ff370fa3", settings);
+              ? "72c00944-e24a-4a4e-8f72-0103edee9ca7" : "bb62c0b7-e3ea-4331-964e-9656ff370fa3", settings);
             const expectedBindings = ["ACCEPTANCE", "APP_ENV", "DB", "EMPLOYEE_CASH_STAGING", "STAFF_STAGING_D1_ID"];
             if (fixtureRunner) {
               expectedBindings.push("STAFF_BROWSER_QA_EMPLOYEE_PASSWORD", "STAFF_BROWSER_QA_FIXTURE_ENABLED", "STAFF_BROWSER_QA_OWNER_PASSWORD");
@@ -382,12 +380,12 @@ jobs:
             assert.deepEqual(domains.map(d=>[d.id,d.hostname,d.service]),name===application?[["a73c6b1aa1cbf65a9c4f1642c10b1e068e8d027b","employee-staging.thebedesk.com",application]]:[]);
             if(name===application){
               assert.equal(bindings.STAFF_STAGING_SOURCE_SHA?.text,process.env.EXPECTED_MAIN_SHA);
-              assert.notEqual(versions[0].version_id,"7fb97fe6-2644-48b3-b0ab-983852d5ba3a");
+              assert.notEqual(versions[0].version_id,"0106d2fd-44a9-4b5c-bd10-d9382368ccf6");
               assert.equal(bindings.THEBE_VISUAL_CROSSING_API_KEY?.type,"secret_text");
               assert.equal(bindings.STAFF_BROWSER_QA_ENABLED?.text,"true");
               assert.equal(bindings.THEBE_PROACTIVE_ALERTS_ENABLED?.text,"true");
             }else{
-              assert.equal(versions[0].version_id,"342202fb-7b97-4a87-8ea1-9efee9a1d8b1");
+              assert.equal(versions[0].version_id,"72c00944-e24a-4a4e-8f72-0103edee9ca7");
               assert.equal(bindings.STAFF_BROWSER_QA_FIXTURE_ENABLED?.text,"true");
             }
             console.log(JSON.stringify({worker:name,version:versions[0].version_id,boundariesVerified:true}));
