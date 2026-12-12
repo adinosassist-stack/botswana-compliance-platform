@@ -2728,7 +2728,7 @@ const user=currentUser;if(button.disabled||!platformBillingSessionCurrent(user))
 const enabled=button.dataset.expectedStatus==="paused";
 button.disabled=true;
 try{
-const confirmed=await BW.dialog.confirm({title:enabled?"Resume subscription access?":"Pause subscription access?",message:enabled?"Resume the remaining verified paid period. This does not charge the client or extend the paid-through date.":"Pause signed-in workspace changes. Read access and billing stay available. Existing background jobs are not cancelled, and the payment record is retained.",confirmLabel:enabled?"Turn on":"Turn off",danger:!enabled});
+const confirmed=await BW.dialog.confirm({title:enabled?"Resume subscription access?":"Pause subscription access?",message:enabled?"Resume the verified paid period without charging or extending it.":"Pause workspace changes. Reading, billing, background jobs and payment records remain intact.",confirmLabel:enabled?"Turn on":"Turn off",danger:!enabled});
 if(!confirmed||!platformBillingSessionCurrent(user,true))return;
 const reason=await BW.dialog.prompt({title:"Record the reason",message:"Add a short note for the subscription audit history.",multiline:true,required:true,minLength:5,maxLength:500,confirmLabel:"Save change"});
 if(reason===null||!platformBillingSessionCurrent(user,true))return;
@@ -2736,8 +2736,8 @@ await apiJson("/api/platform/billing/subscription-access",{method:"POST",headers
 if(!platformBillingSessionCurrent(user))return;
 notifyUser(enabled?"Subscription access is on.":"Subscription access is paused.");
 }catch(e){
-const messages={subscription_changed_refresh_required:"This subscription changed. Review its refreshed status before trying again.",paid_period_expired_new_payment_required:"The paid period has ended. Verify a new payment before resuming.",verified_subscription_payment_required:"A verified subscription payment is required.",cannot_change_current_admin_workspace:"You cannot change access for your current admin workspace."};
-notifyUser(messages[e.code]||"Could not confirm the change. Check the refreshed subscription status before trying again.");
+const messages={subscription_changed_refresh_required:"Subscription changed. Review refreshed status before retrying.",paid_period_expired_new_payment_required:"The paid period has ended. Verify a new payment before resuming.",verified_subscription_payment_required:"A verified subscription payment is required.",cannot_change_current_admin_workspace:"Cannot change access for your admin workspace."};
+notifyUser(messages[e.code]||"Change unconfirmed. Review refreshed status before retrying.");
 }finally{button.disabled=false;if(platformBillingSessionCurrent(user))await Promise.allSettled([loadPlatformSubscriptions(platformBillingCursor),refreshPlatformBillingInsights()])}
 }
 const manualPaymentReviewsInFlight=new Set();
@@ -2752,24 +2752,22 @@ if(action==="reject"){
 reason=await BW.dialog.prompt({title:"Reject payment",message:"Explain the rejection.",required:true,minLength:5,maxLength:500,confirmLabel:"Reject payment"});
 if(reason===null||!platformBillingSessionCurrent(user,true))return;
 }else if(action==="approve"){
-const checks=[["1/3 Cleared funds","Company bank credited; not customer proof."],["2/3 Exact amount","BWP amount matches order."]],answers=[];
-for(const [title,message] of checks){
+for(const [title,message] of [["1/3 Cleared funds","Company bank credited; not customer proof."],["2/3 Exact amount","BWP amount matches order."]]){
 const yes=await BW.dialog.confirm({title,message,confirmLabel:"Confirm"});
 if(yes!==true||!platformBillingSessionCurrent(user,true))return;
-answers.push(yes);
 }
 bankTransactionId=await BW.dialog.prompt({title:"3/3 Bank transaction ID",message:"Enter the bank's actual settled transaction ID, not the customer's reference.",required:true,minLength:6,maxLength:128});
 if(typeof bankTransactionId!=="string"||!platformBillingSessionCurrent(user,true))return;
 bankTransactionId=bankTransactionId.trim().toUpperCase();
 if(!/^[A-Z0-9][A-Z0-9._:/-]{5,127}$/.test(bankTransactionId))return;
-[bankFundsConfirmed,bankAmountMatched]=answers;bankTransactionMatched=true;
+bankFundsConfirmed=bankAmountMatched=bankTransactionMatched=true;
 }else return;
 const r=await apiJson(`/api/platform/billing/manual-payments/${encodeURIComponent(id)}/${action}`,{method:"POST",body:JSON.stringify({reason,bankFundsConfirmed,bankAmountMatched,bankTransactionMatched,bankTransactionId}),idempotencyKey:true});
 if(!platformBillingSessionCurrent(user))return;
 if(r?.ok!==true||(action==="approve"?(r.status!=="approved"||r.activated!==true):r.status!=="rejected"))throw Error("Server did not confirm the decision. Refresh approvals.");
 const confirmedMessage=action==="approve"?"Payment verified and purchase activated.":"Payment submission rejected.";
 show(confirmedMessage);
-try{await refreshPlatformBillingDashboard()}catch{if(platformBillingSessionCurrent(user))show(confirmedMessage+" Dashboard refresh unavailable. Reload before another decision.");}
+try{await refreshPlatformBillingDashboard()}catch{if(platformBillingSessionCurrent(user))show(confirmedMessage+" Dashboard refresh unavailable. Reload before retrying.");}
 }catch(e){
 if(platformBillingSessionCurrent(user)){
 const errors={paid_order_reconciliation_required:"Paid order needs reconciliation.",manual_payment_settlement_not_confirmed:"Activation unconfirmed; reconcile.",platform_billing_forbidden:"Only the platform owner may approve payments."};
