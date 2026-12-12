@@ -74,6 +74,17 @@ jobs:
       - run: node --test tests/general-ai-*.test.mjs
       - run: python3 scripts/verify-dock-inert-bootstrap.py
       - run: npx --no-install wrangler deploy --dry-run --config cloudflare/wrangler.dock-hosted-staging-inert.toml --outdir /tmp/dock-inert
+      - name: Dry-run Workers AI backend version upload
+        if: inputs.mode == 'rehearse-workers-ai' || inputs.mode == 'rehearse-workers-ai-reuse'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          python3 scripts/build-dock-staging-research-config.py backend 00000000000000000000000000000000 --workers-ai > "$tmp/backend.json"
+          printf '%s\n' '{"SESSION_SECRET":"offline-placeholder-only"}' > "$tmp/secrets.json"
+          npx --no-install wrangler versions upload --dry-run --config "$tmp/backend.json" --secrets-file "$tmp/secrets.json" --outdir "$tmp/bundle"
   bootstrap:
     needs: verify
     if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && inputs.mode == 'bootstrap-inert' && inputs.authorization == 'BOOTSTRAP_INERT_DOCK_STAGING'
