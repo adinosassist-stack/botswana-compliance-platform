@@ -77,7 +77,14 @@ async function main() {
       redirect: 'error',
       signal: AbortSignal.timeout(15000),
     });
-    if (!response.ok || (await response.json()).object?.sha !== env.EXPECTED_SHA) {
+    if (!response.ok) {
+      throw new Error('Could not verify protected main for Dock rehearsal (GitHub HTTP ' + response.status + ')');
+    }
+    const actualSha = (await response.json()).object?.sha;
+    if (typeof actualSha !== 'string' || !/^[a-f0-9]{40}$/.test(actualSha)) {
+      throw new Error('GitHub did not return a valid main commit for Dock rehearsal');
+    }
+    if (actualSha !== env.EXPECTED_SHA) {
       throw new Error('Protected main moved before Dock rehearsal');
     }
   }
