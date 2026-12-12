@@ -53,3 +53,44 @@ test("asynchronous logo save snapshots layout and never clears newer edits",()=>
  assert.match(source,/Newer logo changes are not saved\. Save again\./);
  assert.match(source,/if\(!dirty\|\|saving\|\|typeof options\.onSave/);
 });
+
+
+test("saved image decode and replacement cannot overlap; save is blocked until decode settles",async()=>{
+ const savedDocument=globalThis.document,savedImage=globalThis.Image;
+ const nodes=[],decodes=[];
+ function node(tag){
+  const n={tag,attrs:{},style:{},events:{},children:[],disabled:false,
+   setAttribute(k,v){this.attrs[k]=v},append(...xs){this.children.push(...xs)},
+   replaceChildren(...xs){this.children=xs},addEventListener(k,fn){this.events[k]=fn}};
+  nodes.push(n);return n;
+ }
+ globalThis.document={createElement:node,querySelector:()=>null};
+ globalThis.Image=class{set src(value){this.url=value;decodes.push(this)}};
+ let editor;
+ try{
+  const png=new Uint8Array(32);png.set([137,80,78,71,13,10,26,10]);
+  const blob=new Blob([png],{type:"image/png"});
+  editor=mountQuotationLogoEditor(node("root"),{companyId:"tenant-a",logoAssetId:"saved",
+   initialLogoBlob:blob,initialAspectRatio:2,onUpload:async()=>({logoAssetId:"new"}),onSave:async()=>{}});
+  const input=nodes.find(n=>n.attrs.type==="file"),save=nodes.find(n=>n.textContent==="Save company logo");
+  const status=nodes.find(n=>n.attrs.class==="qle-status");
+  assert.equal(input.disabled,true);assert.equal(save.disabled,true);
+  input.files=[blob];await input.events.change();
+  assert.equal(decodes.length,1,"initial image decode is exclusive");
+  Object.assign(decodes[0],{naturalWidth:100,naturalHeight:50});decodes[0].onload();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(input.disabled,false);assert.equal(status.textContent,"Saved company logo loaded.");
+  const selection=input.events.change();assert.equal(input.disabled,true);assert.equal(save.disabled,true);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(decodes.length,2);
+  await input.events.change();assert.equal(decodes.length,2,"second selection cannot race");
+  Object.assign(decodes[1],{naturalWidth:120,naturalHeight:60});decodes[1].onload();await selection;
+  assert.equal(input.disabled,false);assert.equal(save.disabled,false);
+  assert.match(status.textContent,/not saved/);
+  const failure=input.events.change();await new Promise(resolve=>setImmediate(resolve));
+  decodes[2].onerror();await failure;
+  assert.equal(input.disabled,false);assert.equal(save.disabled,false,"prior valid preview remains saveable");
+  assert.match(status.textContent,/Logo rejected/);
+ }finally{editor?.destroy();if(savedDocument===undefined)delete globalThis.document;else globalThis.document=savedDocument;
+  if(savedImage===undefined)delete globalThis.Image;else globalThis.Image=savedImage}
+});
