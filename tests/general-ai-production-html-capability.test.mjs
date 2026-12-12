@@ -80,3 +80,19 @@ test("production Wrangler profile keeps the user-facing General AI gate disabled
  assert.match(config,/^THEBE_GENERAL_AI_UI_ENABLED = "false"$/m);
  assert.match(config,/^THEBE_GENERAL_AI_DOCUMENTS_ENABLED = "false"$/m);
 });
+
+test("workspace research readiness rejects invalid credentials and unsupported providers",()=>{
+ const url="https://ai-staging.thebedesk.com/app";
+ for(const overrides of [
+  {THEBE_GENERAL_AI_RESEARCH_PROVIDER:"brave",BRAVE_SEARCH_API_KEY:"  "},
+  {THEBE_GENERAL_AI_RESEARCH_PROVIDER:"brave",BRAVE_SEARCH_API_KEY:{}},
+  {THEBE_GENERAL_AI_RESEARCH_PROVIDER:"unknown"}
+ ]){
+  const result=injectGeneralAiCapabilityMeta(html,stagingEnv(overrides),true,url);
+  assert.match(result,/thebe-general-ai-enabled/);
+  assert.doesNotMatch(result,/thebe-general-ai-research-enabled/);
+ }
+ const result=injectGeneralAiCapabilityMeta(html,stagingEnv({THEBE_GENERAL_AI_RESEARCH_PROVIDER:"brave",BRAVE_SEARCH_API_KEY:"synthetic-brave-key"}),true,url);
+ assert.match(result,/thebe-general-ai-research-enabled/);
+ assert.doesNotMatch(result,/synthetic-brave-key/);
+});
