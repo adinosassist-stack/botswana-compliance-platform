@@ -3516,13 +3516,13 @@
   }
 
   // One unavailable state for loading, rejected reads, and explicit unavailable responses.
-  function clearPropertyPortfolioReadState(){
+  function clearPropertyPortfolioReadState({resetOptions=true}={}){
     propertyPortfolioCache=null;propertyEvidenceOptions=[];global.__thebePropertyPortfolioImpact=null;
     for(const id of ['propertyPortfolioAssetCount','propertyAssetVisual','propertyPortfolioRecordedValue','propertyValueVisual','propertyPortfolioDebt','propertyPortfolioCoverage','propertyPortfolioAnnualRent','propertyPortfolioNoi','propertyPortfolioEquity','propertyPortfolioNoiYield','propertyEquityLegend','propertyDebtLegend','propertyFlowRent','propertyFlowNoi','propertyFlowYield','propertyCoverageRingValue']){const node=q('#'+id);if(node)node.textContent='—';}
     for(const id of ['propertyPortfolioRenewalStatus','propertyPortfolioEvidenceStatus']){const node=q('#'+id);if(node){node.className='notice small';node.textContent='Property information not verified.';}}
     for(const id of ['propertyEquityBar','propertyDebtBar']){const node=q('#'+id);if(node)node.style.width='0%';}
     const ring=q('#propertyCoverageRing');if(ring)ring.style.setProperty('--coverage','0%');
-    propertyPortfolioSetValuationOptions([],gaboroneDate(),[]);
+    if(resetOptions)propertyPortfolioSetValuationOptions([],gaboroneDate(),[]);
   }
 
   async function renderPropertyPortfolio(force=false){
@@ -3532,7 +3532,7 @@
     const seq=++propertyPortfolioSequence, company=q("#companySelect")?.value||"";
     const current=()=>seq===propertyPortfolioSequence&&canView()&&(q("#companySelect")?.value||"")===company;
     propertyPortfolioBusy=true;
-    clearPropertyPortfolioReadState();
+    clearPropertyPortfolioReadState({resetOptions:false});
     const list=q("#propertyPortfolioList");
     if(list)list.replaceChildren(text("div","Reading canonical property records…","muted small"));
     global.dispatchEvent(new Event("thebe:property-portfolio-rendered"));
@@ -3541,6 +3541,7 @@
       if(!current())return;
       const set=(id,value)=>{const node=q("#"+id);if(node)node.textContent=value};
       if(portfolio?.available!==true){
+        clearPropertyPortfolioReadState();
         if(list){
           const notice=text("div","Property records are not available yet. Retry the secure portfolio read.","notice bad");
           list.replaceChildren(notice,button("Retry",()=>void renderPropertyPortfolio(true),"btn soft"));
