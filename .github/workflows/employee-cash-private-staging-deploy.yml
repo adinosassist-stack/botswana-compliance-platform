@@ -100,6 +100,11 @@ jobs:
     environment: employee-self-service-staging-protected
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    # Exact reviewed pins are shared by preflight and post-deploy verification.
+    # Never discover and silently adopt a live version as approved authority.
+    env:
+      REVIEWED_BROWSER_APPLICATION_VERSION: '0106d2fd-44a9-4b5c-bd10-d9382368ccf6'
+      REVIEWED_BROWSER_RUNNER_VERSION: '72c00944-e24a-4a4e-8f72-0103edee9ca7'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -172,8 +177,7 @@ jobs:
           const testExisting = process.env.RELEASE_MODE === "TEST_EXISTING_PRIVATE_EMPLOYEE_OWNER_DAILY";
           const browserRefresh = process.env.RELEASE_MODE === "DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING";
           const browserApplication = runnerOnly || testExisting || browserRefresh;
-          const fixtureRunner = runnerOnly || testExisting || browserRefresh;
-          const recovery = browserApplication || ["REDEPLOY_PRIVATE_EMPLOYEE_CASH_AND_TEST", "DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING"].includes(process.env.RELEASE_MODE);
+          const recovery = browserApplication || process.env.RELEASE_MODE === "REDEPLOY_PRIVATE_EMPLOYEE_CASH_AND_TEST";
           const workerPath = name => "/workers/scripts/" + name;
           async function read(path) {
             const response = await fetch(root + path, { headers, redirect: "error", signal: AbortSignal.timeout(15000) });
@@ -203,7 +207,7 @@ jobs:
               assert.equal(status, 200);
               assert.equal(body.success, true);
               const bindings = await verifyPrivate(application,
-                browserApplication ? "0106d2fd-44a9-4b5c-bd10-d9382368ccf6" : "61fe8eaa-d295-4444-acf0-90f9c785f211", body.result,
+                browserApplication ? process.env.REVIEWED_BROWSER_APPLICATION_VERSION : "61fe8eaa-d295-4444-acf0-90f9c785f211", body.result,
                 browserApplication ? [["a73c6b1aa1cbf65a9c4f1642c10b1e068e8d027b", "employee-staging.thebedesk.com", application]] : []);
               const applicationSource = browserApplication ? "3031504837775f14a7e94208d35680804c9c555e" : "c0d2b8d6d52de175fc9cf136eb2dbf1106427961";
               assert.equal(bindings.STAFF_STAGING_SOURCE_SHA?.text, applicationSource);
@@ -221,10 +225,10 @@ jobs:
               assert.equal(bindings.DEPLOYMENT_PROFILE?.text, "employee-cash-authenticated-staging");
             } });
             const settings = await read(workerPath(runner) + "/settings");
-            const bindings = await verifyPrivate(runner, fixtureRunner
-              ? "72c00944-e24a-4a4e-8f72-0103edee9ca7" : "bb62c0b7-e3ea-4331-964e-9656ff370fa3", settings);
+            const bindings = await verifyPrivate(runner, browserApplication
+              ? process.env.REVIEWED_BROWSER_RUNNER_VERSION : "bb62c0b7-e3ea-4331-964e-9656ff370fa3", settings);
             const expectedBindings = ["ACCEPTANCE", "APP_ENV", "DB", "EMPLOYEE_CASH_STAGING", "STAFF_STAGING_D1_ID"];
-            if (fixtureRunner) {
+            if (browserApplication) {
               expectedBindings.push("STAFF_BROWSER_QA_EMPLOYEE_PASSWORD", "STAFF_BROWSER_QA_FIXTURE_ENABLED", "STAFF_BROWSER_QA_OWNER_PASSWORD");
               assert.equal(bindings.STAFF_BROWSER_QA_FIXTURE_ENABLED?.text, "true");
               assert.equal(bindings.STAFF_BROWSER_QA_OWNER_PASSWORD?.type, "secret_text");
@@ -380,12 +384,12 @@ jobs:
             assert.deepEqual(domains.map(d=>[d.id,d.hostname,d.service]),name===application?[["a73c6b1aa1cbf65a9c4f1642c10b1e068e8d027b","employee-staging.thebedesk.com",application]]:[]);
             if(name===application){
               assert.equal(bindings.STAFF_STAGING_SOURCE_SHA?.text,process.env.EXPECTED_MAIN_SHA);
-              assert.notEqual(versions[0].version_id,"0106d2fd-44a9-4b5c-bd10-d9382368ccf6");
+              assert.notEqual(versions[0].version_id,process.env.REVIEWED_BROWSER_APPLICATION_VERSION);
               assert.equal(bindings.THEBE_VISUAL_CROSSING_API_KEY?.type,"secret_text");
               assert.equal(bindings.STAFF_BROWSER_QA_ENABLED?.text,"true");
               assert.equal(bindings.THEBE_PROACTIVE_ALERTS_ENABLED?.text,"true");
             }else{
-              assert.equal(versions[0].version_id,"72c00944-e24a-4a4e-8f72-0103edee9ca7");
+              assert.equal(versions[0].version_id,process.env.REVIEWED_BROWSER_RUNNER_VERSION);
               assert.equal(bindings.STAFF_BROWSER_QA_FIXTURE_ENABLED?.text,"true");
             }
             console.log(JSON.stringify({worker:name,version:versions[0].version_id,boundariesVerified:true}));
