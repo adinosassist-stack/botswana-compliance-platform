@@ -130,7 +130,7 @@ test("missing CSRF prevents opening governed actions",async()=>{
 test("confirmed rule action survives failed readback and clears stale controls",async()=>{
  const h=harness(sample,{failReadback:true,rules:[{id:"r1",status:"draft",title:"Draft rule"}]});await boot(h);
  const walk=n=>[n,...n.children.flatMap(walk)];
- const button=walk(h.byId("ruleList")).find(n=>n.textContent==="Send to review");assert.ok(button);
+ const button=walk(h.byId("ruleList")).find(n=>n.tagName==="button"&&n.textContent==="Send to review");assert.ok(button);
  await button.trigger("click");
  assert.equal(h.requests.filter(x=>x.method==="POST").length,1);
  assert.match(h.byId("sessionNotice").textContent,/Governed action completed.*Readback is unavailable/);
