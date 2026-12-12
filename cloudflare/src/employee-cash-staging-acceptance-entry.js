@@ -56,7 +56,8 @@ export class EmployeeCashAcceptance extends WorkflowEntrypoint {
       });
       await step.sleep("Private browser testing window", "10 minutes");
     } finally {
-      await step.do("Remove browser fixtures and verify cleanup", once, async () => {
+      const cleanup = { retries: { limit: 2, delay: "5 seconds" }, timeout: "4 minutes" };
+      await step.do("Remove browser fixtures and verify cleanup", cleanup, async () => {
         await removeEmployeeFixtures(this.env, identity, mode);
       });
     }
