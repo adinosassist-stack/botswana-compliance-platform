@@ -31,7 +31,10 @@
     return known[code]||String(error?.message||"The governed action could not be completed.");
   }
   async function api(path,options={}){return client.request(path,options)}
-  async function post(path,payload){return api(path,{method:"POST",body:JSON.stringify(payload||{})})}
+  async function post(path,payload){
+    if(!csrfToken||!ALLOWED_PLATFORM_ROLES.has(platformRole))throw new Error("Your secure session must be refreshed before submitting changes.");
+    return api(path,{method:"POST",body:JSON.stringify(payload||{})})
+  }
 
   function makeButton(label,{primary=false,warn=false,disabled=false,onClick}={}){
     const button=el("button",`btn${primary?" primary":""}${warn?" warn":""}`,label);
@@ -59,12 +62,22 @@
     if(!value)throw new Error("Paste the authoritative full source text before capturing a snapshot.");
     return value;
   }
-  async function governedAction(button,action){
-    if(busy)return;
+  async function governedAction(button,action,{refreshAfter=true}={}){
+    if(busy||button?.disabled)return;
     busy=true;const root=byId("reviewConsole");root?.classList.add("loading");
     const original=button?.textContent||"";if(button){button.disabled=true;button.textContent="Working…"}
-    try{await action();setNotice("Governed action completed and the live readiness state was refreshed.","good");await refresh()}
-    catch(error){setNotice(clientErrorMessage(error),"bad")}
+    try{
+      await action();
+      if(refreshAfter){
+        try{await refresh()}
+        catch{
+          readiness=null;
+          byId("sourceList")?.replaceChildren();byId("ruleList")?.replaceChildren();
+          setNotice("Governed action completed. Readback is unavailable; refresh before taking another action.","warn");return;
+        }
+      }
+      setNotice(refreshAfter?"Governed action completed and the live readiness state was refreshed.":"Live readiness state refreshed.","good");
+    }catch(error){setNotice(clientErrorMessage(error),"bad")}
     finally{busy=false;root?.classList.remove("loading");if(button){button.disabled=false;button.textContent=original}}
   }
 
@@ -239,12 +252,13 @@
     if(!global.BW?.api?.createClient){setNotice("The secure API client did not load. Refresh the page.","bad");return}
     client=global.BW.api.createClient({getCsrfToken:()=>csrfToken,onUnauthorized:redirectToLogin,retries:0});
     try{
-      const me=await api("/api/auth/me");csrfToken=String(me?.csrfToken||"");
+      const me=await api("/api/auth/me");csrfToken=typeof me?.csrfToken==="string"?me.csrfToken:"";
+      if(!csrfToken){setNotice("Your secure session must be refreshed. No governed action is available.","bad");return}
       const status=await api("/api/platform/regulatory/status");platformRole=String(status?.role||"");
       platformEmail=String(status?.email||"").trim();
       if(!ALLOWED_PLATFORM_ROLES.has(platformRole)){setNotice("This signed-in account is not provisioned for platform regulatory governance.","bad");return}
       setNotice(`Governed platform role: ${platformRole.toUpperCase()}. Server-side maker/checker controls are active.`,"good");
-      byId("refreshBtn")?.addEventListener("click",()=>governedAction(byId("refreshBtn"),refresh));
+      byId("refreshBtn")?.addEventListener("click",()=>governedAction(byId("refreshBtn"),refresh,{refreshAfter:false}));
       byId("preflightBtn")?.addEventListener("click",()=>inspectFoundationPreflight(byId("preflightBtn")));
       await refresh();
     }catch(error){

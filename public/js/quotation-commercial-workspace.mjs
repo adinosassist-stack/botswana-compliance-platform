@@ -196,13 +196,13 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   const savingSnapshot=snapshot();
   if(automatic)notice('Saving…');
   const saved=await request('documents/'+(current?.id||crypto.randomUUID()),'PUT',{revision:current?.revision||0,document:doc,schedule:readSchedule()});
-  current=saved;cleanSnapshot=savingSnapshot;clearPdf();await list();notice(hasUnsavedChanges()?'Draft saved. Newer edits remain unsaved; save again.':automatic?'Saved automatically to your business account.':'Draft saved to your business account. You can open it on another device.');
+  current=saved;cleanSnapshot=savingSnapshot;clearPdf();await refreshConfirmedDocumentList(()=>hasUnsavedChanges()?'Draft saved. Newer edits remain unsaved; save again.':automatic?'Saved automatically to your business account.':'Draft saved to your business account. You can open it on another device.');
  }
  const saveButton=button(changes,'Save draft',()=>run(()=>saveDraft()));
  const issueButton=button(changes,'Issue document',()=>run(async()=>{
   if(!current||JSON.stringify(editor.getDraft())!==JSON.stringify(current.document)||JSON.stringify(readSchedule())!==JSON.stringify(current.schedule))throw Error('Save your latest changes before issuing.');
   if(!await confirmAction('Issue this '+current.kind+'? Its number and contents will be permanent.'))return;
-  open(await request('documents/'+current.id+'/issue','POST',{revision:current.revision}));await list();notice('Issued '+current.number+'. The saved copy is locked.');
+  open(await request('documents/'+current.id+'/issue','POST',{revision:current.revision}));await refreshConfirmedDocumentList(()=> 'Issued '+current.number+'. The saved copy is locked.');
  }));
  const customer=node('select');customer.setAttribute('aria-label','Invoice customer');const due=node('input');due.type='date';due.setAttribute('aria-label','Invoice due date');
  const customerLabel=node('label','Invoice customer'),dueLabel=node('label','Invoice due date'),conversionHelp=node('p');
@@ -237,11 +237,11 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   if(!due.validity.valid)throw Object.assign(Error('Enter a valid invoice due date.'),{field:due});
   if(due.value<current.document.issueDate)throw Object.assign(Error('The invoice due date cannot be before the quotation date.'),{field:due});
   try{
-   open(await request('documents/'+current.id+'/convert','POST',{customerId:customer.value,dueOn:due.value}));await list();notice('Invoice draft created from the issued quotation. Review and issue when ready.');
+   open(await request('documents/'+current.id+'/convert','POST',{customerId:customer.value,dueOn:due.value}));await refreshConfirmedDocumentList(()=> 'Invoice draft created from the issued quotation. Review and issue when ready.');
   }catch(error){
    if(error.code!=='conversion_conflict'||!/^inv_[a-f0-9]{64}$/.test(error.invoiceId||''))throw error;
    if(!await confirmAction('An invoice already exists for this quotation with different customer or due-date details. Open the existing invoice? Its saved details will be preserved.')){notice('Conversion cancelled. The existing invoice is unchanged.');return}
-   open(await request('documents/'+error.invoiceId));await list();notice('Existing invoice opened. No duplicate invoice was created.');
+   open(await request('documents/'+error.invoiceId));await refreshConfirmedDocumentList(()=> 'Existing invoice opened. No duplicate invoice was created.');
   }
  }));
  async function preparePdf(){
@@ -380,6 +380,14 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  }
  search.addEventListener('input',filterDocuments);documentType.addEventListener('change',filterDocuments);
  async function list(){const data=await request('documents');savedDocuments=data.items;filterDocuments()}
+ // A confirmed document mutation is not undone by a failed secondary list read.
+ async function refreshConfirmedDocumentList(message){
+  try{await list()}catch{
+   savedDocuments=[];filterDocuments();documentCount.textContent='Saved document list unavailable.';
+   if(!disposed)notice(message()+' Saved document list unavailable. Reload the workspace to refresh.');return;
+  }
+  if(!disposed)notice(message());
+ }
  const banking=node('details'),summary=node('summary','Company Settings — banking details');banking.append(summary,node('p','Saved once for new quotations and invoices. Changing defaults never changes saved or issued documents.'));
  const bankForm=node('div');bankForm.className='qc-bank';const fields={};
  for(const [key,title] of Object.entries({bankName:'Bank name',accountHolder:'Account holder',accountNumber:'Account number',branch:'Branch',branchCode:'Branch code (optional)',paymentReference:'Payment reference (optional)'})){

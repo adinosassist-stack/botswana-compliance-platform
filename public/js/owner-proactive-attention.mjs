@@ -12,7 +12,7 @@ export async function mountOwnerProactiveAttention(host,{request,askThebe,naviga
  const doc=host.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=String(text);return n;};
  const root=el('section'),message=el('p'),items=el('div'),settings=el('details'),showAll=el('input'),refresh=el('button','Check business records');
  root.className='owner-proactive-attention';items.className='owner-attention-list';message.setAttribute('role','status');message.setAttribute('aria-live','polite');refresh.type='button';
- const alive=()=>host.contains(root)&&getScope()===scope;let busy=false,seq=0,limit=8;
+ const alive=()=>host.contains(root)&&getScope()===scope;let busy=false,seq=0,limit=8,readbackRequired=false;
  const field=(name,n)=>{const label=el('label');label.append(el('span',name),n);n.setAttribute('aria-label',name);return label;};
  const input=(type,value)=>{const n=el('input');n.type=type;if(value!==undefined)n.value=value;return n;};
  const button=(label,fn)=>{const n=el('button',label);n.type='button';n.addEventListener('click',fn);return n;};
@@ -28,7 +28,7 @@ export async function mountOwnerProactiveAttention(host,{request,askThebe,naviga
  const historyLabel=field('Show snoozed and past suggestions',showAll);showAll.type='checkbox';root.append(historyLabel,items);host.replaceChildren(root);host.hidden=false;
  function applySettings(){const p=data.settings;enabled.checked=p.enabled;schedule.checked=p.scheduleEnabled;closing.value=p.closingTime;deadline.value=p.reportDeadline;quietStart.value=p.quietStart;quietEnd.value=p.quietEnd;quoteDays.value=p.quoteFollowUpDays;dayInputs.forEach((n,i)=>n.checked=p.tradingDays.includes(i));topicInputs.forEach(({key,n})=>n.checked=p.topics.includes(key));}
  function render(){
-  items.replaceChildren();if(!data.settings.enabled){items.append(el('p','Enable suggestions and choose which records Thebe should check.'));return;}
+  items.replaceChildren();if(readbackRequired){items.append(el('p','Refresh business records before taking another suggestion action.'));return;}if(!data.settings.enabled){items.append(el('p','Enable suggestions and choose which records Thebe should check.'));return;}
   const unknown=Object.entries(data.sourceAvailability||{}).filter(([,s])=>!s.available||!s.complete).map(([k])=>topicNames[k]||k);if(unknown.length)items.append(el('p','Information unavailable or incomplete: '+unknown.join(', ')+'. Existing issues have not been treated as resolved.'));
   const visible=data.items.filter(x=>!x.paused&&(showAll.checked||x.visible)&&
    (x.kind!=='daily_briefing'||showAll.checked||!data.quietHours));
@@ -106,8 +106,8 @@ export async function mountOwnerProactiveAttention(host,{request,askThebe,naviga
    }
    if(['open','snoozed'].includes(item.state)){
     const control=(label,action,body={})=>{const n=button(label,async()=>{if(busy||!alive())return;busy=true;for(const b of actions.querySelectorAll('button'))b.disabled=true;let confirmed=false;
-     try{await post(BASE+'/'+item.id+'/'+action,{expectedRevision:item.revision,...body});confirmed=true;message.textContent='Suggestion updated.';await load(false);}
-     catch(e){if(alive())message.textContent=confirmed?'Suggestion updated. Refresh to reload the list.':failure(e);}finally{busy=false;if(alive()&&!confirmed)for(const b of actions.querySelectorAll('button'))b.disabled=false;}
+     try{await post(BASE+'/'+item.id+'/'+action,{expectedRevision:item.revision,...body});if(!alive())return;confirmed=true;await load(false,'Suggestion updated.');}
+     catch(e){if(alive())message.textContent=failure(e);}finally{busy=false;if(alive()&&!confirmed)for(const b of actions.querySelectorAll('button'))b.disabled=false;}
     });actions.append(n);};
     control('Snooze 1 hour','snooze',{until:new Date(Date.parse(data.observedAt)+3600000).toISOString()});control('Dismiss suggestion','dismiss');control(item.kind==='closing_reminder'?'Mark closing review complete':'Check resolution','resolve');
    }
@@ -115,13 +115,22 @@ export async function mountOwnerProactiveAttention(host,{request,askThebe,naviga
   }
   if(visible.length>limit)items.append(button('Show more suggestions',()=>{limit+=8;render();}));
  }
- async function load(check=false){const version=++seq;try{const next=check?await post(BASE+'/refresh',{}):await request(BASE);if(!alive()||version!==seq)return;data=next;render();}catch(e){if(alive())message.textContent=failure(e);}}
+ async function load(check=false,confirmedMessage=''){
+  const version=++seq;
+  if(confirmedMessage){readbackRequired=true;render();message.textContent=confirmedMessage;}
+  try{
+   const next=check?await post(BASE+'/refresh',{}):await request(BASE);
+   if(!alive()||version!==seq)return false;
+   data=next;readbackRequired=false;render();
+   message.textContent=confirmedMessage||'Business records refreshed.';return true;
+  }catch(e){if(alive()&&version===seq)message.textContent=confirmedMessage?confirmedMessage+' Readback unavailable. Refresh to reload the list.':failure(e);return false;}
+ }
  refresh.addEventListener('click',async()=>{if(busy||!alive())return;busy=true;refresh.disabled=true;await load(true);if(alive()){refresh.disabled=false;busy=false;}});
  showAll.addEventListener('change',render);
  form.addEventListener('submit',async e=>{e.preventDefault();if(busy||!alive())return;busy=true;save.disabled=true;
   const next={enabled:enabled.checked,scheduleEnabled:schedule.checked,closingTime:closing.value,reportDeadline:deadline.value,quietStart:quietStart.value,quietEnd:quietEnd.value,quoteFollowUpDays:Number(quoteDays.value),tradingDays:dayInputs.flatMap((n,i)=>n.checked?[i]:[]),topics:topicInputs.filter(x=>x.n.checked).map(x=>x.key)};
-  try{const saved=await post(BASE+'/settings',{expectedSettingsId:data.settingsId,settings:next});if(!alive())return;data.settings=saved.settings;data.settingsId=saved.settingsId;message.textContent='Suggestion preferences saved.';await load(true);}
+  try{const saved=await post(BASE+'/settings',{expectedSettingsId:data.settingsId,settings:next});if(!alive())return;data.settings=saved.settings;data.settingsId=saved.settingsId;await load(true,'Suggestion preferences saved.');}
   catch(e){if(alive())message.textContent=failure(e);}finally{busy=false;if(alive())save.disabled=false;}
  });
- applySettings();render();mounts.set(host,{scope,refresh:()=>load(false)});if(data.settings.enabled)await load(true);return true;
+ applySettings();render();mounts.set(host,{scope,refresh:()=>busy?Promise.resolve(false):load(false)});if(data.settings.enabled)await load(true);return true;
 }

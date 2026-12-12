@@ -3515,6 +3515,16 @@
     }finally{clearTimeout(timer)}
   }
 
+  // One unavailable state for loading, rejected reads, and explicit unavailable responses.
+  function clearPropertyPortfolioReadState({resetOptions=true}={}){
+    propertyPortfolioCache=null;propertyEvidenceOptions=[];global.__thebePropertyPortfolioImpact=null;
+    for(const id of ['propertyPortfolioAssetCount','propertyAssetVisual','propertyPortfolioRecordedValue','propertyValueVisual','propertyPortfolioDebt','propertyPortfolioCoverage','propertyPortfolioAnnualRent','propertyPortfolioNoi','propertyPortfolioEquity','propertyPortfolioNoiYield','propertyEquityLegend','propertyDebtLegend','propertyFlowRent','propertyFlowNoi','propertyFlowYield','propertyCoverageRingValue']){const node=q('#'+id);if(node)node.textContent='—';}
+    for(const id of ['propertyPortfolioRenewalStatus','propertyPortfolioEvidenceStatus']){const node=q('#'+id);if(node){node.className='notice small';node.textContent='Property information not verified.';}}
+    for(const id of ['propertyEquityBar','propertyDebtBar']){const node=q('#'+id);if(node)node.style.width='0%';}
+    const ring=q('#propertyCoverageRing');if(ring)ring.style.setProperty('--coverage','0%');
+    if(resetOptions)propertyPortfolioSetValuationOptions([],gaboroneDate(),[]);
+  }
+
   async function renderPropertyPortfolio(force=false){
     const shell=ensurePropertyPortfolioShell();
     if(!canView())return;
@@ -3522,13 +3532,23 @@
     const seq=++propertyPortfolioSequence, company=q("#companySelect")?.value||"";
     const current=()=>seq===propertyPortfolioSequence&&canView()&&(q("#companySelect")?.value||"")===company;
     propertyPortfolioBusy=true;
+    clearPropertyPortfolioReadState({resetOptions:false});
     const list=q("#propertyPortfolioList");
     if(list)list.replaceChildren(text("div","Reading canonical property records…","muted small"));
     global.dispatchEvent(new Event("thebe:property-portfolio-rendered"));
     try{
       const portfolio=await propertyRead("/api/property/portfolio");
       if(!current())return;
-      propertyEvidenceOptions=[];
+      const set=(id,value)=>{const node=q("#"+id);if(node)node.textContent=value};
+      if(portfolio?.available!==true){
+        clearPropertyPortfolioReadState();
+        if(list){
+          const notice=text("div","Property records are not available yet. Retry the secure portfolio read.","notice bad");
+          list.replaceChildren(notice,button("Retry",()=>void renderPropertyPortfolio(true),"btn soft"));
+        }
+        global.dispatchEvent(new Event("thebe:property-portfolio-rendered"));
+        return;
+      }
       propertyPortfolioCache=portfolio;
       try{global.__thebePropertyPortfolioImpact=Object.freeze({
         assetCount:Number(portfolio.assetCount||0),
@@ -3537,19 +3557,6 @@
         annualRentMinor:(Array.isArray(portfolio.items)?portfolio.items:[]).filter(item=>String(item?.status||"active")==="active").reduce((sum,item)=>sum+Number(item?.annualRentMinor||0),0),
         annualOperatingCostMinor:(Array.isArray(portfolio.items)?portfolio.items:[]).filter(item=>String(item?.status||"active")==="active").reduce((sum,item)=>sum+Number(item?.annualOperatingCostMinor||0),0)
       })}catch{}
-      const set=(id,value)=>{const node=q("#"+id);if(node)node.textContent=value};
-      if(portfolio?.available!==true){
-        set("propertyPortfolioAssetCount","Unavailable");set("propertyAssetVisual","Unavailable");
-        set("propertyPortfolioRecordedValue","—");set("propertyValueVisual","—");
-        set("propertyPortfolioDebt","—");
-        set("propertyPortfolioCoverage","—");
-        if(list){
-          const notice=text("div","Property records are not available yet. Retry the secure portfolio read.","notice bad");
-          list.replaceChildren(notice,button("Retry",()=>void renderPropertyPortfolio(true),"btn soft"));
-        }
-        global.dispatchEvent(new Event("thebe:property-portfolio-rendered"));
-        return;
-      }
       set("propertyPortfolioAssetCount",String(Number(portfolio.assetCount||0)));set("propertyAssetVisual",String(Number(portfolio.assetCount||0)));
       set("propertyPortfolioRecordedValue",propertyPortfolioMoneyMinor(portfolio.recordedProfessionalValueMinor));set("propertyValueVisual",propertyPortfolioMoneyMinor(portfolio.recordedProfessionalValueMinor));
       set("propertyPortfolioDebt",propertyPortfolioMoneyMinor(portfolio.debtBalanceMinor));
@@ -3611,7 +3618,7 @@
       if(current())renderPropertyValuationServices(valuationServices,{sessionAllowed:valuationOperationsStatus?.sessionAllowed===true,professionals:valuationOperationsProfessionals});
     }catch(error){
       if(!current())return;
-      propertyPortfolioCache=null;
+      clearPropertyPortfolioReadState();
       if(list){
         const notice=text("div","Property portfolio unavailable: "+String(error?.message||"secure read failed").slice(0,180)+". No value has been inferred.","notice bad");
         list.replaceChildren(notice,button("Retry",()=>void renderPropertyPortfolio(true),"btn soft"));
@@ -4725,11 +4732,8 @@
       if(event.target?.id==="companySelect"){
         propertyPortfolioSequence++;
         propertyPortfolioBusy=false;
-        propertyPortfolioCache=null;
-        propertyEvidenceOptions=[];
-        global.__thebePropertyPortfolioImpact=null;
         resetPropertyAssetForm();
-        propertyPortfolioSetValuationOptions([],gaboroneDate(),[]);
+        clearPropertyPortfolioReadState();
         q("#propertyPortfolioList")?.replaceChildren();
         q("#propertyValuationServiceList")?.replaceChildren();
         const company=q("#companySelect")?.value||"";
