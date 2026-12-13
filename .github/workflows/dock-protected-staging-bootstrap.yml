@@ -20,6 +20,10 @@ on:
         description: Exact active backend Worker version for read-only activation preflight or rollback for a research rehearsal
         required: false
         type: string
+      chat_only:
+        description: Verify one authenticated typed chat reply and stop before research or voice
+        type: boolean
+        default: false
       enable_private_voice:
         description: Enable private Dock voice with the operator-provisioned one-use invitation
         type: boolean
@@ -298,6 +302,7 @@ jobs:
           DOCK_WORKER_WRITE_TOKEN: ${{ secrets.DOCK_STAGING_BOOTSTRAP_CLOUDFLARE_TOKEN }}
           DOCK_ROLLBACK_WORKSPACE_VERSION: ${{ inputs.rollback_workspace_version }}
           DOCK_ROLLBACK_BACKEND_VERSION: ${{ inputs.rollback_backend_version }}
+          DOCK_CHAT_ONLY: ${{ inputs.chat_only }}
           DOCK_ENABLE_PRIVATE_VOICE: ${{ inputs.enable_private_voice }}
           DOCK_VOICE_INVITATION: ${{ secrets.DOCK_STAGING_VOICE_INVITATION }}
           DOCK_ACCESS_TEAM_ORIGIN: ${{ vars.DOCK_STAGING_ACCESS_TEAM_ORIGIN }}
