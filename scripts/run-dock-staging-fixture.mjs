@@ -20,8 +20,9 @@ export function createDockStagingD1(api, {qualifyInserts = false} = {}) {
       const verb = sql.trim().match(/^(SELECT|INSERT|DELETE)\b/i)?.[1]?.toLowerCase() ?? "other";
       const operation = body.batch ? "batch starting with " + verb : verb;
       const codes = diagnostic.codes.length ? "; Cloudflare " + diagnostic.codes.join(",") : "";
+      const hint = diagnostic.messageHint ? "; " + diagnostic.messageHint : "";
       throw new Error("Dock staging D1 " + operation + " " + table + " failed (HTTP " +
-        diagnostic.status + "; " + diagnostic.reason + codes + ")");
+        diagnostic.status + "; " + diagnostic.reason + codes + hint + ")");
     }
     if (!Array.isArray(result) || result.length !== count || result.some(row => row?.success !== true)) {
       throw new Error('Dock staging D1 query failed');

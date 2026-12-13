@@ -2,6 +2,7 @@
  * Run from the owner-dispatched, independently approved staging environment.
  * Fixture qualification uses a disposable synthetic session in the isolated database.
  */
+import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {DOCK_HOST,DOCK_WORKER,AI_WORKER,PRIVATE_DOCK_BACKEND,verifyDockIngress} from "./dock-hosted-ingress-guard.mjs";
@@ -15,6 +16,21 @@ const hex=/^[a-f0-9]{32}$/;
 const need=(ok,reason)=>{if(!ok)throw Error(reason)};
 const schema=readFileSync(new URL("../cloudflare/schema/dock-hosted-staging-auth-candidate.sql",import.meta.url),"utf8");
 const safeEmail=/^[^@\s*]+@[^@\s*]+\.[^@\s*]+$/;
+export function safeD1MessageHint(value){
+ const raw=String(value||"").replace(/\s+/g," ").trim();
+ return raw
+  .replace(/\b(?:INSERT|UPDATE|DELETE|SELECT|PRAGMA|CREATE|ALTER|DROP)\b[\s\S]*/i,"<sql redacted>")
+  .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,"<email>")
+  .replace(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi,"<uuid>")
+  .replace(/\b[a-f0-9]{32}\b/gi,"<id>")
+  .replace(/\bdock-fixture-[a-f0-9]{32}(?:-[a-z]+)?/gi,"<fixture>")
+  .replace(/\b(?:Bearer|token|password|secret|authorization)\b\s*[:=]?\s*\S+/gi,"<credential>")
+  .replace(/(['"]).*?\1/g,"<value>")
+  .replace(/\b\d{6,}\b/g,"<number>")
+  .replace(/\b[a-z0-9]+(?:-[a-z0-9]+){2,}\b/gi,"<identifier>")
+  .replace(/[^A-Za-z0-9 _.,:<>/-]/g,"")
+  .replace(/\s+/g," ").trim().slice(0,140)||"unavailable";
+}
 export function validateInputs(env){
   need(env.GITHUB_REPOSITORY===REPO&&env.GITHUB_REF==="refs/heads/main"&&env.GITHUB_ACTOR==="adinosassist-stack","owner_main_required");
   need(/^[a-f0-9]{40}$/.test(env.EXPECTED_SHA||"")&&env.GITHUB_SHA===env.EXPECTED_SHA,"exact_sha_required");
@@ -78,11 +94,13 @@ export function client(token,fetchImpl=fetch){
          /no such (table|column)|syntax error|incomplete input/i.test(messages)?"sql":
          /invalid|missing required/i.test(messages)?"request":
          response.status>=500?"upstream_failure":"unclassified";
-       // A validated Cloudflare Ray ID permits support correlation without logging
-       // any SQL, response message, parameters, identity, headers or credentials.
+       // Preserve a bounded redacted hint and one-way fingerprint for diagnosis.
+       // Never log raw SQL, response text, parameters, identity, headers or credentials.
+       const messageHint=safeD1MessageHint(messages);
+       const messageFingerprint=messages?createHash("sha256").update(messages).digest("hex").slice(0,16):undefined;
        const ray=response.headers?.get("cf-ray")??"";
        const rayId=/^[a-f0-9]{16,32}-[A-Z]{3}$/.test(ray)?ray:undefined;
-       error.dockD1Failure={status:response.status,reason,codes,...(rayId?{rayId}:{})};
+       error.dockD1Failure={status:response.status,reason,codes,messageHint,...(messageFingerprint?{messageFingerprint}:{}),...(rayId?{rayId}:{})};
        console.error(JSON.stringify({phase:"dock_d1_request_failed",...error.dockD1Failure}));
      }
      throw error;

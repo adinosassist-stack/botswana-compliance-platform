@@ -39,6 +39,10 @@
 - No Company Logo browser acceptance; it remains deferred.
 - No new Dock dispatch or retry; run #57 remains tied to its existing SHA and approval.
 
+## Current Dock diagnostic evidence
+
+Dock run #57 completed with HTTP 400 / Cloudflare D1 code 7500 at the first synthetic tenant insert. The workflow verified cleanup. A read-only inspection confirms the expected `tenants(id,name)` table and prefix constraint are present; the isolated database is 114,688 bytes and the 30 D1 databases in the account total approximately 32.7 MB. These observations do not identify the exact cause. Cloudflare documents code 7500 as a generic D1 error that can represent a platform failure or a SQLite error; the full error message is required for diagnosis. This batch adds a bounded redacted message hint and fingerprint for a future separately authorized run. Do not retry the failed insert or dispatch another run automatically.
+
 ## Acceptance
 
 Exact-head CI and focused tests must pass; independent `thusico` review must cover the final PR head. The existing Dock run #57 must reach a terminal state under its current approval; do not duplicate it. Live signed-in desktop and physical Android acceptance remains separate from source/CI success. Production and regulatory activation require separate authorization.
