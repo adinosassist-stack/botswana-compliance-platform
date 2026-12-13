@@ -99,6 +99,8 @@ def build_profile(role, fixture_suffix, voice=False, access_team_origin=None, ac
             DOCK_NATIVE_REUSE_RUN_ID=native_run_id,
             DOCK_NATIVE_REUSE_DEADLINE=native_deadline,
         )
+    if role == "backend" and not workers_ai:
+        variables["THEBE_GENERAL_AI_MODEL"] = "gpt-4.1-mini-2025-04-14"
     if workers_ai:
         variables["THEBE_GENERAL_AI_DOCUMENTS_ENABLED"] = "true"
         variables["DOCK_STAGING_PROVIDER"] = "workers-ai"
