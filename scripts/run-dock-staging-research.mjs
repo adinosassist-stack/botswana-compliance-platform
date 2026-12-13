@@ -137,7 +137,7 @@ export async function runNativeDockReuse({db, baseline, readiness, assertMain, a
 // The protected job supplies exact-main verification and the two Worker deployment operations.
 export async function runDockStagingResearch({
   api, emails, expectedVersion, expectedBackendVersion, sessionSecret, accessToken, serviceAuth, assertMain,
-  activate, restore, importBudgetSchema, fetchImpl, voice = false, workersAi = false, reuseSyntheticOwner = false,
+  activate, restore, importBudgetSchema, fetchImpl, voice = false, workersAi = false, reuseSyntheticOwner = false, chatOnly = false,
 }) {
   await assertMain();
   const readiness = {api, emails, expectedVersion, expectedBackendVersion, serviceTokenId: serviceAuth?.tokenId,
@@ -180,7 +180,7 @@ export async function runDockStagingResearch({
           VALUES (?,strftime('%Y-%m','now'),300000)`).bind(fixture.tenantId)]);
       }
       await activate({suffix: fixture.suffix, rollbackVersions: baseline.rollbackVersions});
-      evidence = await checkDockStagingResearch({accessToken, serviceAuth, fixture, fetchImpl, voice, workersAi});
+      evidence = await checkDockStagingResearch({accessToken, serviceAuth, fixture, fetchImpl, voice, workersAi, chatOnly});
       if (workersAi) await checkWorkersAiUsage(db, fixture.tenantId);
     } finally {
       try {
