@@ -1,7 +1,30 @@
 const path = "/api/ai/general";
 const backendOrigin = "https://ai-staging.thebedesk.com";
+const maxRelayBodyBytes = 1024 * 1024;
 const tokenPattern = /^[a-f0-9]{64}$/;
 const deny = status => new Response(null, {status, headers: {"cache-control": "no-store"}});
+
+async function readRelayBody(body) {
+  if (!body) return null;
+  const reader = body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxRelayBodyBytes) {
+        void reader.cancel().catch(() => {});
+        return undefined;
+      }
+      chunks.push(value);
+    }
+    return new Blob(chunks);
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 export async function relayStagingDockResearch(request, {
   environment, enabled, workspaceOrigin, authorizeSyntheticSession, service, traceRay
@@ -35,6 +58,10 @@ export async function relayStagingDockResearch(request, {
       report("session_rejected", 403);
       return deny(403);
     }
+    stage = "body_read";
+    const body = await readRelayBody(request.body);
+    if (body === undefined) return deny(413);
+
     stage = "request_construction";
     const upstreamRequest = new Request(backendOrigin + path, {
       method: "POST",
@@ -45,8 +72,7 @@ export async function relayStagingDockResearch(request, {
         "x-csrf-token": csrf,
         ...(traceRay ? {"x-thebe-dock-trace-ray": traceRay} : {})
       },
-      body: request.body,
-      duplex: "half",
+      body,
       redirect: "error"
     });
     stage = "service_binding_fetch";
