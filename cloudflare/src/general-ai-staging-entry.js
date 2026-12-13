@@ -46,9 +46,17 @@ export default {
     if(path!=="/api/ai/general")return reply(404,"not_found");
     if(request.method!=="POST")return reply(405,"method_not_allowed");
     if(env?.APP_ENV!=="staging"||env?.THEBE_GENERAL_AI_ENABLED!=="true")return reply(404,"feature_disabled");
+    const ray=request.headers.get("x-thebe-dock-trace-ray")??"";
+    const trace=env.DOCK_STAGING_TRACE_ENABLED==="true"&&/^[0-9a-f]{16}(?:-[A-Z]{3})?$/.test(ray);
+    if(trace)console.info(JSON.stringify({event:"dock_backend_received",ray}));
+    let response;
     try{
       const auth=await authenticate(request,env);
-      return await handleGeneralAiRoute({request,path,env,auth});
-    }catch{return reply(503,"staging_auth_unavailable")}
+      response=await handleGeneralAiRoute({request,path,env,auth});
+    }catch{
+      response=reply(503,"staging_auth_unavailable");
+    }
+    if(trace)console.info(JSON.stringify({event:"dock_backend_result",ray,status:response.status}));
+    return response;
   }
 };
