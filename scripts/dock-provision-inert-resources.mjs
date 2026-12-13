@@ -69,11 +69,21 @@ export function client(token,fetchImpl=fetch){
        const codes=entries.map(item=>item?.code).filter(code=>Number.isInteger(code)&&code>0&&code<=9999999);
        const messages=entries.map(item=>typeof item?.message==="string"?item.message:"").join(" ");
        const reason=response.status===401||response.status===403||codes.includes(10000)||
-         /not authorized|permission denied|read.only|authentication error/i.test(messages)?"authorization":
+         /not authorized|permission denied|read.only|authentication error|SQLITE_AUTH/i.test(messages)?"authorization":
+         /daily row write limit/i.test(messages)?"daily_write_limit":
+         /daily row read limit/i.test(messages)?"daily_read_limit":
+         /maximum (?:account storage|DB size)|storage limit|SQLITE_FULL/i.test(messages)?"storage_limit":
+         /overloaded|SQLITE_BUSY|SQLITE_LOCKED/i.test(messages)||codes.includes(7429)?"overloaded":
          /constraint|FOREIGN KEY|UNIQUE constraint/i.test(messages)?"constraint":
          /no such (table|column)|syntax error|incomplete input/i.test(messages)?"sql":
-         /invalid|missing required/i.test(messages)?"request":"unclassified";
-       error.dockD1Failure={status:response.status,reason,codes};
+         /invalid|missing required/i.test(messages)?"request":
+         response.status>=500?"upstream_failure":"unclassified";
+       // A validated Cloudflare Ray ID permits support correlation without logging
+       // any SQL, response message, parameters, identity, headers or credentials.
+       const ray=response.headers?.get("cf-ray")??"";
+       const rayId=/^[a-f0-9]{16,32}-[A-Z]{3}$/.test(ray)?ray:undefined;
+       error.dockD1Failure={status:response.status,reason,codes,...(rayId?{rayId}:{})};
+       console.error(JSON.stringify({phase:"dock_d1_request_failed",...error.dockD1Failure}));
      }
      throw error;
    }

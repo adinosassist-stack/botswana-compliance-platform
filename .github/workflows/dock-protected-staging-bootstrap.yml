@@ -44,6 +44,22 @@ jobs:
       MODE: ${{ inputs.mode }}
       AUTHORIZATION: ${{ inputs.authorization }}
     steps:
+      - name: Validate dispatch inputs before protected approval
+        env:
+          WORKSPACE_PIN: ${{ inputs.rollback_workspace_version }}
+          BACKEND_PIN: ${{ inputs.rollback_backend_version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$MODE" in
+            activation-preflight|qualify-d1-write|qualify-d1-fixture|rehearse-research|rehearse-workers-ai|rehearse-workers-ai-reuse|deploy-private-dock)
+              uuid='^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$'
+              if ! [[ "$WORKSPACE_PIN" =~ $uuid && "$BACKEND_PIN" =~ $uuid ]]; then
+                echo "::error::Both exact reviewed staging Worker versions are required before protected approval."
+                exit 1
+              fi
+              ;;
+          esac
       - name: Verify exact main and existing staging environment before referencing it
         shell: bash
         run: |

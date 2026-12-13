@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {runDockStagingResearch} from "../scripts/run-dock-staging-research.mjs";
-import {ACCOUNT,DATABASE,validateInputs,verifyInitialInventory,verifyCurrentDeployment,provisionInertResources,verifyActivationReadiness} from "../scripts/dock-provision-inert-resources.mjs";
+import {ACCOUNT,DATABASE,client,validateInputs,verifyInitialInventory,verifyCurrentDeployment,provisionInertResources,verifyActivationReadiness} from "../scripts/dock-provision-inert-resources.mjs";
 import {DOCK_HOST,DOCK_WORKER,AI_WORKER,PRIVATE_DOCK_BACKEND} from "../scripts/dock-hosted-ingress-guard.mjs";
 const version="11111111-2222-4333-8444-555555555555", db="11111111-2222-4333-8444-666666666666", app="11111111-2222-4333-8444-777777777777", zone="a".repeat(32);
 const vars={APP_ENV:"staging",DOCK_STAGING_RESEARCH_ENABLED:"false",THEBE_GENERAL_AI_ENABLED:"false",THEBE_GENERAL_AI_RESEARCH_ENABLED:"false",AI_FEATURES_DEFAULT:"off",THEBE_INTERNAL_AUTONOMY_ENABLED:"false",AGENT_BOUNDED_TASK_EXECUTION_ENABLED:"0",THEBE_LIVE_VOICE_ENABLED:"false",THEBE_MARKETING_VOICE_ENABLED:"false",PAYMENT_PROVIDER:"none",REGISTRATION_MODE:"hold"};
@@ -144,4 +144,35 @@ test("protected staging rehearsal restores both versions and removes the fixture
   fetchImpl:async()=>new Response(null,{status:503}),
  }),/Missing session expected HTTP 401, received 503/);
  assert.deepEqual(events,["create","activate","restore","remove"]);
+});
+
+test("Dock D1 failure evidence classifies documented limits and logs only bounded metadata", async t=>{
+ const output=[];
+ t.mock.method(console,"error",value=>output.push(String(value)));
+ const endpoint="/accounts/"+ACCOUNT+"/d1/database/c63255cf-c589-4f6b-99c7-2d2e437566b5/query";
+ const examples=[
+  [400,7500,"Your account has exceeded D1's free tier daily row write limit.","daily_write_limit"],
+  [400,7500,"Your account has exceeded D1's free tier daily row read limit.","daily_read_limit"],
+  [400,7500,"Exceeded maximum DB size.","storage_limit"],
+  [400,7500,"maximum account storage limit","storage_limit"],
+  [400,7429,"DB overloaded","overloaded"],
+  [400,7500,"SQLITE_AUTH","authorization"],
+  [400,7500,"CHECK constraint failed","constraint"],
+  [400,7500,"syntax error","sql"],
+  [503,7500,"unknown","upstream_failure"],
+  [400,7500,"unknown","unclassified"],
+ ];
+ for(const [status,code,message,reason] of examples){
+  const api=client("never-log-token",async()=>new Response(JSON.stringify({
+   success:false,errors:[{code,message:message+" never-log-provider-message"}]
+  }),{status,headers:{"cf-ray":"0123456789abcdef-JNB"}}));
+  await assert.rejects(api("POST",endpoint,{sql:"never-log-sql",params:["never-log-parameter"]}),error=>{
+   assert.deepEqual(error.dockD1Failure,{status,reason,codes:[code],rayId:"0123456789abcdef-JNB"});
+   return true;
+  });
+  assert.deepEqual(JSON.parse(output.at(-1)),{phase:"dock_d1_request_failed",status,reason,codes:[code],rayId:"0123456789abcdef-JNB"});
+ }
+ const badRay=client("never-log-token",async()=>new Response(JSON.stringify({success:false,errors:[{code:7500,message:"unknown"}]}),{status:400,headers:{"cf-ray":"never-log-invalid-ray"}}));
+ await assert.rejects(badRay("POST",endpoint,{sql:"never-log-sql"}),error=>!Object.hasOwn(error.dockD1Failure,"rayId"));
+ assert.doesNotMatch(output.join("\n"),/never-log-/);
 });
