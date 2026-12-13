@@ -21,11 +21,22 @@ export async function relayStagingDockResearch(request, {
   const csrf = request.headers.get("x-csrf-token") ?? "";
   if (!tokenPattern.test(token)) return deny(401);
   if (!tokenPattern.test(csrf)) return deny(403);
-  if (typeof authorizeSyntheticSession !== "function" || typeof service?.fetch !== "function") return deny(503);
+  const report = (outcome, status) => {
+    if (traceRay) console.info(JSON.stringify({event: "dock_workspace_relay", ray: traceRay, outcome, status}));
+  };
+  if (typeof authorizeSyntheticSession !== "function" || typeof service?.fetch !== "function") {
+    report("relay_dependency_missing", 503);
+    return deny(503);
+  }
 
+  let stage = "session_check";
   try {
-    if (await authorizeSyntheticSession({token, csrf}) !== true) return deny(403);
-    const upstream = await service.fetch(new Request(backendOrigin + path, {
+    if (await authorizeSyntheticSession({token, csrf}) !== true) {
+      report("session_rejected", 403);
+      return deny(403);
+    }
+    stage = "request_construction";
+    const upstreamRequest = new Request(backendOrigin + path, {
       method: "POST",
       headers: {
         origin: backendOrigin,
@@ -37,14 +48,23 @@ export async function relayStagingDockResearch(request, {
       body: request.body,
       duplex: "half",
       redirect: "error"
-    }));
-    if (!(upstream instanceof Response) || upstream.status >= 300 && upstream.status < 400) return deny(502);
+    });
+    stage = "service_binding_fetch";
+    report("service_binding_dispatch", null);
+    const upstream = await service.fetch(upstreamRequest);
+    if (!(upstream instanceof Response) || upstream.status >= 300 && upstream.status < 400) {
+      report("upstream_response_rejected", 502);
+      return deny(502);
+    }
+    stage = "response_construction";
+    report("upstream_response", upstream.status);
     return new Response(upstream.body, {status: upstream.status, headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
       "x-content-type-options": "nosniff"
     }});
   } catch {
+    report(stage + "_failed", 503);
     return deny(503);
   }
 }
