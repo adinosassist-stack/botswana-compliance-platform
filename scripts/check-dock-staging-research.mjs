@@ -35,7 +35,13 @@ export async function checkDockStagingResearch({accessToken, serviceAuth, fixtur
       signal: AbortSignal.timeout(45000),
     });
     if (response.status !== status) {
-      throw new Error(label + ' expected HTTP ' + status + ', received ' + response.status);
+      const source = response.headers?.get('x-thebe-dock-staging-response') === 'workspace-relay'
+        ? 'workspace-relay'
+        : 'unmarked';
+      const ray = response.headers?.get('cf-ray') ?? '';
+      const correlation = /^[0-9a-f]{16}-[A-Z]{3}$/.test(ray) ? ', Cloudflare Ray ' + ray : '';
+      throw new Error(label + ' expected HTTP ' + status + ', received ' + response.status +
+        ' (' + source + correlation + ')');
     }
     return response;
   }
