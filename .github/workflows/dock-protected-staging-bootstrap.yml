@@ -44,12 +44,6 @@ jobs:
       MODE: ${{ inputs.mode }}
       AUTHORIZATION: ${{ inputs.authorization }}
     steps:
-      - name: Validate dispatch and emit read-only QA manifest before protected approval
-        env:
-          WORKSPACE_PIN: ${{ inputs.rollback_workspace_version }}
-          BACKEND_PIN: ${{ inputs.rollback_backend_version }}
-          ENABLE_PRIVATE_VOICE: ${{ inputs.enable_private_voice }}
-        run: node scripts/phase0-qa-manifest.mjs dock
       - name: Verify exact main and existing staging environment before referencing it
         shell: bash
         run: |
@@ -75,6 +69,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Validate dispatch and emit read-only QA manifest before protected approval
+        env:
+          WORKSPACE_PIN: ${{ inputs.rollback_workspace_version }}
+          BACKEND_PIN: ${{ inputs.rollback_backend_version }}
+          ENABLE_PRIVATE_VOICE: ${{ inputs.enable_private_voice }}
+        run: node scripts/phase0-qa-manifest.mjs dock
       - run: npm ci --ignore-scripts
       - run: node --test tests/phase0-qa-manifest.test.mjs
       - run: python3 tests/dock-hosted-staging-auth-contract.py
