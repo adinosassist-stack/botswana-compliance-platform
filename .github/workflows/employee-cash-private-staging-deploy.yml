@@ -12,6 +12,8 @@ on:
       - 'cloudflare/src/employee-browser-staging.js'
       - 'cloudflare/staging/employee-browser/**'
       - 'scripts/package-employee-browser-staging.mjs'
+      - 'scripts/phase0-qa-manifest.mjs'
+      - 'tests/phase0-qa-manifest.test.mjs'
       - 'cloudflare/staging/employee-owner-authentication-CANDIDATE.sql'
   workflow_dispatch:
     inputs:
@@ -51,6 +53,10 @@ on:
 permissions:
   contents: read
 
+env:
+  REVIEWED_BROWSER_APPLICATION_VERSION: '6237ca05-96ce-44a6-9152-8f57524c6dd6'
+  REVIEWED_BROWSER_RUNNER_VERSION: '72c00944-e24a-4a4e-8f72-0103edee9ca7'
+
 concurrency:
   group: employee-cash-protected-staging-preflight
   cancel-in-progress: false
@@ -68,8 +74,18 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm ci --ignore-scripts
+      - name: Validate dispatch and emit read-only QA manifest before protected approval
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          RELEASE_MODE: ${{ inputs.authorization }}
+          INCLUDE_REPORTING: ${{ inputs.include_reporting || inputs.include_owner_daily }}
+          INCLUDE_OWNER_DAILY: ${{ inputs.include_owner_daily }}
+          EXPECTED_DAILY_SCHEMA_SHA256: ${{ inputs.expected_daily_schema_sha256 }}
+          EXPECTED_OWNER_AUTH_SCHEMA_SHA256: ${{ inputs.expected_owner_auth_schema_sha256 }}
+        run: node scripts/phase0-qa-manifest.mjs employee
       - run: |
-          node --test tests/employee-cash.test.mjs tests/employee-self-service-runtime.test.mjs tests/employee-owner-staging.test.mjs tests/employee-browser-staging.test.mjs
+          node --test tests/employee-cash.test.mjs tests/employee-self-service-runtime.test.mjs tests/employee-owner-staging.test.mjs tests/employee-browser-staging.test.mjs tests/phase0-qa-manifest.test.mjs
           npx --no-install wrangler deploy --dry-run --config cloudflare/wrangler.employee-cash-authenticated-staging.toml
           npx --no-install wrangler deploy --dry-run --config cloudflare/wrangler.employee-cash-staging-acceptance.toml
       - name: Dry-run the isolated browser asset build
@@ -100,11 +116,7 @@ jobs:
     environment: employee-self-service-staging-protected
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    # Exact reviewed pins are shared by preflight and post-deploy verification.
-    # Never discover and silently adopt a live version as approved authority.
-    env:
-      REVIEWED_BROWSER_APPLICATION_VERSION: '6237ca05-96ce-44a6-9152-8f57524c6dd6'
-      REVIEWED_BROWSER_RUNNER_VERSION: '72c00944-e24a-4a4e-8f72-0103edee9ca7'
+    # Reviewed Worker pins are declared once at workflow scope and shared by preflight and post-deploy verification.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

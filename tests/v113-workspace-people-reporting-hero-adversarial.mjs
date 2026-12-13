@@ -53,7 +53,7 @@ assert.ok(profileAccess.length>0);
 assert.doesNotMatch(profileAccess,/createEmployeeReportingLinkFromCard\(id\)|method:"POST"/,"opening an employee must not rotate the existing reporting link");
 assert.match(runtime,/async function showFreshEmployeeReportingLink\(id,locationId\)[^\n]+return createEmployeeReportingLinkFromCard\(id\)/,"explicit replacement must remain available");
 
-// Pass 3: reporting reads get a bounded slow-path, location refresh is view-scoped, and the public page keeps Botswana visual proof while remaining mascot-free.
+// Pass 3: reporting reads get a bounded slow-path, location refresh is view-scoped, and the public page stays photo-free and mascot-free.
 assert.match(apiClient,/candidateTimeoutMs=IDEMPOTENT_TRANSPORT_CANDIDATE_MAX_MS/);
 assert.match(apiClient,/Number\(candidateTimeoutMs\)\|\|IDEMPOTENT_TRANSPORT_CANDIDATE_MAX_MS/);
 assert.match(runtime,/reportingAnalyticsApiClient=BW\.api\.createClient\([\s\S]*timeoutMs:90000,retries:2,candidateTimeoutMs:30000/);
@@ -65,11 +65,11 @@ assert.match(runtime,/if\(document\.getElementById\("dailyreports"\)\?\.classLis
 assert.match(runtime,/Retry analytics/);
 assert.match(runtime,/if\(reportingSetupDetails&&!reportingSetupDetails\.open\)reportingSetupDetails\.open=true;/,"People reporting controls must not collapse during async refresh/navigation");
 assert.match(worker,/const \[locRes,accessRes,reportRes,prevRes,exceptionRes\]=await env\.DB\.batch\(\[/,"dashboard analytics must use one D1 batch round-trip");
-assert.match(home,/class="country-photo"[\s\S]*?src="\/assets\/gaborone-entrepreneurs-v67\.webp"/,"public marketing page must retain the Botswana business photo in the local-market proof section");
+assert.doesNotMatch(home,/market-hero-photo|country-photo|gaborone-entrepreneurs-v67\.webp/,"public marketing page must remain free of Botswana stock photography");
 assert.doesNotMatch(home,/market-hero-mascot|thebe-public-mascot|thebe-mascot-original\.png/,"public marketing hero must remain mascot-free");
 assert.doesNotMatch(html,/thebe-market-mascot|thebe-mascot-original\.png/,"app-entry marketing shell must remain mascot-free");
 assert.match(synthetic,/marketing hero composition/,"production browser lifecycle must prove restored-photo mascot-free composition");
-assert.match(synthetic,/gaborone-entrepreneurs-v67\.webp/,"production hero proof must verify the restored original photo");
+assert.match(synthetic,/localPhotoCount===0/,"production browser lifecycle must verify the photo-free marketing page");
 assert.match(synthetic,/mascotCount===0/,"production browser lifecycle must prove zero marketing mascot elements");
 assert.match(synthetic,/bottom marketing CTA text is not visibly contrasted/,"production browser lifecycle must reject an unreadable closing CTA");
 assert.match(synthetic,/setViewportSize\(\{width:390,height:844\}\)/,"production browser lifecycle must prove the marketing hero on a phone viewport");

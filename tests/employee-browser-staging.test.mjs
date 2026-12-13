@@ -97,3 +97,15 @@ test("protected Employee staging uses one reviewed pin per browser Worker withou
   assert.ok(job.includes("assert.deepEqual(deployments.deployments[0]?.versions, [{ version_id: version, percentage: 100 }])"));
   assert.ok(job.includes("assert.equal(exposure.previews_enabled, false)"));
 });
+
+
+test("private Employee browser sign-in requires an explicit synthetic role", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const html = await readFile(new URL("../cloudflare/staging/employee-browser/employee-reporting.html", import.meta.url), "utf8");
+  const client = await readFile(new URL("../cloudflare/staging/employee-browser/employee-browser-staging.mjs", import.meta.url), "utf8");
+  assert.match(html, /select name="role" required/);
+  assert.match(html, /option value="" selected disabled/);
+  assert.match(client, /mode !== "owner" && mode !== "employee"/);
+  assert.match(client, /Select the assigned synthetic role/);
+  assert.match(client, /mode === "owner" \? "\/api\/auth" : "\/public\/employee"/);
+});

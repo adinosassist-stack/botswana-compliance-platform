@@ -31,6 +31,10 @@ form.addEventListener("submit", async event => {
   status.textContent = "Signing in…";
   const data = new FormData(form);
   const mode = data.get("role");
+  if (mode !== "owner" && mode !== "employee") {
+    status.textContent = "Select the assigned synthetic role.";
+    return;
+  }
   const base = mode === "owner" ? "/api/auth" : "/public/employee";
   try {
     const email = String(data.get("email")).trim();
