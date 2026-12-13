@@ -18,7 +18,7 @@ for(const [label,markup] of Object.entries(payloads)){
   assert(markup.includes(marker),label+" Market payload missing "+marker);
  assert(!markup.includes('<div class="grid g4">'),label+" must not restore the retired four-card Market header");
 }
-assert(canonical.includes("gaborone-entrepreneurs-v67.webp"),"canonical Market must retain the Gaborone visual");
+assert(!canonical.includes("gaborone-entrepreneurs-v67.webp")&&canonical.includes("market-v257-signal"),"canonical Market must keep the workflow signal without location photography");
 for(const [label,markup] of [["monolithic",payloads.monolithic],["shard",payloads.shard]]) assert(!/<(?:script|iframe|object|embed|base|meta|link|img|svg|math|video|audio|source|track)\\b/i.test(markup),label+" lazy Market must stay sanitizer-safe");
 assert.equal(payloads.monolithic,payloads.shard,"monolithic and shard lazy Market payloads must be identical");
 console.log("V259_MARKET_LAZY_FRAGMENT_INTEGRITY_PASS: canonical Market and sanitizer-safe lazy payloads preserve V257 semantic parity");

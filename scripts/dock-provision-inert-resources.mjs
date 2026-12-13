@@ -2,6 +2,7 @@
  * Run from the owner-dispatched, independently approved staging environment.
  * Fixture qualification uses a disposable synthetic session in the isolated database.
  */
+import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {DOCK_HOST,DOCK_WORKER,AI_WORKER,PRIVATE_DOCK_BACKEND,verifyDockIngress} from "./dock-hosted-ingress-guard.mjs";
@@ -15,6 +16,11 @@ const hex=/^[a-f0-9]{32}$/;
 const need=(ok,reason)=>{if(!ok)throw Error(reason)};
 const schema=readFileSync(new URL("../cloudflare/schema/dock-hosted-staging-auth-candidate.sql",import.meta.url),"utf8");
 const safeEmail=/^[^@\s*]+@[^@\s*]+\.[^@\s*]+$/;
+export function safeD1MessageHint(value){
+ const raw=String(value||"").toUpperCase();
+ const tokens=raw.match(/\b(?:SQLITE_[A-Z_]+|D1|DB|CLOUDFLARE|INTERNAL|ERROR|FAILED|NOT|AUTHORIZED|AUTHORIZATION|PERMISSION|DENIED|FOREIGN|KEY|UNIQUE|CHECK|CONSTRAINT|NULL|TABLE|COLUMN|SYNTAX|NO|SUCH|DAILY|ROW|WRITE|READ|LIMIT|MAXIMUM|ACCOUNT|STORAGE|SIZE|OVERLOADED|NETWORK|CONNECTION|LOST|TIMEOUT|RESET|BUSY|FULL|MISMATCH|CORRUPT|IOERR|CANTOPEN|NOMEM|LOCKED|REACHED)\b/g)||[];
+ return tokens.slice(0,10).join(" ")||"UNCLASSIFIED_MESSAGE";
+}
 export function validateInputs(env){
   need(env.GITHUB_REPOSITORY===REPO&&env.GITHUB_REF==="refs/heads/main"&&env.GITHUB_ACTOR==="adinosassist-stack","owner_main_required");
   need(/^[a-f0-9]{40}$/.test(env.EXPECTED_SHA||"")&&env.GITHUB_SHA===env.EXPECTED_SHA,"exact_sha_required");
@@ -78,11 +84,13 @@ export function client(token,fetchImpl=fetch){
          /no such (table|column)|syntax error|incomplete input/i.test(messages)?"sql":
          /invalid|missing required/i.test(messages)?"request":
          response.status>=500?"upstream_failure":"unclassified";
-       // A validated Cloudflare Ray ID permits support correlation without logging
-       // any SQL, response message, parameters, identity, headers or credentials.
+       // Preserve a bounded redacted hint and one-way fingerprint for diagnosis.
+       // Never log raw SQL, response text, parameters, identity, headers or credentials.
+       const messageHint=safeD1MessageHint(messages);
+       const messageFingerprint=messages?createHash("sha256").update(messages).digest("hex").slice(0,16):undefined;
        const ray=response.headers?.get("cf-ray")??"";
        const rayId=/^[a-f0-9]{16,32}-[A-Z]{3}$/.test(ray)?ray:undefined;
-       error.dockD1Failure={status:response.status,reason,codes,...(rayId?{rayId}:{})};
+       error.dockD1Failure={status:response.status,reason,codes,messageHint,...(messageFingerprint?{messageFingerprint}:{}),...(rayId?{rayId}:{})};
        console.error(JSON.stringify({phase:"dock_d1_request_failed",...error.dockD1Failure}));
      }
      throw error;

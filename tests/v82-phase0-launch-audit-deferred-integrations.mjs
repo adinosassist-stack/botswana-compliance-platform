@@ -50,10 +50,11 @@ ok(
 );
 ok(!fullUserWrapper.includes("/business risk/i.test(publicState.hero)"), 'mandatory full-user lifecycle rejects the obsolete business-risk hero contract');
 ok(
-  fullUserWrapper.includes("photoSource==='/assets/gaborone-entrepreneurs-v67.webp'")&&
+  fullUserWrapper.includes("localPhotoCount===0")&&
+  fullUserWrapper.includes("stageVisible")&&
   fullUserWrapper.includes("mascotCount===0")&&
   fullUserWrapper.includes("bottom marketing CTA text is not visibly contrasted"),
-  'mandatory full-user lifecycle proves the restored market photo, no marketing mascot and readable closing CTA'
+  'mandatory full-user lifecycle proves the photo-free product preview, no marketing mascot and readable closing CTA'
 );
 ok(
   fullUserWrapper.includes("openOwnerViewThroughNav('propertyintelligence')")&&

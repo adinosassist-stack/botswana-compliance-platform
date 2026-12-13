@@ -28,8 +28,7 @@
   /* The preview is supporting evidence, not a second hero. Keep it compact
      enough to scan quickly while preserving the product hierarchy. */
   .marketinggate .market-hero-visual{max-width:485px;width:100%;margin-left:auto}
-  .marketinggate .market-hero-photo{aspect-ratio:16/10;border-radius:20px}
-  .marketinggate .market-hero-visual .product-stage{width:88%;max-width:430px;margin:-20px auto 0;border-radius:14px}
+  .marketinggate .market-hero-visual .product-stage{width:100%;max-width:none;margin:0;border-radius:14px}
   .marketinggate .product-stage{border-radius:14px;box-shadow:0 16px 36px rgba(15,23,42,.10)}
   .marketinggate .stage-top{padding:8px 10px}
   .marketinggate .stage-brand{font-size:10.5px;gap:6px}

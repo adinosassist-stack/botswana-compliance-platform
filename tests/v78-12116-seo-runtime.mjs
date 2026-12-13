@@ -15,7 +15,7 @@ const env={
 let r=await worker.fetch(new Request('https://protect.example.bw/'),env,{});
 assert.equal(r.status,200); const body=await r.text();
 assert.ok(body.includes('rel="canonical" href="https://protect.example.bw/"'));
-assert.ok(body.includes('og:image" content="https://protect.example.bw/assets/gaborone-entrepreneurs-v67.webp"'));
+assert.ok(body.includes('og:image" content="https://protect.example.bw/assets/thebe-desk-icon-512.png"'));
 assert.ok(!body.includes('__SEO_CANONICAL__')&&!body.includes('__SEO_OG_IMAGE__'));
 assert.match(r.headers.get('link')||'',/https:\/\/protect\.example\.bw\/>; rel="canonical"/);
 assert.equal(r.headers.get('content-language'),'en-BW');

@@ -46,8 +46,7 @@
   .hero-cta{margin-top:15px}
   .reassure{margin-top:8px}
   .control-ribbon{margin-top:11px}
-  .market-hero-photo{aspect-ratio:16/10}
-  .market-hero-visual .product-stage{margin-top:8px}
+  .market-hero-visual .product-stage{margin-top:0}
   .section,.ai-section{padding:24px 0}
   .section-head{margin-bottom:13px}
   .section h2,.ai-panel h2{font-size:30px}
