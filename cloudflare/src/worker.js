@@ -5262,7 +5262,7 @@ async function seoGuideResponse(req,env,url,slug){
   const assetReq=new Request(new URL(`/${slug}/index.html`,url.origin).toString(),{method:"GET",headers:req.headers});
   const asset=await env.ASSETS.fetch(assetReq);
   if(!asset.ok)return asset;
-  const origin=seoCanonicalUrl(env,url),image=seoAssetUrl(origin,"assets/gaborone-entrepreneurs-v67.webp"),logo=seoAssetUrl(origin,"assets/thebe-desk-icon-512.png");
+  const origin=seoCanonicalUrl(env,url),image=seoAssetUrl(origin,"assets/thebe-desk-icon-512.png"),logo=seoAssetUrl(origin,"assets/thebe-desk-icon-512.png");
   const html=(await asset.text()).replaceAll("__SEO_PAGE_URL__",canonical).replaceAll("__SEO_ORIGIN__",origin).replaceAll("__SEO_OG_IMAGE__",image).replaceAll("__SEO_LOGO__",logo),nonce=htmlScriptNonce(),securedHtml=nonceHtmlExecutableBlocks(html,nonce);
   const headers=new Headers(asset.headers);for(const [k,v] of Object.entries(APP_SECURITY_HEADERS))headers.set(k,v);headers.set("content-security-policy",htmlContentSecurityPolicy(nonce));headers.set("content-type","text/html; charset=utf-8");headers.set("content-language","en-BW");headers.set("cache-control","public, max-age=300, s-maxage=3600");headers.set("link",`<${canonical}>; rel=\"canonical\"`);headers.set("x-content-type-options","nosniff");if(!configuredSeoOrigin(env))headers.set("x-robots-tag","noindex, nofollow");
   return new Response(req.method==="HEAD"?null:securedHtml,{status:200,headers});
@@ -5274,7 +5274,7 @@ async function seoHomeResponse(req,env,url){
   const assetReq=new Request(assetUrl.toString(),{method:"GET",headers:req.headers});
   const asset=await env.ASSETS.fetch(assetReq);
   if(!asset.ok)return asset;
-  const image=seoAssetUrl(canonical,"assets/gaborone-entrepreneurs-v67.webp"),logo=seoAssetUrl(canonical,"assets/thebe-desk-icon-512.png");
+  const image=seoAssetUrl(canonical,"assets/thebe-desk-icon-512.png"),logo=seoAssetUrl(canonical,"assets/thebe-desk-icon-512.png");
   let html=(await asset.text()).replaceAll("__SEO_CANONICAL__",canonical).replaceAll("__SEO_OG_IMAGE__",image).replaceAll("__SEO_LOGO__",logo);
   if(configuredSeoOrigin(env)){
     html=html.replace(/<meta\s+name=["']robots["']\s+content=["'][^"']*["']\s*\/?>/i,'<meta name="robots" content="index,follow">')
