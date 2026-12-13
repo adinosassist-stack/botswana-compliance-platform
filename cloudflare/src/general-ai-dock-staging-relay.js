@@ -4,7 +4,7 @@ const tokenPattern = /^[a-f0-9]{64}$/;
 const deny = status => new Response(null, {status, headers: {"cache-control": "no-store"}});
 
 export async function relayStagingDockResearch(request, {
-  environment, enabled, workspaceOrigin, authorizeSyntheticSession, service
+  environment, enabled, workspaceOrigin, authorizeSyntheticSession, service, traceRay
 } = {}) {
   const url = new URL(request.url);
   if (environment !== "staging" || enabled !== true ||
@@ -31,7 +31,8 @@ export async function relayStagingDockResearch(request, {
         origin: backendOrigin,
         "content-type": "application/json",
         cookie: "__Host-bw_session=" + token,
-        "x-csrf-token": csrf
+        "x-csrf-token": csrf,
+        ...(traceRay ? {"x-thebe-dock-trace-ray": traceRay} : {})
       },
       body: request.body,
       duplex: "half",
