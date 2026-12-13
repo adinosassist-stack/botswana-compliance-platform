@@ -97,7 +97,7 @@ test("Dock D1 errors name the operation and safely omit Cloudflare request data"
  const db=createDockStagingD1(api);
  await assert.rejects(db.batch([db.prepare("INSERT INTO tenants(id,name) VALUES(?,?)")
   .bind("private identifier","private name")]),{
-  message:"Dock staging D1 batch starting with insert tenants failed (HTTP 400; constraint; Cloudflare 7500)"
+  message:"Dock staging D1 batch starting with insert tenants failed (HTTP 400; constraint; Cloudflare 7500; FOREIGN KEY CONSTRAINT FAILED)"
  });
 });
 

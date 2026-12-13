@@ -185,13 +185,12 @@ test("Dock D1 failure evidence classifies documented limits and logs only bounde
 
 test("D1 error hints redact SQL, email, credentials and synthetic fixture identifiers", () => {
   const hint = safeD1MessageHint("SQLITE_AUTH: not authorized for user@example.com token=never-log-token dock-fixture-0123456789abcdef0123456789abcdef-tenant");
-  assert.match(hint, /SQLITE_AUTH/);
-  assert.match(hint, /<email>/);
-  assert.match(hint, /<credential>/);
-  assert.match(hint, /<fixture>/);
+  assert.equal(hint, "SQLITE_AUTH NOT AUTHORIZED");
   assert.doesNotMatch(hint, /user@example\.com|never-log-token|dock-fixture-[a-f0-9]{32}/);
 
+  const constraintHint = safeD1MessageHint("FOREIGN KEY constraint failed: private payload");
+  assert.equal(constraintHint, "FOREIGN KEY CONSTRAINT FAILED");
   const sqlHint = safeD1MessageHint("D1_EXEC_ERROR: INSERT INTO tenants (id,name) VALUES ('private-id','private-name')");
-  assert.match(sqlHint, /<sql redacted>/);
+  assert.equal(sqlHint, "UNCLASSIFIED_MESSAGE");
   assert.doesNotMatch(sqlHint, /INSERT INTO|private-id|private-name/);
 });

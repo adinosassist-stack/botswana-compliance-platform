@@ -17,19 +17,9 @@ const need=(ok,reason)=>{if(!ok)throw Error(reason)};
 const schema=readFileSync(new URL("../cloudflare/schema/dock-hosted-staging-auth-candidate.sql",import.meta.url),"utf8");
 const safeEmail=/^[^@\s*]+@[^@\s*]+\.[^@\s*]+$/;
 export function safeD1MessageHint(value){
- const raw=String(value||"").replace(/\s+/g," ").trim();
- return raw
-  .replace(/\b(?:INSERT|UPDATE|DELETE|SELECT|PRAGMA|CREATE|ALTER|DROP)\b[\s\S]*/i,"<sql redacted>")
-  .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,"<email>")
-  .replace(/\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi,"<uuid>")
-  .replace(/\b[a-f0-9]{32}\b/gi,"<id>")
-  .replace(/\bdock-fixture-[a-f0-9]{32}(?:-[a-z]+)?/gi,"<fixture>")
-  .replace(/\b(?:Bearer|token|password|secret|authorization)\b\s*[:=]?\s*\S+/gi,"<credential>")
-  .replace(/(['"]).*?\1/g,"<value>")
-  .replace(/\b\d{6,}\b/g,"<number>")
-  .replace(/\b[a-z0-9]+(?:-[a-z0-9]+){2,}\b/gi,"<identifier>")
-  .replace(/[^A-Za-z0-9 _.,:<>/-]/g,"")
-  .replace(/\s+/g," ").trim().slice(0,140)||"unavailable";
+ const raw=String(value||"").toUpperCase();
+ const tokens=raw.match(/\b(?:SQLITE_[A-Z_]+|D1|DB|CLOUDFLARE|INTERNAL|ERROR|FAILED|NOT|AUTHORIZED|AUTHORIZATION|PERMISSION|DENIED|FOREIGN|KEY|UNIQUE|CHECK|CONSTRAINT|NULL|TABLE|COLUMN|SYNTAX|NO|SUCH|DAILY|ROW|WRITE|READ|LIMIT|MAXIMUM|ACCOUNT|STORAGE|SIZE|OVERLOADED|NETWORK|CONNECTION|LOST|TIMEOUT|RESET|BUSY|FULL|MISMATCH|CORRUPT|IOERR|CANTOPEN|NOMEM|LOCKED|REACHED)\b/g)||[];
+ return tokens.slice(0,10).join(" ")||"UNCLASSIFIED_MESSAGE";
 }
 export function validateInputs(env){
   need(env.GITHUB_REPOSITORY===REPO&&env.GITHUB_REF==="refs/heads/main"&&env.GITHUB_ACTOR==="adinosassist-stack","owner_main_required");
