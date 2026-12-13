@@ -114,6 +114,11 @@ def build_profile(role, fixture_suffix, voice=False, access_team_origin=None, ac
             )
             profile["ai"] = {"binding": "AI"}
             profile["d1_databases"].append({**DATABASE, "binding": "AI_BUDGET_DB"})
+    profile["observability"] = {
+        "enabled": True,
+        "logs": {"enabled": True, "invocation_logs": False, "head_sampling_rate": 1},
+    }
+    variables["DOCK_STAGING_TRACE_ENABLED"] = "true"
     profile["vars"] = variables
     return profile
 
