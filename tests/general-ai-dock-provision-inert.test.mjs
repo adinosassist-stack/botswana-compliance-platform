@@ -181,3 +181,17 @@ test("Dock D1 failure evidence classifies documented limits and logs only bounde
  assert.doesNotMatch(output.join("\n"),/never-log-/);
  assert.ok(output.every(line=>JSON.parse(line).messageHint.length<=140),"safe error hint is bounded");
 });
+
+
+test("D1 error hints redact SQL, email, credentials and synthetic fixture identifiers", () => {
+  const hint = safeD1MessageHint("SQLITE_AUTH: not authorized for user@example.com token=never-log-token dock-fixture-0123456789abcdef0123456789abcdef-tenant");
+  assert.match(hint, /SQLITE_AUTH/);
+  assert.match(hint, /<email>/);
+  assert.match(hint, /<credential>/);
+  assert.match(hint, /<fixture>/);
+  assert.doesNotMatch(hint, /user@example\.com|never-log-token|dock-fixture-[a-f0-9]{32}/);
+
+  const sqlHint = safeD1MessageHint("D1_EXEC_ERROR: INSERT INTO tenants (id,name) VALUES ('private-id','private-name')");
+  assert.match(sqlHint, /<sql redacted>/);
+  assert.doesNotMatch(sqlHint, /INSERT INTO|private-id|private-name/);
+});
