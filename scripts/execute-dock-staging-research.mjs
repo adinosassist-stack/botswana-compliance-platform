@@ -25,6 +25,10 @@ async function main() {
     throw new Error('Both exact rollback versions are required for a post-deployment rehearsal');
   }
   const voiceDeployment = env.DOCK_ENABLE_PRIVATE_VOICE === 'true';
+  const chatOnly = env.DOCK_CHAT_ONLY === 'true';
+  if (chatOnly && (deployOnly || workersAi || voiceDeployment)) {
+    throw new Error('Chat-only requires the protected OpenAI research workflow with private voice disabled');
+  }
   if (workersAi && (voiceDeployment || !workspacePin || !backendPin)) {
     throw new Error('Workers AI rehearsal requires both rollback pins and voice disabled');
   }
@@ -45,7 +49,7 @@ async function main() {
   if (reuseSyntheticOwner && !/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(env.DOCK_ACCESS_TEAM_ORIGIN ?? '')) {
     throw new Error('Native reuse requires the exact Dock Access team origin');
   }
-  const voice = voiceDeployment || (!deployOnly && !workersAi && Boolean(env.DOCK_VOICE_OPENAI_KEY));
+  const voice = voiceDeployment || (!chatOnly && !deployOnly && !workersAi && Boolean(env.DOCK_VOICE_OPENAI_KEY));
   if (voice && !workspacePin) throw new Error("Voice rehearsal requires exact deployed rollback versions");
   const emails = validateInputs({...env, AUTHORIZATION: 'PREFLIGHT_DOCK_STAGING_ACTIVATION'});
   const serviceAuth = env.DOCK_RESEARCH_SERVICE_TOKEN_ID ? {
@@ -274,7 +278,7 @@ async function main() {
     const evidence = await runDockStagingResearch({
       api, emails, expectedVersion: workspacePin || env.DOCK_STAGING_BOOTSTRAP_VERSION_ID,
       expectedBackendVersion: backendPin || undefined,
-      sessionSecret, voice, workersAi, reuseSyntheticOwner,
+      sessionSecret, voice, workersAi, reuseSyntheticOwner, chatOnly,
       accessToken: env.DOCK_RESEARCH_ACCESS_TOKEN, serviceAuth,
       assertMain, activate, restore, importBudgetSchema,
     });

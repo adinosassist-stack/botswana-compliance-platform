@@ -4,7 +4,7 @@ const origin = 'https://' + DOCK_HOST;
 const endpoint = origin + '/api/ai/general';
 const censusQuestion = 'Search the web for the population of Botswana in the 2022 Population and Housing Census. Cite the official Statistics Botswana source.';
 
-export async function checkDockStagingResearch({accessToken, serviceAuth, fixture, fetchImpl = fetch, voice = false, workersAi = false}) {
+export async function checkDockStagingResearch({accessToken, serviceAuth, fixture, fetchImpl = fetch, voice = false, workersAi = false, chatOnly = false}) {
   const machineHeaders = serviceAuth ? {
     'CF-Access-Client-Id': serviceAuth.clientId,
     'CF-Access-Client-Secret': serviceAuth.clientSecret,
@@ -54,6 +54,7 @@ export async function checkDockStagingResearch({accessToken, serviceAuth, fixtur
   if (reply.ok !== true || reply.researchPerformed !== false || !/^4[.!]?$/.test(reply.answer?.trim() ?? '')) {
     throw new Error('General chat did not return the expected answer without web research');
   }
+  if (chatOnly) return {chatVerified: true, chatOnly: true};
   if (workersAi) {
     const original = await (await request("Proposal draft", 200, {
       question: "Write an English delivery service proposal with the exact price P4,500 and the company placeholder [Company name]. Include the price and placeholder in the text.",
