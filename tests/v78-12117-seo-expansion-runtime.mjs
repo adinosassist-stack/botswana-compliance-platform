@@ -10,7 +10,8 @@ for(const slug of slugs){
   const canonical=`https://protect.example.bw/${slug}/`;
   assert.ok(body.includes(`rel="canonical" href="${canonical}"`),slug);
   assert.ok(body.includes(`og:url" content="${canonical}"`),slug);
-  assert.ok(body.includes('https://protect.example.bw/assets/gaborone-entrepreneurs-v67.webp'),slug);
+  assert.ok(!body.includes('gaborone-entrepreneurs-v67.webp'),slug);
+  assert.ok(body.includes('https://protect.example.bw/assets/thebe-desk-icon-512.png'),slug);
   assert.ok(body.includes('https://protect.example.bw/assets/thebe-desk-icon-512.png'),slug);
   assert.ok(!/__SEO_(PAGE_URL|ORIGIN|OG_IMAGE|LOGO)__/.test(body),slug);
   assert.match(r.headers.get('link')||'',new RegExp(canonical.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));

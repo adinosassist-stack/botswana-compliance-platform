@@ -63,7 +63,8 @@ assert.match(html,/reportingAnalyticsMemory=new Map\(\)/);
 assert.match(html,/timeoutMs:90000,retries:2,candidateTimeoutMs:30000/);
 assert.match(html,/Date\.now\(\)-cached\.at<15\*60\*1000/);
 assert.match(html,/overflow:visible!important;background:transparent!important;box-shadow:none!important/);
-assert.match(html,/class="thebe-market-photo" src="\/assets\/gaborone-entrepreneurs-v67\.webp"/,"app-entry marketing visual must use the restored Botswana business photo");
+assert.match(html,/class="marketingvisual market-product-visual"/,"app-entry marketing visual must retain the product preview");
+assert.doesNotMatch(html,/thebe-market-photo|gaborone-entrepreneurs-v67\.webp/,"app-entry marketing visual must remain free of location photography");
 assert.doesNotMatch(html,/thebe-market-mascot|thebe-mascot-original\.png/,"app-entry marketing visual must remain mascot-free");
 for(const action of ["openEmployeeReportingAccess","createEmployeeReportingLinkFromCard","copyEmployeeReportingLink","showFreshEmployeeReportingLink"])assert.ok(delegatedEvents.includes(`'${action}'`),`delegated event allowlist missing ${action}`);
 

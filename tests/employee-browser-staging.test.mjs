@@ -84,12 +84,14 @@ test("Employee browser staging gates assets and APIs with an exact Access identi
 test("protected Employee staging uses one reviewed pin per browser Worker without changing release gates", async () => {
   const { readFile } = await import("node:fs/promises");
   const workflow = await readFile(new URL("../.github/workflows/employee-cash-private-staging-deploy.yml", import.meta.url), "utf8");
+  const workflowEnv = workflow.slice(0, workflow.indexOf("\njobs:"));
   const job = workflow.slice(workflow.indexOf("  deploy-private:"));
   for (const name of ["REVIEWED_BROWSER_APPLICATION_VERSION", "REVIEWED_BROWSER_RUNNER_VERSION"]) {
-    const declaration = job.match(new RegExp("^      " + name + ": '([a-f0-9-]{36})'$", "m"));
-    assert.ok(declaration, name + " must remain a literal reviewed version");
-    assert.equal(job.split(declaration[1]).length - 1, 1, "pin has one declaration");
+    const declaration = workflowEnv.match(new RegExp("^  " + name + ": '([a-f0-9-]{36})'$", "m"));
+    assert.ok(declaration, name + " must remain a single workflow-level reviewed version");
+    assert.equal(workflow.split(declaration[1]).length - 1, 1, "pin value has one declaration");
     assert.equal(job.split("process.env." + name).length - 1, 2, "preflight and post-deploy share pin");
+    assert.doesNotMatch(job, new RegExp("^      " + name + ":", "m"), "job must not redeclare the reviewed pin");
   }
   assert.ok(job.includes("environment: employee-self-service-staging-protected"));
   assert.ok(job.includes("inputs.expected_main_sha == github.sha"));

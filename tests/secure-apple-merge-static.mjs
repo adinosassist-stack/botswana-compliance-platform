@@ -4,7 +4,9 @@ const html=fs.readFileSync(new URL("../public/index.html",import.meta.url),"utf8
 const worker=fs.readFileSync(new URL("../cloudflare/src/worker.js",import.meta.url),"utf8");
 assert.match(html,/v67 — secure Apple-clean merge/);
 assert.match(html,/Run your business with intelligence\.<\/h1>/);
-assert.match(html,/class="thebe-market-photo" src="\/assets\/gaborone-entrepreneurs-v67\.webp"/);
+assert.doesNotMatch(html,/thebe-market-photo|gaborone-entrepreneurs-v67\.webp/);
+assert.match(html,/class="marketingvisual market-product-visual"/);
+assert.match(html,/class="productmock"/);
 assert.doesNotMatch(html,/thebe-market-mascot|thebe-mascot-original\.png/);
 assert.match(html,/Your business, protected/);
 assert.match(html,/Protection monitoring on/);
