@@ -14,7 +14,7 @@ assert.match(css,/V191 canonical workspace dock/);
 assert.doesNotMatch(css,/V167 workspace dock/);
 assert.match(css,/V172 governed mission rail/);
 assert.match(css,/V182 character-free voice field/,'Talk to Thebe must use the V182 character-free voice treatment');
-assert.match(home,/class="market-hero-visual"/,'marketing hero must retain its product preview layout');
+assert.match(home,/class="(?:[^"\s]+\s+)*market-hero-visual(?:\s+[^"\s]+)*"/,'marketing hero must retain its product preview layout');
 assert.match(home,/class="product-stage"/,'marketing hero must show the Thebe Desk product workspace preview');
 assert.doesNotMatch(home,/market-hero-photo|gaborone-entrepreneurs-v67\.webp/,'marketing hero must remain free of location photography');
 assert.doesNotMatch(marketStyles,/market-hero-photo/,'marketing styles must not retain unused location-photo selectors');
