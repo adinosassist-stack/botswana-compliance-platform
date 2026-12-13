@@ -73,7 +73,7 @@ export async function relayStagingDockResearch(request, {
         ...(traceRay ? {"x-thebe-dock-trace-ray": traceRay} : {})
       },
       body,
-      redirect: "error"
+      redirect: "manual"
     });
     stage = "service_binding_fetch";
     report("service_binding_dispatch", null);
