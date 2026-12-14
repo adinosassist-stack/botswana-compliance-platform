@@ -1,0 +1,107 @@
+name: Quotation seal promotion preflight
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CANDIDATE: 4ba444668b03296dfdb712e3eb0b7ebcc4f8c974
+      BASELINE: c266646e037b1bcc2125a32fab039901bdc6d8fd
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+      - name: Verify sealed artifact and live release baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16756277180/zip" > "$RUNNER_TEMP/quotation-seal.zip"
+          printf '%s  %s\n' 0b07e9bd1d73c44cdc454a605ad3fe57f04ddb7fd4036345e5ba6687790ff347 "$RUNNER_TEMP/quotation-seal.zip" | sha256sum --check
+          curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version > "$RUNNER_TEMP/quotation-live-version.json"
+          python3 - <<'PY'
+          import hashlib
+          import io
+          import json
+          import os
+          import subprocess
+          import zipfile
+          from pathlib import Path, PurePosixPath
+
+          def require(condition, message):
+              if not condition:
+                  raise SystemExit(message)
+
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+
+          env = os.environ
+          temp = Path(env["RUNNER_TEMP"])
+          live = json.loads((temp / "quotation-live-version.json").read_text())
+          require(
+              live.get("ok") is True and live.get("release") == "production"
+              and live.get("releaseSequence") == 727 and live.get("sourceSha") == env["BASELINE"],
+              "Live release baseline drifted",
+          )
+          paths = [
+              "public/js/quotation-commercial-workspace.mjs",
+              "public/js/quotation-customizable-page.mjs",
+              "tests/quotation-commercial-browser.test.mjs",
+          ]
+          with zipfile.ZipFile(temp / "quotation-seal.zip") as artifact:
+              members = [entry for entry in artifact.infolist() if not entry.is_dir()]
+              files = {PurePosixPath(entry.filename).name: entry for entry in members}
+              require(len(members) == len(files) == 4, "Unexpected seal artifact file count")
+              evidence = json.loads(artifact.read(files["quotation-candidate-evidence.json"]))
+              require(evidence["schema"] == 1 and evidence["kind"] == "quotation-bf07-candidate-evidence", "Unexpected seal schema")
+              require(evidence["sourceReceiptArtifactId"] == "16731152128", "Unexpected source receipt")
+              require(evidence["recoveryRunId"] == "49220367489", "Unexpected recovery evidence")
+              require(evidence["workflow"] == {
+                  "GITHUB_REPOSITORY": env["GITHUB_REPOSITORY"],
+                  "GITHUB_WORKFLOW_REF": env["GITHUB_REPOSITORY"] + "/.github/workflows/quotation-bf07-candidate-seal.yml@refs/heads/main",
+                  "GITHUB_WORKFLOW_SHA": "db451a7b8eaab01f0598bd55a2189eca71154d1e",
+                  "GITHUB_SHA": "db451a7b8eaab01f0598bd55a2189eca71154d1e",
+                  "GITHUB_RUN_ID": "49296312291",
+                  "GITHUB_RUN_ATTEMPT": "1",
+              }, "Seal workflow identity mismatch")
+              source = evidence["source"]
+              tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
+              require(
+                  source["baseline"] == env["BASELINE"] and source["candidate"] == env["CANDIDATE"]
+                  and source["candidateTree"] == tree and source["reviewedHead"] == "9ba7aa81dababab8fd8ec8d927360ca7fead8560",
+                  "Seal source identity mismatch",
+              )
+              require(source["files"] == [
+                  {"path": path, "sha256": digest(Path(path).read_bytes())} for path in paths
+              ], "Seal source file hashes mismatch")
+              name = evidence["archive"]["name"]
+              require(name.endswith("_RELEASE_SEALED.zip"), "Unexpected sealed archive name")
+              archive = artifact.read(files[name])
+              sidecar = artifact.read(files[name + ".sha256"])
+              provenance = artifact.read(files["release-provenance.json"])
+              require(digest(archive) == evidence["archive"]["sha256"], "Archive hash mismatch")
+              require(digest(sidecar) == evidence["archive"]["sidecarSha256"], "Sidecar hash mismatch")
+              require(sidecar.decode().split() == [digest(archive), name], "Sidecar does not identify the archive")
+              require(digest(provenance) == evidence["bf07ReleaseProvenanceSha256"], "Provenance hash mismatch")
+              proof = json.loads(provenance)
+              require(
+                  proof["sealedArchiveSha256"] == digest(archive) and proof["sealedSidecarSha256"] == digest(sidecar),
+                  "BF-07 provenance does not identify this archive and sidecar",
+              )
+              with zipfile.ZipFile(io.BytesIO(archive)) as sealed:
+                  for path in paths[:2]:
+                      require(sealed.namelist().count(path) == 1, f"Missing or duplicate runtime file: {path}")
+                      require(sealed.read(path) == Path(path).read_bytes(), f"Sealed file content mismatch: {path}")
+          print("Sealed quotation files match the approved candidate and live baseline.")
+          PY
