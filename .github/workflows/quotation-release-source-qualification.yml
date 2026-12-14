@@ -46,3 +46,54 @@ jobs:
             echo "- Reviewed tree: \`$(git rev-parse HEAD^{tree})\`"
             echo '- Exact file scope and syntax passed. This receipt is source evidence only.'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Write source qualification receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          env = os.environ
+          checkout = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          if checkout != env["CANDIDATE"]:
+              raise SystemExit("Candidate checkout changed after qualification")
+          tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
+          temp = Path(env["RUNNER_TEMP"])
+          paths = [line.split("\t", 1)[1] for line in (temp / "quotation-scope").read_text().splitlines()]
+          files = []
+          for path in paths:
+              data = subprocess.check_output(["git", "show", f"{checkout}:{path}"])
+              if Path(path).read_bytes() != data:
+                  raise SystemExit(f"Working copy differs from candidate: {path}")
+              files.append({"path": path, "sha256": hashlib.sha256(data).hexdigest()})
+
+          receipt = {
+              "schema": 1,
+              "kind": "quotation-source-qualification",
+              "workflow": {
+                  "repository": env["GITHUB_REPOSITORY"],
+                  "workflowRef": env["GITHUB_WORKFLOW_REF"],
+                  "workflowSha": env["GITHUB_WORKFLOW_SHA"],
+                  "runId": env["GITHUB_RUN_ID"],
+                  "runAttempt": env["GITHUB_RUN_ATTEMPT"],
+                  "eventSha": env["GITHUB_SHA"],
+              },
+              "baseline": env["BASELINE"],
+              "candidate": checkout,
+              "candidateTree": tree,
+              "reviewedHead": env["REVIEWED_HEAD"],
+              "files": files,
+          }
+          (temp / "quotation-source-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+          PY
+      - name: Upload source evidence
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: quotation-source-${{ env.CANDIDATE }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/quotation-source-receipt.json
+          if-no-files-found: error
+          retention-days: 14
