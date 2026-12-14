@@ -13,12 +13,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      CANDIDATE: 4ba444668b03296dfdb712e3eb0b7ebcc4f8c974
+      CANDIDATE: 8e81c6f381bfe0b2168153a128bc5ac7f855e266
+      SOURCE_CANDIDATE: 4ba444668b03296dfdb712e3eb0b7ebcc4f8c974
       BASELINE: c266646e037b1bcc2125a32fab039901bdc6d8fd
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ env.CANDIDATE }}
+          fetch-depth: 0
           persist-credentials: false
       - name: Verify sealed artifact and live release baseline
         env:
@@ -27,8 +29,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$CANDIDATE"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16756277180/zip" > "$RUNNER_TEMP/quotation-seal.zip"
-          printf '%s  %s\n' 0b07e9bd1d73c44cdc454a605ad3fe57f04ddb7fd4036345e5ba6687790ff347 "$RUNNER_TEMP/quotation-seal.zip" | sha256sum --check
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16787632112/zip" > "$RUNNER_TEMP/quotation-seal.zip"
+          printf '%s  %s\n' 85651b63a9fea955153aa7dd335fe2a7a9f39570a6a55a9fcc8927f95ec295a3 "$RUNNER_TEMP/quotation-seal.zip" | sha256sum --check
           curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version > "$RUNNER_TEMP/quotation-live-version.json"
           python3 - <<'PY'
           import hashlib
@@ -70,16 +72,18 @@ jobs:
               require(evidence["workflow"] == {
                   "GITHUB_REPOSITORY": env["GITHUB_REPOSITORY"],
                   "GITHUB_WORKFLOW_REF": env["GITHUB_REPOSITORY"] + "/.github/workflows/quotation-bf07-candidate-seal.yml@refs/heads/main",
-                  "GITHUB_WORKFLOW_SHA": "db451a7b8eaab01f0598bd55a2189eca71154d1e",
-                  "GITHUB_SHA": "db451a7b8eaab01f0598bd55a2189eca71154d1e",
-                  "GITHUB_RUN_ID": "49296312291",
+                  "GITHUB_WORKFLOW_SHA": "66aab19c0a67c6e42ccf0121de2032af6018e400",
+                  "GITHUB_SHA": "66aab19c0a67c6e42ccf0121de2032af6018e400",
+                  "GITHUB_RUN_ID": "49345148080",
                   "GITHUB_RUN_ATTEMPT": "1",
               }, "Seal workflow identity mismatch")
               source = evidence["source"]
               tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
+              source_tree = subprocess.check_output(["git", "rev-parse", env["SOURCE_CANDIDATE"] + "^{tree}"], text=True).strip()
+              require(evidence["releaseCandidate"] == env["CANDIDATE"] and evidence["releaseTree"] == tree, "Release tree mismatch")
               require(
-                  source["baseline"] == env["BASELINE"] and source["candidate"] == env["CANDIDATE"]
-                  and source["candidateTree"] == tree and source["reviewedHead"] == "9ba7aa81dababab8fd8ec8d927360ca7fead8560",
+                  source["baseline"] == env["BASELINE"] and source["candidate"] == env["SOURCE_CANDIDATE"]
+                  and source["candidateTree"] == source_tree and source["reviewedHead"] == "9ba7aa81dababab8fd8ec8d927360ca7fead8560",
                   "Seal source identity mismatch",
               )
               require(source["files"] == [
@@ -100,6 +104,11 @@ jobs:
                   "BF-07 provenance does not identify this archive and sidecar",
               )
               with zipfile.ZipFile(io.BytesIO(archive)) as sealed:
+                  manifest_path = "release/production.json"
+                  manifest_bytes = Path(manifest_path).read_bytes()
+                  require(digest(manifest_bytes) == evidence["releaseManifestSha256"], "Release manifest hash mismatch")
+                  require(sealed.namelist().count(manifest_path) == 1 and sealed.read(manifest_path) == manifest_bytes, "Sealed release manifest differs from the reviewed tree")
+                  require(json.loads(manifest_bytes) == {"schema": 1, "release": "production", "sequence": 728, "sourceSha": env["SOURCE_CANDIDATE"]}, "Release manifest identity mismatch")
                   for path in paths[:2]:
                       require(sealed.namelist().count(path) == 1, f"Missing or duplicate runtime file: {path}")
                       require(sealed.read(path) == Path(path).read_bytes(), f"Sealed file content mismatch: {path}")
