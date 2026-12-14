@@ -14,7 +14,9 @@ jobs:
     timeout-minutes: 45
     env:
       PUBLIC_ORIGIN: https://thebedesk.com
-      CANDIDATE: 4ba444668b03296dfdb712e3eb0b7ebcc4f8c974
+      CANDIDATE: 8e81c6f381bfe0b2168153a128bc5ac7f855e266
+      SOURCE_CANDIDATE: 4ba444668b03296dfdb712e3eb0b7ebcc4f8c974
+      REVIEWED_MANIFEST_HEAD: e398eafb1af55496a81b7670ec2146d4e43bad81
       BASELINE: c266646e037b1bcc2125a32fab039901bdc6d8fd
       REVIEWED_HEAD: 9ba7aa81dababab8fd8ec8d927360ca7fead8560
     steps:
@@ -30,9 +32,12 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$CANDIDATE"
-          test "$(git rev-parse HEAD^1)" = "$BASELINE"
-          test "$(git rev-parse HEAD^2)" = "$REVIEWED_HEAD"
-          test "$(git rev-parse HEAD^{tree})" = "$(git rev-parse "$REVIEWED_HEAD^{tree}")"
+          test "$(git rev-parse HEAD^1)" = "$SOURCE_CANDIDATE"
+          test "$(git rev-parse HEAD^2)" = "$REVIEWED_MANIFEST_HEAD"
+          test "$(git rev-parse HEAD^{tree})" = "$(git rev-parse "$REVIEWED_MANIFEST_HEAD^{tree}")"
+          test "$(git rev-parse "$SOURCE_CANDIDATE^1")" = "$BASELINE"
+          test "$(git rev-parse "$SOURCE_CANDIDATE^2")" = "$REVIEWED_HEAD"
+          test "$(git rev-parse "$SOURCE_CANDIDATE^{tree}")" = "$(git rev-parse "$REVIEWED_HEAD^{tree}")"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16731152128/zip" > "$RUNNER_TEMP/quotation-source.zip"
           printf '%s  %s\n' f618d702462d50cce69346262e69b70a37e64e3464c8f1590f2fe3b8596be020 "$RUNNER_TEMP/quotation-source.zip" | sha256sum --check
           python3 - <<'PY'
@@ -47,15 +52,23 @@ jobs:
               "tests/quotation-commercial-browser.test.mjs",
           ]
           changes = subprocess.check_output(
-              ["git", "diff", "--no-renames", "--name-status", env["BASELINE"], env["CANDIDATE"]], text=True
+              ["git", "diff", "--no-renames", "--name-status", env["BASELINE"], env["SOURCE_CANDIDATE"]], text=True
           ).splitlines()
           if changes != [f"M\t{path}" for path in paths]:
               raise SystemExit("Unexpected change scope")
+          manifest_changes = subprocess.check_output(
+              ["git", "diff", "--no-renames", "--name-status", env["SOURCE_CANDIDATE"], env["CANDIDATE"]], text=True
+          ).splitlines()
+          if manifest_changes != ["M\trelease/production.json"]:
+              raise SystemExit("Unexpected release metadata change scope")
+          manifest = json.loads(Path("release/production.json").read_bytes())
+          if manifest != {"schema": 1, "release": "production", "sequence": 728, "sourceSha": env["SOURCE_CANDIDATE"]}:
+              raise SystemExit("Release manifest does not match the approved quotation source")
           with zipfile.ZipFile(temp / "quotation-source.zip") as archive:
               if archive.namelist() != ["quotation-source-receipt.json"]:
                   raise SystemExit("Unexpected receipt archive contents")
               receipt = json.loads(archive.read("quotation-source-receipt.json"))
-          tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
+          tree = subprocess.check_output(["git", "rev-parse", env["SOURCE_CANDIDATE"] + "^{tree}"], text=True).strip()
           expected = {
               "schema": 1, "kind": "quotation-source-qualification",
               "workflow": {
@@ -65,7 +78,7 @@ jobs:
                   "eventSha": "bb35443353ddbe13333ea8b34fd8cf75bfc8596e",
                   "runId": "49246166389", "runAttempt": "1",
               },
-              "baseline": env["BASELINE"], "candidate": env["CANDIDATE"],
+              "baseline": env["BASELINE"], "candidate": env["SOURCE_CANDIDATE"],
               "candidateTree": tree, "reviewedHead": env["REVIEWED_HEAD"],
               "files": [{"path": path, "sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest()} for path in paths],
           }
@@ -89,7 +102,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$CANDIDATE"
           python3 - <<'PY'
-          import hashlib, json, os
+          import hashlib, json, os, subprocess, zipfile
           from pathlib import Path
 
           env = os.environ
@@ -101,10 +114,19 @@ jobs:
           def digest(path):
               return hashlib.sha256(path.read_bytes()).hexdigest()
 
+          manifest_path = "release/production.json"
+          manifest_bytes = subprocess.check_output(["git", "show", f'{env["CANDIDATE"]}:{manifest_path}'])
+          with zipfile.ZipFile(archives) as sealed:
+              if sealed.namelist().count(manifest_path) != 1 or sealed.read(manifest_path) != manifest_bytes:
+                  raise SystemExit("Sealed release manifest differs from the approved tree")
+
           data = {
               "schema": 1, "kind": "quotation-bf07-candidate-evidence",
               "source": json.loads((temp / "quotation-source-receipt.json").read_text()),
               "sourceReceiptArtifactId": "16731152128",
+              "releaseCandidate": env["CANDIDATE"],
+              "releaseTree": subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip(),
+              "releaseManifestSha256": hashlib.sha256(manifest_bytes).hexdigest(),
               "recoveryRunId": "49220367489",
               "workflow": {key: env[key] for key in ("GITHUB_REPOSITORY", "GITHUB_WORKFLOW_REF", "GITHUB_WORKFLOW_SHA", "GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT")},
               "archive": {"name": archives.name, "sha256": digest(archives), "sidecarSha256": digest(sidecar)},
