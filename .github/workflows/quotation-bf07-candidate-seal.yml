@@ -13,6 +13,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
+      PUBLIC_ORIGIN: https://thebedesk.com
       CANDIDATE: 4ba444668b03296dfdb712e3eb0b7ebcc4f8c974
       BASELINE: c266646e037b1bcc2125a32fab039901bdc6d8fd
       REVIEWED_HEAD: 9ba7aa81dababab8fd8ec8d927360ca7fead8560
