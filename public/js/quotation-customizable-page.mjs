@@ -648,7 +648,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
   }
   firstValueGuide?.update({validated:true,blocker:customerReady?customerReadyBlocker(checked):""});
  }
- print.addEventListener("click",()=>{
+ function printDocument(){
   if(disposed)return;
   try{
    checked=validateQuotationCustomPage(state);
@@ -675,7 +675,8 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
    // Keep the browser call in the direct click gesture; no async rendering or fake PDF success.
    window.print();
   }catch(error){status.textContent="Cannot print: "+String(error?.message||"invalid draft");status.focus({preventScroll:true});}
- });
+ }
+ print.addEventListener("click",printDocument);
  choosePdf.addEventListener("click",()=>{
   if(disposed||!customerReady||shareBusy)return;
   try{
@@ -771,6 +772,7 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  });
  drawItemInputs();refresh();
  return Object.freeze({
+  printDocument,
   getDraft(){if(disposed)throw Error("quotation_custom_preview_disposed");return JSON.parse(JSON.stringify(state));},
   destroy(){disposed=true;layoutObserver?.disconnect();window.removeEventListener("resize",syncLayout);shareRevision++;selectedPdf=null;logoRevision++;if(logoUrl)URL.revokeObjectURL(logoUrl);root.replaceChildren();}
  });
