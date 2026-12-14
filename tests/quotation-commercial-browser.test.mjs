@@ -399,8 +399,9 @@ test('mobile Send prepares the issued PDF and shares its File without a download
   await page.getByRole('button',{name:'Open saved',exact:true}).click();
   await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
   await page.getByRole('button',{name:'Send',exact:true}).click();
-  await dialog.getByRole('status').filter({hasText:'Direct PDF download is awaiting activation.'}).waitFor();
+  await dialog.getByRole('status').filter({hasText:'Direct PDF preparation is unavailable.'}).waitFor();
   assert.equal(await dialog.getByRole('button',{name:'Share PDF',exact:true}).isEnabled(),false);
+  await dialog.getByRole('button',{name:'Print / Save PDF',exact:true}).waitFor({state:'visible'});
   await page.unroute('**/api/quotation/documents/*/pdf');
   await dialog.getByRole('button',{name:'Retry preparation',exact:true}).click();
   await dialog.getByRole('button',{name:'Share PDF',exact:true}).waitFor();
