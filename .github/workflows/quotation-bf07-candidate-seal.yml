@@ -1,0 +1,123 @@
+name: Quotation-only BF-07 candidate seal
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  seal-candidate:
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CANDIDATE: 4ba444668b03296dfdb712e3eb0b7ebcc4f8c974
+      BASELINE: c266646e037b1bcc2125a32fab039901bdc6d8fd
+      REVIEWED_HEAD: 9ba7aa81dababab8fd8ec8d927360ca7fead8560
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify qualification receipt against candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse HEAD^1)" = "$BASELINE"
+          test "$(git rev-parse HEAD^2)" = "$REVIEWED_HEAD"
+          test "$(git rev-parse HEAD^{tree})" = "$(git rev-parse "$REVIEWED_HEAD^{tree}")"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16731152128/zip" > "$RUNNER_TEMP/quotation-source.zip"
+          printf '%s  %s\n' f618d702462d50cce69346262e69b70a37e64e3464c8f1590f2fe3b8596be020 "$RUNNER_TEMP/quotation-source.zip" | sha256sum --check
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess, zipfile
+          from pathlib import Path
+
+          env = os.environ
+          temp = Path(env["RUNNER_TEMP"])
+          paths = [
+              "public/js/quotation-commercial-workspace.mjs",
+              "public/js/quotation-customizable-page.mjs",
+              "tests/quotation-commercial-browser.test.mjs",
+          ]
+          changes = subprocess.check_output(
+              ["git", "diff", "--no-renames", "--name-status", env["BASELINE"], env["CANDIDATE"]], text=True
+          ).splitlines()
+          if changes != [f"M\t{path}" for path in paths]:
+              raise SystemExit("Unexpected change scope")
+          with zipfile.ZipFile(temp / "quotation-source.zip") as archive:
+              if archive.namelist() != ["quotation-source-receipt.json"]:
+                  raise SystemExit("Unexpected receipt archive contents")
+              receipt = json.loads(archive.read("quotation-source-receipt.json"))
+          tree = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
+          expected = {
+              "schema": 1, "kind": "quotation-source-qualification",
+              "workflow": {
+                  "repository": env["GITHUB_REPOSITORY"],
+                  "workflowRef": env["GITHUB_REPOSITORY"] + "/.github/workflows/quotation-release-source-qualification.yml@refs/heads/main",
+                  "workflowSha": "bb35443353ddbe13333ea8b34fd8cf75bfc8596e",
+                  "eventSha": "bb35443353ddbe13333ea8b34fd8cf75bfc8596e",
+                  "runId": "49246166389", "runAttempt": "1",
+              },
+              "baseline": env["BASELINE"], "candidate": env["CANDIDATE"],
+              "candidateTree": tree, "reviewedHead": env["REVIEWED_HEAD"],
+              "files": [{"path": path, "sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest()} for path in paths],
+          }
+          if receipt != expected:
+              raise SystemExit("Qualification receipt does not match the pinned candidate")
+          (temp / "quotation-source-receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+          PY
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Run existing BF-07 resolver without production credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          bash scripts/resolve-bf07.sh
+      - name: Bind candidate and archive provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+
+          env = os.environ
+          temp = Path(env["RUNNER_TEMP"])
+          archives = list(Path("dist").glob("*_RELEASE_SEALED.zip"))
+          archives, = archives
+          sidecar = archives.with_name(archives.name + ".sha256")
+          provenance = Path("dist/bf07-verification/release-provenance.json")
+          def digest(path):
+              return hashlib.sha256(path.read_bytes()).hexdigest()
+
+          data = {
+              "schema": 1, "kind": "quotation-bf07-candidate-evidence",
+              "source": json.loads((temp / "quotation-source-receipt.json").read_text()),
+              "sourceReceiptArtifactId": "16731152128",
+              "recoveryRunId": "49220367489",
+              "workflow": {key: env[key] for key in ("GITHUB_REPOSITORY", "GITHUB_WORKFLOW_REF", "GITHUB_WORKFLOW_SHA", "GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT")},
+              "archive": {"name": archives.name, "sha256": digest(archives), "sidecarSha256": digest(sidecar)},
+              "bf07ReleaseProvenanceSha256": digest(provenance),
+          }
+          (temp / "quotation-candidate-evidence.json").write_text(json.dumps(data, indent=2) + "\n")
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: quotation-bf07-candidate-${{ env.CANDIDATE }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            dist/*_RELEASE_SEALED.zip
+            dist/*_RELEASE_SEALED.zip.sha256
+            dist/bf07-verification/release-provenance.json
+            ${{ runner.temp }}/quotation-candidate-evidence.json
