@@ -89,11 +89,13 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  #quotation-preview>.qcp-shell,.qcp-commercial-editor{max-width:1280px;margin:auto}
  @media print{.qcommercial{display:none!important}}
  @media print{
+  html:has(#quotations.active),body:has(#quotations.active){height:auto!important;max-height:none!important;overflow:visible!important}
   body:has(#quotations.active)>:not(#appShell){display:none!important}
   #appShell:has(#quotations.active){display:block!important}
   #appShell:has(#quotations.active)>:not(#mainContent){display:none!important}
   #mainContent:has(#quotations.active){padding:0!important;margin:0!important;max-width:none!important;width:100%!important}
   #mainContent:has(#quotations.active)>:not(#quotations){display:none!important}
+  #appShell:has(#quotations.active),#mainContent:has(#quotations.active),#quotations.active,#quotations .quotation-workspace{height:auto!important;max-height:none!important;overflow:visible!important}
   #quotations .quotation-workspace{container-type:normal}
  }
  `;
@@ -168,7 +170,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
    dialog.showModal();cancel.focus();
   });
  }
- const messages={invalid_document_number:'Use up to 40 letters, digits, hyphens or underscores. Leave DRAFT for automatic numbering; QT- and INV- followed by digits are reserved.',duplicate_document_number:'This number is already used. Enter a different reference and issue again.',invalid_invoice_details:'Choose an active Finance customer and an invoice due date on or after the quotation date.',issued_quote_required:'Open an issued quotation before creating its invoice.',conversion_conflict:'An invoice already exists for this quotation with different customer or due-date details.',forbidden:'Your account does not have permission to convert this quotation.',mutation_denied:'Unable to verify this action. Reload the page and sign in again if needed.',revision_conflict:'A newer version exists. Open the saved copy before saving again.',quotation_commercial_disabled:'Saved quotations are awaiting activation. Your current editor is still available.',quotation_storage_unavailable:'Saving is temporarily unavailable. Your edits are still here.',complete_customer_amount_bank_and_terms:'Complete the customer, amount, banking details and terms before issuing.',pdf_renderer_unavailable:'Direct PDF download is awaiting activation. Use Print / Save PDF below.',invalid_document_or_schedule:'Complete valid customer details, dates, amounts and payment schedule.',customer_not_found:'Choose an active customer belonging to this business.',synthetic_session_required:'Your private test session has expired. Start a new private test session; your saved documents and banking details are unchanged.',unauthorized:'Your session has expired. Sign in again.'};
+ const messages={invalid_document_number:'Use up to 40 letters, digits, hyphens or underscores. Leave DRAFT for automatic numbering; QT- and INV- followed by digits are reserved.',duplicate_document_number:'This number is already used. Enter a different reference and issue again.',invalid_invoice_details:'Choose an active Finance customer and an invoice due date on or after the quotation date.',issued_quote_required:'Open an issued quotation before creating its invoice.',conversion_conflict:'An invoice already exists for this quotation with different customer or due-date details.',forbidden:'Your account does not have permission to convert this quotation.',mutation_denied:'Unable to verify this action. Reload the page and sign in again if needed.',revision_conflict:'A newer version exists. Open the saved copy before saving again.',quotation_commercial_disabled:'Saved quotations are awaiting activation. Your current editor is still available.',quotation_storage_unavailable:'Saving is temporarily unavailable. Your edits are still here.',complete_customer_amount_bank_and_terms:'Complete the customer, amount, banking details and terms before issuing.',pdf_renderer_unavailable:'Direct PDF preparation is unavailable. Use Print / Save PDF.',invalid_document_or_schedule:'Complete valid customer details, dates, amounts and payment schedule.',customer_not_found:'Choose an active customer belonging to this business.',synthetic_session_required:'Your private test session has expired. Start a new private test session; your saved documents and banking details are unchanged.',unauthorized:'Your session has expired. Sign in again.'};
  async function request(path,method='GET',body){
  const response=await fetchImpl('/api/quotation/'+path,{method,credentials:'same-origin',redirect:'error',cache:'no-store',headers:{'content-type':'application/json','x-csrf-token':csrf},...(body===undefined?{}:{body:JSON.stringify(body)})});
  if(response.status===401)throw Error('Your session has expired. Sign in again. Your saved documents and banking details are unchanged.');
@@ -274,13 +276,14 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const sendPrimary=node('button','Send');sendPrimary.type='button';sendPrimary.addEventListener('click',sendDocument);
  function showSendDialog(){
   if(sendDialog)return;
-  const previous=document.activeElement,dialog=node('dialog'),title=node('h2','Send PDF'),feedback=node('p','Preparing your PDF…'),send=node('button','Share PDF'),downloadFallback=node('button','Download PDF'),retry=node('button','Retry preparation'),close=node('button','Close');
+  const previous=document.activeElement,dialog=node('dialog'),title=node('h2','Send PDF'),feedback=node('p','Preparing your PDF…'),send=node('button','Share PDF'),downloadFallback=node('button','Download PDF'),retry=node('button','Retry preparation'),printFallback=node('button','Print / Save PDF'),close=node('button','Close');
   title.id='qc-send-title';dialog.setAttribute('aria-labelledby',title.id);
   dialog.style.cssText='max-width:min(440px,calc(100vw - 32px));box-sizing:border-box;padding:20px;border:1px solid #687481;border-radius:12px';
   feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
-  send.type=downloadFallback.type=retry.type=close.type='button';send.disabled=downloadFallback.disabled=true;retry.hidden=true;
+  send.type=downloadFallback.type=retry.type=printFallback.type=close.type='button';send.disabled=downloadFallback.disabled=true;retry.hidden=printFallback.hidden=true;
   downloadFallback.addEventListener('click',()=>{if(pdfUrl&&!disposed)download.click()});
   const finish=()=>{if(sendDialog!==finish)return;sendDialog=null;dialog.close();dialog.remove();if(!disposed&&previous?.isConnected)previous.focus()};
+  printFallback.addEventListener('click',()=>{finish();editor?.printDocument()});
   sendDialog=finish;close.addEventListener('click',finish);dialog.addEventListener('cancel',event=>{event.preventDefault();finish()});
   send.addEventListener('click',async()=>{
    send.disabled=true;
@@ -288,17 +291,17 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
    if(!disposed&&sendDialog===finish){if(message)feedback.textContent=message;send.disabled=!prepared}
   });
   const prepareForSend=()=>run(async()=>{
-   feedback.textContent='Preparing your PDF…';send.disabled=downloadFallback.disabled=true;retry.hidden=true;
+   feedback.textContent='Preparing your PDF…';send.disabled=downloadFallback.disabled=true;retry.hidden=printFallback.hidden=true;
    try{
     if(!prepared)await preparePdf();
     if(disposed||sendDialog!==finish)return;
     if(!prepared)throw Error('File sharing is unavailable in this browser. Open this page in Chrome.');
     feedback.textContent='PDF ready. Choose WhatsApp or email in the share sheet. No device download is required.';
     send.disabled=false;downloadFallback.disabled=!pdfUrl;send.focus();
-   }catch(error){if(!disposed&&sendDialog===finish){feedback.textContent=error.message;retry.hidden=false}}
+   }catch(error){if(!disposed&&sendDialog===finish){feedback.textContent=error.message;retry.hidden=printFallback.hidden=false}}
   });
   retry.addEventListener('click',prepareForSend);
-  dialog.append(title,feedback,send,downloadFallback,retry,close);panel.append(dialog);dialog.showModal();close.focus();void prepareForSend();
+  dialog.append(title,feedback,send,downloadFallback,retry,printFallback,close);panel.append(dialog);dialog.showModal();close.focus();void prepareForSend();
  }
  const scheduleSection=node('details'),scheduleSummary=node('summary','Deposit and instalments');scheduleSection.append(scheduleSummary);
  const deposit=node('input');deposit.type='text';deposit.inputMode='decimal';deposit.value='0.00';deposit.setAttribute('aria-label','Deposit due (P)');
