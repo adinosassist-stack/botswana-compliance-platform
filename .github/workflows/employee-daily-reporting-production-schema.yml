@@ -1,0 +1,142 @@
+name: Thebe Desk Production Employee Daily Reporting Schema
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_main_sha:
+        description: Reviewed current main SHA containing this workflow
+        required: true
+        type: string
+      authorization:
+        description: Schema only, after recovery readiness is verified
+        required: true
+        type: choice
+        default: DO_NOT_RUN
+        options:
+          - DO_NOT_RUN
+          - APPLY_EMPLOYEE_DAILY_REPORTING_PRODUCTION_SCHEMA
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'adinosassist-stack' &&
+      github.triggering_actor == 'adinosassist-stack' &&
+      github.run_attempt == '1' &&
+      inputs.expected_main_sha == github.sha &&
+      inputs.authorization == 'APPLY_EMPLOYEE_DAILY_REPORTING_PRODUCTION_SCHEMA'
+    concurrency:
+      group: thebe-desk-production
+      cancel-in-progress: false
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Apply the reviewed daily reporting SQL to production D1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TARGET_D1: ${{ vars.D1_DATABASE_ID }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from "node:assert/strict";
+          import { execFileSync } from "node:child_process";
+          import { createHash } from "node:crypto";
+
+          const source = "c266646e037b1bcc2125a32fab039901bdc6d8fd";
+          const database = "8e6ae3fe-e7bc-4e98-a310-ce5dd85a3dce";
+          const env = process.env;
+          const account = "ddd23cab31928a4bb3d4998df9b26d1d";
+          assert.equal(env.CF_ACCOUNT, account, "Unexpected Cloudflare account");
+          assert.equal(env.TARGET_D1, database, "Unexpected production database");
+          assert.ok(env.CF_TOKEN && env.GH_TOKEN, "Required protected credentials unavailable");
+          assert.equal(env.GITHUB_REPOSITORY, "adinosassist-stack/botswana-compliance-platform");
+          assert.equal(execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(), env.GITHUB_SHA);
+          execFileSync("git", ["merge-base", "--is-ancestor", source, env.GITHUB_SHA]);
+          const file = "cloudflare/migrations/20261209_employee_daily_cash_reports.sql";
+          const checksum = "56b05488da73b0731fa35759d10fc5dcd980182bc5980811267fe211af087729";
+          const bytes = execFileSync("git", ["show", source + ":" + file]);
+          const hash = data => createHash("sha256").update(data).digest("hex");
+          assert.equal(hash(bytes), checksum, "SQL checksum mismatch");
+          assert.equal(hash(execFileSync("git", ["show", env.GITHUB_SHA + ":" + file])), checksum, "Migration changed on main");
+          const sql = bytes.toString("utf8");
+
+          async function json(url, token, body) {
+            const response = await fetch(url, {
+              method: body ? "POST" : "GET",
+              headers: { Authorization: "Bearer " + token, Accept: "application/json", "Content-Type": "application/json" },
+              redirect: "error",
+              signal: AbortSignal.timeout(30000),
+              body: body ? JSON.stringify(body) : undefined,
+            });
+            assert.ok(response.ok, "Provider returned HTTP " + response.status);
+            return response.json();
+          }
+
+          const base = "https://api.cloudflare.com/client/v4/accounts/" + account + "/d1/database/" + database;
+          async function query(statement) {
+            const payload = await json(base + "/query", env.CF_TOKEN, { sql: statement });
+            assert.ok(payload.success && payload.result?.length && payload.result.every(row => row.success), "D1 batch failed");
+            return payload.result;
+          }
+
+          const info = await json(base, env.CF_TOKEN);
+          assert.ok(info.success && info.result?.name === "bw-compliance-os" && info.result?.uuid === database);
+          const expected = [
+            { type: "trigger", name: "daily_cash_state_employee_cash_counts_delete" },
+            { type: "trigger", name: "daily_cash_state_employee_cash_counts_insert" },
+            { type: "trigger", name: "daily_cash_state_employee_cash_counts_update" },
+            { type: "trigger", name: "daily_cash_state_employee_cash_entries_delete" },
+            { type: "trigger", name: "daily_cash_state_employee_cash_entries_insert" },
+            { type: "trigger", name: "daily_cash_state_employee_cash_entries_update" },
+            { type: "trigger", name: "daily_cash_state_employee_daily_cash_reports_delete" },
+            { type: "trigger", name: "daily_cash_state_employee_daily_cash_reports_insert" },
+            { type: "trigger", name: "daily_cash_state_employee_daily_cash_reports_update" },
+            { type: "trigger", name: "daily_cash_state_employee_reporting_access_delete" },
+            { type: "trigger", name: "daily_cash_state_employee_reporting_access_insert" },
+            { type: "trigger", name: "daily_cash_state_employee_reporting_access_update" },
+            { type: "trigger", name: "daily_cash_state_employees_delete" },
+            { type: "trigger", name: "daily_cash_state_employees_insert" },
+            { type: "trigger", name: "daily_cash_state_employees_update" },
+            { type: "table", name: "employee_daily_cash_history" },
+            { type: "trigger", name: "employee_daily_cash_history_tenant_guard" },
+            { type: "trigger", name: "employee_daily_cash_legacy_period_lock" },
+            { type: "index", name: "employee_daily_cash_queue_idx" },
+            { type: "trigger", name: "employee_daily_cash_report_tenant_insert" },
+            { type: "trigger", name: "employee_daily_cash_report_tenant_update" },
+            { type: "table", name: "employee_daily_cash_reports" },
+            { type: "table", name: "employee_daily_cash_state" },
+            { type: "trigger", name: "employee_daily_reimbursement_tenant_guard" },
+            { type: "table", name: "employee_daily_reimbursements" },
+          ];
+          const names = expected.map(({ name }) => "'" + name + "'").join(", ");
+          const inspect = "SELECT type, name FROM sqlite_master WHERE name IN (" + names + ") ORDER BY name";
+          const [prerequisites] = await query("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('employee_cash_counts','employee_cash_entries','employee_reporting_access','employees','operating_locations','tenants','users') ORDER BY name");
+          assert.deepEqual(prerequisites.results.map(row => row.name), ["employee_cash_counts", "employee_cash_entries", "employee_reporting_access", "employees", "operating_locations", "tenants", "users"]);
+          const [before] = await query(inspect);
+          assert.deepEqual(before.results, [], "Existing or partially applied employee schema requires review");
+          const recoveryTimestamp = new Date().toISOString();
+          const bookmark = await json(base + "/time_travel/bookmark", env.CF_TOKEN);
+          assert.ok(bookmark.success && typeof bookmark.result?.bookmark === "string" && bookmark.result.bookmark.length, "Production recovery checkpoint unavailable");
+          const main = await json("https://api.github.com/repos/" + env.GITHUB_REPOSITORY + "/branches/main", env.GH_TOKEN);
+          assert.equal(main.commit?.sha, env.GITHUB_SHA, "Main advanced before write");
+          console.log(JSON.stringify({ phase: "before_write", recoveryTimestamp, database, source }));
+          await query(sql);
+          const [after, violations] = await query(inspect + "; PRAGMA foreign_key_check");
+          assert.deepEqual(after.results, expected, "Daily reporting schema verification failed");
+          assert.equal(violations.results.length, 0, "Foreign-key integrity check failed");
+          console.log(JSON.stringify({ phase: "verified", database, source, verifiedObjects: expected.length }));
+          JS
