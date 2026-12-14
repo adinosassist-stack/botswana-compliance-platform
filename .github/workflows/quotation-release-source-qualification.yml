@@ -1,0 +1,48 @@
+name: Quotation-only release source qualification
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/quotation-release-source-qualification.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      BASELINE: c266646e037b1bcc2125a32fab039901bdc6d8fd
+      CANDIDATE: 4ba444668b03296dfdb712e3eb0b7ebcc4f8c974
+      REVIEWED_HEAD: 9ba7aa81dababab8fd8ec8d927360ca7fead8560
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify reviewed quotation source and exact scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse HEAD^1)" = "$BASELINE"
+          test "$(git rev-parse HEAD^2)" = "$REVIEWED_HEAD"
+          test "$(git rev-parse HEAD^{tree})" = "$(git rev-parse "$REVIEWED_HEAD^{tree}")"
+          git diff --no-renames --name-status "$BASELINE" "$CANDIDATE" > "$RUNNER_TEMP/quotation-scope"
+          diff -u <(printf 'M\t%s\n' \
+            public/js/quotation-commercial-workspace.mjs \
+            public/js/quotation-customizable-page.mjs \
+            tests/quotation-commercial-browser.test.mjs) "$RUNNER_TEMP/quotation-scope"
+          node --check public/js/quotation-commercial-workspace.mjs
+          node --check public/js/quotation-customizable-page.mjs
+          node --check tests/quotation-commercial-browser.test.mjs
+          {
+            echo '### Quotation backport source qualification'
+            echo "- Baseline: \`$BASELINE\`"
+            echo "- Candidate: \`$CANDIDATE\`"
+            echo "- Reviewed tree: \`$(git rev-parse HEAD^{tree})\`"
+            echo '- Exact file scope and syntax passed. This receipt is source evidence only.'
+          } >> "$GITHUB_STEP_SUMMARY"
