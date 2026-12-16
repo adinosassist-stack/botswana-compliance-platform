@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="/assets/delivery-reminder-notifications.css?v=20261115-multijob">
 <script id="reporter-browser-recovery">(()=>{try{if("serviceWorker"in navigator)navigator.serviceWorker.getRegistrations().then(items=>items.forEach(item=>item.unregister())).catch(()=>{});if("caches"in globalThis)caches.keys().then(keys=>Promise.all(keys.filter(key=>String(key).startsWith("thebe-desk-")).map(key=>caches.delete(key)))).catch(()=>{})}catch{}})();</script>
 <script src="/js/api-client.js?v=20260920a" defer></script>
-<script src="/js/employee-reporting-portal.js?v=20261216-link-cash-pin" defer></script>
+<script src="/js/employee-reporting-portal.js?v=20261216-link-cash-pin4" defer></script>
 </head>
 <body>
 <main class="reporter-portal" id="reporterPortal">
@@ -44,14 +44,14 @@
         <h2 id="reporterCashTitle">Cash &amp; expenses</h2>
         <p>Report funds received, spending, cash handovers and closing cash on hand for owner review. Your work report and cash report are saved separately.</p>
         <form id="reporterCashPinForm">
-          <div class="field"><label for="reporterCashPin">Enter your 6-digit reporting PIN</label><input id="reporterCashPin" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" minlength="6" maxlength="6" required></div>
+          <div class="field"><label for="reporterCashPin">Enter your 4-digit reporting PIN</label><input id="reporterCashPin" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{4}" minlength="4" maxlength="4" required></div>
           <button id="reporterCashPinVerify" class="submit-button" type="submit">Open cash report</button>
         </form>
         <details id="reporterCashPinSetup">
           <summary>First time, forgot PIN or locked out?</summary>
           <form id="reporterCashVerifyForm">
             <div class="field"><label for="reporterCashPassword">Employee account password</label><input id="reporterCashPassword" type="password" autocomplete="current-password" minlength="12" maxlength="128" required></div>
-            <div class="field"><label for="reporterCashNewPin">New 6-digit PIN (optional)</label><input id="reporterCashNewPin" type="password" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{6}" minlength="6" maxlength="6"></div>
+            <div class="field"><label for="reporterCashNewPin">New 4-digit PIN (optional)</label><input id="reporterCashNewPin" type="password" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{4}" minlength="4" maxlength="4"></div>
             <p>Choose a private PIN, not a repeated or common number. Leave blank to verify with your password only. Setting a PIN ends existing employee sessions.</p>
             <button id="reporterCashVerify" class="submit-button" type="submit">Verify &amp; continue</button>
           </form>

@@ -3,7 +3,7 @@ PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS employee_report_cash_pins(
  account_id TEXT PRIMARY KEY REFERENCES employee_portal_accounts(id) ON DELETE CASCADE,
  pin_hash TEXT NOT NULL,
- attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts BETWEEN 0 AND 5),
+ attempts INTEGER NOT NULL DEFAULT 0 CHECK(attempts BETWEEN 0 AND 3),
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 -- Enrollment/reset invalidates previously issued capabilities and staff sessions.

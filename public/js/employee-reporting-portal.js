@@ -362,7 +362,7 @@ async function verifyReporterCash(event){
   if(!linkCashMounted){status.textContent="Cash report could not load. Verify again to retry.";return;}
   byId("reporterCashPinSetup").open=false;
   status.textContent=(body.newPin?"PIN set. ":"")+"Verified. Cash access expires after 10 minutes. Your work report is still saved separately.";
- }catch(e){status.textContent=e?.code==="not_found"?"Cash reporting is not available.":e?.code==="invalid_cash_pin"?"Choose a less predictable six-digit PIN.":e?.code==="cash_pin_unavailable"?"PIN verification is temporarily unavailable. Use your account password without setting a new PIN.":usingPin?"PIN not accepted or locked after five attempts. Use the password option to set or reset your PIN.":"Could not verify your employee password. Ask your owner to reissue your invitation if needed. Work reporting is unaffected.";}
+ }catch(e){status.textContent=e?.code==="not_found"?"Cash reporting is not available.":e?.code==="invalid_cash_pin"?"Choose a less predictable four-digit PIN.":e?.code==="cash_pin_unavailable"?"PIN verification is temporarily unavailable. Use your account password without setting a new PIN.":usingPin?"PIN not accepted or locked after three attempts. Use the password option to set or reset your PIN.":"Could not verify your employee password. Ask your owner to reissue your invitation if needed. Work reporting is unaffected.";}
  finally{buttons.forEach(b=>b.disabled=false);}
 }
 

@@ -61,13 +61,13 @@ async function linkCashAccess(env,token){
  return env.DB.prepare("SELECT l.id access_id,l.tenant_id,l.employee_id,l.location_id,a.id account_id,a.email,a.password_hash FROM employee_reporting_access l JOIN employees e ON e.id=l.employee_id AND e.tenant_id=l.tenant_id AND lower(trim(coalesce(e.status,'')))='active' JOIN operating_locations b ON b.id=l.location_id AND b.tenant_id=l.tenant_id AND b.active=1 JOIN employee_portal_accounts a ON a.tenant_id=l.tenant_id AND a.employee_id=l.employee_id AND a.status='active' WHERE l.token_hash=? AND l.status='active' AND l.expires_at>CURRENT_TIMESTAMP LIMIT 1").bind(await sha256(token)).first();
 }
 // PINs are independent of the staff login credential. A server-side HMAC pepper
-// prevents offline enumeration of the six-digit space using a database copy alone.
-const validCashPin=pin=>typeof pin==="string"&&/^\d{6}$/.test(pin)&&!/^([0-9])\1{5}$/.test(pin)&&!["123456","654321","012345","987654","111222","121212","112233","123123"].includes(pin);
+// prevents offline enumeration of the four-digit space using a database copy alone.
+const validCashPin=pin=>typeof pin==="string"&&/^\d{4}$/.test(pin)&&!/^([0-9])\1{3}$/.test(pin)&&!["1234","4321","0123","9876","6789","2345","3456","4567","5678","7890","0987","1212","1122","1313","1010","2000","1004","2580","0852","6969","1230","0001"].includes(pin);
 async function cashPinMaterial(env,accountId,pin){
  const key=await crypto.subtle.importKey("raw",encoder.encode(String(env.SESSION_SECRET)),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
  return hex(new Uint8Array(await crypto.subtle.sign("HMAC",key,encoder.encode("employee-report-cash-pin:v1:"+accountId+":"+pin))));
 }
-// Every PIN guess reserves one of five durable account-wide attempts before
+// Every PIN guess reserves one of three durable account-wide attempts before
 // checking the hash. No IP changes or link rotations reset the counter.
 const currentPinCredential="EXISTS(SELECT 1 FROM employee_portal_accounts a JOIN employee_reporting_access l ON l.tenant_id=a.tenant_id AND l.employee_id=a.employee_id JOIN employees e ON e.id=a.employee_id AND e.tenant_id=a.tenant_id JOIN operating_locations b ON b.id=l.location_id AND b.tenant_id=l.tenant_id WHERE a.id=employee_report_cash_pins.account_id AND a.status='active' AND a.password_hash=? AND l.id=? AND l.status='active' AND l.expires_at>CURRENT_TIMESTAMP AND lower(trim(coalesce(e.status,'')))='active' AND b.active=1)";
 async function handleLinkCash({request,url,env,json,readJson,id,edgeScopedRateLimit,rateLimitResponse,derivePassword,iterations}){
@@ -89,8 +89,8 @@ async function handleLinkCash({request,url,env,json,readJson,id,edgeScopedRateLi
   let pinHash=null;
   try{
    if(keys==="pin"){
-    if(typeof body.pin!=="string"||!/^\d{6}$/.test(body.pin))return denied();
-    const attempt=await env.DB.prepare("UPDATE employee_report_cash_pins SET attempts=attempts+1 WHERE account_id=? AND attempts<5 AND "+currentPinCredential+" RETURNING pin_hash,attempts").bind(access.account_id,access.password_hash,accessId).all();
+    if(typeof body.pin!=="string"||!/^\d{4}$/.test(body.pin))return denied();
+    const attempt=await env.DB.prepare("UPDATE employee_report_cash_pins SET attempts=attempts+1 WHERE account_id=? AND attempts<3 AND "+currentPinCredential+" RETURNING pin_hash,attempts").bind(access.account_id,access.password_hash,accessId).all();
     const reserved=attempt.results?.[0];
     if(!reserved)return denied();
     if(!await passwordMatches(await cashPinMaterial(env,access.account_id,body.pin),reserved.pin_hash,derivePassword,iterations))return denied();

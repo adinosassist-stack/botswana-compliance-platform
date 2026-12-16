@@ -103,3 +103,5 @@ assert.ok(reportAttachmentsEntry.includes("core.scheduled(controller,env,ctx)"),
 assert.ok(wrangler.includes('EVIDENCE_UPLOADS_ENABLED = "false"'),"camera/report attachments must not accidentally enable generic unscanned evidence uploads");
 
 console.log("v114 mobile navigation, passwordless employee reporting and camera attachments: 4-pass PASS");
+
+assert.match(reportHtml, /<input id="reporterCashPin"[^>]*pattern="\[0-9\]\{4\}"[^>]*minlength="4"[^>]*maxlength="4"/,"reporting PIN must accept exactly four digits");
