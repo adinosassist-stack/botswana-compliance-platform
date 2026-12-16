@@ -60,6 +60,16 @@ async function linkCashAccess(env,token){
  if(!/^[A-Za-z0-9_-]{32,128}$/.test(token))return null;
  return env.DB.prepare("SELECT l.id access_id,l.tenant_id,l.employee_id,l.location_id,a.id account_id,a.email,a.password_hash FROM employee_reporting_access l JOIN employees e ON e.id=l.employee_id AND e.tenant_id=l.tenant_id AND lower(trim(coalesce(e.status,'')))='active' JOIN operating_locations b ON b.id=l.location_id AND b.tenant_id=l.tenant_id AND b.active=1 JOIN employee_portal_accounts a ON a.tenant_id=l.tenant_id AND a.employee_id=l.employee_id AND a.status='active' WHERE l.token_hash=? AND l.status='active' AND l.expires_at>CURRENT_TIMESTAMP LIMIT 1").bind(await sha256(token)).first();
 }
+// PINs are independent of the staff login credential. A server-side HMAC pepper
+// prevents offline enumeration of the four-digit space using a database copy alone.
+const validCashPin=pin=>typeof pin==="string"&&/^\d{4}$/.test(pin)&&!/^([0-9])\1{3}$/.test(pin)&&!["1234","4321","0123","9876","6789","2345","3456","4567","5678","7890","0987","1212","1122","1313","1010","2000","1004","2580","0852","6969","1230","0001"].includes(pin);
+async function cashPinMaterial(env,accountId,pin){
+ const key=await crypto.subtle.importKey("raw",encoder.encode(String(env.SESSION_SECRET)),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+ return hex(new Uint8Array(await crypto.subtle.sign("HMAC",key,encoder.encode("employee-report-cash-pin:v1:"+accountId+":"+pin))));
+}
+// Every PIN guess reserves one of three durable account-wide attempts before
+// checking the hash. No IP changes or link rotations reset the counter.
+const currentPinCredential="EXISTS(SELECT 1 FROM employee_portal_accounts a JOIN employee_reporting_access l ON l.tenant_id=a.tenant_id AND l.employee_id=a.employee_id JOIN employees e ON e.id=a.employee_id AND e.tenant_id=a.tenant_id JOIN operating_locations b ON b.id=l.location_id AND b.tenant_id=l.tenant_id WHERE a.id=employee_report_cash_pins.account_id AND a.status='active' AND a.password_hash=? AND l.id=? AND l.status='active' AND l.expires_at>CURRENT_TIMESTAMP AND lower(trim(coalesce(e.status,'')))='active' AND b.active=1)";
 async function handleLinkCash({request,url,env,json,readJson,id,edgeScopedRateLimit,rateLimitResponse,derivePassword,iterations}){
  const denied=()=>json({error:"report_cash_verification_required"},403,linkCashHeaders);
  if(!linkCashEnabled(env))return json({error:"not_found"},404,linkCashHeaders);
@@ -74,10 +84,33 @@ async function handleLinkCash({request,url,env,json,readJson,id,edgeScopedRateLi
   const limit=await edgeScopedRateLimit(request,env,"staff-portal-login",access.email);
   if(!limit.ok)return rateLimitResponse(limit);
   const body=await dataBody(readJson,request);
-  if(!body||Object.keys(body).length!==1||!staffPasswordValid(body.password)||!(await passwordMatches(body.password,access.password_hash,derivePassword,iterations)))return denied();
+  if(!body)return denied();
+  const keys=Object.keys(body).sort().join(",");
+  let pinHash=null;
+  try{
+   if(keys==="pin"){
+    if(typeof body.pin!=="string"||!/^\d{4}$/.test(body.pin))return denied();
+    const attempt=await env.DB.prepare("UPDATE employee_report_cash_pins SET attempts=attempts+1 WHERE account_id=? AND attempts<3 AND "+currentPinCredential+" RETURNING pin_hash,attempts").bind(access.account_id,access.password_hash,accessId).all();
+    const reserved=attempt.results?.[0];
+    if(!reserved)return denied();
+    if(!await passwordMatches(await cashPinMaterial(env,access.account_id,body.pin),reserved.pin_hash,derivePassword,iterations))return denied();
+    const cleared=await env.DB.prepare("UPDATE employee_report_cash_pins SET attempts=0 WHERE account_id=? AND pin_hash=? AND attempts=? AND "+currentPinCredential+" RETURNING pin_hash").bind(access.account_id,reserved.pin_hash,reserved.attempts,access.password_hash,accessId).all();
+    if(cleared.results?.length!==1)return denied();
+    pinHash=reserved.pin_hash;
+   }else if(keys==="newPin,password"||keys==="password"){
+    if(!staffPasswordValid(body.password)||!(await passwordMatches(body.password,access.password_hash,derivePassword,iterations)))return denied();
+    if(keys==="newPin,password"){
+     if(!validCashPin(body.newPin))return json({error:"invalid_cash_pin"},400,linkCashHeaders);
+     pinHash=await passwordHash(await cashPinMaterial(env,access.account_id,body.newPin),derivePassword,iterations);
+     // The active link and credential are rechecked at the atomic write boundary.
+     const changed=await env.DB.prepare("INSERT INTO employee_report_cash_pins(account_id,pin_hash,attempts) SELECT a.id,?,0 FROM employee_portal_accounts a JOIN employee_reporting_access l ON l.tenant_id=a.tenant_id AND l.employee_id=a.employee_id JOIN employees e ON e.id=a.employee_id AND e.tenant_id=a.tenant_id JOIN operating_locations b ON b.id=l.location_id AND b.tenant_id=l.tenant_id WHERE a.id=? AND a.status='active' AND a.password_hash=? AND l.id=? AND l.status='active' AND l.expires_at>CURRENT_TIMESTAMP AND lower(trim(coalesce(e.status,'')))='active' AND b.active=1 ON CONFLICT(account_id) DO UPDATE SET pin_hash=excluded.pin_hash,attempts=0,updated_at=CURRENT_TIMESTAMP RETURNING pin_hash").bind(pinHash,access.account_id,access.password_hash,accessId).all();
+     if(changed.results?.length!==1||changed.results[0].pin_hash!==pinHash)return denied();
+    }
+   }else return denied();
+  }catch{return json({error:"cash_pin_unavailable"},503,linkCashHeaders);}
   const token=random(),csrf=random(),hashed=await linkCashHash(accessId,token);
   // Bind issuance to the still-current credential, employee, branch and exact link.
-  const made=await env.DB.prepare("INSERT INTO employee_portal_sessions(token_hash,account_id,csrf_token,expires_at) SELECT ?,a.id,?,MIN(l.expires_at,datetime('now','+10 minutes')) FROM employee_portal_accounts a JOIN employee_reporting_access l ON l.tenant_id=a.tenant_id AND l.employee_id=a.employee_id JOIN employees e ON e.id=a.employee_id AND e.tenant_id=a.tenant_id JOIN operating_locations b ON b.id=l.location_id AND b.tenant_id=l.tenant_id WHERE a.id=? AND a.status='active' AND a.password_hash=? AND l.id=? AND l.status='active' AND l.expires_at>CURRENT_TIMESTAMP AND lower(trim(coalesce(e.status,'')))='active' AND b.active=1 RETURNING token_hash").bind(hashed,csrf,access.account_id,access.password_hash,accessId).all();
+  const made=await env.DB.prepare("INSERT INTO employee_portal_sessions(token_hash,account_id,csrf_token,expires_at) SELECT ?,a.id,?,MIN(l.expires_at,datetime('now','+10 minutes')) FROM employee_portal_accounts a JOIN employee_reporting_access l ON l.tenant_id=a.tenant_id AND l.employee_id=a.employee_id JOIN employees e ON e.id=a.employee_id AND e.tenant_id=a.tenant_id JOIN operating_locations b ON b.id=l.location_id AND b.tenant_id=l.tenant_id WHERE a.id=? AND a.status='active' AND a.password_hash=? AND l.id=? AND l.status='active' AND l.expires_at>CURRENT_TIMESTAMP AND lower(trim(coalesce(e.status,'')))='active' AND b.active=1"+(pinHash?" AND EXISTS(SELECT 1 FROM employee_report_cash_pins p WHERE p.account_id=a.id AND p.pin_hash=?)":"")+" RETURNING token_hash").bind(hashed,csrf,access.account_id,access.password_hash,accessId,...(pinHash?[pinHash]:[])).all();
   if(made.results?.length!==1||made.results[0].token_hash!==hashed)return denied();
   return json({ok:true,cashSession:token,csrfToken:csrf,expiresInSeconds:600},200,linkCashHeaders);
  }
