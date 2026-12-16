@@ -43,7 +43,13 @@ assert.ok(redirect.includes('if(path==="/report")return'),"report redirect must 
 assert.ok(redirect.includes('location.replace("/report/?entry=legacy-link&v=20260923e"+hash)'),"legacy report links must redirect to the cache-busted public report route");
 assert.ok(wrangler.includes('"/report", "/report/*"'),"Cloudflare must route the public report surface through the Worker");
 assert.ok(reportHtml.includes('id="reporterPortal"'),"dedicated reporter portal missing");
-assert.ok(reportHtml.includes("No Thebe Desk account or sign-in is required."),"reporter page must clearly be passwordless");
+assert.ok(reportHtml.includes("For work reports: No Thebe Desk account or sign-in is required."),"ordinary work reports must clearly remain passwordless");
+assert.match(reportHtml,/<button id="reporterOpenCash"[^>]*type="button"[^>]*aria-expanded="false"[^>]*hidden/,"cash reporting must be explicitly selected after link validation");
+assert.match(reportHtml,/<section id="reporterCashSection"[^>]*hidden/,"financial verification must not be visible by default");
+assert.match(reportHtml,/<form id="reporterCashVerifyForm">[\s\S]*?<input id="reporterCashPassword" type="password"[\s\S]*?<\/form>/,"financial verification is a distinct form");
+const ordinaryWorkForm=reportHtml.match(/<form id="reporterDailyForm"[\s\S]*?<\/form>/)?.[0];
+assert.ok(ordinaryWorkForm&&!ordinaryWorkForm.includes('type="password"')&&ordinaryWorkForm.includes('id="reporterSubmitBtn"'),"work submission cannot require financial verification");
+assert.ok(reportJs.includes('addEventListener("click",openReporterCash)')&&reportJs.includes("showReporterCash();"),"cash entry must be opt-in after link validation");
 assert.ok(!/id="authForm"|id="authGate"|id="appShell"/.test(reportHtml),"reporter page must not contain workspace authentication UI");
 assert.ok(html.includes('id="employee-report-entry-guard"')&&html.includes('/report/?entry=legacy-mobile&v=20260923e'),"legacy mobile report links must redirect before the workspace document renders");
 assert.ok(reportHtml.includes('id="reporter-browser-recovery"'),"reporter portal must retire stale Thebe Desk browser caches/service workers");
