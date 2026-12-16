@@ -316,7 +316,7 @@ async function refreshDeliveryReminders(){
   try{
     const data=await request("/public/daily-reporting/access",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token:reporterToken})});
     renderDeliveryReminders(data.deliveryReminders);
-  }catch(error){if([402,404,410].includes(Number(error?.status))){linkCashSession=null;const cash=byId("reporterCashSection");if(cash)cash.hidden=true;}}
+  }catch(error){if([402,404,410].includes(Number(error?.status))){linkCashSession=null;const cash=byId("reporterCashSection"),open=byId("reporterOpenCash");if(cash)cash.hidden=true;if(open){open.hidden=true;open.setAttribute("aria-expanded","false");}}}
 }
 
 let linkCashSession=null,linkCashMounted=false,linkCashScope="";
@@ -338,7 +338,14 @@ async function reporterCashRequest(path,{method="GET",body,verify=false}={}){
 function showReporterCash(){
  const section=byId("reporterCashSection");if(!section)return;
  if(linkCashScope&&linkCashScope!==reporterToken){linkCashSession=null;linkCashMounted=false;byId("reporterCashHost").replaceChildren();byId("reporterCashHost").hidden=true;}
- linkCashScope=reporterToken;section.hidden=false;
+ linkCashScope=reporterToken;
+ const open=byId("reporterOpenCash");if(open){open.hidden=false;open.setAttribute("aria-expanded",String(!section.hidden));}
+}
+function openReporterCash(){
+ const section=byId("reporterCashSection"),open=byId("reporterOpenCash");
+ if(!section||!open||open.hidden||linkCashScope!==readToken())return;
+ section.hidden=!section.hidden;open.setAttribute("aria-expanded",String(!section.hidden));
+ if(!section.hidden)section.scrollIntoView({block:"nearest"});
 }
 async function verifyReporterCash(event){
  event.preventDefault();
@@ -362,6 +369,7 @@ async function initialize(){
   if(retry){retry.hidden=true;retry.disabled=true}
   byId("reporterDailyForm").hidden=true;
   if(byId("reporterCashSection"))byId("reporterCashSection").hidden=true;
+  if(byId("reporterOpenCash")){byId("reporterOpenCash").hidden=true;byId("reporterOpenCash").setAttribute("aria-expanded","false");}
   setMessage("reporterPortalError","",false);
   for(const [id,label] of [["reporterEmployeeName","employee"],["reporterLocationName","location"],["reporterCompanyName","company"]])byId(id).textContent=`Checking ${label}…`;
   function failed(message,canRetry=false){
@@ -484,6 +492,6 @@ function bindAttachments(){
   byId("reportFileInput")?.addEventListener("change",async event=>{const input=event.currentTarget;await addFiles(input.files,"file");input.value=""});
 }
 window.addEventListener("online",networkStatus);window.addEventListener("offline",networkStatus);window.addEventListener("pagehide",event=>{if(!event.persisted)attachmentState.forEach(revokeItem)});
-window.addEventListener("hashchange",()=>{linkCashSession=null;const cash=byId("reporterCashSection");if(cash)cash.hidden=true;});
-document.addEventListener("DOMContentLoaded",()=>{byId("reporterCashVerifyForm")?.addEventListener("submit",verifyReporterCash);byId("reporterDailyForm")?.addEventListener("submit",submit);byId("reporterRetryAccess")?.addEventListener("click",initialize);bindAttachments();bindJobsAndQuality();initialize();if(typeof setInterval==="function")setInterval(refreshDeliveryReminders,60*60*1000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshDeliveryReminders()})});
+window.addEventListener("hashchange",()=>{linkCashSession=null;const cash=byId("reporterCashSection"),open=byId("reporterOpenCash");if(cash)cash.hidden=true;if(open){open.hidden=true;open.setAttribute("aria-expanded","false");}});
+document.addEventListener("DOMContentLoaded",()=>{byId("reporterOpenCash")?.addEventListener("click",openReporterCash);byId("reporterCashVerifyForm")?.addEventListener("submit",verifyReporterCash);byId("reporterDailyForm")?.addEventListener("submit",submit);byId("reporterRetryAccess")?.addEventListener("click",initialize);bindAttachments();bindJobsAndQuality();initialize();if(typeof setInterval==="function")setInterval(refreshDeliveryReminders,60*60*1000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshDeliveryReminders()})});
 })();

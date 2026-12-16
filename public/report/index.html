@@ -26,7 +26,7 @@
     <section class="reporter-card" aria-labelledby="reporterTitle">
       <div class="reporter-eyebrow">Private employee report</div>
       <h1 id="reporterTitle">What happened today?</h1>
-      <p class="reporter-intro">Use your private reporting link. Work reports need no sign-in. Verify your identity only when reporting money.</p>
+      <p class="reporter-intro">Use your private reporting link. For work reports: No Thebe Desk account or sign-in is required. Verify your identity only when reporting money.</p>
 
       <div class="reporter-meta" aria-live="polite">
         <span id="reporterEmployeeName">Checking employee…</span>
@@ -38,6 +38,19 @@
       <div id="reporterPortalError" class="reporter-message error" role="alert" hidden></div>
       <button id="reporterRetryAccess" class="submit-button" type="button" hidden>Retry link verification</button>
       <div id="reporterPortalSuccess" class="reporter-message success" role="status" hidden></div>
+
+      <button id="reporterOpenCash" class="submit-button" type="button" aria-controls="reporterCashSection" aria-expanded="false" hidden>Cash &amp; expenses</button>
+      <section id="reporterCashSection" class="reporter-form" aria-labelledby="reporterCashTitle" hidden>
+        <h2 id="reporterCashTitle">Cash &amp; expenses</h2>
+        <p>Report funds received, spending, cash handovers and closing cash on hand for owner review. Your work report and cash report are saved separately.</p>
+        <form id="reporterCashVerifyForm">
+          <div class="field"><label for="reporterCashPassword">Verify with your employee account password</label><input id="reporterCashPassword" type="password" autocomplete="current-password" minlength="12" maxlength="128" required></div>
+          <button id="reporterCashVerify" class="submit-button" type="submit">Verify &amp; open cash report</button>
+          <p>Need an employee account? Ask your owner to activate one. You can still submit work reports without verification.</p>
+        </form>
+        <p id="reporterCashStatus" class="reporter-status" role="status" aria-live="polite"></p>
+        <div id="reporterCashHost" hidden></div>
+      </section>
 
       <form id="reporterDailyForm" class="reporter-form" hidden>
         <div class="field">
@@ -132,17 +145,6 @@
         <div id="reporterDraftStatus" class="reporter-status" role="status" aria-live="polite">Entries stay on this page until sent. Sensitive report text is not saved in browser storage.</div>
         <p class="privacy-note">A missing report is not automatically treated as absence or poor performance. Do not include medical, banking, identity-document or other unnecessary sensitive information.</p>
       </form>
-      <section id="reporterCashSection" class="reporter-form" aria-labelledby="reporterCashTitle" hidden>
-        <h2 id="reporterCashTitle">Cash &amp; expenses</h2>
-        <p>Report funds received, spending, cash handovers and closing cash on hand for owner review. Your work report and cash report are saved separately.</p>
-        <form id="reporterCashVerifyForm">
-          <div class="field"><label for="reporterCashPassword">Verify with your employee account password</label><input id="reporterCashPassword" type="password" autocomplete="current-password" minlength="12" maxlength="128" required></div>
-          <button id="reporterCashVerify" class="submit-button" type="submit">Verify &amp; open cash report</button>
-          <p>Need an employee account? Ask your owner to activate one. You can still submit work reports without verification.</p>
-        </form>
-        <p id="reporterCashStatus" class="reporter-status" role="status" aria-live="polite"></p>
-        <div id="reporterCashHost" hidden></div>
-      </section>
     </section>
   </div>
 </main>
