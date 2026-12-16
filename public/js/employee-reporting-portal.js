@@ -349,17 +349,21 @@ function openReporterCash(){
 }
 async function verifyReporterCash(event){
  event.preventDefault();
- const button=byId("reporterCashVerify"),input=byId("reporterCashPassword"),status=byId("reporterCashStatus"),host=byId("reporterCashHost");
- if(button.disabled)return;button.disabled=true;const password=input.value;input.value="";status.textContent="Verifying…";
+ const usingPin=event.currentTarget.id==="reporterCashPinForm",pin=byId("reporterCashPin"),password=byId("reporterCashPassword"),newPin=byId("reporterCashNewPin"),status=byId("reporterCashStatus"),host=byId("reporterCashHost");
+ const buttons=[byId("reporterCashVerify"),byId("reporterCashPinVerify")];if(buttons.some(b=>b.disabled))return;
+ buttons.forEach(b=>b.disabled=true);
+ const body=usingPin?{pin:pin.value}:{password:password.value,...(newPin.value?{newPin:newPin.value}:{})};
+ pin.value="";password.value="";newPin.value="";status.textContent="Verifying…";
  try{
-  const result=await reporterCashRequest("/public/employee/login",{method:"POST",body:{password},verify:true});
+  const result=await reporterCashRequest("/public/employee/login",{method:"POST",body,verify:true});
   if(!/^[a-f0-9]{64}$/.test(result.cashSession||"")||!/^[a-f0-9]{64}$/.test(result.csrfToken||""))throw Error("cash_verification_failed");
   linkCashSession={token:result.cashSession,csrf:result.csrfToken};
   if(!linkCashMounted){const {mountEmployeeDailyReporting}=await import("./employee-daily-reporting.mjs");linkCashMounted=await mountEmployeeDailyReporting(host,{api:reporterCashRequest});}
   if(!linkCashMounted){status.textContent="Cash report could not load. Verify again to retry.";return;}
-  status.textContent="Verified. Cash access expires after 10 minutes; verify again if needed. Your work report is still saved separately.";
- }catch(e){status.textContent=e?.code==="not_found"?"Cash reporting is not available.":"Could not verify cash access. Check your employee account password or ask the owner to activate your account. Your work report is unaffected.";}
- finally{button.disabled=false;}
+  byId("reporterCashPinSetup").open=false;
+  status.textContent=(body.newPin?"PIN set. ":"")+"Verified. Cash access expires after 10 minutes. Your work report is still saved separately.";
+ }catch(e){status.textContent=e?.code==="not_found"?"Cash reporting is not available.":e?.code==="invalid_cash_pin"?"Choose a less predictable six-digit PIN.":e?.code==="cash_pin_unavailable"?"PIN verification is temporarily unavailable. Use your account password without setting a new PIN.":usingPin?"PIN not accepted or locked after five attempts. Use the password option to set or reset your PIN.":"Could not verify your employee password. Ask your owner to reissue your invitation if needed. Work reporting is unaffected.";}
+ finally{buttons.forEach(b=>b.disabled=false);}
 }
 
 async function initialize(){
@@ -493,5 +497,5 @@ function bindAttachments(){
 }
 window.addEventListener("online",networkStatus);window.addEventListener("offline",networkStatus);window.addEventListener("pagehide",event=>{if(!event.persisted)attachmentState.forEach(revokeItem)});
 window.addEventListener("hashchange",()=>{linkCashSession=null;const cash=byId("reporterCashSection"),open=byId("reporterOpenCash");if(cash)cash.hidden=true;if(open){open.hidden=true;open.setAttribute("aria-expanded","false");}});
-document.addEventListener("DOMContentLoaded",()=>{byId("reporterOpenCash")?.addEventListener("click",openReporterCash);byId("reporterCashVerifyForm")?.addEventListener("submit",verifyReporterCash);byId("reporterDailyForm")?.addEventListener("submit",submit);byId("reporterRetryAccess")?.addEventListener("click",initialize);bindAttachments();bindJobsAndQuality();initialize();if(typeof setInterval==="function")setInterval(refreshDeliveryReminders,60*60*1000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshDeliveryReminders()})});
+document.addEventListener("DOMContentLoaded",()=>{byId("reporterOpenCash")?.addEventListener("click",openReporterCash);byId("reporterCashVerifyForm")?.addEventListener("submit",verifyReporterCash);byId("reporterCashPinForm")?.addEventListener("submit",verifyReporterCash);byId("reporterDailyForm")?.addEventListener("submit",submit);byId("reporterRetryAccess")?.addEventListener("click",initialize);bindAttachments();bindJobsAndQuality();initialize();if(typeof setInterval==="function")setInterval(refreshDeliveryReminders,60*60*1000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshDeliveryReminders()})});
 })();

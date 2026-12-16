@@ -46,7 +46,8 @@ assert.ok(reportHtml.includes('id="reporterPortal"'),"dedicated reporter portal 
 assert.ok(reportHtml.includes("For work reports: No Thebe Desk account or sign-in is required."),"ordinary work reports must clearly remain passwordless");
 assert.match(reportHtml,/<button id="reporterOpenCash"[^>]*type="button"[^>]*aria-expanded="false"[^>]*hidden/,"cash reporting must be explicitly selected after link validation");
 assert.match(reportHtml,/<section id="reporterCashSection"[^>]*hidden/,"financial verification must not be visible by default");
-assert.match(reportHtml,/<form id="reporterCashVerifyForm">[\s\S]*?<input id="reporterCashPassword" type="password"[\s\S]*?<\/form>/,"financial verification is a distinct form");
+assert.match(reportHtml,/<form id="reporterCashPinForm">[\s\S]*?<input id="reporterCashPin" type="password" inputmode="numeric"[\s\S]*?<\/form>/,"financial PIN verification is a distinct mobile form");
+assert.match(reportHtml,/<form id="reporterCashVerifyForm">[\s\S]*?<input id="reporterCashPassword" type="password"[\s\S]*?<\/form>/,"password-verified PIN enrollment and recovery remain distinct from work reports");
 const ordinaryWorkForm=reportHtml.match(/<form id="reporterDailyForm"[\s\S]*?<\/form>/)?.[0];
 assert.ok(ordinaryWorkForm&&!ordinaryWorkForm.includes('type="password"')&&ordinaryWorkForm.includes('id="reporterSubmitBtn"'),"work submission cannot require financial verification");
 assert.ok(reportJs.includes('addEventListener("click",openReporterCash)')&&reportJs.includes("showReporterCash();"),"cash entry must be opt-in after link validation");
