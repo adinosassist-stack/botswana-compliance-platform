@@ -21,6 +21,8 @@ const ownerDailySql = [
 const dailyObjects = [...ownerDailySql.matchAll(/CREATE (?:TABLE|INDEX|TRIGGER) IF NOT EXISTS ([a-z_]+)/g)]
   .map(match => match[1]).sort();
 const suggestionAuthorization = "APPLY_EMPLOYEE_OWNER_SUGGESTION_STAGING_SCHEMA";
+const pinAuthorization = "APPLY_EMPLOYEE_REPORTING_PIN_STAGING_SCHEMA";
+const pinSql = readFileSync(new URL("../cloudflare/migrations/20261216_employee_reporting_cash_pin.sql", import.meta.url), "utf8");
 function suggestionSchema() {
   const canonical = readFileSync(new URL("../cloudflare/schema.sql", import.meta.url), "utf8");
   const outbox = canonical.match(/CREATE TABLE IF NOT EXISTS notification_outbox\([\s\S]*?CREATE INDEX IF NOT EXISTS notification_outbox_due_idx[^;]+;/)?.[0];
@@ -59,16 +61,17 @@ async function apply(env) {
   const entitlements = env.MIGRATION_AUTHORIZATION === "APPLY_EMPLOYEE_REPORTING_STAGING_ENTITLEMENTS";
   const ownerDaily = env.MIGRATION_AUTHORIZATION === ownerDailyAuthorization;
   const suggestions = env.MIGRATION_AUTHORIZATION === suggestionAuthorization;
-  assert.ok(suggestions || ownerDaily || entitlements || env.MIGRATION_AUTHORIZATION === "APPLY_EMPLOYEE_REPORTING_STAGING_SCHEMA");
-  const sqlToApply = suggestions ? suggestionSchema() : ownerDaily ? ownerDailySql : entitlements ? entitlementSql : sql;
-  const expectedObjects = suggestions
+  const pin = env.MIGRATION_AUTHORIZATION === pinAuthorization;
+  assert.ok(pin || suggestions || ownerDaily || entitlements || env.MIGRATION_AUTHORIZATION === "APPLY_EMPLOYEE_REPORTING_STAGING_SCHEMA");
+  const sqlToApply = pin ? pinSql : suggestions ? suggestionSchema() : ownerDaily ? ownerDailySql : entitlements ? entitlementSql : sql;
+  const expectedObjects = pin ? ["employee_report_cash_pin_account_reset", "employee_report_cash_pin_insert_revoke", "employee_report_cash_pin_update_revoke", "employee_report_cash_pins"] : suggestions
     ? [...sqlToApply.matchAll(/CREATE (?:UNIQUE )?(?:TABLE|INDEX|TRIGGER) IF NOT EXISTS ([a-z_]+)/g)].map(match => match[1]).sort()
     : ownerDaily ? dailyObjects : entitlements ? entitlementObjects : objects;
   const checksum = digest(sqlToApply);
   assert.equal(env.RECOVERY_ACCEPTANCE, "ACCEPT_STAGING_TIME_TRAVEL_RECOVERY");
   assert.equal(env.EXPECTED_DATABASE_ID, STAGING_D1);
   assert.equal(env.EXPECTED_MIGRATION_SHA256, checksum);
-  if (ownerDaily || suggestions) assert.equal(env.OWNER_DAILY_RECOVERY, "REMOTE_EMPLOYEE_D1_RECOVERY_REHEARSED");
+  if (ownerDaily || suggestions || pin) assert.equal(env.OWNER_DAILY_RECOVERY, "REMOTE_EMPLOYEE_D1_RECOVERY_REHEARSED");
   const read = env.STAFF_STAGING_CLOUDFLARE_TOKEN;
   const write = env.STAFF_STAGING_D1_WRITE_TOKEN;
   assert.ok(read, "employee_reporting_read_token_missing");
@@ -98,6 +101,10 @@ async function apply(env) {
     const daily = await request("/query", read, inspect(dailyObjects));
     assert.deepEqual(daily.map(item => item.results.map(row => row.name)), [dailyObjects, []]);
   }
+  if (pin) {
+    const dependencies = await request("/query", read, inspect(["employee_portal_accounts", "employee_portal_sessions", "employee_reporting_access", "employee_daily_cash_reports", "employees", "operating_locations"]));
+    assert.deepEqual(dependencies.map(item => item.results.map(row => row.name)), [["employee_daily_cash_reports", "employee_portal_accounts", "employee_portal_sessions", "employee_reporting_access", "employees", "operating_locations"], []]);
+  }
   const before = await request("/query", read, inspect(expectedObjects));
   assert.deepEqual(before.map(item => item.results), [[], []]);
   const cash = await request("/query", read, "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('employee_cash_counts','employee_cash_entries','employee_cash_events') ORDER BY name");
@@ -123,6 +130,7 @@ async function apply(env) {
 
 try {
   if (process.argv[2] === "--checksum") console.log(digest(sql));
+  else if (process.argv[2] === "--pin-checksum") console.log(digest(pinSql));
   else if (process.argv[2] === "--owner-suggestion-checksum") console.log(digest(suggestionSchema()));
   else if (process.argv[2] === "--owner-daily-checksum") console.log(digest(ownerDailySql));
   else if (process.argv[2] === "--entitlement-checksum") console.log(digest(entitlementSql));
