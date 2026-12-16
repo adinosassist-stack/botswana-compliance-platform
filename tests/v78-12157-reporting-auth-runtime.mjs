@@ -32,23 +32,45 @@ const source=fs.readFileSync(new URL("../cloudflare/src/worker.js",import.meta.u
 const route=source.slice(source.indexOf('if(url.pathname==="/api/daily-reporting/access"&&req.method==="POST")'));
 const updateSql=route.match(/env\.DB\.prepare\("(UPDATE employee_reporting_access SET status='revoked',last_rotated_at=CURRENT_TIMESTAMP WHERE tenant_id=\? AND employee_id=\? AND location_id=\? AND id=\? AND status='active')"\)/)?.[1];
 const insertSql=route.match(/env\.DB\.prepare\("(INSERT INTO employee_reporting_access\(id,tenant_id,employee_id,location_id,token_hash,status,expires_at\) SELECT[^"]+)"\)/)?.[1];
-ok(updateSql&&insertSql,"rotation test reads exact worker SQL");
+ok(updateSql&&insertSql&&insertSql.endsWith(" RETURNING id"),"rotation test reads exact worker SQL and returned access identity");
+ok(route.includes("const issuedRows=writes[1]?.results;")&&route.includes("issuedRows?.length!==1||issuedRows[0]?.id!==aid"),"rotation proves exact returned access id, not trigger-inclusive metadata");
 db.exec("CREATE TABLE employees(id TEXT,tenant_id TEXT,status TEXT); CREATE TABLE operating_locations(id TEXT,tenant_id TEXT,active INTEGER);");
 db.exec(fs.readFileSync(new URL("../cloudflare/migrations/015_v73_daily_operations_reporting.sql",import.meta.url),"utf8").match(/CREATE TABLE IF NOT EXISTS employee_reporting_access\([\s\S]+?CREATE UNIQUE INDEX IF NOT EXISTS employee_reporting_access_active_uq[^;]+;/)[0]);
 db.exec("INSERT INTO employees VALUES('e1','t1','active'),('e2','t2','active'); INSERT INTO operating_locations VALUES('l1','t1',1),('l2','t2',1);");
+// Install the actual revision-state table and access triggers from the applied daily-cash migration.
+const dailyCashMigration=fs.readFileSync(new URL("../cloudflare/migrations/20261209_employee_daily_cash_reports.sql",import.meta.url),"utf8");
+db.exec("CREATE TABLE tenants(id TEXT PRIMARY KEY); INSERT INTO tenants VALUES('t1'),('t2');");
+const revisionTable=dailyCashMigration.match(/CREATE TABLE IF NOT EXISTS employee_daily_cash_state\([\s\S]+?\);/)?.[0];
+const revisionTriggers=dailyCashMigration.match(/CREATE TRIGGER IF NOT EXISTS daily_cash_state_employee_reporting_access_(?:insert|update|delete)\b[\s\S]+?END;/g);
+ok(revisionTable&&revisionTriggers?.length===3,"regression uses actual production access triggers");
+db.exec(revisionTable);
+db.exec(revisionTriggers.join("\n"));
 function issue(expected,next,t="t1",e="e1",l="l1"){
  db.exec("BEGIN");
  try{
   db.prepare(updateSql).run(t,e,l,expected);
-  const result=db.prepare(insertSql).run(next,t,e,l,"hash-"+next,"+365 days",expected,t,e,l,t,e,t,l);
-  db.exec("COMMIT");return Number(result.changes);
+  const before=Number(db.prepare("SELECT total_changes() c").get().c);
+  const results=db.prepare(insertSql).all(next,t,e,l,"hash-"+next,"+365 days",expected,t,e,l,t,e,t,l);
+  const delta=Number(db.prepare("SELECT total_changes() c").get().c)-before;
+  // Cloudflare D1's metadata is based on total changes; a real issuance plus its
+  // revision trigger counts as two, whereas a stale/denied operation returns no row.
+  ok(delta===(results.length?2:0),"trigger-inclusive metadata differs from direct row count: "+next);
+  ok(!results.length||(results.length===1&&results[0].id===next),"RETURNING proves only the exact inserted id: "+next);
+  db.exec("COMMIT");return results.length;
  }catch(err){db.exec("ROLLBACK");throw err}
 }
 ok(issue(null,"a1")===1,"first link is created once");
 ok(issue(null,"a2")===0,"duplicate first issuance cannot replace active link");
 ok(issue("a1","a3")===1,"explicit current-link rotation succeeds");
 ok(issue("a1","a4")===0,"stale concurrent rotation cannot replace newer link");
-db.prepare("UPDATE employee_reporting_access SET status='revoked' WHERE id='a3'").run();
+const revokeSql=route.match(/env\.DB\.prepare\("(UPDATE employee_reporting_access SET status='revoked',last_rotated_at=CURRENT_TIMESTAMP WHERE id=\? AND tenant_id=\? AND status='active' RETURNING id)"\)/)?.[1];
+ok(revokeSql&&route.includes("r.results?.length!==1||r.results[0]?.id!==accessId"),"explicit revoke proves exact returned access id");
+const revokedBefore=Number(db.prepare("SELECT total_changes() c").get().c);
+ok(db.prepare(revokeSql).all("a3","t2").length===0,"foreign tenant cannot revoke access");
+const revoked=db.prepare(revokeSql).all("a3","t1");
+ok(revoked.length===1&&revoked[0].id==="a3","explicit revoke returns exact id");
+ok(Number(db.prepare("SELECT total_changes() c").get().c)-revokedBefore===2,"explicit revoke counts an additional trigger write");
+ok(db.prepare(revokeSql).all("a3","t1").length===0,"repeat revoke cannot report success");
 ok(issue("a3","a5")===0,"a stale rotation cannot resurrect access after revocation");
 ok(issue(null,"a6","t1","e2","l1")===0,"foreign employee cannot receive a link");
 ok(issue(null,"a7","t1","e1","l2")===0,"foreign location cannot receive a link");

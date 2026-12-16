@@ -1,0 +1,747 @@
+name: Thebe Desk Employee Reporting Release 729 Deploy
+run-name: Employee Reporting Release 729 deploy ${{ inputs.expected_sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: 'Exact sealed Employee Reporting Release 729 candidate commit'
+        required: true
+        type: string
+      deployment_confirmation:
+        description: 'Exact owner confirmation: AUTHORIZE_EMPLOYEE_REPORTING_RELEASE_729'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: thebe-desk-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy exact qualified SHA to Cloudflare
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.actor == 'adinosassist-stack' &&
+      github.triggering_actor == 'adinosassist-stack' &&
+      github.run_attempt == 1 &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    env:
+      TARGET_SHA: 1d09d031fb5fcc590a0f9ff1c21bfa5250816462
+      CANDIDATE: 1d09d031fb5fcc590a0f9ff1c21bfa5250816462
+      SOURCE_CANDIDATE: 96dcd03d9db3611e2552372bbd382f1be55478a6
+      BASELINE: 4ba444668b03296dfdb712e3eb0b7ebcc4f8c974
+      BASELINE_CANDIDATE: 8e81c6f381bfe0b2168153a128bc5ac7f855e266
+      BASELINE_WORKER: cb3aa10e-50d2-4c6c-931a-efef4ca5f53c
+      BASELINE_DEPLOYMENT_ID: ad636e34-e24e-498c-86f7-e3e853d452e8
+      APPROVED_TARGET: ${{ inputs.expected_sha }}
+      DEPLOYMENT_CONFIRMATION: ${{ inputs.deployment_confirmation }}
+      RELEASE_TREE: b9c3c60f6d5617cc80baa0a9e4d5900b8882e221
+      REVIEWED_HEAD: ba4e01f1b38936f9c26f57b19194ee00731592a3
+      REVIEWED_MANIFEST_HEAD: c58a205a4c45e45e720dd4502068500b87911181
+      SEAL_RUN_ID: '49856067034'
+      SEAL_WORKFLOW_SHA: cfc729c6c3ca1e8f9ccc37ef4b604a75392e2360
+      SEAL_ARTIFACT_ID: '17027337288'
+      SEAL_OUTER_SHA256: 0a9aded73f5bf51697a1b9013bde8d0e347dd192030928515039b7b2f7c1d211
+      SEALED_ARCHIVE_SHA256: 88e2896525af4075b8dc2d282c50e756b3db5972cbb70625febc8da6b276f589
+      SEALED_SIDECAR_SHA256: 6af135824c285015130846bae6573d6a0c30083d934d3aa6bca18086ca81a6d2
+      SEAL_PROVENANCE_SHA256: ba58d4c50a4659662d7d2d4a2687428030357494f8e7a0f5d4ec5217a7811545
+      SEAL_EVIDENCE_SHA256: a75449a086b1bfd4713d649ee378c8676ef58dc2d135d4788a748cfb9d3aa74a
+      CI: 'true'
+      THEBE_QUOTATION_PREVIEW_TENANT_ID: ${{ vars.THEBE_QUOTATION_PREVIEW_TENANT_ID }}
+      D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
+      PUBLIC_APP_URL: https://thebedesk.com
+      PUBLIC_ORIGIN: https://thebedesk.com
+      TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+      PLATFORM_ADMIN_EMAILS: ${{ vars.PLATFORM_ADMIN_EMAILS }}
+      PLATFORM_REGULATORY_REVIEWERS: ${{ vars.PLATFORM_REGULATORY_REVIEWERS }}
+      EVIDENCE_SCAN_API_URL: ''
+      PAYMENT_PROVIDER_OVERRIDE: none
+      GOOGLE_OAUTH_CLIENT_ID: ${{ vars.GOOGLE_OAUTH_CLIENT_ID }}
+      GOOGLE_OAUTH_REDIRECT_URI: https://thebedesk.com/api/auth/oauth/google/callback
+      FACEBOOK_APP_ID: ${{ vars.FACEBOOK_APP_ID }}
+      FACEBOOK_OAUTH_REDIRECT_URI: https://thebedesk.com/api/auth/oauth/facebook/callback
+      EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+      THEBE_BANK_NAME: ${{ vars.THEBE_BANK_NAME }}
+      THEBE_BANK_ACCOUNT_NUMBER: ${{ vars.THEBE_BANK_ACCOUNT_NUMBER }}
+      THEBE_BANK_ACCOUNT_TYPE: ${{ vars.THEBE_BANK_ACCOUNT_TYPE }}
+      THEBE_BANK_BRANCH_NAME: ${{ vars.THEBE_BANK_BRANCH_NAME }}
+      THEBE_BANK_BRANCH_CODE: ${{ vars.THEBE_BANK_BRANCH_CODE }}
+      THEBE_BANK_SWIFT_CODE: ${{ vars.THEBE_BANK_SWIFT_CODE }}
+
+    steps:
+      - name: Require owner-only manual production dispatch
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' ]] || { echo 'production deployment requires manual dispatch' >&2; exit 1; }
+          [[ "$GITHUB_ACTOR" == 'adinosassist-stack' && "$GITHUB_TRIGGERING_ACTOR" == 'adinosassist-stack' ]] || { echo 'production deployment requires owner initiation and owner rerun authority' >&2; exit 1; }
+          [[ "$APPROVED_TARGET" == "$TARGET_SHA" ]] || { echo "Only the exact sealed Employee Reporting Release 729 candidate is supported" >&2; exit 1; }
+          [[ "$DEPLOYMENT_CONFIRMATION" == 'AUTHORIZE_EMPLOYEE_REPORTING_RELEASE_729' ]] || { echo 'Exact owner deployment confirmation is required' >&2; exit 1; }
+          [[ "$GITHUB_REF" == 'refs/heads/main' ]] || { echo 'production deployment requires main' >&2; exit 1; }
+
+      - name: Checkout exact candidate revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TARGET_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify candidate checkout and current workflow revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo 'TARGET_SHA must be a full lowercase 40-character commit SHA' >&2; exit 1; }
+          head_sha="$(git rev-parse HEAD)"
+          local_main_sha="$(git rev-parse origin/main)"
+          main_sha="$(
+            curl --fail-with-body --silent --show-error \
+              --header 'Accept: application/vnd.github+json' \
+              --header "Authorization: Bearer $GH_TOKEN" \
+              --header 'X-GitHub-Api-Version: 2022-11-28' \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/branches/main" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["commit"]["sha"])'
+          )"
+          [[ "$head_sha" == "$TARGET_SHA" ]] || { echo "checkout mismatch expected=$TARGET_SHA actual=$head_sha" >&2; exit 1; }
+          [[ "$local_main_sha" == "$GITHUB_SHA" ]] || { echo "checkout main snapshot differs from workflow revision" >&2; exit 1; }
+          [[ "$main_sha" == "$GITHUB_SHA" ]] || { echo "refusing deploy from stale workflow revision" >&2; exit 1; }
+          [[ -z "$(git status --porcelain --untracked-files=all)" ]] || { echo 'checkout is not clean before deployment qualification' >&2; exit 1; }
+
+      - name: Setup pinned Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: '.nvmrc'
+          package-manager-cache: false
+
+      - name: Verify pinned npm
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="$(node -p "String(require('./package.json').packageManager).replace(/^npm@/,'')")"
+          actual="$(npm --version)"
+          [[ "$actual" == "$expected" ]] || { echo "npm mismatch expected=$expected actual=$actual" >&2; exit 1; }
+
+      - name: Verify sealed Release 729 artifact and live Release 728 baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse origin/main)" = "$GITHUB_SHA"
+          test "$(git rev-parse "$CANDIDATE^{tree}")" = "$RELEASE_TREE"
+          test "$(git rev-parse "$CANDIDATE^1")" = "$SOURCE_CANDIDATE"
+          test "$(git rev-parse "$CANDIDATE^2")" = "$REVIEWED_MANIFEST_HEAD"
+          test "$(git rev-parse "$SOURCE_CANDIDATE^1")" = "$BASELINE_CANDIDATE"
+          test "$(git rev-parse "$SOURCE_CANDIDATE^2")" = "$REVIEWED_HEAD"
+          diff -u <(printf 'M\tcloudflare/wrangler.toml\n') <(git diff --no-renames --name-status "$BASELINE_CANDIDATE" "$SOURCE_CANDIDATE")
+          diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE_CANDIDATE" "$CANDIDATE")
+
+          for pair in \
+            "3225:$SOURCE_CANDIDATE:$REVIEWED_HEAD" \
+            "3226:$CANDIDATE:$REVIEWED_MANIFEST_HEAD" \
+            "3227:cfc729c6c3ca1e8f9ccc37ef4b604a75392e2360:3394e7073a34d1f25570f6a8d13409fdfe3c4f8a"; do
+            IFS=: read -r number merge head <<< "$pair"
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$number" | jq -e --arg merge "$merge" --arg head "$head" '.merged == true and .merge_commit_sha == $merge and .head.sha == $head' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$number/reviews" | jq -e --arg head "$head" '([.[] | select(.user.login == "thusico" and .commit_id == $head)] | last | .state) == "APPROVED"' >/dev/null
+          done
+
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SEAL_RUN_ID" | jq -e \
+            --arg sha "$SEAL_WORKFLOW_SHA" \
+            '.head_sha == $sha and .head_branch == "main" and .path == ".github/workflows/employee-reporting-729-seal.yml" and .event == "workflow_dispatch" and .run_attempt == 1 and .status == "completed" and .conclusion == "success" and .actor.login == "adinosassist-stack"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SEAL_ARTIFACT_ID" | jq -e \
+            --arg digest "sha256:$SEAL_OUTER_SHA256" --arg sha "$SEAL_WORKFLOW_SHA" \
+            '.id == 17027337288 and .name == "employee-reporting-729-seal-1d09d031fb5fcc590a0f9ff1c21bfa5250816462-1" and .expired == false and .digest == $digest and .workflow_run.id == 49856067034 and .workflow_run.head_sha == $sha' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SEAL_ARTIFACT_ID/zip" > "$RUNNER_TEMP/employee-reporting-729-seal.zip"
+          printf '%s  %s\n' "$SEAL_OUTER_SHA256" "$RUNNER_TEMP/employee-reporting-729-seal.zip" | sha256sum --check
+
+          curl --fail --silent --show-error --max-time 30 "$PUBLIC_ORIGIN/api/version" > "$RUNNER_TEMP/live-version.json"
+          cloudflare_api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/bw-compliance-os"
+          curl --fail --silent --show-error --max-time 20 --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "$cloudflare_api/deployments?per_page=1&page=1" > "$RUNNER_TEMP/live-deployments.json"
+          jq -e --arg deployment "$BASELINE_DEPLOYMENT_ID" --arg version "$BASELINE_WORKER" \
+            '.success == true and (.result.deployments | length == 1) and .result.deployments[0].id == $deployment and .result.deployments[0].strategy == "percentage" and (.result.deployments[0].versions | length == 1) and .result.deployments[0].versions[0].version_id == $version and .result.deployments[0].versions[0].percentage == 100' \
+            "$RUNNER_TEMP/live-deployments.json" >/dev/null
+          curl --fail --silent --show-error --max-time 20 --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "$cloudflare_api/versions/$BASELINE_WORKER" > "$RUNNER_TEMP/live-worker-version.json"
+          jq -e --arg version "$BASELINE_WORKER" \
+            '.success == true and .result.id == $version and ([.result.resources.bindings[] | select(.name == "THEBE_STAFF_PORTAL_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and ([.result.resources.bindings[] | select(.name == "THEBE_EMPLOYEE_CASH_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and ([.result.resources.bindings[] | select(.name == "THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED")] | length == 0)' \
+            "$RUNNER_TEMP/live-worker-version.json" >/dev/null
+          jq -e --arg source "$BASELINE" '.ok == true and .release == "production" and .releaseSequence == 728 and .sourceSha == $source' \
+            "$RUNNER_TEMP/live-version.json" >/dev/null
+
+          python3 - <<'PY'
+          import hashlib, io, json, os, subprocess, zipfile
+          from pathlib import Path, PurePosixPath
+          env = os.environ
+          def digest(data): return hashlib.sha256(data).hexdigest()
+          def git_file(ref, path):
+              return subprocess.check_output(["git", "show", f"{ref}:{path}"])
+          outer_path = Path(env["RUNNER_TEMP"]) / "employee-reporting-729-seal.zip"
+          outer_expected = {
+              "botswana-compliance-platform/botswana-compliance-platform/dist/THEBE_DESK_V81_RECOVERY_R1_121101_RELEASE_SEALED.zip",
+              "botswana-compliance-platform/botswana-compliance-platform/dist/THEBE_DESK_V81_RECOVERY_R1_121101_RELEASE_SEALED.zip.sha256",
+              "botswana-compliance-platform/botswana-compliance-platform/dist/bf07-verification/release-provenance.json",
+              "_temp/employee-reporting-729-evidence.json",
+          }
+          with zipfile.ZipFile(outer_path) as outer:
+              files = [i for i in outer.infolist() if not i.is_dir()]
+              assert len(files) == 4 and len({i.filename for i in files}) == 4
+              assert {i.filename for i in files} == outer_expected
+              evidence_bytes = outer.read("_temp/employee-reporting-729-evidence.json")
+              assert digest(evidence_bytes) == env["SEAL_EVIDENCE_SHA256"]
+              evidence = json.loads(evidence_bytes)
+              assert evidence == {
+                  "schema": 1, "kind": "employee-reporting-729-seal",
+                  "baseline": env["BASELINE_CANDIDATE"], "baselineSource": env["BASELINE"],
+                  "sourceCandidate": env["SOURCE_CANDIDATE"], "releaseCandidate": env["CANDIDATE"],
+                  "releaseTree": env["RELEASE_TREE"],
+                  "files": [
+                      {"path": "cloudflare/wrangler.toml", "sha256": "726f1110548d3777818a4a498a17a89b77991a881023e5cd625839205bce729e"},
+                      {"path": "release/production.json", "sha256": "aa77c4b6a0e7595af2d56ef5ca1bd8e281bc7c1bcf56c00fe1e905e7b6f063b8"},
+                      {"path": "public/js/quotation-commercial-workspace.mjs", "sha256": "86050601b6be832d9eee6663153cc900eb908ef6a816276e945b9d1f8c7ffc10"},
+                      {"path": "public/js/quotation-customizable-page.mjs", "sha256": "4afdef32e6c7e23f1d541b5dd7e2553f02c6c1e553454d6964343aa2aa7a6881"}
+                  ],
+                  "recoveryRuns": [49851763423, 49852693785],
+                  "schemaRun": 49308357320, "hostedAcceptanceRun": 49020724716,
+                  "workflow": {
+                      "GITHUB_REPOSITORY": env["GITHUB_REPOSITORY"],
+                      "GITHUB_WORKFLOW_REF": env["GITHUB_REPOSITORY"] + "/.github/workflows/employee-reporting-729-seal.yml@refs/heads/main",
+                      "GITHUB_WORKFLOW_SHA": env["SEAL_WORKFLOW_SHA"],
+                      "GITHUB_SHA": env["SEAL_WORKFLOW_SHA"],
+                      "GITHUB_RUN_ID": env["SEAL_RUN_ID"],
+                      "GITHUB_RUN_ATTEMPT": "1"
+                  },
+                  "archive": {
+                      "name": "THEBE_DESK_V81_RECOVERY_R1_121101_RELEASE_SEALED.zip",
+                      "sha256": env["SEALED_ARCHIVE_SHA256"],
+                      "sidecarSha256": env["SEALED_SIDECAR_SHA256"]
+                  },
+                  "bf07ReleaseProvenanceSha256": env["SEAL_PROVENANCE_SHA256"]
+              }
+              prefix = "botswana-compliance-platform/botswana-compliance-platform/dist/"
+              archive_name = "THEBE_DESK_V81_RECOVERY_R1_121101_RELEASE_SEALED.zip"
+              archive_bytes = outer.read(prefix + archive_name)
+              sidecar = outer.read(prefix + archive_name + ".sha256")
+              provenance_bytes = outer.read(prefix + "bf07-verification/release-provenance.json")
+              assert digest(archive_bytes) == env["SEALED_ARCHIVE_SHA256"]
+              assert digest(sidecar) == env["SEALED_SIDECAR_SHA256"]
+              assert sidecar.decode().split() == [env["SEALED_ARCHIVE_SHA256"], archive_name]
+              assert digest(provenance_bytes) == env["SEAL_PROVENANCE_SHA256"]
+              provenance = json.loads(provenance_bytes)
+              assert provenance["exactArchiveVerified"] is True
+              assert provenance["source"] == {
+                  "repository": env["GITHUB_REPOSITORY"], "commit": env["SEAL_WORKFLOW_SHA"],
+                  "ref": "refs/heads/main", "runId": env["SEAL_RUN_ID"], "runAttempt": "1"
+              }
+              assert provenance["sealedArchiveSha256"] == env["SEALED_ARCHIVE_SHA256"]
+              assert provenance["sealedSidecarSha256"] == env["SEALED_SIDECAR_SHA256"]
+              release_dir = Path(env["RUNNER_TEMP"]) / "employee-reporting-729-source"
+              release_dir.mkdir(parents=True, exist_ok=True)
+              with zipfile.ZipFile(io.BytesIO(archive_bytes)) as sealed:
+                  infos = [i for i in sealed.infolist() if not i.is_dir()]
+                  names = [i.filename for i in infos]
+                  assert len(infos) == 3614 and len(set(names)) == len(names)
+                  for info in infos:
+                      rel = PurePosixPath(info.filename)
+                      assert not rel.is_absolute() and ".." not in rel.parts and "\\" not in info.filename
+                      mode = (info.external_attr >> 16) & 0o170000
+                      assert mode != 0o120000, "symlink not allowed in sealed source archive"
+                  manifest_bytes = sealed.read("release/production.json")
+                  assert json.loads(manifest_bytes) == {
+                      "schema": 1, "release": "production", "sequence": 729,
+                      "sourceSha": env["SOURCE_CANDIDATE"]
+                  }
+                  assert manifest_bytes == git_file(env["CANDIDATE"], "release/production.json")
+                  config_bytes = sealed.read("cloudflare/wrangler.toml")
+                  assert config_bytes == git_file(env["SOURCE_CANDIDATE"], "cloudflare/wrangler.toml")
+                  base_config = git_file(env["BASELINE_CANDIDATE"], "cloudflare/wrangler.toml")
+                  anchor = b'THEBE_EMPLOYEE_CASH_ENABLED = "true"\n'
+                  assert base_config.count(anchor) == 1
+                  assert config_bytes == base_config.replace(
+                      anchor, anchor + b'THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED = "true"\n')
+                  for path in ("public/js/quotation-commercial-workspace.mjs",
+                               "public/js/quotation-customizable-page.mjs"):
+                      expected = git_file(env["BASELINE_CANDIDATE"], path)
+                      assert sealed.read(path) == expected == git_file(env["CANDIDATE"], path)
+                  for info in infos:
+                      target = release_dir.joinpath(*PurePosixPath(info.filename).parts)
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      target.write_bytes(sealed.read(info))
+              assert (release_dir / "package.json").is_file()
+              assert (release_dir / "cloudflare/src/release-governance-entry.js").is_file()
+          print("Release 729 seal, provenance, exact source scope, quotation preservation, and live Release 728 rollback target verified.")
+          PY
+      - name: Clean install from sealed lockfile
+        working-directory: ${{ runner.temp }}/employee-reporting-729-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Recheck deployment closure at candidate boundary
+        working-directory: ${{ runner.temp }}/employee-reporting-729-source
+        env:
+          BF07_EXPECTED_REPOSITORY: ${{ github.repository }}
+          BF07_EXPECTED_SHA: cfc729c6c3ca1e8f9ccc37ef4b604a75392e2360
+          BF07_EXPECTED_REF: refs/heads/main
+          BF07_EXPECTED_RUN_ID: '49856067034'
+          BF07_EXPECTED_RUN_ATTEMPT: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          npm run test:thebe-desk-deployment
+          npm run launch:gate
+          npm audit --omit=dev --audit-level=high
+
+      - name: Validate non-secret production environment inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(
+            D1_DATABASE_ID TURNSTILE_SITE_KEY PLATFORM_ADMIN_EMAILS PLATFORM_REGULATORY_REVIEWERS EMAIL_FROM
+            GOOGLE_OAUTH_REDIRECT_URI FACEBOOK_OAUTH_REDIRECT_URI
+          )
+          for key in "${required[@]}"; do
+            [[ -n "${!key:-}" ]] || { echo "Missing GitHub production environment value: $key" >&2; exit 1; }
+          done
+          [[ "$D1_DATABASE_ID" =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$ ]] || { echo 'D1_DATABASE_ID must be a provisioned D1 UUID' >&2; exit 1; }
+          [[ "$GOOGLE_OAUTH_REDIRECT_URI" == 'https://thebedesk.com/api/auth/oauth/google/callback' ]] || { echo 'GOOGLE_OAUTH_REDIRECT_URI must use the exact production callback' >&2; exit 1; }
+          [[ "$FACEBOOK_OAUTH_REDIRECT_URI" == 'https://thebedesk.com/api/auth/oauth/facebook/callback' ]] || { echo 'FACEBOOK_OAUTH_REDIRECT_URI must use the exact production callback' >&2; exit 1; }
+          printf '%s\n' "$EMAIL_FROM" | grep -Eq '@[^[:space:]<>]+\.[^[:space:]<>]+>?$' || { echo 'EMAIL_FROM must contain a valid production sender email address' >&2; exit 1; }
+          printf '%s\n' "$EMAIL_FROM" | grep -Eqi 'example\.invalid|example\.com|REPLACE_WITH' && { echo 'EMAIL_FROM must not be a placeholder sender' >&2; exit 1; } || true
+
+      - name: Diagnose Cloudflare authorization boundary
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          API='https://api.cloudflare.com/client/v4'
+          [[ -n "$CLOUDFLARE_API_TOKEN" ]] || { echo 'CLOUDFLARE_API_TOKEN is empty' >&2; exit 1; }
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[0-9a-fA-F]{32}$ ]] || { echo 'CLOUDFLARE_ACCOUNT_ID must be a 32-character account identifier' >&2; exit 1; }
+
+          probe_json() {
+            local label="$1" path="$2" allow_worker_missing="${3:-false}"
+            local tmp status
+            tmp="$(mktemp)"
+            status="$(curl --silent --show-error --max-time 20 \
+              --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              --header 'Accept: application/json' \
+              --output "$tmp" --write-out '%{http_code}' "$API$path" || true)"
+            LABEL="$label" STATUS="$status" ALLOW_WORKER_MISSING="$allow_worker_missing" python3 - "$tmp" <<'PY'
+          import json, os, sys
+          path = sys.argv[1]
+          label = os.environ['LABEL']
+          raw_status = os.environ.get('STATUS', '')
+          allow_missing = os.environ.get('ALLOW_WORKER_MISSING') == 'true'
+          try:
+              status = int(raw_status)
+          except ValueError:
+              raise SystemExit(f'{label}: invalid HTTP status {raw_status!r}')
+          try:
+              with open(path, encoding='utf-8') as handle:
+                  body = json.load(handle)
+          except Exception as exc:
+              raise SystemExit(f'{label}: invalid JSON response: {exc}')
+          errors = body.get('errors') if isinstance(body, dict) else []
+          errors = errors if isinstance(errors, list) else []
+          worker_missing = allow_missing and status == 404 and any(
+              isinstance(error, dict) and error.get('code') == 10090 for error in errors
+          )
+          ok = (200 <= status < 300 and body.get('success') is not False) or worker_missing
+          if not ok:
+              summary = ' | '.join(
+                  f"{error.get('code', 'unknown')}:{str(error.get('message', 'unknown'))[:180]}"
+                  for error in errors if isinstance(error, dict)
+              ) or 'none'
+              raise SystemExit(f'{label}: HTTP {status}; errors={summary}')
+          print(f'{label}: HTTP {status}; authorized=true' + ('; allowed_first_deploy_absence=true' if worker_missing else ''))
+          PY
+            rm -f "$tmp"
+          }
+
+          if [[ "$CLOUDFLARE_API_TOKEN" == cfat_* ]]; then
+            VERIFY_PATH="/accounts/$CLOUDFLARE_ACCOUNT_ID/tokens/verify"
+          else
+            VERIFY_PATH='/user/tokens/verify'
+          fi
+          probe_json 'token verification' "$VERIFY_PATH"
+          probe_json 'account scope' "/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          probe_json 'Worker service metadata' "/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/services/bw-compliance-os" true
+          probe_json 'Workers scripts scope' "/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts"
+          probe_json 'D1 binding' "/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$D1_DATABASE_ID"
+          probe_json 'R2 binding' "/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets/bw-compliance-evidence"
+          probe_json 'Workers AI binding' "/accounts/$CLOUDFLARE_ACCOUNT_ID/ai/models/search?per_page=1"
+          probe_json 'Workers custom-domain visibility' "/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains"
+          echo 'Cloudflare token, account, Worker, D1, R2, AI and custom-domain authorization boundaries verified.'
+
+          for edge_path in /api/live /api/ready /api/auth/anti-bot-config; do
+            tmp="$(mktemp)"
+            status="$(curl --silent --show-error --max-time 12 --output "$tmp" --write-out '%{http_code}' "https://thebedesk.com$edge_path" || true)"
+            body="$(tr '\n' ' ' < "$tmp" | cut -c1-300)"
+            rm -f "$tmp"
+            echo "Public edge $edge_path fingerprint: HTTP ${status:-curl_error}; body=${body:-<empty>}"
+          done
+
+      - name: Prepare pinned Wrangler CLI outside candidate workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          WRANGLER_ROOT="$RUNNER_TEMP/wrangler-cli"
+          NPM_HOME="$RUNNER_TEMP/npm-home"
+          rm -rf "$WRANGLER_ROOT" "$NPM_HOME"
+          mkdir -p "$WRANGLER_ROOT" "$NPM_HOME"
+          (
+            cd "$RUNNER_TEMP"
+            HOME="$NPM_HOME" \
+            NPM_CONFIG_USERCONFIG=/dev/null \
+            NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ \
+            NPM_CONFIG_IGNORE_SCRIPTS=true \
+            npm install --prefix "$WRANGLER_ROOT" --no-audit --no-fund --no-save --package-lock=false wrangler@4.135.0
+          )
+          WRANGLER_JS="$WRANGLER_ROOT/node_modules/wrangler/bin/wrangler.js"
+          test -f "$WRANGLER_JS"
+          version="$(node "$WRANGLER_JS" --version)"
+          [[ "$version" == *'4.135.0'* ]] || { echo "unexpected Wrangler version: $version" >&2; exit 1; }
+
+      - name: Render, preflight and dry-run Cloudflare production candidate without real secrets
+        id: candidate_config
+        working-directory: ${{ runner.temp }}/employee-reporting-729-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROD_CONFIG="$RUNNER_TEMP/thebe-wrangler-production.toml"
+          DRYRUN_SECRETS="$RUNNER_TEMP/thebe-worker-secrets-dry-run.json"
+          WRANGLER_JS="$RUNNER_TEMP/wrangler-cli/node_modules/wrangler/bin/wrangler.js"
+          cleanup(){ rm -f "$DRYRUN_SECRETS"; }
+          trap cleanup EXIT
+
+          sh cloudflare/render-production-config.sh cloudflare/wrangler.toml > "$PROD_CONFIG"
+          chmod 600 "$PROD_CONFIG"
+          sh cloudflare/preflight-production.sh "$PROD_CONFIG"
+          test "$(grep -Ec '^THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED[[:space:]]*=[[:space:]]*"true"[[:space:]]*$' "$PROD_CONFIG")" = 1
+          node scripts/qualify-core-only-release.mjs "$PROD_CONFIG"
+          if grep -Eq '^[[:space:]]*\[build\]|^[[:space:]]*command[[:space:]]*=' "$PROD_CONFIG"; then
+            echo 'Production Wrangler config must not contain candidate-controlled build commands.' >&2
+            exit 1
+          fi
+
+          node <<'NODE'
+          const fs = require('node:fs');
+          const names = [
+            'SESSION_SECRET','AUDIT_INTEGRITY_SECRET','OPERATIONS_SECRET','AUTOMATION_SECRET',
+            'TURNSTILE_SECRET_KEY','PAYMENT_WEBHOOK_SECRET','BILLING_WEBHOOK_SECRET',
+            'GOOGLE_OAUTH_CLIENT_SECRET','FACEBOOK_APP_SECRET','RESEND_API_KEY','OPENAI_API_KEY',
+            'THEBE_QUOTATION_PREVIEW_BANK_ACCOUNT'
+          ];
+          const out = Object.fromEntries(names.map(name => [name, `dry-run-placeholder-${name.toLowerCase()}`]));
+          fs.writeFileSync(process.env.RUNNER_TEMP + '/thebe-worker-secrets-dry-run.json', JSON.stringify(out), {mode: 0o600});
+          NODE
+          test -s "$DRYRUN_SECRETS"
+          node "$WRANGLER_JS" deploy --dry-run --outdir "$RUNNER_TEMP/wrangler-dry-run" --secrets-file "$DRYRUN_SECRETS" --config "$PROD_CONFIG"
+          config_sha256="$(sha256sum "$PROD_CONFIG" | awk '{print $1}')"
+          [[ "$config_sha256" =~ ^[0-9a-f]{64}$ ]] || { echo 'invalid rendered production config digest' >&2; exit 1; }
+          printf 'config_sha256=%s\n' "$config_sha256" >> "$GITHUB_OUTPUT"
+          cleanup
+          trap - EXIT
+
+      - name: Reconfirm exact current main at deployment boundary
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$TARGET_SHA" ]] || { echo 'deployment checkout moved after qualification' >&2; exit 1; }
+          live_main_sha="$(
+            curl --fail-with-body --silent --show-error \
+              --header 'Accept: application/vnd.github+json' \
+              --header "Authorization: Bearer $GH_TOKEN" \
+              --header 'X-GitHub-Api-Version: 2022-11-28' \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/branches/main" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["commit"]["sha"])'
+          )"
+          [[ "$live_main_sha" == "$GITHUB_SHA" ]] || { echo "refusing stale deployment at mutation boundary: target=$TARGET_SHA current-main=$live_main_sha" >&2; exit 1; }
+          actual_config_sha256="$(sha256sum "$RUNNER_TEMP/thebe-wrangler-production.toml" | awk '{print $1}')"
+          [[ "$actual_config_sha256" == '${{ steps.candidate_config.outputs.config_sha256 }}' ]] || { echo 'rendered production config changed after dry-run qualification' >&2; exit 1; }
+
+      - name: Deploy exact candidate to Cloudflare
+        id: deploy_mutation
+        working-directory: ${{ runner.temp }}/employee-reporting-729-source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          AUDIT_INTEGRITY_SECRET: ${{ secrets.AUDIT_INTEGRITY_SECRET }}
+          OPERATIONS_SECRET: ${{ secrets.OPERATIONS_SECRET }}
+          AUTOMATION_SECRET: ${{ secrets.AUTOMATION_SECRET }}
+          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+          PAYMENT_WEBHOOK_SECRET: ${{ secrets.PAYMENT_WEBHOOK_SECRET }}
+          BILLING_WEBHOOK_SECRET: ${{ secrets.BILLING_WEBHOOK_SECRET }}
+          GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.GOOGLE_OAUTH_CLIENT_SECRET }}
+          FACEBOOK_APP_SECRET: ${{ secrets.FACEBOOK_APP_SECRET }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          THEBE_QUOTATION_PREVIEW_BANK_ACCOUNT: ${{ secrets.THEBE_QUOTATION_PREVIEW_BANK_ACCOUNT }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROD_CONFIG="$RUNNER_TEMP/thebe-wrangler-production.toml"
+          SECRETS_FILE="$RUNNER_TEMP/thebe-worker-secrets.json"
+          WRANGLER_JS="$RUNNER_TEMP/wrangler-cli/node_modules/wrangler/bin/wrangler.js"
+          cleanup(){ rm -f "$SECRETS_FILE" "$PROD_CONFIG"; }
+          trap cleanup EXIT
+
+          required_secrets=(
+            CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SESSION_SECRET AUDIT_INTEGRITY_SECRET
+            OPERATIONS_SECRET AUTOMATION_SECRET TURNSTILE_SECRET_KEY PAYMENT_WEBHOOK_SECRET BILLING_WEBHOOK_SECRET
+            RESEND_API_KEY OPENAI_API_KEY
+          )
+          missing_secrets=()
+          for key in "${required_secrets[@]}"; do
+            [[ -n "${!key:-}" ]] || missing_secrets+=("$key")
+          done
+          if (( ${#missing_secrets[@]} > 0 )); then
+            printf 'Missing required production secret(s): %s\n' "${missing_secrets[*]}" >&2
+            exit 1
+          fi
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[0-9a-fA-F]{32}$ ]] || { echo 'CLOUDFLARE_ACCOUNT_ID must be a 32-character account identifier' >&2; exit 1; }
+
+          google_enabled=false
+          facebook_enabled=false
+          email_enabled=true
+          if [[ -n "${GOOGLE_OAUTH_CLIENT_ID:-}" || -n "${GOOGLE_OAUTH_CLIENT_SECRET:-}" ]]; then
+            [[ -n "${GOOGLE_OAUTH_CLIENT_ID:-}" && -n "${GOOGLE_OAUTH_CLIENT_SECRET:-}" ]] || { echo 'Google OAuth must be configured with both client ID and client secret, or deferred completely' >&2; exit 1; }
+            google_enabled=true
+          fi
+          if [[ -n "${FACEBOOK_APP_ID:-}" || -n "${FACEBOOK_APP_SECRET:-}" ]]; then
+            [[ -n "${FACEBOOK_APP_ID:-}" && -n "${FACEBOOK_APP_SECRET:-}" ]] || { echo 'Facebook OAuth must be configured with both app ID and app secret, or deferred completely' >&2; exit 1; }
+            facebook_enabled=true
+          fi
+          [[ -n "${EMAIL_FROM:-}" && -n "${RESEND_API_KEY:-}" ]] || { echo 'Production password recovery requires both EMAIL_FROM and RESEND_API_KEY' >&2; exit 1; }
+
+          test -f "$WRANGLER_JS"
+          actual_config_sha256="$(sha256sum "$PROD_CONFIG" | awk '{print $1}')"
+          [[ "$actual_config_sha256" == '${{ steps.candidate_config.outputs.config_sha256 }}' ]] || { echo 'rendered production config changed before mutation' >&2; exit 1; }
+          if grep -Eq '^[[:space:]]*\[build\]|^[[:space:]]*command[[:space:]]*=' "$PROD_CONFIG"; then
+            echo 'Refusing secret-bearing deploy with candidate-controlled build commands.' >&2
+            exit 1
+          fi
+
+          live_main_sha="$(
+            curl --fail-with-body --silent --show-error \
+              --header 'Accept: application/vnd.github+json' \
+              --header "Authorization: Bearer $GH_TOKEN" \
+              --header 'X-GitHub-Api-Version: 2022-11-28' \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/branches/main" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["commit"]["sha"])'
+          )"
+          [[ "$live_main_sha" == "$GITHUB_SHA" ]] || { echo "refusing stale deployment at secret-bearing mutation boundary: target=$TARGET_SHA current-main=$live_main_sha" >&2; exit 1; }
+
+          # Read-only gate: never upload enforcement before its approved schema exists.
+          node scripts/verify-registration-legal-schema.mjs
+
+          node <<'NODE'
+          const fs = require('node:fs');
+          const coreNames = [
+            'SESSION_SECRET','AUDIT_INTEGRITY_SECRET','OPERATIONS_SECRET','AUTOMATION_SECRET',
+            'TURNSTILE_SECRET_KEY','PAYMENT_WEBHOOK_SECRET','BILLING_WEBHOOK_SECRET','RESEND_API_KEY','OPENAI_API_KEY'
+          ];
+          const optionalNames = ['GOOGLE_OAUTH_CLIENT_SECRET','FACEBOOK_APP_SECRET'];
+          optionalNames.push('THEBE_QUOTATION_PREVIEW_BANK_ACCOUNT');
+          const out = {};
+          for (const name of coreNames) {
+            const value = process.env[name] || '';
+            if (!value) throw new Error(`Missing required runtime secret ${name}`);
+            out[name] = value;
+          }
+          for (const name of optionalNames) {
+            const value = process.env[name] || '';
+            if (value) out[name] = value;
+          }
+          fs.writeFileSync(process.env.RUNNER_TEMP + '/thebe-worker-secrets.json', JSON.stringify(out), {mode: 0o600});
+          NODE
+          # Revalidate the exact rendered candidate before the production mutation.
+          node scripts/qualify-core-only-release.mjs "$PROD_CONFIG"
+          test -s "$SECRETS_FILE"
+
+          live_main_sha="$(
+            curl --fail-with-body --silent --show-error \
+              --header 'Accept: application/vnd.github+json' \
+              --header "Authorization: Bearer $GH_TOKEN" \
+              --header 'X-GitHub-Api-Version: 2022-11-28' \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/branches/main" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["commit"]["sha"])'
+          )"
+          [[ "$live_main_sha" == "$GITHUB_SHA" ]] || { echo "main advanced after runtime secret preparation; refusing deploy target=$TARGET_SHA current-main=$live_main_sha" >&2; exit 1; }
+          # Fail closed on Cloudflare baseline drift and prove the rollback version is addressable.
+          cloudflare_api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/bw-compliance-os"
+          curl --fail --silent --show-error --max-time 20 --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$cloudflare_api/versions/$BASELINE_WORKER" \
+            | jq -e --arg version "$BASELINE_WORKER" '.success == true and .result.id == $version' >/dev/null
+          curl --fail --silent --show-error --max-time 20 --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$cloudflare_api/deployments?per_page=1&page=1" \
+            | jq -e --arg deployment "$BASELINE_DEPLOYMENT_ID" --arg version "$BASELINE_WORKER" '.success == true and (.result.deployments | length == 1) and .result.deployments[0].id == $deployment and (.result.deployments[0].versions | length == 1 and .[0].version_id == $version and .[0].percentage == 100)' >/dev/null
+          curl --fail --silent --show-error --max-time 20 --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$cloudflare_api/versions/$BASELINE_WORKER" \
+            | jq -e --arg version "$BASELINE_WORKER" '.success == true and .result.id == $version and ([.result.resources.bindings[] | select(.name == "THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED")] | length == 0)' >/dev/null
+          curl --fail --silent --show-error --max-time 20 "$PUBLIC_ORIGIN/api/version" \
+            | jq -e --arg baseline "$BASELINE" '.ok == true and .release == "production" and .releaseSequence == 728 and .sourceSha == $baseline' >/dev/null
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path("release/production.json").read_text())
+          assert manifest == {"schema": 1, "release": "production", "sequence": 729,
+                              "sourceSha": "96dcd03d9db3611e2552372bbd382f1be55478a6"}
+          config = Path("cloudflare/wrangler.toml").read_text()
+          assert config.count('THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED = "true"') == 1
+          PY
+          node scripts/verify-live-core-only-bindings.mjs
+          echo "Exact Release 728 rollback Worker: $BASELINE_WORKER ($BASELINE_DEPLOYMENT_ID)" >> "$GITHUB_STEP_SUMMARY"
+          node "$WRANGLER_JS" deploy --secrets-file "$SECRETS_FILE" --config "$PROD_CONFIG"
+          # Prove the active postdeploy binding freeze while this approved secret-bearing step remains in scope.
+          node scripts/verify-live-core-only-bindings.mjs
+          printf 'google_enabled=%s\nfacebook_enabled=%s\nemail_enabled=%s\n' "$google_enabled" "$facebook_enabled" "$email_enabled" >> "$GITHUB_OUTPUT"
+          cleanup
+          trap - EXIT
+
+      - name: Verify live production readiness
+        env:
+          GOOGLE_ENABLED: ${{ steps.deploy_mutation.outputs.google_enabled }}
+          FACEBOOK_ENABLED: ${{ steps.deploy_mutation.outputs.facebook_enabled }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          wait_for_200_json() {
+            local label="$1" url="$2" attempts="$3" method="${4:-GET}"
+            local tmp status body compact
+            for ((attempt=1; attempt<=attempts; attempt++)); do
+              tmp="$(mktemp)"
+              if [[ "$method" == "POST" ]]; then
+                status="$(curl --silent --show-error --max-time 12 --request POST \
+                  --header 'content-type: application/json' --header 'origin: https://thebedesk.com' \
+                  --data '{}' --output "$tmp" --write-out '%{http_code}' "$url" || true)"
+              else
+                status="$(curl --silent --show-error --max-time 12 --output "$tmp" --write-out '%{http_code}' "$url" || true)"
+              fi
+              body="$(cat "$tmp")"
+              rm -f "$tmp"
+              if [[ "$status" == "200" ]]; then
+                printf '%s' "$body"
+                return 0
+              fi
+              compact="$(printf '%s' "$body" | tr '\n' ' ' | cut -c1-500)"
+              echo "$label stabilization attempt $attempt/$attempts status=${status:-curl_error} body=${compact:-<empty>}" >&2
+              if (( attempt < attempts )); then sleep 5; fi
+            done
+            echo "$label did not stabilize with HTTP 200 after $attempts bounded attempts" >&2
+            return 1
+          }
+
+          live="$(wait_for_200_json 'api/live' 'https://thebedesk.com/api/live' 36 GET)"
+          ready="$(wait_for_200_json 'api/ready' 'https://thebedesk.com/api/ready' 18 GET)"
+          proof="$(wait_for_200_json 'registration-proof' 'https://thebedesk.com/api/auth/registration-proof/challenge' 12 POST)"
+
+          google_enabled="${GOOGLE_ENABLED:-false}"
+          facebook_enabled="${FACEBOOK_ENABLED:-false}"
+          google_location=""
+          facebook_location=""
+          if [[ "$google_enabled" == 'true' ]]; then
+            google_location="$(curl --fail-with-body --silent --show-error --retry 5 --retry-all-errors --max-time 20 --output /dev/null --write-out '%{redirect_url}' 'https://thebedesk.com/api/auth/oauth/google/start')"
+          fi
+          if [[ "$facebook_enabled" == 'true' ]]; then
+            facebook_location="$(curl --fail-with-body --silent --show-error --retry 5 --retry-all-errors --max-time 20 --output /dev/null --write-out '%{redirect_url}' 'https://thebedesk.com/api/auth/oauth/facebook/start')"
+          fi
+          LIVE_JSON="$live" READY_JSON="$ready" PROOF_JSON="$proof" GOOGLE_ENABLED="$google_enabled" FACEBOOK_ENABLED="$facebook_enabled" GOOGLE_LOCATION="$google_location" FACEBOOK_LOCATION="$facebook_location" node <<'NODE'
+          const live = JSON.parse(process.env.LIVE_JSON);
+          const ready = JSON.parse(process.env.READY_JSON);
+          const proof = JSON.parse(process.env.PROOF_JSON);
+          if (live.ok !== true) throw new Error('/api/live did not return ok=true');
+          if (ready.ok !== true || ready.schemaReady !== true || ready.requiredConfigReady !== true) {
+            throw new Error('/api/ready did not prove schemaReady=true and requiredConfigReady=true');
+          }
+          if (proof.provider !== 'thebe_proof' || proof.required !== true || proof.action !== 'register') {
+            throw new Error('first-party registration proof contract is not active');
+          }
+          if (typeof proof.token !== 'string' || proof.token.length < 80 || !proof.token.includes('.')) {
+            throw new Error('first-party registration proof token is missing or malformed');
+          }
+          if (!Number.isInteger(proof.difficulty) || proof.difficulty < 8 || proof.difficulty > 16) {
+            throw new Error('first-party registration proof difficulty is outside the hardened range');
+          }
+          if (!Number.isInteger(proof.expiresInSeconds) || proof.expiresInSeconds < 60 || proof.expiresInSeconds > 600) {
+            throw new Error('first-party registration proof TTL is outside the hardened range');
+          }
+          const enabled = value => String(value).toLowerCase() === 'true';
+          if (enabled(process.env.GOOGLE_ENABLED)) {
+            const google = new URL(process.env.GOOGLE_LOCATION);
+            if (google.protocol !== 'https:' || google.hostname !== 'accounts.google.com') throw new Error('Google OAuth start did not redirect to accounts.google.com');
+          } else if (process.env.GOOGLE_LOCATION) {
+            throw new Error('Google OAuth produced a redirect while integration is deferred');
+          }
+          if (enabled(process.env.FACEBOOK_ENABLED)) {
+            const facebook = new URL(process.env.FACEBOOK_LOCATION);
+            if (facebook.protocol !== 'https:' || facebook.hostname !== 'www.facebook.com') throw new Error('Facebook OAuth start did not redirect to www.facebook.com');
+          } else if (process.env.FACEBOOK_LOCATION) {
+            throw new Error('Facebook OAuth produced a redirect while integration is deferred');
+          }
+          const integrations = [
+            enabled(process.env.GOOGLE_ENABLED) ? 'google' : 'google-deferred',
+            enabled(process.env.FACEBOOK_ENABLED) ? 'facebook' : 'facebook-deferred'
+          ].join('+');
+          console.log(`Production ready: version=${ready.version || 'unknown'} schema=${ready.expectedSchemaDelta || 'unknown'} registrationProof=thebe_proof oauth=${integrations}`);
+          NODE
+
+      - name: Verify deployed Release 729 manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 5 --max-time 20 "$PUBLIC_ORIGIN/api/version" \
+            | jq -e --arg source "$SOURCE_CANDIDATE" '.ok == true and .release == "production" and .releaseSequence == 729 and .sourceSha == $source' >/dev/null
+
+      - name: Verify immutable active Employee Reporting binding
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cloudflare_api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/bw-compliance-os"
+          curl --fail --silent --show-error --max-time 20 --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "$cloudflare_api/deployments?per_page=1&page=1" > "$RUNNER_TEMP/release-729-active-deployment.json"
+          active_version="$(jq -er '.result.deployments[0] | select(.strategy == "percentage" and (.versions | length == 1) and .versions[0].percentage == 100) | .versions[0].version_id' "$RUNNER_TEMP/release-729-active-deployment.json")"
+          test "$active_version" != "$BASELINE_WORKER"
+          curl --fail --silent --show-error --max-time 20 --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "$cloudflare_api/versions/$active_version" > "$RUNNER_TEMP/release-729-active-version.json"
+          jq -e --arg version "$active_version" \
+            '.success == true and .result.id == $version and
+             ([.result.resources.bindings[] | select(.name == "APP_ENV" and .type == "plain_text" and .text == "production")] | length == 1) and
+             ([.result.resources.bindings[] | select(.name == "THEBE_STAFF_PORTAL_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and
+             ([.result.resources.bindings[] | select(.name == "THEBE_EMPLOYEE_CASH_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and
+             ([.result.resources.bindings[] | select(.name == "THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and
+             ([.result.resources.bindings[] | select(.name == "PAYMENT_PROVIDER" and .type == "plain_text" and .text == "none")] | length == 1) and
+             ([.result.resources.bindings[] | select(.name == "POP_UPLOAD_STAGING_ENABLED" and .type == "plain_text" and .text == "false")] | length == 1) and
+             ([.result.resources.bindings[] | select(.name == "THEBE_AI_EXPORTS_ENABLED" and .type == "plain_text" and .text == "false")] | length == 1)' \
+            "$RUNNER_TEMP/release-729-active-version.json" >/dev/null
+          curl --fail --silent --show-error --max-time 20 "$PUBLIC_ORIGIN/api/version" \
+            | jq -e --arg source "$SOURCE_CANDIDATE" '.ok == true and .release == "production" and .releaseSequence == 729 and .sourceSha == $source' >/dev/null
+          echo "Release 729 active version: $active_version (Employee Daily Reporting enabled)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Record deployed SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'Thebe Desk production deployment succeeded\nSHA: %s\nOrigin: https://thebedesk.com\n' "$TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"
