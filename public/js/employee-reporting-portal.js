@@ -327,10 +327,13 @@ async function reporterCashRequest(path,{method="GET",body,verify=false}={}){
  const headers={"accept":"application/json","x-reporting-link":linkCashScope};
  if(body!==undefined)headers["content-type"]="application/json";
  if(!verify){headers["x-report-cash-session"]=linkCashSession.token;headers["x-staff-csrf"]=linkCashSession.csrf;}
- const response=await fetch(path,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)}),credentials:"omit",cache:"no-store",referrerPolicy:"no-referrer",redirect:"error"});
- const result=await response.json();
- if(!response.ok){if([401,403].includes(response.status)&&result.error!=="assigned_branch_required"){linkCashSession=null;byId("reporterCashStatus").textContent="Verification expired or this link was revoked. Verify again to continue. Your unsaved entries remain on this page.";}const err=Error(result.error||"cash_request_failed");err.code=result.error;throw err;}
- return result;
+ try{return await request(path,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)})});}
+ catch(error){
+  if([401,403].includes(Number(error?.status))&&error?.code!=="assigned_branch_required"){
+   linkCashSession=null;byId("reporterCashStatus").textContent="Verification expired or this link was revoked. Verify again to continue. Your unsaved entries remain on this page.";
+  }
+  throw error;
+ }
 }
 function showReporterCash(){
  const section=byId("reporterCashSection");if(!section)return;
