@@ -39,28 +39,6 @@
       <button id="reporterRetryAccess" class="submit-button" type="button" hidden>Retry link verification</button>
       <div id="reporterPortalSuccess" class="reporter-message success" role="status" hidden></div>
 
-      <button id="reporterOpenCash" class="submit-button" type="button" aria-controls="reporterCashSection" aria-expanded="false" hidden>Cash &amp; expenses</button>
-      <section id="reporterCashSection" class="reporter-form" aria-labelledby="reporterCashTitle" hidden>
-        <h2 id="reporterCashTitle">Cash &amp; expenses</h2>
-        <p>Report funds received, spending, cash handovers and closing cash on hand for owner review. Your work report and cash report are saved separately.</p>
-        <form id="reporterCashPinForm">
-          <div class="field"><label for="reporterCashPin">Enter your 4-digit reporting PIN</label><input id="reporterCashPin" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{4}" minlength="4" maxlength="4" required></div>
-          <button id="reporterCashPinVerify" class="submit-button" type="submit">Open cash report</button>
-        </form>
-        <details id="reporterCashPinSetup">
-          <summary>First time, forgot PIN or locked out?</summary>
-          <form id="reporterCashVerifyForm">
-            <div class="field"><label for="reporterCashPassword">Employee account password</label><input id="reporterCashPassword" type="password" autocomplete="current-password" minlength="12" maxlength="128" required></div>
-            <div class="field"><label for="reporterCashNewPin">New 4-digit PIN (optional)</label><input id="reporterCashNewPin" type="password" inputmode="numeric" autocomplete="new-password" pattern="[0-9]{4}" minlength="4" maxlength="4"></div>
-            <p>Choose a private PIN, not a repeated or common number. Leave blank to verify with your password only. Setting a PIN ends existing employee sessions.</p>
-            <button id="reporterCashVerify" class="submit-button" type="submit">Verify &amp; continue</button>
-          </form>
-          <p>Need an employee account or forgotten password? Ask your owner to activate or reissue your employee invitation. Work reports still need no sign-in.</p>
-        </details>
-        <p id="reporterCashStatus" class="reporter-status" role="status" aria-live="polite"></p>
-        <div id="reporterCashHost" hidden></div>
-      </section>
-
       <form id="reporterDailyForm" class="reporter-form" hidden>
         <div class="field">
           <label for="reporterDate">Report date</label>
@@ -150,7 +128,23 @@
           <input type="file" id="reporterImportDraft" accept=".json,application/json">
         </details>
         <p class="attachment-help">For completed deliveries or installations, include the job reference and completion details in your report notes, and attach supporting photos or PDFs where appropriate. Completion status is employee-reported, not independently verified.</p>
-        <button class="submit-button" id="reporterSubmitBtn" type="submit">Send daily report</button>
+        <fieldset id="reporterCashSection" hidden>
+          <legend>Cash &amp; expenses (BWP)</legend>
+          <p>Enter the totals for today. Leave cash reporting unchecked when you are only sending a work report.</p>
+          <label><input type="checkbox" id="reporterIncludeCash"> Include today's cash report</label>
+          <div id="reporterCashHost" hidden>
+            <div class="field"><label for="reporterCashReceived">Cash received</label><input id="reporterCashReceived" inputmode="decimal" type="number" min="0" max="100000" step="0.01"></div>
+            <div class="field"><label for="reporterBankReceived">Bank transfers received</label><input id="reporterBankReceived" inputmode="decimal" type="number" min="0" max="100000" step="0.01"></div>
+            <div class="field"><label for="reporterMobileReceived">Mobile money received</label><input id="reporterMobileReceived" inputmode="decimal" type="number" min="0" max="100000" step="0.01"></div>
+            <div class="field"><label for="reporterCashExpenses">Expenses paid from company cash</label><input id="reporterCashExpenses" inputmode="decimal" type="number" min="0" max="100000" step="0.01"></div>
+            <div class="field"><label for="reporterCashHandover">Cash handed over</label><input id="reporterCashHandover" inputmode="decimal" type="number" min="0" max="100000" step="0.01"></div>
+            <div class="field"><label for="reporterCashCount">Actual cash on hand</label><input id="reporterCashCount" inputmode="decimal" type="number" min="0" max="1000000" step="0.01"></div>
+            <div class="field"><label for="reporterCashNote">Expense / handover details or variance explanation</label><textarea id="reporterCashNote" maxlength="500"></textarea></div>
+            <p id="reporterCashTotals" aria-live="polite"></p>
+          </div>
+          <p id="reporterCashStatus" role="status" aria-live="polite"></p>
+        </fieldset>
+        <button class="submit-button" id="reporterSubmitBtn" type="submit">Submit report</button>
         <div id="reporterDraftStatus" class="reporter-status" role="status" aria-live="polite">Entries stay on this page until sent. Sensitive report text is not saved in browser storage.</div>
         <p class="privacy-note">A missing report is not automatically treated as absence or poor performance. Do not include medical, banking, identity-document or other unnecessary sensitive information.</p>
       </form>

@@ -133,7 +133,12 @@ test('private link cash requires matching employee credential and scoped expirin
   const res=await handleStaffPublic({request,url,env:f.env,json:(b,status=200,h={})=>Response.json(b,{status,headers:h}),readJson:r=>r.json(),id:randomUUID,requestOriginAllowed:()=>allowOrigin,edgeScopedRateLimit:async()=>({ok:allowRate}),rateLimitResponse:()=>Response.json({error:'rate_limit'},{status:429})});
   return {status:res.status,body:await res.json(),cookie:res.headers.get('set-cookie')};
  }
- assert.equal((await call(staffPath)).status,403);
+ assert.equal((await call(staffPath)).status,200);
+ assert.equal((await call(staffPath,{link:'b'.repeat(64)})).status,403);
+ assert.equal((await call(staffPath,{allowOrigin:false})).status,403);
+ assert.equal((await call(staffPath,{allowRate:false})).status,429);
+ assert.equal((await call('/public/employee/me')).status,403);
+ assert.equal((await call(staffPath,{method:'POST',body:report({locationId:randomUUID()})})).status,403);
  assert.equal((await call('/public/employee/login',{method:'POST',body:{password:'wrong synthetic password'}})).status,403);
  assert.equal((await call('/public/employee/login',{method:'POST',body:{password},allowRate:false})).status,429);
  assert.equal((await call('/public/employee/login',{method:'POST',body:{password},allowOrigin:false})).status,403);
@@ -146,14 +151,15 @@ test('private link cash requires matching employee credential and scoped expirin
  assert.equal((await call(staffPath,{session,link:'b'.repeat(64)})).status,403);
  assert.equal((await call(staffPath,{method:'POST',session,body:report()})).status,403);
  assert.equal((await call(staffPath,{method:'POST',session,csrf,body:report({locationId:randomUUID()})})).status,403);
- const saved=await call(staffPath,{method:'POST',session,csrf,body:report()});assert.equal(saved.status,201,JSON.stringify(saved));
+ const saved=await call(staffPath,{method:'POST',body:report()});assert.equal(saved.status,201,JSON.stringify(saved));
  assert.equal((await call(staffPath,{session})).body.report.id,saved.body.id);
  assert.equal((await f.call(ownerPath)).body.items[0].id,saved.body.id);
  f.race(()=>f.sql.prepare("UPDATE employee_reporting_access SET status='revoked' WHERE id=?").run(accessId));
- const raced=await call(staffPath,{method:'POST',session,csrf,body:report({expectedRevision:1,countedMinor:123})});
+ const raced=await call(staffPath,{method:'POST',body:report({expectedRevision:1,countedMinor:123})});
  assert.equal(raced.status,403);
  assert.equal(f.sql.prepare('SELECT revision FROM employee_daily_cash_reports').get().revision,1);
  assert.equal((await call(staffPath,{session})).status,403);
+ assert.equal((await call(staffPath)).status,403);
  f.sql.prepare("UPDATE employee_reporting_access SET status='active' WHERE id=?").run(accessId);
  f.sql.exec("UPDATE employee_portal_sessions SET expires_at=datetime('now','-1 minute')");
  assert.equal((await call(staffPath,{session})).status,403);

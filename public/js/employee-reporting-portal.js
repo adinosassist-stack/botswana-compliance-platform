@@ -319,53 +319,34 @@ async function refreshDeliveryReminders(){
   }catch(error){if([402,404,410].includes(Number(error?.status))){linkCashSession=null;const cash=byId("reporterCashSection"),open=byId("reporterOpenCash");if(cash)cash.hidden=true;if(open){open.hidden=true;open.setAttribute("aria-expanded","false");}}}
 }
 
-let linkCashSession=null,linkCashMounted=false,linkCashScope="";
-async function reporterCashRequest(path,{method="GET",body,verify=false}={}){
- if(!linkCashScope||linkCashScope!==reporterToken||linkCashScope!==readToken())throw Error("Reopen the current reporting link.");
- if(!verify&&!linkCashSession)throw Error("Verify your identity again.");
- if(!(verify&&path==="/public/employee/login"&&method==="POST")&&!/^\/public\/employee\/cash\/daily(?:\?date=\d{4}-\d{2}-\d{2})?$/.test(path))throw Error("Unsupported cash action.");
- const headers={"accept":"application/json","x-reporting-link":linkCashScope};
- if(body!==undefined)headers["content-type"]="application/json";
- if(!verify){headers["x-report-cash-session"]=linkCashSession.token;headers["x-staff-csrf"]=linkCashSession.csrf;}
- try{return await request(path,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)})});}
- catch(error){
-  if([401,403].includes(Number(error?.status))&&error?.code!=="assigned_branch_required"){
-   linkCashSession=null;byId("reporterCashStatus").textContent="Verification expired or this link was revoked. Verify again to continue. Your unsaved entries remain on this page.";
-  }
-  throw error;
- }
+let linkCashSession=null,linkCashScope="",cashData=null,cashPending=null;
+const cashFields=[["reporterCashReceived","receipt","cash","Cash received"],["reporterBankReceived","receipt","bank","Bank transfers received"],["reporterMobileReceived","receipt","mobile","Mobile money received"],["reporterCashExpenses","expense","cash","Company cash expenses"],["reporterCashHandover","handover","cash","Cash handed over"]];
+function cashMinor(id){const raw=byId(id).value.trim();if(!raw)return 0;if(!/^\d{1,7}(?:\.\d{1,2})?$/.test(raw))throw Error("Enter valid cash amounts with up to two decimal places.");const [a,b=""]=raw.split(".");return Number(a)*100+Number(b.padEnd(2,"0"));}
+async function reporterCashRequest(method="GET",body){
+ if(!linkCashScope||linkCashScope!==reporterToken||linkCashScope!==readToken())throw Error("Reopen your reporting link.");
+ return request("/public/employee/cash/daily",{method,headers:{"content-type":"application/json","x-reporting-link":linkCashScope},...(body?{body:JSON.stringify(body)}:{})});
 }
-function showReporterCash(){
- const section=byId("reporterCashSection");if(!section)return;
- if(linkCashScope&&linkCashScope!==reporterToken){linkCashSession=null;linkCashMounted=false;byId("reporterCashHost").replaceChildren();byId("reporterCashHost").hidden=true;}
- linkCashScope=reporterToken;
- const open=byId("reporterOpenCash");if(open){open.hidden=false;open.setAttribute("aria-expanded",String(!section.hidden));}
+function updateCashTotals(){
+ try{if(!cashData)return;const r=cashData.reconciliation,expected=r.openingMinor+r.advancesMinor-r.legacyExpensesMinor+cashMinor("reporterCashReceived")-cashMinor("reporterCashExpenses")-cashMinor("reporterCashHandover");const fmt=n=>"P"+(n/100).toFixed(2);byId("reporterCashTotals").textContent="Expected cash: "+fmt(expected)+" · Cash variance: "+(byId("reporterCashCount").value?fmt(cashMinor("reporterCashCount")-expected):"Enter actual cash");}catch{byId("reporterCashTotals").textContent="Check cash amounts.";}
 }
-function openReporterCash(){
- const section=byId("reporterCashSection"),open=byId("reporterOpenCash");
- if(!section||!open||open.hidden||linkCashScope!==readToken())return;
- section.hidden=!section.hidden;open.setAttribute("aria-expanded",String(!section.hidden));
- if(!section.hidden)section.scrollIntoView({block:"nearest"});
+async function showReporterCash(){
+ const section=byId("reporterCashSection"),status=byId("reporterCashStatus");linkCashScope=reporterToken;cashData=null;cashPending=null;section.hidden=false;
+ const include=byId("reporterIncludeCash");include.checked=false;include.disabled=true;byId("reporterCashHost").hidden=true;status.textContent="Loading cash reporting…";
+ try{const data=await reporterCashRequest();if(linkCashScope!==readToken())return;cashData=data;
+ if(data.report){status.textContent="A cash report already exists for today. To preserve its transaction details, corrections must be reviewed by your owner.";return;}
+ if(data.assignedLocations?.length!==1||data.reportDate!==loadedReportDate)throw Error("Cash reporting location unavailable.");
+ for(const [id] of cashFields)byId(id).value="";byId("reporterCashCount").value="";byId("reporterCashNote").value="";include.disabled=false;status.textContent="";updateCashTotals();
+ }catch(e){status.textContent="Cash reporting is unavailable. You can still send your work report.";}
 }
-async function verifyReporterCash(event){
- event.preventDefault();
- const usingPin=event.currentTarget.id==="reporterCashPinForm",pin=byId("reporterCashPin"),password=byId("reporterCashPassword"),newPin=byId("reporterCashNewPin"),status=byId("reporterCashStatus"),host=byId("reporterCashHost");
- const buttons=[byId("reporterCashVerify"),byId("reporterCashPinVerify")];if(buttons.some(b=>b.disabled))return;
- buttons.forEach(b=>b.disabled=true);
- const body=usingPin?{pin:pin.value}:{password:password.value,...(newPin.value?{newPin:newPin.value}:{})};
- pin.value="";password.value="";newPin.value="";status.textContent="Verifying…";
- try{
-  const result=await reporterCashRequest("/public/employee/login",{method:"POST",body,verify:true});
-  if(!/^[a-f0-9]{64}$/.test(result.cashSession||"")||!/^[a-f0-9]{64}$/.test(result.csrfToken||""))throw Error("cash_verification_failed");
-  linkCashSession={token:result.cashSession,csrf:result.csrfToken};
-  if(!linkCashMounted){const {mountEmployeeDailyReporting}=await import("./employee-daily-reporting.mjs");linkCashMounted=await mountEmployeeDailyReporting(host,{api:reporterCashRequest});}
-  if(!linkCashMounted){status.textContent="Cash report could not load. Verify again to retry.";return;}
-  byId("reporterCashPinSetup").open=false;
-  status.textContent=(body.newPin?"PIN set. ":"")+"Verified. Cash access expires after 10 minutes. Your work report is still saved separately.";
- }catch(e){status.textContent=e?.code==="not_found"?"Cash reporting is not available.":e?.code==="invalid_cash_pin"?"Choose a less predictable four-digit PIN.":e?.code==="cash_pin_unavailable"?"PIN verification is temporarily unavailable. Use your account password without setting a new PIN.":usingPin?"PIN not accepted or locked after three attempts. Use the password option to set or reset your PIN.":"Could not verify your employee password. Ask your owner to reissue your invitation if needed. Work reporting is unaffected.";}
- finally{buttons.forEach(b=>b.disabled=false);}
+function buildCashPayload(){
+ if(!byId("reporterIncludeCash").checked)return null;
+ if(!cashData||cashData.report||!byId("reporterCashCount").value.trim())throw Error("Enter actual cash on hand before submitting.");
+ const entries=cashFields.map(([id,kind,method,purpose])=>({id:crypto.randomUUID(),kind,method,purpose,amountMinor:cashMinor(id),reference:"",jobReference:"",paidBy:"company",category:kind==="expense"?"other":kind})).filter(r=>r.amountMinor>0);
+ const payload={reportDate:loadedReportDate,locationId:cashData.assignedLocations[0].id,workSummary:byId("reporterWorkSummary").value.trim(),note:byId("reporterCashNote").value.trim(),countedMinor:cashMinor("reporterCashCount"),entries,expectedRevision:0,requestKey:crypto.randomUUID()};
+ const signature=JSON.stringify({...payload,requestKey:null,entries:entries.map(({id,...row})=>row)});
+ if(cashPending){if(cashPending.signature!==signature)throw Error("A cash submission may already have been saved. Reopen the reporting link before changing its amounts.");return cashPending.payload;}
+ cashPending={signature,payload};return payload;
 }
-
 async function initialize(){
   if(verifyingAccess)return;
   verifyingAccess=true;
@@ -412,6 +393,7 @@ async function submit(event){
   if(scheduled.jobs.length===1)Object.assign(payload.kpis,scheduled.jobs[0]);
   else if(scheduled.jobs.length>1)payload.kpis.jobs=scheduled.jobs;
   if(![payload.workSummary,payload.wins,payload.blockers,payload.incidents,payload.nextPlan].some(value=>String(value||"").trim())){setMessage("reporterPortalError","Add at least one report note before sending.");return}
+  let cashPayload;try{cashPayload=buildCashPayload();}catch(e){setMessage("reporterPortalError",e.message);return;}
   const hasAttachments=attachmentState.length>0;submitting=true;updateAttachmentControls();button.textContent="Sending report…";
   try{
     const headers={"content-type":"application/json"};if(hasAttachments)headers["x-thebe-report-attachments"]="1";
@@ -438,12 +420,13 @@ async function submit(event){
         }
       }
     }
+    if(cashPayload){try{await reporterCashRequest("POST",cashPayload);cashPending=null;byId("reporterIncludeCash").checked=false;byId("reporterIncludeCash").disabled=true;byId("reporterCashHost").hidden=true;byId("reporterCashStatus").textContent="Cash report submitted for owner review.";message+=" Cash report submitted.";}catch(e){message+=" Work report saved, but cash submission was not confirmed. Retry without changing cash amounts.";setMessage("reporterPortalError","Cash submission was not confirmed: "+errorMessage(e));}}
     setMessage("reporterPortalSuccess",message);
     refreshDeliveryReminders();
     window.dispatchEvent(new CustomEvent("thebe:daily-report-submitted",{detail:{reportDate:payload.reportDate,reportId:data.reportId||data.id||null,attachmentsStored}}));
     window.scrollTo({top:0,behavior:"smooth"});
   }catch(err){setMessage("reporterPortalError",errorMessage(err))}
-  finally{submitting=false;updateAttachmentControls();button.textContent="Send daily report"}
+  finally{submitting=false;updateAttachmentControls();button.textContent="Submit report"}
 }
 // Explicit encrypted export; no plaintext browser storage, no saved key or token.
 const draftFields=["reporterWorkSummary","reporterWins","reporterBlockers","reporterIncidents","reporterNextPlan","reporterTasks","reporterCustomers","reporterRevenue","reporterIncidentCount","reporterCustomLabel","reporterCustomValue"];
@@ -497,5 +480,5 @@ function bindAttachments(){
 }
 window.addEventListener("online",networkStatus);window.addEventListener("offline",networkStatus);window.addEventListener("pagehide",event=>{if(!event.persisted)attachmentState.forEach(revokeItem)});
 window.addEventListener("hashchange",()=>{linkCashSession=null;const cash=byId("reporterCashSection"),open=byId("reporterOpenCash");if(cash)cash.hidden=true;if(open){open.hidden=true;open.setAttribute("aria-expanded","false");}});
-document.addEventListener("DOMContentLoaded",()=>{byId("reporterOpenCash")?.addEventListener("click",openReporterCash);byId("reporterCashVerifyForm")?.addEventListener("submit",verifyReporterCash);byId("reporterCashPinForm")?.addEventListener("submit",verifyReporterCash);byId("reporterDailyForm")?.addEventListener("submit",submit);byId("reporterRetryAccess")?.addEventListener("click",initialize);bindAttachments();bindJobsAndQuality();initialize();if(typeof setInterval==="function")setInterval(refreshDeliveryReminders,60*60*1000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshDeliveryReminders()})});
+document.addEventListener("DOMContentLoaded",()=>{byId("reporterIncludeCash")?.addEventListener("change",()=>{byId("reporterCashHost").hidden=!byId("reporterIncludeCash").checked;updateCashTotals()});for(const id of [...cashFields.map(x=>x[0]),"reporterCashCount"])byId(id)?.addEventListener("input",updateCashTotals);byId("reporterDailyForm")?.addEventListener("submit",submit);byId("reporterRetryAccess")?.addEventListener("click",initialize);bindAttachments();bindJobsAndQuality();initialize();if(typeof setInterval==="function")setInterval(refreshDeliveryReminders,60*60*1000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshDeliveryReminders()})});
 })();
