@@ -14,6 +14,8 @@ on:
       - 'scripts/package-employee-browser-staging.mjs'
       - 'scripts/phase0-qa-manifest.mjs'
       - 'tests/phase0-qa-manifest.test.mjs'
+      - 'scripts/prepare-kiki-private-staging.mjs'
+      - 'tests/prepare-kiki-private-staging.test.mjs'
       - 'cloudflare/staging/employee-owner-authentication-CANDIDATE.sql'
   workflow_dispatch:
     inputs:
@@ -38,12 +40,13 @@ on:
         required: true
         type: string
       authorization:
-        description: Deploy only the two private Employee Cash staging Workers
+        description: Qualify source offline or select an approved private staging operation
         required: true
         type: choice
         default: DO_NOT_RUN
         options:
           - DO_NOT_RUN
+          - QUALIFY_KIKI_PRIVATE_STAGING_SOURCE
           - DEPLOY_PRIVATE_EMPLOYEE_CASH_STAGING
           - REDEPLOY_PRIVATE_EMPLOYEE_CASH_AND_TEST
           - TEST_EXISTING_PRIVATE_EMPLOYEE_OWNER_DAILY
@@ -63,6 +66,7 @@ concurrency:
 
 jobs:
   offline:
+    if: inputs.authorization != 'QUALIFY_KIKI_PRIVATE_STAGING_SOURCE'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -85,7 +89,7 @@ jobs:
           EXPECTED_OWNER_AUTH_SCHEMA_SHA256: ${{ inputs.expected_owner_auth_schema_sha256 }}
         run: node scripts/phase0-qa-manifest.mjs employee
       - run: |
-          node --test tests/employee-cash.test.mjs tests/employee-self-service-runtime.test.mjs tests/employee-owner-staging.test.mjs tests/employee-browser-staging.test.mjs tests/phase0-qa-manifest.test.mjs
+          node --test tests/prepare-kiki-private-staging.test.mjs tests/employee-cash.test.mjs tests/employee-self-service-runtime.test.mjs tests/employee-owner-staging.test.mjs tests/employee-browser-staging.test.mjs tests/phase0-qa-manifest.test.mjs
           npx --no-install wrangler deploy --dry-run --config cloudflare/wrangler.employee-cash-authenticated-staging.toml
           npx --no-install wrangler deploy --dry-run --config cloudflare/wrangler.employee-cash-staging-acceptance.toml
       - name: Dry-run the isolated browser asset build
@@ -477,3 +481,47 @@ jobs:
           }
           throw Error("Hosted acceptance is unconfirmed. Inspect the private instance before retrying.");
           JS
+
+
+  # This opt-in lane has no protected environment, deployment token, remote
+  # credential, fixture, or write action. The existing deploy job skips it.
+  qualify-kiki-private-staging-source:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'adinosassist-stack' &&
+      github.triggering_actor == 'adinosassist-stack' &&
+      github.run_attempt == '1' &&
+      inputs.expected_main_sha == github.sha &&
+      inputs.authorization == 'QUALIFY_KIKI_PRIVATE_STAGING_SOURCE'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Verify and bundle the exact Kiki overlay without deploying
+        env:
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d "$RUNNER_TEMP/kiki-private-source.XXXXXX")"
+          package_dir=
+          trap 'git worktree remove --force "$work" 2>/dev/null || true; if [[ -n "$package_dir" ]]; then rm -rf -- "$package_dir"; fi' EXIT
+          git worktree add --detach "$work" 058f0c1a4ee1d7ab2cb52f34eb3e4ca0819f8db3
+          node --test tests/prepare-kiki-private-staging.test.mjs
+          KIKI_STAGE_CHECKOUT="$work" node scripts/prepare-kiki-private-staging.mjs | tee "$RUNNER_TEMP/kiki-private-source.json"
+          (
+            cd "$work"
+            npm ci --ignore-scripts
+            node --test tests/owner-proactive-intelligence.test.mjs tests/general-ai-model-provider.test.mjs tests/employee-owner-staging.test.mjs tests/employee-browser-staging.test.mjs tests/employee-cash.test.mjs tests/employee-self-service-runtime.test.mjs
+          )
+          package_dir="$(cd "$work" && node scripts/package-employee-browser-staging.mjs | jq -er '.directory')"
+          jq -er 'to_entries[] | "\(.value)  \(.key)"' "$package_dir/asset-sha256.json" | (cd "$package_dir/assets" && sha256sum --check)
+          (cd "$work" && npx --no-install wrangler deploy --dry-run --config "$package_dir/wrangler.toml")
