@@ -285,14 +285,12 @@ jobs:
           print("Release 729 seal, provenance, exact source scope, quotation preservation, and live Release 728 rollback target verified.")
           PY
       - name: Clean install from committed lockfile
-        working-directory: ${{ runner.temp }}/employee-reporting-729-source
         shell: bash
         run: |
           set -euo pipefail
           npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Recheck deployment closure at candidate boundary
-        working-directory: ${{ runner.temp }}/employee-reporting-729-source
         env:
           BF07_EXPECTED_REPOSITORY: ${{ github.repository }}
           BF07_EXPECTED_SHA: cfc729c6c3ca1e8f9ccc37ef4b604a75392e2360
