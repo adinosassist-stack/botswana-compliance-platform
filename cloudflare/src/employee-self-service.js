@@ -57,8 +57,8 @@ const linkCashHeaders={"cache-control":"no-store"};
 const linkCashEnabled=env=>env?.THEBE_EMPLOYEE_CASH_ENABLED==="true"&&env?.THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED==="true";
 const linkCashHash=(accessId,token)=>sha256("report-cash:"+accessId+":"+token);
 async function linkCashAccess(env,token){
- if(!/^[a-f0-9]{64}$/i.test(token))return null;
- return env.DB.prepare("SELECT l.id access_id,l.tenant_id,l.employee_id,l.location_id,a.id account_id,a.password_hash FROM employee_reporting_access l JOIN employees e ON e.id=l.employee_id AND e.tenant_id=l.tenant_id AND lower(trim(coalesce(e.status,'')))='active' JOIN operating_locations b ON b.id=l.location_id AND b.tenant_id=l.tenant_id AND b.active=1 JOIN employee_portal_accounts a ON a.tenant_id=l.tenant_id AND a.employee_id=l.employee_id AND a.status='active' WHERE l.token_hash=? AND l.status='active' AND l.expires_at>CURRENT_TIMESTAMP LIMIT 1").bind(await sha256(token)).first();
+ if(!/^[A-Za-z0-9_-]{32,128}$/.test(token))return null;
+ return env.DB.prepare("SELECT l.id access_id,l.tenant_id,l.employee_id,l.location_id,a.id account_id,a.email,a.password_hash FROM employee_reporting_access l JOIN employees e ON e.id=l.employee_id AND e.tenant_id=l.tenant_id AND lower(trim(coalesce(e.status,'')))='active' JOIN operating_locations b ON b.id=l.location_id AND b.tenant_id=l.tenant_id AND b.active=1 JOIN employee_portal_accounts a ON a.tenant_id=l.tenant_id AND a.employee_id=l.employee_id AND a.status='active' WHERE l.token_hash=? AND l.status='active' AND l.expires_at>CURRENT_TIMESTAMP LIMIT 1").bind(await sha256(token)).first();
 }
 async function handleLinkCash({request,url,env,json,readJson,id,edgeScopedRateLimit,rateLimitResponse,derivePassword,iterations}){
  const denied=()=>json({error:"report_cash_verification_required"},403,linkCashHeaders);
@@ -66,12 +66,12 @@ async function handleLinkCash({request,url,env,json,readJson,id,edgeScopedRateLi
  const path=url.pathname,method=request.method;
  if(!((path==="/public/employee/login"&&method==="POST")||(path==="/public/employee/cash/daily"&&["GET","POST"].includes(method))))return denied();
  const raw=String(request.headers.get("x-reporting-link")||"");
- if(!/^[a-f0-9]{64}$/i.test(raw))return denied();
+ if(!/^[A-Za-z0-9_-]{32,128}$/.test(raw))return denied();
  const access=await linkCashAccess(env,raw);
  if(!access)return denied();
  const accessId=access.access_id;
  if(path==="/public/employee/login"){
-  const limit=await edgeScopedRateLimit(request,env,"staff-portal-login",access.account_id);
+  const limit=await edgeScopedRateLimit(request,env,"staff-portal-login",access.email);
   if(!limit.ok)return rateLimitResponse(limit);
   const body=await dataBody(readJson,request);
   if(!body||Object.keys(body).length!==1||!staffPasswordValid(body.password)||!(await passwordMatches(body.password,access.password_hash,derivePassword,iterations)))return denied();

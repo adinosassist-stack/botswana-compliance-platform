@@ -119,9 +119,9 @@ test('additive schema can be reapplied and preserves tenant deletion and existin
 
 
 test('private link cash requires matching employee credential and scoped expiring capability, with atomic revocation protection',async t=>{
- const f=fixture(t),token='a'.repeat(64),accessId=randomUUID(),accountId=randomUUID(),password='Synthetic cash password#123';
+ const f=fixture(t),token='aB_'.repeat(14)+'Z',accessId=randomUUID(),accountId=randomUUID(),password='Synthetic cash password#123';
  const hash=v=>createHash('sha256').update(v).digest('hex');
- f.sql.exec('ALTER TABLE employee_reporting_access ADD COLUMN id TEXT; ALTER TABLE employee_reporting_access ADD COLUMN token_hash TEXT;');
+ f.sql.exec('ALTER TABLE tenants ADD COLUMN name TEXT; ALTER TABLE employee_reporting_access ADD COLUMN id TEXT; ALTER TABLE employee_reporting_access ADD COLUMN token_hash TEXT;');
  f.sql.prepare('UPDATE employee_reporting_access SET id=?,token_hash=? WHERE tenant_id=? AND employee_id=?').run(accessId,hash(token),TENANT,EMP);
  f.sql.exec(readFileSync(new URL('../cloudflare/migrations/20261108_employee_self_service.sql',import.meta.url),'utf8'));
  const salt=Buffer.alloc(16,7),stored='staff-pbkdf2$240000$'+salt.toString('hex')+'$'+pbkdf2Sync(password,salt,240000,32,'sha256').toString('hex');
