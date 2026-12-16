@@ -44,13 +44,12 @@ assert.ok(redirect.includes('location.replace("/report/?entry=legacy-link&v=2026
 assert.ok(wrangler.includes('"/report", "/report/*"'),"Cloudflare must route the public report surface through the Worker");
 assert.ok(reportHtml.includes('id="reporterPortal"'),"dedicated reporter portal missing");
 assert.ok(reportHtml.includes("For work reports: No Thebe Desk account or sign-in is required."),"ordinary work reports must clearly remain passwordless");
-assert.match(reportHtml,/<button id="reporterOpenCash"[^>]*type="button"[^>]*aria-expanded="false"[^>]*hidden/,"cash reporting must be explicitly selected after link validation");
-assert.match(reportHtml,/<section id="reporterCashSection"[^>]*hidden/,"financial verification must not be visible by default");
-assert.match(reportHtml,/<form id="reporterCashPinForm">[\s\S]*?<input id="reporterCashPin" type="password" inputmode="numeric"[\s\S]*?<\/form>/,"financial PIN verification is a distinct mobile form");
-assert.match(reportHtml,/<form id="reporterCashVerifyForm">[\s\S]*?<input id="reporterCashPassword" type="password"[\s\S]*?<\/form>/,"password-verified PIN enrollment and recovery remain distinct from work reports");
+assert.match(reportHtml,/<fieldset id="reporterCashSection"[^>]*hidden/,"cash section must be hidden until link validation");
+assert.match(reportHtml,/<input type="checkbox" id="reporterIncludeCash">/,"cash submission must be explicitly selected");
+assert.ok(!/id="reporterCash(?:Pin|Password|VerifyForm)/.test(reportHtml),"reporting link must not require a separate credential");
 const ordinaryWorkForm=reportHtml.match(/<form id="reporterDailyForm"[\s\S]*?<\/form>/)?.[0];
 assert.ok(ordinaryWorkForm&&!ordinaryWorkForm.includes('type="password"')&&ordinaryWorkForm.includes('id="reporterSubmitBtn"'),"work submission cannot require financial verification");
-assert.ok(reportJs.includes('addEventListener("click",openReporterCash)')&&reportJs.includes("showReporterCash();"),"cash entry must be opt-in after link validation");
+assert.ok(reportJs.includes('byId("reporterIncludeCash")?.addEventListener("change"')&&reportJs.includes("showReporterCash();"),"cash entry must be opt-in after link validation");
 assert.ok(!/id="authForm"|id="authGate"|id="appShell"/.test(reportHtml),"reporter page must not contain workspace authentication UI");
 assert.ok(html.includes('id="employee-report-entry-guard"')&&html.includes('/report/?entry=legacy-mobile&v=20260923e'),"legacy mobile report links must redirect before the workspace document renders");
 assert.ok(reportHtml.includes('id="reporter-browser-recovery"'),"reporter portal must retire stale Thebe Desk browser caches/service workers");
@@ -104,4 +103,4 @@ assert.ok(wrangler.includes('EVIDENCE_UPLOADS_ENABLED = "false"'),"camera/report
 
 console.log("v114 mobile navigation, passwordless employee reporting and camera attachments: 4-pass PASS");
 
-assert.match(reportHtml, /<input id="reporterCashPin"[^>]*pattern="\[0-9\]\{4\}"[^>]*minlength="4"[^>]*maxlength="4"/,"reporting PIN must accept exactly four digits");
+assert.ok(reportJs.includes('"x-reporting-link":linkCashScope')&&reportJs.includes('buildCashPayload()'),"direct cash must use scoped reporting link and explicit submission");
