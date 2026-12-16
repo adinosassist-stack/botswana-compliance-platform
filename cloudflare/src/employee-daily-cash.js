@@ -16,7 +16,11 @@ const historySnapshot=r=>JSON.stringify({payload:JSON.parse(r.payload_json),tota
 
 const LINK_CASH_GUARD="EXISTS (SELECT 1 FROM employee_reporting_access a JOIN employees e ON e.id=a.employee_id AND e.tenant_id=a.tenant_id JOIN operating_locations l ON l.id=a.location_id AND l.tenant_id=a.tenant_id JOIN employee_portal_accounts p ON p.tenant_id=a.tenant_id AND p.employee_id=a.employee_id JOIN employee_portal_sessions s ON s.account_id=p.id WHERE a.id=? AND a.tenant_id=? AND a.employee_id=? AND a.location_id=? AND a.status='active' AND a.expires_at>CURRENT_TIMESTAMP AND lower(trim(coalesce(e.status,'')))='active' AND l.active=1 AND p.id=? AND p.status='active' AND s.token_hash=? AND s.expires_at>CURRENT_TIMESTAMP)";
 const linkCashArgs=staff=>[staff.reporting_link.id,staff.tenant_id,staff.employee_id,staff.reporting_link.location_id,staff.account_id,staff.token_hash];
-const linkCashCurrent=async(db,staff)=>!staff?.reporting_link||!!await first(db,"SELECT 1 valid WHERE "+LINK_CASH_GUARD,...linkCashArgs(staff));
+const linkCashCurrent=async(db,staff)=>!staff?.reporting_link||!!await first(db,"SELECT 1 valid WHERE "+cashGuard(staff),...cashGuardArgs(staff));
+// Direct reporting links are scoped to today's submission and never inherit account privileges.
+const DIRECT_LINK_GUARD="EXISTS (SELECT 1 FROM employee_reporting_access a JOIN employees e ON e.id=a.employee_id AND e.tenant_id=a.tenant_id JOIN operating_locations l ON l.id=a.location_id AND l.tenant_id=a.tenant_id WHERE a.id=? AND a.tenant_id=? AND a.employee_id=? AND a.location_id=? AND a.token_hash=? AND a.status='active' AND a.expires_at>CURRENT_TIMESTAMP AND lower(trim(coalesce(e.status,'')))='active' AND l.active=1)";
+const cashGuard=staff=>staff.reporting_link?.direct?DIRECT_LINK_GUARD:LINK_CASH_GUARD;
+const cashGuardArgs=staff=>staff.reporting_link?.direct?[staff.reporting_link.id,staff.tenant_id,staff.employee_id,staff.reporting_link.location_id,staff.reporting_link.token_hash]:linkCashArgs(staff);
 
 export async function dailyReconciliation(db,tenantId,employeeId,date){
  const source=await first(db,'SELECT version FROM employee_daily_cash_state WHERE tenant_id=?',tenantId);
@@ -53,7 +57,7 @@ async function replay(db,tenant,employee,key,requestJson){
 }
 async function saveReport({env,staff,b,id}){
  let input;try{input=normalizeDailyReport(b)}catch(e){return {status:400,error:e.message};}
- if(!writableDate(input.reportDate)||!KEY.test(b.requestKey||'')||!Number.isSafeInteger(b.expectedRevision)||b.expectedRevision<0)return {status:400,error:'invalid_daily_report_revision_or_date'};
+ if((staff.reporting_link?.direct&&input.reportDate!==reportingToday())||!writableDate(input.reportDate)||!KEY.test(b.requestKey||'')||!Number.isSafeInteger(b.expectedRevision)||b.expectedRevision<0)return {status:400,error:'invalid_daily_report_revision_or_date'};
  const db=env.DB,tenant=staff.tenant_id,employee=staff.employee_id,requestJson=JSON.stringify({input,expectedRevision:b.expectedRevision});
  if(staff.reporting_link&&input.locationId!==staff.reporting_link.location_id)return {status:403,error:'assigned_branch_required'};
  if(!await linkCashCurrent(db,staff))return {status:403,error:'report_cash_verification_required'};
@@ -72,14 +76,14 @@ async function saveReport({env,staff,b,id}){
  if(!Number.isSafeInteger(expected)||Math.abs(expected)>1000000000)return {status:400,error:'cash_balance_out_of_range'};
  const reportId=id(),eventId=id(),nextRevision=b.expectedRevision+1;
  const payload=JSON.stringify(input),totalJson=JSON.stringify(totals),warningJson=JSON.stringify(warnings);
- const scoped=!!staff.reporting_link,guardSql=scoped?" AND "+LINK_CASH_GUARD:"",guardArgs=scoped?linkCashArgs(staff):[];
+ const scoped=!!staff.reporting_link,guardSql=scoped?" AND "+cashGuard(staff):"",guardArgs=scoped?cashGuardArgs(staff):[];
  const insert=db.prepare("INSERT INTO employee_daily_cash_reports(id,tenant_id,employee_id,location_id,report_date,revision,status,payload_json,totals_json,warnings_json,opening_minor,expected_minor,counted_minor,opening_provisional,last_event_id) SELECT ?,?,?,?,?,?,'submitted',?,?,?,?,?,?,?,? WHERE ?=0 AND COALESCE((SELECT version FROM employee_daily_cash_state WHERE tenant_id=?),0)=?"+guardSql+" ON CONFLICT(tenant_id,employee_id,report_date) DO NOTHING")
   .bind(reportId,tenant,employee,input.locationId,input.reportDate,nextRevision,payload,totalJson,warningJson,rec.openingMinor,expected,input.countedMinor,Number(rec.openingProvisional),eventId,b.expectedRevision,tenant,rec.sourceVersion,...guardArgs);
  const update=db.prepare("UPDATE employee_daily_cash_reports SET location_id=?,revision=revision+1,status='submitted',payload_json=?,totals_json=?,warnings_json=?,opening_minor=?,expected_minor=?,counted_minor=?,opening_provisional=?,last_event_id=?,updated_at=CURRENT_TIMESTAMP WHERE tenant_id=? AND employee_id=? AND report_date=? AND revision=? AND status IN ('submitted','returned') AND COALESCE((SELECT version FROM employee_daily_cash_state WHERE tenant_id=?),0)=?"+(scoped?" AND location_id=?":"")+guardSql)
   .bind(input.locationId,payload,totalJson,warningJson,rec.openingMinor,expected,input.countedMinor,Number(rec.openingProvisional),eventId,tenant,employee,input.reportDate,b.expectedRevision,tenant,rec.sourceVersion,...(scoped?[staff.reporting_link.location_id]:[]),...guardArgs);
  const snapshot=JSON.stringify({payload:input,totals,warnings,status:'submitted',openingMinor:rec.openingMinor,expectedMinor:expected,countedMinor:input.countedMinor,openingProvisional:rec.openingProvisional});
  const audit=db.prepare("INSERT INTO employee_daily_cash_history(id,report_id,tenant_id,employee_id,revision,action,actor_kind,actor_id,request_key,request_json,snapshot_json) SELECT ?,id,tenant_id,employee_id,revision,?,'employee',?,?,?,? FROM employee_daily_cash_reports WHERE tenant_id=? AND employee_id=? AND report_date=? AND last_event_id=?")
-  .bind(eventId,b.expectedRevision===0?'submit':'correct',staff.account_id,b.requestKey,requestJson,snapshot,tenant,employee,input.reportDate,eventId);
+  .bind(eventId,b.expectedRevision===0?'submit':'correct',(staff.reporting_link?.direct?staff.employee_id:staff.account_id),b.requestKey,requestJson,snapshot,tenant,employee,input.reportDate,eventId);
  const result=await db.batch([b.expectedRevision===0?insert:update,audit]);
  // D1 can count reconciliation trigger writes in addition to the report row.
  if(!(Number(result[0]?.meta?.changes)>0)){if(!await linkCashCurrent(db,staff))return {status:403,error:'report_cash_verification_required'};const retry=await replay(db,tenant,employee,b.requestKey,requestJson);return retry||{status:409,error:'daily_report_changed_reload_required'};}
@@ -125,19 +129,20 @@ export async function handleEmployeeDailyCash({request,url,env,staff,auth,json,r
  const staffRoute=url.pathname===staffBase||url.pathname.startsWith(staffBase+'/'),ownerRoute=url.pathname===ownerBase||url.pathname.startsWith(ownerBase+'/');
  if(!staffRoute&&!ownerRoute)return null;
  if(!employeeDailyReportingEnabled(env))return reply(json,{error:'not_found'},404);
- if(staffRoute&&(!staff?.tenant_id||!staff.employee_id||!staff.account_id))return reply(json,{error:'unauthenticated'},401);
+ if(staffRoute&&(!staff?.tenant_id||!staff.employee_id||(!staff.account_id&&!staff.reporting_link?.direct)))return reply(json,{error:'unauthenticated'},401);
  if(ownerRoute&&(!auth||auth.role!=='owner'||!auth.tenant_id||!auth.user_id))return reply(json,{error:'owner_access_required'},403);
  if(request.method==='POST'&&(staffRoute?!isCsrfValid?.(request,staff):!csrf(request,auth)))return reply(json,{error:'csrf_failed'},403);
  const db=env.DB,tenant=staffRoute?staff.tenant_id:auth.tenant_id;
  try{
   if(request.method==='GET'&&url.pathname===staffBase){
    if(!await linkCashCurrent(db,staff))return reply(json,{error:'report_cash_verification_required'},403);
-   const date=reportDate(url.searchParams.get('date')||reportingToday());if(!date)return reply(json,{error:'invalid_report_date'},400);
+   const date=reportDate(url.searchParams.get('date')||reportingToday());if(!date||staff.reporting_link?.direct&&date!==reportingToday())return reply(json,{error:'invalid_report_date'},400);
    const r=await first(db,'SELECT * FROM employee_daily_cash_reports WHERE tenant_id=? AND employee_id=? AND report_date=?',tenant,staff.employee_id,date);
    if(staff.reporting_link&&r&&r.location_id!==staff.reporting_link.location_id)return reply(json,{error:'assigned_branch_required'},403);
    const history=r?await rows(db,'SELECT revision,action,actor_kind,snapshot_json,created_at FROM employee_daily_cash_history WHERE tenant_id=? AND employee_id=? AND report_id=? ORDER BY revision DESC LIMIT 100',tenant,staff.employee_id,r.id):[];
    const assigned=await locations(db,tenant,staff.employee_id),result={report:decode(r),history:staff.reporting_link?history.filter(h=>JSON.parse(h.snapshot_json).payload?.locationId===staff.reporting_link.location_id):history,reimbursements:await reimbursements(db,tenant,r?.id),reconciliation:await dailyReconciliation(db,tenant,staff.employee_id,date),assignedLocations:staff.reporting_link?assigned.filter(l=>l.id===staff.reporting_link.location_id):assigned,reportDate:date,today:reportingToday()};
    if(!await linkCashCurrent(db,staff))return reply(json,{error:'report_cash_verification_required'},403);
+   if(staff.reporting_link?.direct){result.history=[];result.reimbursements=[];}
    return reply(json,result);
   }
   if(request.method==='GET'&&url.pathname===ownerBase){
