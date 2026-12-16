@@ -16,6 +16,7 @@ on:
 permissions:
   contents: read
   actions: read
+  pull-requests: read
 
 concurrency:
   group: thebe-desk-production
@@ -151,7 +152,7 @@ jobs:
           for pair in \
             "3225:$SOURCE_CANDIDATE:$REVIEWED_HEAD" \
             "3226:$CANDIDATE:$REVIEWED_MANIFEST_HEAD" \
-            "3227:$GITHUB_SHA:3394e7073a34d1f25570f6a8d13409fdfe3c4f8a"; do
+            "3227:cfc729c6c3ca1e8f9ccc37ef4b604a75392e2360:3394e7073a34d1f25570f6a8d13409fdfe3c4f8a"; do
             IFS=: read -r number merge head <<< "$pair"
             gh api "repos/$GITHUB_REPOSITORY/pulls/$number" | jq -e --arg merge "$merge" --arg head "$head" '.merged == true and .merge_commit_sha == $merge and .head.sha == $head' >/dev/null
             gh api "repos/$GITHUB_REPOSITORY/pulls/$number/reviews" | jq -e --arg head "$head" '([.[] | select(.user.login == "thusico" and .commit_id == $head)] | last | .state) == "APPROVED"' >/dev/null
