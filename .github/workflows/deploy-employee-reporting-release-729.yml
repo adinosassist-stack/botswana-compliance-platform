@@ -162,8 +162,8 @@ jobs:
             --arg sha "$SEAL_WORKFLOW_SHA" \
             '.head_sha == $sha and .head_branch == "main" and .path == ".github/workflows/employee-reporting-729-seal.yml" and .event == "workflow_dispatch" and .run_attempt == 1 and .status == "completed" and .conclusion == "success" and .actor.login == "adinosassist-stack"' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SEAL_ARTIFACT_ID" | jq -e \
-            --arg digest "sha256:$SEAL_OUTER_SHA256" \
-            '.id == 17027337288 and .expired == false and .digest == $digest' >/dev/null
+            --arg digest "sha256:$SEAL_OUTER_SHA256" --arg sha "$SEAL_WORKFLOW_SHA" \
+            '.id == 17027337288 and .name == "employee-reporting-729-seal-1d09d031fb5fcc590a0f9ff1c21bfa5250816462-1" and .expired == false and .digest == $digest and .workflow_run.id == 49856067034 and .workflow_run.head_sha == $sha' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SEAL_ARTIFACT_ID/zip" > "$RUNNER_TEMP/employee-reporting-729-seal.zip"
           printf '%s  %s\n' "$SEAL_OUTER_SHA256" "$RUNNER_TEMP/employee-reporting-729-seal.zip" | sha256sum --check
 
