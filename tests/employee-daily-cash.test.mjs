@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,createHash,pbkdf2Sync} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {handleStaffPublic} from '../cloudflare/src/employee-self-service.js';
 import {dailyReportTotals,reportingToday,reportCsv} from '../public/js/employee-daily-report-model.mjs';
 import {fixture,TENANT,OTHER,EMP,FOREIGN,OWNER,BRANCH,date,before} from './helpers/employee-daily-cash-fixture.mjs';
 const staffPath='/public/employee/cash/daily',ownerPath='/api/employee-self-service/cash/daily';
@@ -113,4 +115,47 @@ test('additive schema can be reapplied and preserves tenant deletion and existin
  const f=fixture(t);await submit(f,report());const {readFileSync}=await import('node:fs');f.sql.exec(readFileSync(new URL('../cloudflare/migrations/20261209_employee_daily_cash_reports.sql',import.meta.url),'utf8'));
  assert.equal(f.sql.prepare('SELECT count(*) n FROM employee_daily_cash_reports').get().n,1);
  f.sql.prepare('DELETE FROM tenants WHERE id=?').run(TENANT);assert.equal(f.sql.prepare('SELECT count(*) n FROM employee_daily_cash_reports').get().n,0);assert.equal(f.sql.prepare('SELECT count(*) n FROM employee_daily_cash_history').get().n,0);
+});
+
+
+test('private link cash requires matching employee credential and scoped expiring capability, with atomic revocation protection',async t=>{
+ const f=fixture(t),token='aB_'.repeat(14)+'Z',accessId=randomUUID(),accountId=randomUUID(),password='Synthetic cash password#123';
+ const hash=v=>createHash('sha256').update(v).digest('hex');
+ f.sql.exec('ALTER TABLE tenants ADD COLUMN name TEXT; ALTER TABLE employee_reporting_access ADD COLUMN id TEXT; ALTER TABLE employee_reporting_access ADD COLUMN token_hash TEXT;');
+ f.sql.prepare('UPDATE employee_reporting_access SET id=?,token_hash=? WHERE tenant_id=? AND employee_id=?').run(accessId,hash(token),TENANT,EMP);
+ f.sql.exec(readFileSync(new URL('../cloudflare/migrations/20261108_employee_self_service.sql',import.meta.url),'utf8'));
+ const salt=Buffer.alloc(16,7),stored='staff-pbkdf2$240000$'+salt.toString('hex')+'$'+pbkdf2Sync(password,salt,240000,32,'sha256').toString('hex');
+ f.sql.prepare('INSERT INTO employee_portal_accounts(id,tenant_id,employee_id,email,password_hash) VALUES(?,?,?,?,?)').run(accountId,TENANT,EMP,'alice@example.invalid',stored);
+ Object.assign(f.env,{THEBE_STAFF_PORTAL_ENABLED:'true',SESSION_SECRET:'synthetic-test',PUBLIC_RATE_LIMITER:{}});
+ async function call(path,{method='GET',body,link=token,session,csrf,allowOrigin=true,allowRate=true,cookie}={}){
+  const url=new URL(path,'https://example.invalid'),headers={'content-type':'application/json',...(link?{'x-reporting-link':link}:{}),...(session?{'x-report-cash-session':session}:{}),...(csrf?{'x-staff-csrf':csrf}:{}),...(cookie?{cookie}:{})};
+  const request=new Request(url,{method,headers,...(body?{body:JSON.stringify(body)}:{})});
+  const res=await handleStaffPublic({request,url,env:f.env,json:(b,status=200,h={})=>Response.json(b,{status,headers:h}),readJson:r=>r.json(),id:randomUUID,requestOriginAllowed:()=>allowOrigin,edgeScopedRateLimit:async()=>({ok:allowRate}),rateLimitResponse:()=>Response.json({error:'rate_limit'},{status:429})});
+  return {status:res.status,body:await res.json(),cookie:res.headers.get('set-cookie')};
+ }
+ assert.equal((await call(staffPath)).status,403);
+ assert.equal((await call('/public/employee/login',{method:'POST',body:{password:'wrong synthetic password'}})).status,403);
+ assert.equal((await call('/public/employee/login',{method:'POST',body:{password},allowRate:false})).status,429);
+ assert.equal((await call('/public/employee/login',{method:'POST',body:{password},allowOrigin:false})).status,403);
+ const verified=await call('/public/employee/login',{method:'POST',body:{password}});
+ assert.equal(verified.status,200);assert.equal(verified.cookie,null);
+ const session=verified.body.cashSession,csrf=verified.body.csrfToken;
+ assert.equal((await call(staffPath,{session})).status,200);
+ assert.equal((await call('/public/employee/me',{session})).status,403);
+ assert.equal((await call('/public/employee/me',{link:null,cookie:'__Host-thebe_staff_session='+session})).status,401);
+ assert.equal((await call(staffPath,{session,link:'b'.repeat(64)})).status,403);
+ assert.equal((await call(staffPath,{method:'POST',session,body:report()})).status,403);
+ assert.equal((await call(staffPath,{method:'POST',session,csrf,body:report({locationId:randomUUID()})})).status,403);
+ const saved=await call(staffPath,{method:'POST',session,csrf,body:report()});assert.equal(saved.status,201,JSON.stringify(saved));
+ assert.equal((await call(staffPath,{session})).body.report.id,saved.body.id);
+ assert.equal((await f.call(ownerPath)).body.items[0].id,saved.body.id);
+ f.race(()=>f.sql.prepare("UPDATE employee_reporting_access SET status='revoked' WHERE id=?").run(accessId));
+ const raced=await call(staffPath,{method:'POST',session,csrf,body:report({expectedRevision:1,countedMinor:123})});
+ assert.equal(raced.status,403);
+ assert.equal(f.sql.prepare('SELECT revision FROM employee_daily_cash_reports').get().revision,1);
+ assert.equal((await call(staffPath,{session})).status,403);
+ f.sql.prepare("UPDATE employee_reporting_access SET status='active' WHERE id=?").run(accessId);
+ f.sql.exec("UPDATE employee_portal_sessions SET expires_at=datetime('now','-1 minute')");
+ assert.equal((await call(staffPath,{session})).status,403);
+ assert.equal(f.sql.prepare('SELECT count(*) n FROM finance_transactions').get().n,0);
 });

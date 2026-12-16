@@ -316,14 +316,60 @@ async function refreshDeliveryReminders(){
   try{
     const data=await request("/public/daily-reporting/access",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token:reporterToken})});
     renderDeliveryReminders(data.deliveryReminders);
-  }catch{/* Keep private reports available even if reminder refresh fails. */}
+  }catch(error){if([402,404,410].includes(Number(error?.status))){linkCashSession=null;const cash=byId("reporterCashSection"),open=byId("reporterOpenCash");if(cash)cash.hidden=true;if(open){open.hidden=true;open.setAttribute("aria-expanded","false");}}}
 }
+
+let linkCashSession=null,linkCashMounted=false,linkCashScope="";
+async function reporterCashRequest(path,{method="GET",body,verify=false}={}){
+ if(!linkCashScope||linkCashScope!==reporterToken||linkCashScope!==readToken())throw Error("Reopen the current reporting link.");
+ if(!verify&&!linkCashSession)throw Error("Verify your identity again.");
+ if(!(verify&&path==="/public/employee/login"&&method==="POST")&&!/^\/public\/employee\/cash\/daily(?:\?date=\d{4}-\d{2}-\d{2})?$/.test(path))throw Error("Unsupported cash action.");
+ const headers={"accept":"application/json","x-reporting-link":linkCashScope};
+ if(body!==undefined)headers["content-type"]="application/json";
+ if(!verify){headers["x-report-cash-session"]=linkCashSession.token;headers["x-staff-csrf"]=linkCashSession.csrf;}
+ try{return await request(path,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)})});}
+ catch(error){
+  if([401,403].includes(Number(error?.status))&&error?.code!=="assigned_branch_required"){
+   linkCashSession=null;byId("reporterCashStatus").textContent="Verification expired or this link was revoked. Verify again to continue. Your unsaved entries remain on this page.";
+  }
+  throw error;
+ }
+}
+function showReporterCash(){
+ const section=byId("reporterCashSection");if(!section)return;
+ if(linkCashScope&&linkCashScope!==reporterToken){linkCashSession=null;linkCashMounted=false;byId("reporterCashHost").replaceChildren();byId("reporterCashHost").hidden=true;}
+ linkCashScope=reporterToken;
+ const open=byId("reporterOpenCash");if(open){open.hidden=false;open.setAttribute("aria-expanded",String(!section.hidden));}
+}
+function openReporterCash(){
+ const section=byId("reporterCashSection"),open=byId("reporterOpenCash");
+ if(!section||!open||open.hidden||linkCashScope!==readToken())return;
+ section.hidden=!section.hidden;open.setAttribute("aria-expanded",String(!section.hidden));
+ if(!section.hidden)section.scrollIntoView({block:"nearest"});
+}
+async function verifyReporterCash(event){
+ event.preventDefault();
+ const button=byId("reporterCashVerify"),input=byId("reporterCashPassword"),status=byId("reporterCashStatus"),host=byId("reporterCashHost");
+ if(button.disabled)return;button.disabled=true;const password=input.value;input.value="";status.textContent="Verifying…";
+ try{
+  const result=await reporterCashRequest("/public/employee/login",{method:"POST",body:{password},verify:true});
+  if(!/^[a-f0-9]{64}$/.test(result.cashSession||"")||!/^[a-f0-9]{64}$/.test(result.csrfToken||""))throw Error("cash_verification_failed");
+  linkCashSession={token:result.cashSession,csrf:result.csrfToken};
+  if(!linkCashMounted){const {mountEmployeeDailyReporting}=await import("./employee-daily-reporting.mjs");linkCashMounted=await mountEmployeeDailyReporting(host,{api:reporterCashRequest});}
+  if(!linkCashMounted){status.textContent="Cash report could not load. Verify again to retry.";return;}
+  status.textContent="Verified. Cash access expires after 10 minutes; verify again if needed. Your work report is still saved separately.";
+ }catch(e){status.textContent=e?.code==="not_found"?"Cash reporting is not available.":"Could not verify cash access. Check your employee account password or ask the owner to activate your account. Your work report is unaffected.";}
+ finally{button.disabled=false;}
+}
+
 async function initialize(){
   if(verifyingAccess)return;
   verifyingAccess=true;
   const retry=byId("reporterRetryAccess");
   if(retry){retry.hidden=true;retry.disabled=true}
   byId("reporterDailyForm").hidden=true;
+  if(byId("reporterCashSection"))byId("reporterCashSection").hidden=true;
+  if(byId("reporterOpenCash")){byId("reporterOpenCash").hidden=true;byId("reporterOpenCash").setAttribute("aria-expanded","false");}
   setMessage("reporterPortalError","",false);
   for(const [id,label] of [["reporterEmployeeName","employee"],["reporterLocationName","location"],["reporterCompanyName","company"]])byId(id).textContent=`Checking ${label}…`;
   function failed(message,canRetry=false){
@@ -339,7 +385,7 @@ async function initialize(){
     const data=await request("/public/daily-reporting/access",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token:reporterToken})});
     byId("reporterEmployeeName").textContent=(data.employee?.name||"Employee")+(data.employee?.roleTitle?" · "+data.employee.roleTitle:"");
     byId("reporterLocationName").textContent=(data.location?.name||"Location")+(data.location?.town?" · "+data.location.town:"");
-    byId("reporterCompanyName").textContent=data.companyName||"Company";byId("reporterDate").value=data.reportDate||"";byId("reporterDailyForm").hidden=false;expectedRevision=data.currentReportDraft?Number(data.currentReportDraft.revisionCount):null;loadedReportDate=data.reportDate;restoreTodayDraft(data.currentReportDraft);restoreCurrentJobs(data.currentReportJobs);renderDeliveryReminders(data.deliveryReminders);
+    byId("reporterCompanyName").textContent=data.companyName||"Company";byId("reporterDate").value=data.reportDate||"";byId("reporterDailyForm").hidden=false;expectedRevision=data.currentReportDraft?Number(data.currentReportDraft.revisionCount):null;loadedReportDate=data.reportDate;restoreTodayDraft(data.currentReportDraft);restoreCurrentJobs(data.currentReportJobs);renderDeliveryReminders(data.deliveryReminders);showReporterCash();
   }catch(error){
     const status=Number(error?.status)||0;
     failed(errorMessage(error),status===0||status===408||status===429||status>=500);
@@ -446,5 +492,6 @@ function bindAttachments(){
   byId("reportFileInput")?.addEventListener("change",async event=>{const input=event.currentTarget;await addFiles(input.files,"file");input.value=""});
 }
 window.addEventListener("online",networkStatus);window.addEventListener("offline",networkStatus);window.addEventListener("pagehide",event=>{if(!event.persisted)attachmentState.forEach(revokeItem)});
-document.addEventListener("DOMContentLoaded",()=>{byId("reporterDailyForm")?.addEventListener("submit",submit);byId("reporterRetryAccess")?.addEventListener("click",initialize);bindAttachments();bindJobsAndQuality();initialize();if(typeof setInterval==="function")setInterval(refreshDeliveryReminders,60*60*1000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshDeliveryReminders()})});
+window.addEventListener("hashchange",()=>{linkCashSession=null;const cash=byId("reporterCashSection"),open=byId("reporterOpenCash");if(cash)cash.hidden=true;if(open){open.hidden=true;open.setAttribute("aria-expanded","false");}});
+document.addEventListener("DOMContentLoaded",()=>{byId("reporterOpenCash")?.addEventListener("click",openReporterCash);byId("reporterCashVerifyForm")?.addEventListener("submit",verifyReporterCash);byId("reporterDailyForm")?.addEventListener("submit",submit);byId("reporterRetryAccess")?.addEventListener("click",initialize);bindAttachments();bindJobsAndQuality();initialize();if(typeof setInterval==="function")setInterval(refreshDeliveryReminders,60*60*1000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshDeliveryReminders()})});
 })();
