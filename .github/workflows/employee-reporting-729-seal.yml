@@ -15,12 +15,12 @@ jobs:
     timeout-minutes: 45
     env:
       PUBLIC_ORIGIN: https://thebedesk.com
-      BASELINE: 8e81c6f381bfe0b2168153a128bc5ac7f855e266
+      BASELINE: 1d09d031fb5fcc590a0f9ff1c21bfa5250816462
       BASELINE_SOURCE: 4ba444668b03296dfdb712e3eb0b7ebcc4f8c974
-      SOURCE_CANDIDATE: 96dcd03d9db3611e2552372bbd382f1be55478a6
-      REVIEWED_HEAD: ba4e01f1b38936f9c26f57b19194ee00731592a3
-      CANDIDATE: 1d09d031fb5fcc590a0f9ff1c21bfa5250816462
-      REVIEWED_MANIFEST_HEAD: c58a205a4c45e45e720dd4502068500b87911181
+      SOURCE_CANDIDATE: 3e8134e4b35068e19eef5b8ef1b60c0673f5e1dc
+      REVIEWED_HEAD: bc7d86bb5ee641e68979f761ad49e1f9a614c905
+      CANDIDATE: 7d798ecb8b146e16e0a5d91160319cf3a411aa0a
+      REVIEWED_MANIFEST_HEAD: 2f82f1585b05d5050bc580ad183b674e964d5676
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -40,16 +40,22 @@ jobs:
           test "$(git rev-parse "$SOURCE_CANDIDATE^1")" = "$BASELINE"
           test "$(git rev-parse "$SOURCE_CANDIDATE^2")" = "$REVIEWED_HEAD"
           test "$(git rev-parse "$SOURCE_CANDIDATE^{tree}")" = "$(git rev-parse "$REVIEWED_HEAD^{tree}")"
-          diff -u <(printf 'M\tcloudflare/wrangler.toml\n') <(git diff --no-renames --name-status "$BASELINE" "$SOURCE_CANDIDATE")
+          diff -u <(printf 'M\tcloudflare/src/worker.js\nM\ttests/v78-12157-reporting-auth-runtime.mjs\n') <(git diff --no-renames --name-status "$BASELINE" "$SOURCE_CANDIDATE")
           diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE_CANDIDATE" "$CANDIDATE")
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
-          for pair in "3225:$SOURCE_CANDIDATE:$REVIEWED_HEAD" "3226:$CANDIDATE:$REVIEWED_MANIFEST_HEAD"; do
+          for pair in "3232:$SOURCE_CANDIDATE:$REVIEWED_HEAD" "3233:$CANDIDATE:$REVIEWED_MANIFEST_HEAD"; do
             IFS=: read -r number merge head <<< "$pair"
             gh api "repos/$GITHUB_REPOSITORY/pulls/$number" | jq -e --arg merge "$merge" --arg head "$head" '.merged == true and .merge_commit_sha == $merge and .head.sha == $head'
             gh api "repos/$GITHUB_REPOSITORY/pulls/$number/reviews" | jq -e --arg head "$head" '([.[] | select(.user.login == "thusico" and .commit_id == $head)] | last | .state) == "APPROVED"'
           done
           for run in 49851763423 49852693785 49308357320 49020724716; do
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --argjson run "$run" '.id == $run and .status == "completed" and .conclusion == "success"'
+          done
+          for run in 49876029308 49876029331 49876029208 49876029386 49876029035; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
+          done
+          for run in 49879293214 49879293231 49879293206 49879293191 49879293199 49879293220 49879293257 49879293201; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_MANIFEST_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
           done
           curl --fail --silent --show-error --max-time 30 "$PUBLIC_ORIGIN/api/version" > "$RUNNER_TEMP/live.json"
           python3 - <<'PY'
@@ -61,9 +67,9 @@ jobs:
           path = "cloudflare/wrangler.toml"
           base = git_file(env["BASELINE"], path)
           anchor = b'THEBE_EMPLOYEE_CASH_ENABLED = "true"\n'
-          assert base.count(anchor) == 1 and b"THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED" not in base
-          expected = base.replace(anchor, anchor + b'THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED = "true"\n')
-          assert Path(path).read_bytes() == expected
+          assert base.count(anchor) == 1
+          assert b'THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED = "true"\n' in base
+          assert Path(path).read_bytes() == base
           assert json.loads(Path("release/production.json").read_bytes()) == {
               "schema": 1, "release": "production", "sequence": 729, "sourceSha": env["SOURCE_CANDIDATE"]}
           live = json.loads((Path(env["RUNNER_TEMP"]) / "live.json").read_bytes())
@@ -94,7 +100,8 @@ jobs:
           provenance = Path("dist/bf07-verification/release-provenance.json")
           def digest(data):
               return hashlib.sha256(data).hexdigest()
-          paths = ["cloudflare/wrangler.toml", "release/production.json",
+          paths = ["cloudflare/wrangler.toml", "cloudflare/src/worker.js",
+                   "tests/v78-12157-reporting-auth-runtime.mjs", "release/production.json",
                    "public/js/quotation-commercial-workspace.mjs",
                    "public/js/quotation-customizable-page.mjs"]
           files = []
