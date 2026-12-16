@@ -271,7 +271,7 @@ jobs:
                   anchor = b'THEBE_EMPLOYEE_CASH_ENABLED = "true"\n'
                   assert base_config.count(anchor) == 1
                   assert config_bytes == base_config.replace(
-                      anchor, anchor + b'THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED = "true"\n")
+                      anchor, anchor + b'THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED = "true"\n')
                   for path in ("public/js/quotation-commercial-workspace.mjs",
                                "public/js/quotation-customizable-page.mjs"):
                       expected = git_file(env["BASELINE_CANDIDATE"], path)
@@ -284,13 +284,15 @@ jobs:
               assert (release_dir / "cloudflare/src/release-governance-entry.js").is_file()
           print("Release 729 seal, provenance, exact source scope, quotation preservation, and live Release 728 rollback target verified.")
           PY
-      - name: Clean install from committed lockfile
+      - name: Clean install from sealed lockfile
+        working-directory: ${{ runner.temp }}/employee-reporting-729-source
         shell: bash
         run: |
           set -euo pipefail
           npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Recheck deployment closure at candidate boundary
+        working-directory: ${{ runner.temp }}/employee-reporting-729-source
         env:
           BF07_EXPECTED_REPOSITORY: ${{ github.repository }}
           BF07_EXPECTED_SHA: cfc729c6c3ca1e8f9ccc37ef4b604a75392e2360
@@ -432,6 +434,7 @@ jobs:
           sh cloudflare/render-production-config.sh cloudflare/wrangler.toml > "$PROD_CONFIG"
           chmod 600 "$PROD_CONFIG"
           sh cloudflare/preflight-production.sh "$PROD_CONFIG"
+          test "$(grep -Ec '^THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED[[:space:]]*=[[:space:]]*"true"[[:space:]]*$' "$PROD_CONFIG")" = 1
           node scripts/qualify-core-only-release.mjs "$PROD_CONFIG"
           if grep -Eq '^[[:space:]]*\[build\]|^[[:space:]]*command[[:space:]]*=' "$PROD_CONFIG"; then
             echo 'Production Wrangler config must not contain candidate-controlled build commands.' >&2
