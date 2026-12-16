@@ -1,0 +1,134 @@
+name: Employee Reporting Release 729 scoped BF-07 seal
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+jobs:
+  seal:
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PUBLIC_ORIGIN: https://thebedesk.com
+      BASELINE: 8e81c6f381bfe0b2168153a128bc5ac7f855e266
+      BASELINE_SOURCE: 4ba444668b03296dfdb712e3eb0b7ebcc4f8c974
+      SOURCE_CANDIDATE: 96dcd03d9db3611e2552372bbd382f1be55478a6
+      REVIEWED_HEAD: ba4e01f1b38936f9c26f57b19194ee00731592a3
+      CANDIDATE: 1d09d031fb5fcc590a0f9ff1c21bfa5250816462
+      REVIEWED_MANIFEST_HEAD: c58a205a4c45e45e720dd4502068500b87911181
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact reviewed scope, source and manifest ancestry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse HEAD^1)" = "$SOURCE_CANDIDATE"
+          test "$(git rev-parse HEAD^2)" = "$REVIEWED_MANIFEST_HEAD"
+          test "$(git rev-parse HEAD^{tree})" = "$(git rev-parse "$REVIEWED_MANIFEST_HEAD^{tree}")"
+          test "$(git rev-parse "$SOURCE_CANDIDATE^1")" = "$BASELINE"
+          test "$(git rev-parse "$SOURCE_CANDIDATE^2")" = "$REVIEWED_HEAD"
+          test "$(git rev-parse "$SOURCE_CANDIDATE^{tree}")" = "$(git rev-parse "$REVIEWED_HEAD^{tree}")"
+          diff -u <(printf 'M\tcloudflare/wrangler.toml\n') <(git diff --no-renames --name-status "$BASELINE" "$SOURCE_CANDIDATE")
+          diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE_CANDIDATE" "$CANDIDATE")
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          for pair in "3225:$SOURCE_CANDIDATE:$REVIEWED_HEAD" "3226:$CANDIDATE:$REVIEWED_MANIFEST_HEAD"; do
+            IFS=: read -r number merge head <<< "$pair"
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$number" | jq -e --arg merge "$merge" --arg head "$head" '.merged == true and .merge_commit_sha == $merge and .head.sha == $head'
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$number/reviews" | jq -e --arg head "$head" '([.[] | select(.user.login == "thusico" and .commit_id == $head)] | last | .state) == "APPROVED"'
+          done
+          for run in 49851763423 49852693785 49308357320 49020724716; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --argjson run "$run" '.id == $run and .status == "completed" and .conclusion == "success"'
+          done
+          curl --fail --silent --show-error --max-time 30 "$PUBLIC_ORIGIN/api/version" > "$RUNNER_TEMP/live.json"
+          python3 - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          env = os.environ
+          def git_file(ref, path):
+              return subprocess.check_output(["git", "show", f"{ref}:{path}"])
+          path = "cloudflare/wrangler.toml"
+          base = git_file(env["BASELINE"], path)
+          anchor = b'THEBE_EMPLOYEE_CASH_ENABLED = "true"\n'
+          assert base.count(anchor) == 1 and b"THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED" not in base
+          expected = base.replace(anchor, anchor + b'THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED = "true"\n')
+          assert Path(path).read_bytes() == expected
+          assert json.loads(Path("release/production.json").read_bytes()) == {
+              "schema": 1, "release": "production", "sequence": 729, "sourceSha": env["SOURCE_CANDIDATE"]}
+          live = json.loads((Path(env["RUNNER_TEMP"]) / "live.json").read_bytes())
+          assert live.get("ok") is True and live.get("release") == "production"
+          assert live.get("releaseSequence") == 728 and live.get("sourceSha") == env["BASELINE_SOURCE"]
+          PY
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Run existing BF-07 resolver without production credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          bash scripts/resolve-bf07.sh
+      - name: Bind sealed archive to reviewed configuration and manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          python3 - <<'PY'
+          import hashlib, json, os, subprocess, zipfile
+          from pathlib import Path
+          env = os.environ
+          archives, = Path("dist").glob("*_RELEASE_SEALED.zip")
+          sidecar = archives.with_name(archives.name + ".sha256")
+          provenance = Path("dist/bf07-verification/release-provenance.json")
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+          paths = ["cloudflare/wrangler.toml", "release/production.json",
+                   "public/js/quotation-commercial-workspace.mjs",
+                   "public/js/quotation-customizable-page.mjs"]
+          files = []
+          with zipfile.ZipFile(archives) as sealed:
+              for path in paths:
+                  data = subprocess.check_output(["git", "show", f'{env["CANDIDATE"]}:{path}'])
+                  assert sealed.namelist().count(path) == 1 and sealed.read(path) == data, path
+                  files.append({"path": path, "sha256": digest(data)})
+          proof = json.loads(provenance.read_bytes())
+          archive_hash = digest(archives.read_bytes())
+          sidecar_hash = digest(sidecar.read_bytes())
+          assert sidecar.read_text().split() == [archive_hash, archives.name]
+          assert proof["sealedArchiveSha256"] == archive_hash
+          assert proof["sealedSidecarSha256"] == sidecar_hash
+          receipt = {
+              "schema": 1, "kind": "employee-reporting-729-seal",
+              "baseline": env["BASELINE"], "baselineSource": env["BASELINE_SOURCE"],
+              "sourceCandidate": env["SOURCE_CANDIDATE"], "releaseCandidate": env["CANDIDATE"],
+              "releaseTree": subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip(),
+              "files": files, "recoveryRuns": [49851763423, 49852693785],
+              "schemaRun": 49308357320, "hostedAcceptanceRun": 49020724716,
+              "workflow": {key: env[key] for key in ("GITHUB_REPOSITORY", "GITHUB_WORKFLOW_REF", "GITHUB_WORKFLOW_SHA", "GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT")},
+              "archive": {"name": archives.name, "sha256": archive_hash, "sidecarSha256": sidecar_hash},
+              "bf07ReleaseProvenanceSha256": digest(provenance.read_bytes())
+          }
+          (Path(env["RUNNER_TEMP"]) / "employee-reporting-729-evidence.json").write_text(json.dumps(receipt, indent=2) + "\n")
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: employee-reporting-729-seal-${{ env.CANDIDATE }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            dist/*_RELEASE_SEALED.zip
+            dist/*_RELEASE_SEALED.zip.sha256
+            dist/bf07-verification/release-provenance.json
+            ${{ runner.temp }}/employee-reporting-729-evidence.json
