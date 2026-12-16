@@ -50,6 +50,46 @@ function isCsrfValid(request,session){
  let mismatch=0;for(let i=0;i<target.length;i++)mismatch|=supplied.charCodeAt(i)^target.charCodeAt(i);
  return mismatch===0;
 }
+
+// Link cash capabilities are separate from normal staff cookie sessions. The same
+// session table is reused, but the hash namespace and exact link ID bind the capability.
+const linkCashHeaders={"cache-control":"no-store"};
+const linkCashEnabled=env=>env?.THEBE_EMPLOYEE_CASH_ENABLED==="true"&&env?.THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED==="true";
+const linkCashHash=(accessId,token)=>sha256("report-cash:"+accessId+":"+token);
+async function linkCashAccess(env,token){
+ if(!/^[a-f0-9]{64}$/i.test(token))return null;
+ return env.DB.prepare("SELECT l.id access_id,l.tenant_id,l.employee_id,l.location_id,a.id account_id,a.password_hash FROM employee_reporting_access l JOIN employees e ON e.id=l.employee_id AND e.tenant_id=l.tenant_id AND lower(trim(coalesce(e.status,'')))='active' JOIN operating_locations b ON b.id=l.location_id AND b.tenant_id=l.tenant_id AND b.active=1 JOIN employee_portal_accounts a ON a.tenant_id=l.tenant_id AND a.employee_id=l.employee_id AND a.status='active' WHERE l.token_hash=? AND l.status='active' AND l.expires_at>CURRENT_TIMESTAMP LIMIT 1").bind(await sha256(token)).first();
+}
+async function handleLinkCash({request,url,env,json,readJson,id,edgeScopedRateLimit,rateLimitResponse,derivePassword,iterations}){
+ const denied=()=>json({error:"report_cash_verification_required"},403,linkCashHeaders);
+ if(!linkCashEnabled(env))return json({error:"not_found"},404,linkCashHeaders);
+ const path=url.pathname,method=request.method;
+ if(!((path==="/public/employee/login"&&method==="POST")||(path==="/public/employee/cash/daily"&&["GET","POST"].includes(method))))return denied();
+ const raw=String(request.headers.get("x-reporting-link")||"");
+ if(!/^[a-f0-9]{64}$/i.test(raw))return denied();
+ const access=await linkCashAccess(env,raw);
+ if(!access)return denied();
+ const accessId=access.access_id;
+ if(path==="/public/employee/login"){
+  const limit=await edgeScopedRateLimit(request,env,"staff-portal-login",access.account_id);
+  if(!limit.ok)return rateLimitResponse(limit);
+  const body=await dataBody(readJson,request);
+  if(!body||Object.keys(body).length!==1||!staffPasswordValid(body.password)||!(await passwordMatches(body.password,access.password_hash,derivePassword,iterations)))return denied();
+  const token=random(),csrf=random(),hashed=await linkCashHash(accessId,token);
+  // Bind issuance to the still-current credential, employee, branch and exact link.
+  const made=await env.DB.prepare("INSERT INTO employee_portal_sessions(token_hash,account_id,csrf_token,expires_at) SELECT ?,a.id,?,MIN(l.expires_at,datetime('now','+10 minutes')) FROM employee_portal_accounts a JOIN employee_reporting_access l ON l.tenant_id=a.tenant_id AND l.employee_id=a.employee_id JOIN employees e ON e.id=a.employee_id AND e.tenant_id=a.tenant_id JOIN operating_locations b ON b.id=l.location_id AND b.tenant_id=l.tenant_id WHERE a.id=? AND a.status='active' AND a.password_hash=? AND l.id=? AND l.status='active' AND l.expires_at>CURRENT_TIMESTAMP AND lower(trim(coalesce(e.status,'')))='active' AND b.active=1 RETURNING token_hash").bind(hashed,csrf,access.account_id,access.password_hash,accessId).all();
+  if(made.results?.length!==1||made.results[0].token_hash!==hashed)return denied();
+  return json({ok:true,cashSession:token,csrfToken:csrf,expiresInSeconds:600},200,linkCashHeaders);
+ }
+ const token=String(request.headers.get("x-report-cash-session")||"");
+ if(!/^[a-f0-9]{64}$/.test(token))return denied();
+ const tokenHash=await linkCashHash(accessId,token);
+ const session=await env.DB.prepare("SELECT token_hash,csrf_token FROM employee_portal_sessions WHERE token_hash=? AND account_id=? AND expires_at>CURRENT_TIMESTAMP LIMIT 1").bind(tokenHash,access.account_id).first();
+ if(!session)return denied();
+ const staff={tenant_id:access.tenant_id,employee_id:access.employee_id,account_id:access.account_id,csrf_token:session.csrf_token,token_hash:session.token_hash,reporting_link:{id:accessId,location_id:access.location_id}};
+ return handleEmployeeCashStaff({request,url,env,staff,json,readJson,id,isCsrfValid});
+}
+
 async function changeTask({env,id,actor,kind,action,note="",taskId,employeeId}){
  const tenantId=actor.tenant_id,old=await env.DB.prepare("SELECT id,employee_id,status,version FROM employee_portal_tasks WHERE id=? AND tenant_id=? LIMIT 1").bind(taskId,tenantId).first();
  if(!old||kind==="employee"&&old.employee_id!==employeeId)return {error:"task_not_found",status:404};
@@ -75,6 +115,7 @@ export async function handleStaffPublic({request,url,env,json,readJson,requestOr
  const limit=await edgeScopedRateLimit(request,env,"staff-portal-public");
  if(!limit.ok)return rateLimitResponse(limit);
  const path=url.pathname,method=request.method;
+ if(request.headers.has("x-reporting-link")||request.headers.has("x-report-cash-session"))return handleLinkCash({request,url,env,json,readJson,id,edgeScopedRateLimit,rateLimitResponse,derivePassword,iterations});
  if(path==="/public/employee/accept"&&method==="POST"){
   const body=await dataBody(readJson,request);
   const token=String(body?.token||""),password=body?.password;
