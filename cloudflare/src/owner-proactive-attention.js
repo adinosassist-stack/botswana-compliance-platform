@@ -151,6 +151,14 @@ function draftText(item,recordId){
  if(item.kind==='overdue_invoice')return `Hello, a reminder that invoice ${evidence.number||'(please add reference)'} was due on ${evidence.dueOn}. Our records show ${money(evidence.outstandingMinor)} outstanding. If you’ve already paid, please send us your payment reference. Thank you.`;
  return null;
 }
+// Store private, unsent drafts in the same owner-scoped row as the evidence.
+function prepareFollowUpDrafts(item){
+ if(item.kind!=='overdue_invoice'&&item.kind!=='quote_followup')return [];
+ return item.evidence.flatMap(record=>{
+  const text=draftText(item,record.id);
+  return text?[{recordId:record.id,text}]:[];
+ });
+}
 const event=(type,at)=>({type,at});
 async function ownedRows(env,auth){return all(env.DB,"SELECT id,payload_json FROM notification_outbox WHERE tenant_id=? AND recipient_ref=? AND channel='in_app' AND template_key=? ORDER BY CASE WHEN json_extract(payload_json,'$.state') IN ('open','snoozed') THEN 0 ELSE 1 END,created_at DESC LIMIT 1000",auth.tenant_id,auth.user_id,PROACTIVE_TEMPLATE);}
 async function replacePayload(env,auth,row,next){
@@ -169,8 +177,9 @@ export async function refreshOwnerAttention(env,auth,settings,{now=new Date()}={
    ?changed:item.facts.scheduledDate!==old?.facts.scheduledDate||item.facts.forecast?.review===true;
   const state=old?.state==='done'&&isDaily(item)?'done':old?.state==='dismissed'&&!(changed&&reopen)?'dismissed':old?.state==='snoozed'&&Date.parse(old.snoozedUntil)>now.getTime()?'snoozed':'open';
   if(old?.state!=='expired'&&old&&isDaily(item))continue;
-  if(old&&!changed&&state===old.state&&JSON.stringify(item.facts)===JSON.stringify(old.facts))continue;
-  const next={...item,approvedDrafts:changed?{}:old?.approvedDrafts||{},state,fingerprint:fingerprint(item),revision:(old?.revision||0)+1,detectedAt:old?.detectedAt||collected.observedAt,observedAt:collected.observedAt,snoozedUntil:state==='snoozed'?old.snoozedUntil:null,history:[...(old?.history||[]),...(!old||changed||state!==old.state?[event(!old?'detected':changed?'evidence_changed':state,collected.observedAt)]:[])].slice(-20)};
+  const preparedDrafts=state==='open'?prepareFollowUpDrafts(item):[];
+  if(old&&!changed&&state===old.state&&JSON.stringify(item.facts)===JSON.stringify(old.facts)&&JSON.stringify(old.preparedDrafts||[])===JSON.stringify(preparedDrafts))continue;
+  const next={...item,preparedDrafts,approvedDrafts:changed?{}:old?.approvedDrafts||{},state,fingerprint:fingerprint(item),revision:(old?.revision||0)+1,detectedAt:old?.detectedAt||collected.observedAt,observedAt:collected.observedAt,snoozedUntil:state==='snoozed'?old.snoozedUntil:null,history:[...(old?.history||[]),...(!old||changed||state!==old.state?[event(!old?'detected':changed?'evidence_changed':state,collected.observedAt)]:[])].slice(-20)};
   if(row){await replacePayload(env,auth,row,next);}else{await env.DB.prepare("INSERT OR IGNORE INTO notification_outbox(id,tenant_id,recipient_ref,channel,template_key,subject,payload_json,status,dedupe_key) SELECT ?,?,?,'in_app',?,?,?,'sent',? WHERE EXISTS(SELECT 1 FROM memberships WHERE tenant_id=? AND user_id=? AND role='owner' AND status='active')").bind(crypto.randomUUID(),auth.tenant_id,auth.user_id,PROACTIVE_TEMPLATE,item.title,JSON.stringify(next),'owner-attention:'+item.key,auth.tenant_id,auth.user_id).run();}
  }
  for(const row of known){const old=parse(row.payload_json);if(!old||active.has(old.key)||!settings.topics.includes(old.kind)||!collected.sources[old.kind]?.available||!collected.sources[old.kind]?.complete||['resolved','done','expired'].includes(old.state))continue;
@@ -178,7 +187,7 @@ export async function refreshOwnerAttention(env,auth,settings,{now=new Date()}={
   if(old.kind==='cash_variance'){const r=await first(env.DB,'SELECT status,counted_minor,expected_minor FROM employee_daily_cash_reports WHERE tenant_id=? AND id=?',auth.tenant_id,old.evidence[0].id);if(!r||(r.status!=='approved'&&r.counted_minor!==r.expected_minor))continue;}
   // Missing reports older than the bounded scan remain open until an exact lookup confirms receipt.
   if(old.kind==='missing_report'){const found=await first(env.DB,'SELECT id FROM employee_daily_cash_reports WHERE tenant_id=? AND employee_id=? AND report_date=?',auth.tenant_id,old.facts.employeeId,old.facts.reportDate);if(!found)continue;}
-  await replacePayload(env,auth,row,{...old,state:isDaily(old)?'expired':'resolved',revision:old.revision+1,observedAt:collected.observedAt,history:[...old.history,event(isDaily(old)?'expired':'resolved',collected.observedAt)].slice(-20)});
+  await replacePayload(env,auth,row,{...old,preparedDrafts:[],approvedDrafts:{},state:isDaily(old)?'expired':'resolved',revision:old.revision+1,observedAt:collected.observedAt,history:[...old.history,event(isDaily(old)?'expired':'resolved',collected.observedAt)].slice(-20)});
  }
  await recordCheck(env,auth,{checkedAt:collected.observedAt,sourceAvailability:collected.sources});
  return {checked:true,...collected};
@@ -186,11 +195,13 @@ export async function refreshOwnerAttention(env,auth,settings,{now=new Date()}={
 function safeItem(row,settings,sources,now,current){
  const p=parse(row.payload_json);if(!p||p.executionAllowed!==false||!PROACTIVE_TOPICS.includes(p.kind))return null;
  const live=current.get(p.key);
- const {approvedDrafts,...safe}=p;
+ const {approvedDrafts,preparedDrafts,...safe}=p;
  const drafts=live&&p.state==='open'&&fingerprint(live)===p.fingerprint
   ?live.evidence.flatMap(record=>{
-   const text=draftText(live,record.id);
-   return text?[{recordId:record.id,label:record.number||'Customer record',text,approvedText:approvedDrafts?.[record.id]?.text||null}]:[];
+   const currentText=draftText(live,record.id);
+   // Legacy alerts can still be read before the next sweep backfills their drafts.
+   const text=Array.isArray(preparedDrafts)?preparedDrafts.find(d=>d.recordId===record.id)?.text:currentText;
+   return text&&text===currentText?[{recordId:record.id,label:record.number||'Customer record',text,approvedText:approvedDrafts?.[record.id]?.text||null}]:[];
   }):[];
  return {...safe,drafts,id:row.id,paused:!settings.enabled||!settings.topics.includes(p.kind),stale:sources?.[p.kind]?.available===false||sources?.[p.kind]?.complete===false,visible:p.state==='open'||(p.state==='snoozed'&&Date.parse(p.snoozedUntil)<=now.getTime())};
 }
@@ -271,7 +282,7 @@ export async function handleOwnerProactiveAttention(request,{env,auth,now=new Da
    if(old.kind==='missing_report'&&!await first(env.DB,'SELECT id FROM employee_daily_cash_reports WHERE tenant_id=? AND employee_id=? AND report_date=?',auth.tenant_id,old.facts.employeeId,old.facts.reportDate))return json({error:'condition_still_active'},409);
    state='resolved';
   }
-  const next={...old,state,snoozedUntil,revision:old.revision+1,history:[...old.history,event(state,now.toISOString())].slice(-20)};
+  const next={...old,...(state==='resolved'?{preparedDrafts:[],approvedDrafts:{}}:{}),state,snoozedUntil,revision:old.revision+1,history:[...old.history,event(state,now.toISOString())].slice(-20)};
   if(!await replacePayload(env,auth,row,next))return json({error:'attention_changed_reload_required'},409);
   return json({ok:true,id:row.id,state,revision:next.revision});
  }catch(e){if(e.message==='invalid_attention_settings')return json({error:e.message},400);return json({error:'attention_source_or_storage_unavailable'},503);}
