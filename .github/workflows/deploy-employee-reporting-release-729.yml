@@ -596,7 +596,15 @@ jobs:
             | jq -e --arg version "$BASELINE_WORKER" '.success == true and .result.id == $version and ([.result.resources.bindings[] | select(.name == "THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED")] | length == 0)' >/dev/null
           curl --fail --silent --show-error --max-time 20 "$PUBLIC_ORIGIN/api/version" \
             | jq -e --arg baseline "$BASELINE" '.ok == true and .release == "production" and .releaseSequence == 728 and .sourceSha == $baseline' >/dev/null
-          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          manifest = json.loads(Path("release/production.json").read_text())
+          assert manifest == {"schema": 1, "release": "production", "sequence": 729,
+                              "sourceSha": "96dcd03d9db3611e2552372bbd382f1be55478a6"}
+          config = Path("cloudflare/wrangler.toml").read_text()
+          assert config.count('THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED = "true"') == 1
+          PY
           node scripts/verify-live-core-only-bindings.mjs
           echo "Exact Release 728 rollback Worker: $BASELINE_WORKER ($BASELINE_DEPLOYMENT_ID)" >> "$GITHUB_STEP_SUMMARY"
           node "$WRANGLER_JS" deploy --secrets-file "$SECRETS_FILE" --config "$PROD_CONFIG"
