@@ -106,3 +106,49 @@ test('shared weather quota counts reservations from other tenants without exposi
  assert.deepEqual(await installationForecasts(f.env,TENANT,[job('Site',{site:{latitude:-24.613,longitude:25.915}})],day(0),now,true),{});
  assert.equal(provider.mock.callCount(),0);
 });
+
+test('scheduled owner sweep prepares private follow-up drafts once without sending or changing Finance',async t=>{
+ const f=setup(t),invoiceId=f.invoice({total:100000,allocated:25000}),otherId=f.invoice({tenant:OTHER});
+ const quoteId=randomUUID();
+ f.sql.prepare("INSERT INTO quotation_commercial_documents(tenant_id,id,kind,status,revision,document_json,number,total_minor,updated_by,updated_at) VALUES(?,?,'quote','issued',1,'{}','QT-KIKI',10000,?,'2026-01-01 00:00:00')").run(TENANT,quoteId,f.owner.user_id);
+ const saved=()=>f.sql.prepare("SELECT id,tenant_id,channel,payload_json FROM notification_outbox WHERE template_key='owner_attention_v1' ORDER BY dedupe_key").all()
+  .map(row=>({...row,payload:JSON.parse(row.payload_json)}));
+ assert.equal((await runOwnerAttentionSweep(f.env,{now:f.now})).checked,0);
+ assert.equal(saved().length,0);
+ await f.optIn({topics:['overdue_invoice','quote_followup']});
+ await Promise.all([runOwnerAttentionSweep(f.env,{now:f.now}),runOwnerAttentionSweep(f.env,{now:f.now})]);
+ const rows=saved();
+ assert.equal(rows.length,2);
+ for(const row of rows){
+  assert.equal(row.tenant_id,TENANT);
+  assert.equal(row.channel,'in_app');
+  assert.equal(row.payload.executionAllowed,false);
+  assert.deepEqual(row.payload.approvedDrafts,{});
+  assert.equal(row.payload_json.includes(otherId),false);
+ }
+ const invoice=rows.find(row=>row.payload.kind==='overdue_invoice');
+ const quote=rows.find(row=>row.payload.kind==='quote_followup');
+ assert.deepEqual(invoice.payload.preparedDrafts.map(d=>d.recordId),[invoiceId]);
+ assert.match(invoice.payload.preparedDrafts[0].text,/P750\.00/);
+ assert.deepEqual(quote.payload.preparedDrafts.map(d=>d.recordId),[quoteId]);
+ assert.match(quote.payload.preparedDrafts[0].text,/QT-KIKI/);
+ const snapshot=await f.attention();
+ assert.equal(byKind(snapshot,'overdue_invoice')[0].drafts[0].approvedText,null);
+ assert.equal(byKind(snapshot,'overdue_invoice')[0].drafts[0].text,invoice.payload.preparedDrafts[0].text);
+ assert.equal('preparedDrafts' in byKind(snapshot,'overdue_invoice')[0],false);
+ await runOwnerAttentionSweep(f.env,{now:f.now});
+ assert.deepEqual(saved(),rows);
+ f.sql.prepare('UPDATE finance_invoices SET total_minor=65000 WHERE tenant_id=? AND id=?').run(TENANT,invoiceId);
+ assert.deepEqual(byKind(await f.attention(),'overdue_invoice')[0].drafts,[]);
+ await runOwnerAttentionSweep(f.env,{now:f.now});
+ const updated=saved().find(row=>row.id===invoice.id);
+ assert.match(updated.payload.preparedDrafts[0].text,/P400\.00/);
+ assert.deepEqual(updated.payload.approvedDrafts,{});
+ f.sql.prepare('UPDATE finance_invoices SET total_minor=25000 WHERE tenant_id=? AND id=?').run(TENANT,invoiceId);
+ await runOwnerAttentionSweep(f.env,{now:f.now});
+ const resolved=saved().find(row=>row.id===invoice.id);
+ assert.equal(resolved.payload.state,'resolved');
+ assert.deepEqual(resolved.payload.preparedDrafts,[]);
+ assert.equal(f.sql.prepare("SELECT count(*) n FROM notification_outbox WHERE channel<>'in_app' OR status='queued'").get().n,0);
+ assert.equal(f.sql.prepare("SELECT count(*) n FROM quotation_commercial_documents WHERE kind='invoice'").get().n,0);
+});
