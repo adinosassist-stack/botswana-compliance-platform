@@ -155,20 +155,6 @@ jobs:
     needs: qualify
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_DB: thebe_node_ci
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd="pg_isready -U postgres -d thebe_node_ci"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=10
     env:
       CI: 'true'
       APP_ENV: test
@@ -199,6 +185,21 @@ jobs:
           [[ "$actual" == "$expected" ]] || { echo "npm mismatch expected=$expected actual=$actual" >&2; exit 1; }
           npm ci --ignore-scripts --no-audit --no-fund
 
+      - name: Start isolated runner-local PostgreSQL 16
+        shell: bash
+        run: |
+          set -euo pipefail
+          pg_bin=/usr/lib/postgresql/16/bin
+          test -x "$pg_bin/initdb" && test -x "$pg_bin/pg_ctl"
+          "$pg_bin/postgres" --version | grep -E '^postgres \(PostgreSQL\) 16\.'
+          pg_data="$RUNNER_TEMP/thebe-postgres-16"
+          test ! -e "$pg_data"
+          "$pg_bin/initdb" -D "$pg_data" -U postgres --auth-local=trust --auth-host=trust --encoding=UTF8 --locale=C.UTF-8
+          "$pg_bin/pg_ctl" -D "$pg_data" -l "$RUNNER_TEMP/thebe-postgres.log" -o "-h 127.0.0.1 -p 5432 -k $RUNNER_TEMP" -w start
+          "$pg_bin/createdb" -h 127.0.0.1 -p 5432 -U postgres thebe_node_ci
+          version="$("$pg_bin/psql" "$DATABASE_URL" -Atqc 'SHOW server_version_num')"
+          [[ "$version" =~ ^16[0-9]{4}$ ]]
+          [[ "$("$pg_bin/psql" "$DATABASE_URL" -Atqc 'SELECT current_database()')" == 'thebe_node_ci' ]]
       - name: Apply full Postgres migration chain
         shell: bash
         run: |
@@ -228,3 +229,13 @@ jobs:
           done
           if [[ "$ready" != "1" ]]; then cat /tmp/thebe-node-ci-server.log >&2 || true; exit 1; fi
           npm run test:api || { cat /tmp/thebe-node-ci-server.log >&2 || true; exit 1; }
+
+      - name: Stop isolated PostgreSQL cluster
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          pg_data="$RUNNER_TEMP/thebe-postgres-16"
+          if [[ -f "$pg_data/postmaster.pid" ]]; then
+            /usr/lib/postgresql/16/bin/pg_ctl -D "$pg_data" -m fast -w stop
+          fi
