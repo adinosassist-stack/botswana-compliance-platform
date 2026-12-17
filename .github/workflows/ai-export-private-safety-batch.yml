@@ -5,6 +5,11 @@ on:
       - 'server/ai-document-export-http.js'
       - 'server/ai-export-*.js'
       - 'cloudflare/src/ai-export-staging-draft-source.js'
+      - 'cloudflare/src/ai-export-staging-dock-backend.js'
+      - 'cloudflare/src/general-ai-dock-staging-*.js'
+      - 'cloudflare/src/general-ai-dock-workspace-staging-worker.js'
+      - 'scripts/build-dock-staging-research-config.py'
+      - 'tests/general-ai-dock-staging-relay.test.mjs'
       - 'cloudflare/src/general-ai-route.js'
       - 'public/js/thebe-live-voice.js'
       - 'tests/ai-document-export-http.test.mjs'
@@ -42,3 +47,10 @@ jobs:
         run: node --test tests/ai-export-staging-pdf-acceptance.test.mjs
       - name: Qualify staging-only persisted draft source and chat revisions
         run: node --test tests/ai-export-staging-draft-source.test.mjs tests/ai-export-staging-draft-download.test.mjs tests/general-ai-route.test.mjs tests/ai-dock-document-authoring.test.mjs
+      - name: Qualify private PDF relay and offline Worker bundle
+        run: |
+          set -euo pipefail
+          node --test tests/general-ai-dock-staging-relay.test.mjs
+          python3 scripts/build-dock-staging-research-config.py backend 0123456789abcdef0123456789abcdef --workers-ai --document-exports > "$RUNNER_TEMP/document-exports-backend.json"
+          python3 scripts/build-dock-staging-research-config.py workspace 0123456789abcdef0123456789abcdef --workers-ai --document-exports > "$RUNNER_TEMP/document-exports-workspace.json"
+          WRANGLER_SEND_METRICS=false npx --no-install wrangler deploy --dry-run --config "$RUNNER_TEMP/document-exports-backend.json" --outdir "$RUNNER_TEMP/document-exports-bundle"
