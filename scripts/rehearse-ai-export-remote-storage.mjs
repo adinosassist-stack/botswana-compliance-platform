@@ -55,9 +55,27 @@ try{
  // Independently observe the actual cloud row and blob while the synthetic
  // transaction is live; mocked or accidentally local-only bindings cannot pass.
  let sawRow=false,sawObject=false;
- const verifiedDb={prepare(sql){const prepared=AI_EXPORT_DB.prepare(sql);return {bind(...params){const bound=prepared.bind(...params);return {
-  first:()=>bound.first(),run:async()=>{const res=await bound.run();if(sql.startsWith("INSERT INTO")&&res.success){assert.equal(await countRows(),1);sawRow=true}return res}
- }}}}}};
+ const verifiedDb={
+  prepare(sql){
+   const prepared=AI_EXPORT_DB.prepare(sql);
+   return {
+    bind(...params){
+     const bound=prepared.bind(...params);
+     return {
+      first:()=>bound.first(),
+      async run(){
+       const res=await bound.run();
+       if(sql.startsWith("INSERT INTO")&&res.success){
+        assert.equal(await countRows(),1);
+        sawRow=true;
+       }
+       return res;
+      }
+     };
+    }
+   };
+  }
+ };
  const verifiedR2={
   put:async(key,body,options)=>{const res=await EXPORTS.put(key,body,options);const records=await api(r2+"/objects?per_page=2&prefix="+encodeURIComponent(key));assert.ok(Array.isArray(records)&&records.length===1&&records[0].key===key,"remote object not observed");sawObject=true;return res},
   get:key=>EXPORTS.get(key),head:key=>EXPORTS.head(key),delete:key=>EXPORTS.delete(key)
