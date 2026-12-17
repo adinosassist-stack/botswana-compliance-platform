@@ -57,7 +57,7 @@ permissions:
   contents: read
 
 env:
-  REVIEWED_BROWSER_APPLICATION_VERSION: '6237ca05-96ce-44a6-9152-8f57524c6dd6'
+  REVIEWED_BROWSER_APPLICATION_VERSION: '2ce3844d-5731-4c3c-bd4b-941a8f4c95e8'
   REVIEWED_BROWSER_RUNNER_VERSION: '72c00944-e24a-4a4e-8f72-0103edee9ca7'
 
 concurrency:
@@ -225,7 +225,7 @@ jobs:
               const bindings = await verifyPrivate(application,
                 browserApplication ? process.env.REVIEWED_BROWSER_APPLICATION_VERSION : "61fe8eaa-d295-4444-acf0-90f9c785f211", body.result,
                 browserApplication ? [["a73c6b1aa1cbf65a9c4f1642c10b1e068e8d027b", "employee-staging.thebedesk.com", application]] : []);
-              const applicationSource = browserApplication ? "058f0c1a4ee1d7ab2cb52f34eb3e4ca0819f8db3" : "c0d2b8d6d52de175fc9cf136eb2dbf1106427961";
+              const applicationSource = browserApplication ? "b5908a58ba72be04aa7881acdd9f291ae25f9134" : "c0d2b8d6d52de175fc9cf136eb2dbf1106427961";
               assert.equal(bindings.STAFF_STAGING_SOURCE_SHA?.text, applicationSource);
               if (runnerOnly) {
                 assert.equal(bindings.THEBE_VISUAL_CROSSING_API_KEY?.type, "secret_text");
