@@ -56,3 +56,11 @@ test("PDF-only renderer retains supported pula amounts and fails closed for unsu
  const pdf=await PDFDocument.load(await renderAiPdf(model));assert.equal(pdf.getPageCount(),1);
  await assert.rejects(renderAiPdf({...model,title:"Pula ₱"}),/pdf_unicode_font_required/);
 });
+
+test("PDF supports Latin accents, common smart punctuation and multiline content without a new dependency",async()=>{
+ const model={title:"Tshénolo – proposal",blocks:[{type:"paragraph",text:"Café • P5,200\nŠešego and “quoted” words.\nCafe\u0301"}],references:[]};
+ const bytes=await renderAiPdf(model);
+ assert.equal((await PDFDocument.load(bytes)).getPageCount(),1);
+ for(const title of ["Unsupported ₱","Unsupported 中文","Unsupported 🙂"])
+  await assert.rejects(renderAiPdf({...model,title}),/pdf_unicode_font_required/);
+});
