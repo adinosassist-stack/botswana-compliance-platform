@@ -22,7 +22,7 @@ export default {
         return new Response(null, {status: 401, headers: {"cache-control": "no-store"}});
       }
     }
-    if (url.pathname === "/api/ai/general") return handleStagingDockResearch(request, env);
+    if (url.pathname === "/api/ai/general" || url.pathname === "/api/ai/exports/staging-pdf") return handleStagingDockResearch(request, env);
     if (url.pathname.startsWith("/api/agentic/live/")) {
       const allowedRoute =
         (url.pathname === "/api/agentic/live/status" && request.method === "GET") ||
@@ -57,7 +57,9 @@ export default {
           ? (env.THEBE_GENERAL_AI_DOCUMENTS_ENABLED === "true"
             ? '<meta name="thebe-general-ai-documents-enabled" content="true">' : "")
           : '<meta name="thebe-general-ai-research-enabled" content="true">';
-        head.prepend('<meta name="thebe-general-ai-enabled" content="true">' + capability, {html: true});
+        const pdfCapability = env.DOCK_STAGING_PROVIDER==="workers-ai"&&env.THEBE_GENERAL_AI_DOCUMENTS_ENABLED==="true"&&env.THEBE_AI_STAGING_PDF_DOWNLOAD_ENABLED==="true"
+          ? '<meta name="thebe-ai-staging-pdf-download-enabled" content="true">' : "";
+        head.prepend('<meta name="thebe-general-ai-enabled" content="true">' + capability + pdfCapability, {html: true});
       }
     }).transform(html);
   }
