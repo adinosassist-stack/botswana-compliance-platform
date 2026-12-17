@@ -6,6 +6,7 @@ import {readFileSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {getPlatformProxy} from "wrangler";
 import {rehearsePrivateStagingPdf} from "../server/ai-export-staging-pdf-acceptance.js";
+import {qualifyPrivateDocumentRoute} from "./qualify-ai-export-private-document-route.mjs";
 const account="ddd23cab31928a4bb3d4998df9b26d1d";
 const database="ee6ddc6b-9de7-43f5-97e8-39442f1d1135";
 const bucket="bw-ai-exports-staging";
@@ -20,7 +21,8 @@ assert.equal(process.env.GITHUB_RUN_ATTEMPT,"1");
 assert.equal(process.env.GITHUB_EVENT_NAME,"workflow_dispatch");
 assert.equal(process.env.EXPECTED_SHA,process.env.GITHUB_SHA);
 assert.match(process.env.EXPECTED_SHA??"",/^[a-f0-9]{40}$/);
-assert.equal(process.env.AUTHORIZATION,"REHEARSE_PRIVATE_EXPORT_STAGING_ONLY");
+const routeMode=process.env.AUTHORIZATION==="REHEARSE_PRIVATE_DOCUMENT_ROUTE_STAGING_ONLY";
+assert.ok(routeMode||process.env.AUTHORIZATION==="REHEARSE_PRIVATE_EXPORT_STAGING_ONLY");
 assert.equal(process.env.CLOUDFLARE_ACCOUNT_ID,account);
 const token=process.env.CLOUDFLARE_API_TOKEN,readToken=process.env.AI_EXPORT_STAGING_D1_READ_TOKEN;
 assert.ok(token&&readToken&&token!==readToken,"separate proxy and read credentials required");
@@ -44,6 +46,7 @@ async function verifyPrivate(){
 }
 async function inventory(){
  const rows=await countRows(),objects=await api(r2+"/objects?per_page=1");
+ if(routeMode){const d=await api(d1+"/query",{method:"POST",credential:readToken,body:{sql:"SELECT COUNT(*) AS n FROM ai_document_drafts_staging"}});assert.equal(d[0]?.success,true);assert.equal(d[0]?.results?.[0]?.n,0,"nonempty draft baseline");}
  assert.ok(Array.isArray(objects));assert.equal(rows,0,"nonempty export D1 baseline");assert.equal(objects.length,0,"nonempty export R2 baseline");
 }
 const db=await api(d1,{credential:readToken});assert.equal(db.uuid,database);assert.equal(db.name,bucket);
@@ -54,6 +57,19 @@ try{
  const {AI_EXPORT_DB,EXPORTS}=proxy.env;
  // Independently observe the actual cloud row and blob while the synthetic
  // transaction is live; mocked or accidentally local-only bindings cannot pass.
+ if(routeMode){
+  const query=async(sql,params)=>{const result=await api(d1+"/query",{method:"POST",credential:readToken,body:{sql,params}});assert.equal(result[0]?.success,true);return result[0].results;};
+  const evidence=await qualifyPrivateDocumentRoute({db:AI_EXPORT_DB,objects:EXPORTS,
+   observeDraft:async({tenantId,actorId,conversationId,messageId})=>{
+    const rows=await query("SELECT COUNT(*) AS n FROM ai_document_drafts_staging WHERE tenant_id=? AND actor_id=? AND conversation_id=? AND message_id=?",[tenantId,actorId,conversationId,messageId]);assert.equal(rows[0]?.n,1);
+   },
+   observeExport:async({id,tenantId,actorId})=>{
+    const rows=await query("SELECT COUNT(*) AS n FROM ai_document_export_jobs WHERE id=? AND tenant_id=? AND actor_id=?",[id,tenantId,actorId]);assert.equal(rows[0]?.n,1);
+   },
+   observeObject:async key=>{const records=await api(r2+"/objects?per_page=2&prefix="+encodeURIComponent(key));assert.ok(Array.isArray(records)&&records.length===1&&records[0].key===key);}
+  });
+  assert.equal(evidence.ok,true);ok=true;console.log(JSON.stringify(evidence));
+ }else{
  let sawRow=false,sawObject=false;
  const verifiedDb={
   prepare(sql){
@@ -82,9 +98,10 @@ try{
  };
  const result=await rehearsePrivateStagingPdf({authorized:true,env:{APP_ENV:"staging",AI_EXPORT_STAGING_ACCEPTANCE_ENABLED:"true",AI_EXPORT_STAGING_DATABASE_ID:database,AI_EXPORT_STAGING_BUCKET:bucket,AI_EXPORT_DB:verifiedDb,EXPORTS:verifiedR2}});
  assert.equal(result.ok,true,result.reason);assert.ok(sawRow&&sawObject,"remote storage not independently witnessed");ok=true;
+ }
 }finally{
  if(proxy)await proxy.dispose();
  await inventory();await verifyPrivate();
 }
 assert.ok(ok);
-console.log(JSON.stringify({ok:true,actualD1:true,actualPrivateR2:true,remoteRowObserved:true,remoteObjectObserved:true,syntheticCleanup:true,customerRoute:false,productionReady:false}));
+console.log(JSON.stringify({ok:true,actualD1:true,actualPrivateR2:true,remoteRowObserved:true,remoteObjectObserved:true,syntheticCleanup:true,privateRouteRehearsed:routeMode,customerRoute:false,productionReady:false}));
