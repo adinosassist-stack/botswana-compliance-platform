@@ -14,7 +14,7 @@
 <link rel="stylesheet" href="/assets/delivery-reminder-notifications.css?v=20261115-multijob">
 <script id="reporter-browser-recovery">(()=>{try{if("serviceWorker"in navigator)navigator.serviceWorker.getRegistrations().then(items=>items.forEach(item=>item.unregister())).catch(()=>{});if("caches"in globalThis)caches.keys().then(keys=>Promise.all(keys.filter(key=>String(key).startsWith("thebe-desk-")).map(key=>caches.delete(key)))).catch(()=>{})}catch{}})();</script>
 <script src="/js/api-client.js?v=20260920a" defer></script>
-<script src="/js/employee-reporting-portal.js?v=20261216-link-cash" defer></script>
+<script src="/js/employee-reporting-portal.js?v=20261217-link-cash-direct" defer></script>
 </head>
 <body>
 <main class="reporter-portal" id="reporterPortal">
@@ -26,7 +26,7 @@
     <section class="reporter-card" aria-labelledby="reporterTitle">
       <div class="reporter-eyebrow">Private employee report</div>
       <h1 id="reporterTitle">What happened today?</h1>
-      <p class="reporter-intro">Use your private reporting link. For work reports: No Thebe Desk account or sign-in is required. Verify your identity only when reporting money.</p>
+      <p class="reporter-intro">Use your private reporting link. No separate Thebe Desk account, password or PIN is required for this reporting link. Keep your link private.</p>
 
       <div class="reporter-meta" aria-live="polite">
         <span id="reporterEmployeeName">Checking employee…</span>
@@ -39,19 +39,6 @@
       <button id="reporterRetryAccess" class="submit-button" type="button" hidden>Retry link verification</button>
       <div id="reporterPortalSuccess" class="reporter-message success" role="status" hidden></div>
 
-      <button id="reporterOpenCash" class="submit-button" type="button" aria-controls="reporterCashSection" aria-expanded="false" hidden>Cash &amp; expenses</button>
-      <section id="reporterCashSection" class="reporter-form" aria-labelledby="reporterCashTitle" hidden>
-        <h2 id="reporterCashTitle">Cash &amp; expenses</h2>
-        <p>Report funds received, spending, cash handovers and closing cash on hand for owner review. Your work report and cash report are saved separately.</p>
-        <form id="reporterCashVerifyForm">
-          <div class="field"><label for="reporterCashPassword">Verify with your employee account password</label><input id="reporterCashPassword" type="password" autocomplete="current-password" minlength="12" maxlength="128" required></div>
-          <button id="reporterCashVerify" class="submit-button" type="submit">Verify &amp; open cash report</button>
-          <p>Need an employee account? Ask your owner to activate one. You can still submit work reports without verification.</p>
-        </form>
-        <p id="reporterCashStatus" class="reporter-status" role="status" aria-live="polite"></p>
-        <div id="reporterCashHost" hidden></div>
-      </section>
-
       <form id="reporterDailyForm" class="reporter-form" hidden>
         <div class="field">
           <label for="reporterDate">Report date</label>
@@ -60,7 +47,7 @@
 
         <fieldset class="thebe-delivery-fields">
           <legend>Delivery / installation jobs</legend>
-          <p>Optional. Record up to 8 jobs per daily report. Each job is tracked separately. Both you and your manager see reminders from four days before its date, and overdue alerts for up to seven days. To close or reschedule a job, use the same reference and work type in a newer daily report.</p>
+          <p>Optional. Record up to 8 jobs per daily report. Each job is tracked separately. Reminders start four days before the scheduled date. Use the actual installation site coordinates for weather forecasts. To close or reschedule a job, use the same reference and work type in a newer daily report.</p>
           <div id="reporterJobs" class="thebe-delivery-jobs">
             <div class="thebe-delivery-job">
               <div class="thebe-delivery-grid">
@@ -68,6 +55,11 @@
                 <div class="field"><label for="reporterJobType">Work type</label><select id="reporterJobType" data-job-field="jobType"><option value="">Select type</option><option value="delivery">Delivery</option><option value="installation">Installation</option></select></div>
                 <div class="field"><label for="reporterScheduledDate">Scheduled delivery / installation date</label><input id="reporterScheduledDate" data-job-field="scheduledDate" type="date"></div>
                 <div class="field"><label for="reporterJobStatus">Job status</label><select id="reporterJobStatus" data-job-field="jobStatus"><option value="scheduled">Scheduled</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></div>
+                <div class="field"><label>Installation site latitude (decimal degrees)<input data-job-field="siteLatitude" inputmode="decimal"></label></div>
+                <div class="field"><label>Installation site longitude (decimal degrees)<input data-job-field="siteLongitude" inputmode="decimal"></label></div>
+                <div class="field"><label>Start time (Botswana)<input type="time" data-job-field="startTime"></label></div>
+                <div class="field"><label>End time (Botswana)<input type="time" data-job-field="endTime"></label></div>
+                <div class="field"><label>Job readiness<select data-job-field="readiness"><option value="">Unconfirmed</option><option value="ready">Ready</option><option value="blocked">Blocked</option></select></label></div>
               </div>
             </div>
           </div>
@@ -136,7 +128,23 @@
           <input type="file" id="reporterImportDraft" accept=".json,application/json">
         </details>
         <p class="attachment-help">For completed deliveries or installations, include the job reference and completion details in your report notes, and attach supporting photos or PDFs where appropriate. Completion status is employee-reported, not independently verified.</p>
-        <button class="submit-button" id="reporterSubmitBtn" type="submit">Send daily report</button>
+        <fieldset id="reporterCashSection" hidden>
+          <legend>Cash &amp; expenses (BWP)</legend>
+          <p>Enter the totals for today. Leave cash reporting unchecked when you are only sending a work report.</p>
+          <label><input type="checkbox" id="reporterIncludeCash"> Include today's cash report</label>
+          <div id="reporterCashHost" hidden>
+            <div class="field"><label for="reporterCashReceived">Cash received</label><input id="reporterCashReceived" inputmode="decimal" type="number" min="0" max="100000" step="0.01"></div>
+            <div class="field"><label for="reporterBankReceived">Bank transfers received</label><input id="reporterBankReceived" inputmode="decimal" type="number" min="0" max="100000" step="0.01"></div>
+            <div class="field"><label for="reporterMobileReceived">Mobile money received</label><input id="reporterMobileReceived" inputmode="decimal" type="number" min="0" max="100000" step="0.01"></div>
+            <div class="field"><label for="reporterCashExpenses">Expenses paid from company cash</label><input id="reporterCashExpenses" inputmode="decimal" type="number" min="0" max="100000" step="0.01"></div>
+            <div class="field"><label for="reporterCashHandover">Cash handed over</label><input id="reporterCashHandover" inputmode="decimal" type="number" min="0" max="100000" step="0.01"></div>
+            <div class="field"><label for="reporterCashCount">Actual cash on hand</label><input id="reporterCashCount" inputmode="decimal" type="number" min="0" max="1000000" step="0.01"></div>
+            <div class="field"><label for="reporterCashNote">Expense / handover details or variance explanation</label><textarea id="reporterCashNote" maxlength="500"></textarea></div>
+            <p id="reporterCashTotals" aria-live="polite"></p>
+          </div>
+          <p id="reporterCashStatus" role="status" aria-live="polite"></p>
+        </fieldset>
+        <button class="submit-button" id="reporterSubmitBtn" type="submit">Submit report</button>
         <div id="reporterDraftStatus" class="reporter-status" role="status" aria-live="polite">Entries stay on this page until sent. Sensitive report text is not saved in browser storage.</div>
         <p class="privacy-note">A missing report is not automatically treated as absence or poor performance. Do not include medical, banking, identity-document or other unnecessary sensitive information.</p>
       </form>
