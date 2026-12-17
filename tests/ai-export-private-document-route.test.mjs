@@ -36,7 +36,7 @@ test("actual staging entry and relay compose with saved versions and PDF storage
 test("live provider mode uses actual OpenAI adapter and atomic budget; mocked HTTP only in offline CI",async t=>{
  let calls=0;
  const original={documentType:"proposal",title:"Delivery proposal",recipient:"",date:"",subject:"",language:"en",blocks:[{type:"paragraph",text:"Delivery for P4,500. [Company name]"}],references:[]};
- const revised={...original,blocks:[{type:"paragraph",text:"Example Test Trading delivers for P5,200."}]};
+ const revised={...original,blocks:[{type:"paragraph",text:"Example Test Trading provides delivery services for P5,200."}]};
  t.mock.method(globalThis,"fetch",async(url,options)=>{
   assert.equal(url,"https://api.openai.com/v1/chat/completions");
   assert.equal(options.method,"POST");
