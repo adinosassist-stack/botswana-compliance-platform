@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { DATABASE, validateInputs, applyIsolatedExportSchema } from "../scripts/apply-ai-export-staging-schema.mjs";
+import { DATABASE, validateInputs, applyIsolatedExportSchema, DRAFT_AUTH, draftSchemaPath } from "../scripts/apply-ai-export-staging-schema.mjs";
 import { schemaPath, candidateSha256 } from "../scripts/qualify-ai-export-staging-schema-offline.mjs";
 const ddl=readFileSync(schemaPath,"utf8"), sha="a".repeat(40);
 const env={GITHUB_REPOSITORY:"adinosassist-stack/botswana-compliance-platform",GITHUB_REF:"refs/heads/main",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_ACTOR:"adinosassist-stack",GITHUB_TRIGGERING_ACTOR:"adinosassist-stack",GITHUB_RUN_ATTEMPT:"1",GITHUB_SHA:sha,EXPECTED_MAIN_SHA:sha,EXPECTED_DATABASE_ID:DATABASE,EXPECTED_SCHEMA_SHA256:candidateSha256(ddl),AUTHORIZATION:"APPLY_AI_EXPORT_STAGING_SCHEMA_ONLY",RECOVERY_ACCEPTANCE:"ACCEPT_AI_EXPORT_STAGING_TIME_TRAVEL_RECOVERY",AI_EXPORT_STAGING_D1_READ_TOKEN:"synthetic-read",AI_EXPORT_STAGING_D1_WRITE_TOKEN:"synthetic-write"};
@@ -44,4 +44,31 @@ test("ambiguous mutation or postapply drift fails without retry",async()=>{
  for(const options of [{writeError:true},{badAfter:true}]){
   const f=fixture(options);await assert.rejects(()=>applyIsolatedExportSchema({env,ddl,...f}));assert.equal(f.calls.filter(c=>c.sql===ddl).length,1);
  }
+});
+
+test("additive draft schema preserves the exact existing empty export baseline and rejects drift",async()=>{
+ const draftDdl=readFileSync(draftSchemaPath,"utf8");
+ const draftEnv={...env,AUTHORIZATION:DRAFT_AUTH,EXPECTED_SCHEMA_SHA256:candidateSha256(draftDdl)};
+ const entries=sql=>sql.replace(/^\s*--[^\n]*$/gm,"").trim().split(";").map(s=>s.trim()).filter(Boolean).map(sql=>{
+  const m=sql.match(/^CREATE (TABLE|INDEX) IF NOT EXISTS (\w+)/i);
+  return {name:m[2],type:m[1].toLowerCase(),sql:sql.replace(/IF NOT EXISTS /i,"")};
+ }).sort((a,b)=>a.name.localeCompare(b.name));
+ const base=entries(ddl),after=entries(ddl+"\n"+draftDdl);
+ for(const drift of [false,true]){
+  let writes=0,recorded=false;
+  const request=async(path,token,sql)=>{
+   if(path==="")return {uuid:DATABASE,name:"bw-ai-exports-staging"};
+   if(path==="/time_travel/bookmark")return {bookmark:"synthetic-bookmark"};
+   if(sql===draftDdl){assert.ok(recorded);assert.equal(token,"synthetic-write");writes++;return [{success:true,results:[]}];}
+   const wrap=results=>[{success:true,results}];
+   if(sql.startsWith("SELECT name, type, sql"))return wrap(writes?after:drift?[...base,{name:"unexpected",type:"table",sql:"CREATE TABLE unexpected(x)"}]:base);
+   if(sql.startsWith("SELECT COUNT"))return wrap([{n:0}]);
+   if(sql==="PRAGMA quick_check")return wrap([{quick_check:"ok"}]);
+   throw Error("unexpected request");
+  };
+  const input={env:draftEnv,ddl:draftDdl,request,verifyMain:async()=>{},recordRecovery:async()=>{recorded=true}};
+  if(drift){await assert.rejects(()=>applyIsolatedExportSchema(input));assert.equal(writes,0);}
+  else {const result=await applyIsolatedExportSchema(input);assert.equal(writes,1);assert.equal(result.objects.length,5);assert.equal(result.productionReady,false);}
+ }
+ assert.throws(()=>validateInputs({...draftEnv,EXPECTED_SCHEMA_SHA256:candidateSha256(ddl)},ddl));
 });
