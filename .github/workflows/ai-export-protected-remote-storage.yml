@@ -109,7 +109,7 @@ jobs:
           EXPECTED_SHA: ${{ inputs.expected_main_sha }}
           AUTHORIZATION: ${{ inputs.authorization }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GENERAL_AI_STAGING_CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.GENERAL_AI_STAGING_CLOUDFLARE_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN }}
           AI_EXPORT_STAGING_D1_READ_TOKEN: ${{ secrets.AI_EXPORT_STAGING_D1_READ_TOKEN }}
           WRANGLER_SEND_METRICS: "false"
         run: node scripts/rehearse-ai-export-remote-storage.mjs
