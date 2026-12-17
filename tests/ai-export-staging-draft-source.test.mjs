@@ -10,7 +10,19 @@ const draft={documentType:"proposal",title:"Delivery proposal",recipient:"",date
 const revised={...draft,blocks:[{type:"paragraph",text:"Example Test Trading delivers for P5,200."}]};
 function fixture(){
  const sqlite=new DatabaseSync(":memory:");sqlite.exec(ddl);
- const db={prepare(sql){const stmt=sqlite.prepare(sql);return {bind(...params){return {async first(){return stmt.get(...params)??null},async run(){return {success:true,meta:{changes:stmt.run(...params).changes}}}}}}}};
+ const db={
+  prepare(sql){
+   const stmt=sqlite.prepare(sql);
+   return {
+    bind(...params){
+     return {
+      async first(){return stmt.get(...params)??null},
+      async run(){return {success:true,meta:{changes:stmt.run(...params).changes}}}
+     };
+    }
+   };
+  }
+ };
  const env={APP_ENV:"staging",THEBE_AI_STAGING_PERSISTED_DRAFTS_ENABLED:"true",AI_EXPORT_STAGING_DATABASE_ID:"ee6ddc6b-9de7-43f5-97e8-39442f1d1135",DOCK_RESEARCH_FIXTURE_TENANT_ID:auth.tenant_id,DOCK_RESEARCH_FIXTURE_USER_ID:auth.user_id,AI_EXPORT_DB:db};
  return {env,sqlite};
 }
