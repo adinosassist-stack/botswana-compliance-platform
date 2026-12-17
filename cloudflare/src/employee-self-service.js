@@ -67,6 +67,17 @@ async function handleLinkCash({request,url,env,json,readJson,id,edgeScopedRateLi
  if(!((path==="/public/employee/login"&&method==="POST")||(path==="/public/employee/cash/daily"&&["GET","POST"].includes(method))))return denied();
  const raw=String(request.headers.get("x-reporting-link")||"");
  if(!/^[A-Za-z0-9_-]{32,128}$/.test(raw))return denied();
+ // Direct link mode is restricted to the daily cash endpoint; never creates a staff session.
+ if(path==="/public/employee/cash/daily"&&!request.headers.has("x-report-cash-session")){
+  const tokenHash=await sha256(raw);
+  const direct=await env.DB.prepare("SELECT l.id access_id,l.tenant_id,l.employee_id,l.location_id FROM employee_reporting_access l JOIN employees e ON e.id=l.employee_id AND e.tenant_id=l.tenant_id AND lower(trim(coalesce(e.status,'')))='active' JOIN operating_locations b ON b.id=l.location_id AND b.tenant_id=l.tenant_id AND b.active=1 WHERE l.token_hash=? AND l.status='active' AND l.expires_at>CURRENT_TIMESTAMP LIMIT 1").bind(tokenHash).first();
+  if(!direct)return denied();
+  const limit=await edgeScopedRateLimit(request,env,"staff-link-cash",direct.access_id);
+  if(!limit.ok)return rateLimitResponse(limit);
+  const staff={tenant_id:direct.tenant_id,employee_id:direct.employee_id,reporting_link:{id:direct.access_id,location_id:direct.location_id,token_hash:tokenHash,direct:true}};
+  // The explicit bearer header is the credential; the public dispatcher already enforces same-origin and rate limits.
+  return handleEmployeeCashStaff({request,url,env,staff,json,readJson,id,isCsrfValid:(r)=>r.headers.get("x-reporting-link")===raw});
+ }
  const access=await linkCashAccess(env,raw);
  if(!access)return denied();
  const accessId=access.access_id;
