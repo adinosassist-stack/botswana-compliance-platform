@@ -1771,6 +1771,60 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       }catch{copy.textContent="Copy unavailable"}
     });
     host.append(copy);
+    if(saved&&activeDraftRef&&document.querySelector('meta[name="thebe-ai-staging-pdf-download-enabled"]')?.content==="true"){
+      const ref={...activeDraftRef},scope=currentWorkspaceScope(),epoch=textRunId;
+      const button=el("button","thebe-ai-open-full","Download PDF");
+      button.type="button";
+      const status=el("p","thebe-ai-save-status","");
+      status.setAttribute("role","status");
+      const current=()=>host.isConnected&&shellVisible()&&scope===currentWorkspaceScope()&&epoch===textRunId;
+      button.addEventListener("click",async()=>{
+        if(button.disabled||!current())return;
+        button.disabled=true;status.textContent="Preparing PDF…";
+        let objectUrl=null;
+        try{
+          let csrf="";
+          const client=global.BW?.api?.createClient?.({getCsrfToken:()=>csrf,retries:0});
+          if(!client)throw Error("secure_transport_unavailable");
+          const me=await client.request("/api/auth/me");
+          csrf=String(me?.csrfToken||"");
+          if(!current()||!csrf||String(me?.user?.id)!==String(workspaceUser().id)||
+             String(me?.user?.tenantId)!==String(workspaceUser().tenantId))throw Error("session_changed");
+          const response=await client.requestRaw("/api/ai/exports/staging-pdf",{
+            method:"POST",headers:{"content-type":"application/json","accept":"application/pdf"},
+            body:JSON.stringify(ref),timeoutMs:45000
+          });
+          if(!response.ok||response.headers.get("content-type")!=="application/pdf"||!response.body?.getReader)
+            throw Error("pdf_unavailable");
+          const disposition=response.headers.get("content-disposition")||"";
+          const match=/^attachment; filename="([A-Za-z0-9_-]{1,80}\.pdf)"$/.exec(disposition);
+          if(!match)throw Error("invalid_pdf_filename");
+          const reader=response.body.getReader(),chunks=[];
+          let size=0;
+          try{
+            for(;;){
+              const {done,value}=await reader.read();if(done)break;
+              if(!current()||!(value instanceof Uint8Array))throw Error("session_changed");
+              size+=value.byteLength;if(size>20*1024*1024)throw Error("pdf_too_large");
+              chunks.push(value);
+            }
+          }finally{try{await reader.cancel()}catch{}reader.releaseLock()}
+          const blob=new Blob(chunks,{type:"application/pdf"});
+          const prefix=new Uint8Array(await blob.slice(0,5).arrayBuffer());
+          if(!current()||prefix.join(",")!=="37,80,68,70,45")throw Error("invalid_pdf");
+          objectUrl=URL.createObjectURL(blob);
+          const link=document.createElement("a");
+          link.href=objectUrl;link.download=match[1];document.body.append(link);
+          try{link.click()}finally{link.remove()}
+          status.textContent="PDF ready — check your downloads.";
+        }catch{if(current())status.textContent="PDF unavailable. Please retry or refresh your session."}
+        finally{
+          if(objectUrl){const url=objectUrl;global.setTimeout(()=>URL.revokeObjectURL(url),30000)}
+          button.disabled=false;
+        }
+      });
+      host.append(button,status);
+    }
     return host;
   }
   function renderResult(result,presentation="workspace"){
