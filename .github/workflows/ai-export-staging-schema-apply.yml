@@ -133,7 +133,7 @@ jobs:
           AUTHORIZATION: ${{ inputs.authorization }}
           RECOVERY_ACCEPTANCE: ${{ inputs.recovery_acceptance }}
           AI_EXPORT_STAGING_D1_READ_TOKEN: ${{ secrets.AI_EXPORT_STAGING_D1_READ_TOKEN }}
-          AI_EXPORT_STAGING_D1_WRITE_TOKEN: ${{ secrets.AI_EXPORT_STAGING_D1_WRITE_TOKEN }}
+          AI_EXPORT_STAGING_D1_WRITE_TOKEN: ${{ secrets.GENERAL_AI_STAGING_D1_QUALIFICATION_TOKEN }}
         run: node scripts/apply-ai-export-staging-schema.mjs
       - name: Preserve preapply recovery receipt on success or failure
         if: always()
