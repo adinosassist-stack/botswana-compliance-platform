@@ -24,6 +24,11 @@ try{
      const body=status===200?{employee:{name:'Synthetic Employee'},location:{name:'Synthetic Branch'},companyName:'Synthetic Company',reportDate:'2026-12-06'}:{error:state==='invalid'?'reporting_link_invalid_or_expired':state==='plan'?'daily_reporting_not_in_active_plan':'service_unavailable'};
      return route.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
     }
+    if(url.pathname==='/public/employee/cash/daily'){
+     assert.equal(route.request().method(),'GET');
+     assert.equal(route.request().headers()['x-reporting-link'],'a'.repeat(64));
+     return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({report:null,reportDate:'2026-12-06',assignedLocations:[{id:'00000000-0000-4000-8000-000000000001'}],reconciliation:{openingMinor:0,advancesMinor:0,legacyExpensesMinor:0}})});
+    }
     const filename=url.pathname==='/report/'?'report/index.html':url.pathname.slice(1);
     const type=filename.endsWith('.js')?'text/javascript':filename.endsWith('.css')?'text/css':filename.endsWith('.html')?'text/html':'image/png';
     return route.fulfill({contentType:type,body:readFileSync(new URL('../public/'+filename,import.meta.url))});
@@ -32,6 +37,12 @@ try{
    if(mode==='success'){
     await page.locator('#reporterDailyForm').waitFor({state:'visible'});
     assert.equal(await page.locator('#reporterEmployeeName').innerText(),'Synthetic Employee');
+    await page.locator('#reporterIncludeCash').waitFor({state:'visible'});
+    await page.locator('#reporterIncludeCash').check();
+    await page.locator('#reporterCashReceived').fill('125.50');
+    await page.locator('#reporterCashCount').fill('125.50');
+    assert.match(await page.locator('#reporterCashTotals').innerText(),/P125\.50/);
+    assert.equal(await page.locator('#reporterCashPassword').count(),0);
     assert.equal(await page.locator('#reporterRetryAccess').isVisible(),false);
    }else{
     await page.locator('#reporterPortalError').waitFor({state:'visible'});
