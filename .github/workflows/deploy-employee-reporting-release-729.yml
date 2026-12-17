@@ -1,15 +1,15 @@
-name: Thebe Desk Employee Reporting Release 731 Deploy
-run-name: Employee Reporting Release 731 deploy ${{ inputs.expected_sha }}
+name: Thebe Desk Employee Reporting Release 732 Deploy
+run-name: Employee Reporting Release 732 deploy ${{ inputs.expected_sha }}
 
 on:
   workflow_dispatch:
     inputs:
       expected_sha:
-        description: 'Exact sealed Employee Reporting Release 731 candidate commit'
+        description: 'Exact sealed Employee Reporting Release 732 candidate commit'
         required: true
         type: string
       deployment_confirmation:
-        description: 'Exact owner confirmation: AUTHORIZE_EMPLOYEE_REPORTING_RELEASE_731'
+        description: 'Exact owner confirmation: AUTHORIZE_EMPLOYEE_REPORTING_RELEASE_732'
         required: true
         type: string
 
@@ -35,28 +35,28 @@ jobs:
     timeout-minutes: 30
     environment: production
     env:
-      TARGET_SHA: 60dad0783426d257d44317ea318a9694c6e684ef
-      CANDIDATE: 60dad0783426d257d44317ea318a9694c6e684ef
-      SOURCE_CANDIDATE: c2400234e01b549942b2921c004a984fdbd2a00d
-      BASELINE: 3e8134e4b35068e19eef5b8ef1b60c0673f5e1dc
-      BASELINE_CANDIDATE: 8117d2e1a0d7a355a09cd8d853553e2e8fc59f56
-      BASELINE_WORKER: 64c0d263-04ed-4e7f-b6e1-cb6539895109
-      BASELINE_DEPLOYMENT_ID: 819b9ded-6329-4a66-a1b4-d708f4707e7e
+      TARGET_SHA: 9eb28dd81d1869758c8332f7d0f83ab366c14bf4
+      CANDIDATE: 9eb28dd81d1869758c8332f7d0f83ab366c14bf4
+      SOURCE_CANDIDATE: e5c3a994916ed7158204e79def4110d14a3e4cab
+      BASELINE: c2400234e01b549942b2921c004a984fdbd2a00d
+      BASELINE_CANDIDATE: 60dad0783426d257d44317ea318a9694c6e684ef
+      BASELINE_WORKER: 1ffe1116-2240-4d5e-a05e-c8da98ae0755
+      BASELINE_DEPLOYMENT_ID: e6f31b38-03b0-4dca-8bdf-a00401e0cab2
       APPROVED_TARGET: ${{ inputs.expected_sha }}
       DEPLOYMENT_CONFIRMATION: ${{ inputs.deployment_confirmation }}
-      RELEASE_TREE: 1d6d3a25e873f0bd124596249055831219609e65
-      REVIEWED_HEAD: 59d9833fbe96ce802c6d25c64ae0dfb0130f3e53
-      REVIEWED_MANIFEST_HEAD: 4370ae3023f19163b1e1b0cf39cd7b022d193885
-      MAIN_SOURCE: 0e5aa7d0e98375daf28ce8f32ca092587e91fac0
-      MAIN_REVIEWED_HEAD: 38061e666c899f097dc8cceb02a009c03a1046b5
-      SEAL_RUN_ID: '49897097179'
-      SEAL_WORKFLOW_SHA: 332b3b4ecb726a9e7e32efa0f7036a568e564c0b
-      SEAL_ARTIFACT_ID: '17044669476'
-      SEAL_OUTER_SHA256: 1658514c22512a7d015bc2ce49def7f2e65260c87b551c91e037b3114fdfe7ae
-      SEALED_ARCHIVE_SHA256: 2c75d3ba5b05922f65ab49f12855a2b00abe8f93613000ddf60e13205363b629
-      SEALED_SIDECAR_SHA256: f6a2edd981f78e2fa3c4b2b042d8036114c369a5cea9ce688e738c6c6cfa8ff2
-      SEAL_PROVENANCE_SHA256: afacf05c6a6295681a8066e8e3f287460c6ca08948c52bbf0505313d5891550f
-      SEAL_EVIDENCE_SHA256: 407e351c0fff5df8dbfb215e642526e8d56b28848ade78dcc7753c884ddb750e
+      RELEASE_TREE: 2ba8f8fc45a2239cf8fbed44f59af2de26f1d8b8
+      REVIEWED_HEAD: ead0d7d30eae8b23f76d80b9abfaf3f9697b5fe1
+      REVIEWED_MANIFEST_HEAD: 237daa1ab9967d2468af494a2f2360b0fbf6bc51
+      INITIAL_SOURCE: 8badbc37066e216f3ee97b940826047334b78609
+      INITIAL_HEAD: 36cff92bf77a4e216187018cfbd0b75ea7584a14
+      SEAL_RUN_ID: '50112510955'
+      SEAL_WORKFLOW_SHA: a8166a53d6cda916fe8918f4d952edb464e96a41
+      SEAL_ARTIFACT_ID: '17144665271'
+      SEAL_OUTER_SHA256: 466cb5132fab88193a9e5aa1a4a78c8c04b0ae2155393c1af569538db9dd7d65
+      SEALED_ARCHIVE_SHA256: 60675a110f0c54ea8ba24d1aeebf09da47d9a57f043f97c56d2433d3c4f46298
+      SEALED_SIDECAR_SHA256: 9752cf952e7766eada2604052fb608248a3436a3e5f7d50b707589074ead5569
+      SEAL_PROVENANCE_SHA256: bff60128258647b87ddcd1a9e3484d6eb0b68c928b43e23cbdbff7abb81d967a
+      SEAL_EVIDENCE_SHA256: 01d1a551ff6ef96e8a164a06a7c228da35d9237050e5ae09bba267548779b3ea
       CI: 'true'
       THEBE_QUOTATION_PREVIEW_TENANT_ID: ${{ vars.THEBE_QUOTATION_PREVIEW_TENANT_ID }}
       D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
@@ -86,8 +86,8 @@ jobs:
           set -euo pipefail
           [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' ]] || { echo 'production deployment requires manual dispatch' >&2; exit 1; }
           [[ "$GITHUB_ACTOR" == 'adinosassist-stack' && "$GITHUB_TRIGGERING_ACTOR" == 'adinosassist-stack' ]] || { echo 'production deployment requires owner initiation and owner rerun authority' >&2; exit 1; }
-          [[ "$APPROVED_TARGET" == "$TARGET_SHA" ]] || { echo "Only the exact sealed Employee Reporting Release 731 candidate is supported" >&2; exit 1; }
-          [[ "$DEPLOYMENT_CONFIRMATION" == 'AUTHORIZE_EMPLOYEE_REPORTING_RELEASE_731' ]] || { echo 'Exact owner deployment confirmation is required' >&2; exit 1; }
+          [[ "$APPROVED_TARGET" == "$TARGET_SHA" ]] || { echo "Only the exact sealed Employee Reporting Release 732 candidate is supported" >&2; exit 1; }
+          [[ "$DEPLOYMENT_CONFIRMATION" == 'AUTHORIZE_EMPLOYEE_REPORTING_RELEASE_732' ]] || { echo 'Exact owner deployment confirmation is required' >&2; exit 1; }
           [[ "$GITHUB_REF" == 'refs/heads/main' ]] || { echo 'production deployment requires main' >&2; exit 1; }
 
       - name: Checkout exact candidate revision
@@ -133,7 +133,7 @@ jobs:
           actual="$(npm --version)"
           [[ "$actual" == "$expected" ]] || { echo "npm mismatch expected=$expected actual=$actual" >&2; exit 1; }
 
-      - name: Verify sealed Release 731 artifact and live Release 730 baseline
+      - name: Verify sealed Release 732 artifact and live Release 731 baseline
         env:
           GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -147,27 +147,29 @@ jobs:
           test "$(git rev-parse "$CANDIDATE^1")" = "$SOURCE_CANDIDATE"
           test "$(git rev-parse "$CANDIDATE^2")" = "$REVIEWED_MANIFEST_HEAD"
           test "$(git rev-parse "$CANDIDATE^{tree}")" = "$(git rev-parse "$REVIEWED_MANIFEST_HEAD^{tree}")"
-          test "$(git rev-parse "$SOURCE_CANDIDATE^1")" = "$BASELINE_CANDIDATE"
+          test "$(git rev-parse "$SOURCE_CANDIDATE^1")" = "$INITIAL_SOURCE"
           test "$(git rev-parse "$SOURCE_CANDIDATE^2")" = "$REVIEWED_HEAD"
           test "$(git rev-parse "$SOURCE_CANDIDATE^{tree}")" = "$(git rev-parse "$REVIEWED_HEAD^{tree}")"
-          diff -u <(printf 'M\tcloudflare/src/employee-daily-cash.js\nM\tcloudflare/src/employee-self-service.js\nM\tpublic/js/employee-reporting-portal.js\nM\tpublic/report/index.html\nM\ttests/employee-daily-cash.test.mjs\nM\ttests/v114-mobile-nav-public-reporter-adversarial.mjs\n') <(git diff --no-renames --name-status "$BASELINE_CANDIDATE" "$SOURCE_CANDIDATE")
+          test "$(git rev-parse "$INITIAL_SOURCE^1")" = "$BASELINE_CANDIDATE"
+          test "$(git rev-parse "$INITIAL_SOURCE^2")" = "$INITIAL_HEAD"
+          test "$(git rev-parse "$INITIAL_SOURCE^{tree}")" = "$(git rev-parse "$INITIAL_HEAD^{tree}")"
+          diff -u <(printf 'M\tcloudflare/src/employee-daily-cash.js\nM\tcloudflare/src/employee-self-service.js\nM\tpublic/js/employee-reporting-portal.js\nM\tpublic/report/index.html\nM\ttests/employee-daily-cash.test.mjs\nM\ttests/employee-reporting-link-browser.mjs\nM\ttests/v114-mobile-nav-public-reporter-adversarial.mjs\n') <(git diff --no-renames --name-status "$BASELINE_CANDIDATE" "$SOURCE_CANDIDATE")
+          diff -u <(printf 'M\tpublic/report/index.html\n') <(git diff --no-renames --name-status "$INITIAL_SOURCE" "$SOURCE_CANDIDATE")
           diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE_CANDIDATE" "$CANDIDATE")
-          for pair in "3239:$MAIN_SOURCE:$MAIN_REVIEWED_HEAD" "3241:$CANDIDATE:$REVIEWED_MANIFEST_HEAD" "3242:$SEAL_WORKFLOW_SHA:2df6baa17cce7a1c83c95290661de65a012a7fe9"; do
+          for pair in "3250:$INITIAL_SOURCE:$INITIAL_HEAD" "3251:$SOURCE_CANDIDATE:$REVIEWED_HEAD" "3252:$CANDIDATE:$REVIEWED_MANIFEST_HEAD" "3253:$SEAL_WORKFLOW_SHA:09c38b6a63c230cea468da38b551339c6a83e703"; do
             IFS=: read -r number merge head <<< "$pair"
             gh api "repos/$GITHUB_REPOSITORY/pulls/$number" | jq -e --arg merge "$merge" --arg head "$head" '.merged == true and .merge_commit_sha == $merge and .head.sha == $head' >/dev/null
             gh api "repos/$GITHUB_REPOSITORY/pulls/$number/reviews" | jq -e --arg head "$head" '([.[] | select(.user.login == "thusico" and .commit_id == $head)] | last | .state) == "APPROVED"' >/dev/null
           done
-          gh api "repos/$GITHUB_REPOSITORY/pulls/3240" | jq -e --arg merge "$SOURCE_CANDIDATE" --arg head "$REVIEWED_HEAD" '.merged == true and .merge_commit_sha == $merge and .head.sha == $head' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/issues/comments/7784242941" | jq -e --arg source "$SOURCE_CANDIDATE" '.user.login == "thusico" and (.issue_url | endswith("/issues/3240")) and (.body | contains("I independently approve the scoped Release 731 Unified Employee Reporting candidate at commit") and contains($source) and contains("Production promotion remains conditional"))' >/dev/null
 
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SEAL_RUN_ID" | jq -e \
             --arg sha "$SEAL_WORKFLOW_SHA" \
             '.head_sha == $sha and .head_branch == "main" and .path == ".github/workflows/employee-reporting-729-seal.yml" and .event == "workflow_dispatch" and .run_attempt == 1 and .status == "completed" and .conclusion == "success" and .actor.login == "adinosassist-stack"' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SEAL_ARTIFACT_ID" | jq -e \
             --arg digest "sha256:$SEAL_OUTER_SHA256" --arg sha "$SEAL_WORKFLOW_SHA" \
-            '.id == 17044669476 and .name == "employee-reporting-731-seal-60dad0783426d257d44317ea318a9694c6e684ef-1" and .expired == false and .digest == $digest and .workflow_run.id == 49897097179 and .workflow_run.head_sha == $sha' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SEAL_ARTIFACT_ID/zip" > "$RUNNER_TEMP/employee-reporting-731-seal.zip"
-          printf '%s  %s\n' "$SEAL_OUTER_SHA256" "$RUNNER_TEMP/employee-reporting-731-seal.zip" | sha256sum --check
+            '.id == 17144665271 and .name == "employee-reporting-732-seal-9eb28dd81d1869758c8332f7d0f83ab366c14bf4-1" and .expired == false and .digest == $digest and .workflow_run.id == 50112510955 and .workflow_run.head_sha == $sha' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SEAL_ARTIFACT_ID/zip" > "$RUNNER_TEMP/employee-reporting-732-seal.zip"
+          printf '%s  %s\n' "$SEAL_OUTER_SHA256" "$RUNNER_TEMP/employee-reporting-732-seal.zip" | sha256sum --check
 
           curl --fail --silent --show-error --max-time 30 "$PUBLIC_ORIGIN/api/version" > "$RUNNER_TEMP/live-version.json"
           cloudflare_api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/bw-compliance-os"
@@ -181,7 +183,7 @@ jobs:
           jq -e --arg version "$BASELINE_WORKER" \
             '.success == true and .result.id == $version and ([.result.resources.bindings[] | select(.name == "THEBE_STAFF_PORTAL_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and ([.result.resources.bindings[] | select(.name == "THEBE_EMPLOYEE_CASH_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and ([.result.resources.bindings[] | select(.name == "THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1)' \
             "$RUNNER_TEMP/live-worker-version.json" >/dev/null
-          jq -e --arg source "$BASELINE" '.ok == true and .release == "production" and .releaseSequence == 730 and .sourceSha == $source' \
+          jq -e --arg source "$BASELINE" '.ok == true and .release == "production" and .releaseSequence == 731 and .sourceSha == $source' \
             "$RUNNER_TEMP/live-version.json" >/dev/null
 
           python3 - <<'PY'
@@ -191,42 +193,48 @@ jobs:
           def digest(data): return hashlib.sha256(data).hexdigest()
           def git_file(ref, path):
               return subprocess.check_output(["git", "show", f"{ref}:{path}"])
-          outer_path = Path(env["RUNNER_TEMP"]) / "employee-reporting-731-seal.zip"
+          outer_path = Path(env["RUNNER_TEMP"]) / "employee-reporting-732-seal.zip"
           outer_expected = {
               "botswana-compliance-platform/botswana-compliance-platform/dist/THEBE_DESK_V81_RECOVERY_R1_121101_RELEASE_SEALED.zip",
               "botswana-compliance-platform/botswana-compliance-platform/dist/THEBE_DESK_V81_RECOVERY_R1_121101_RELEASE_SEALED.zip.sha256",
               "botswana-compliance-platform/botswana-compliance-platform/dist/bf07-verification/release-provenance.json",
-              "_temp/employee-reporting-731-evidence.json",
+              "_temp/employee-reporting-732-evidence.json",
           }
           with zipfile.ZipFile(outer_path) as outer:
               files = [i for i in outer.infolist() if not i.is_dir()]
               assert len(files) == 4 and len({i.filename for i in files}) == 4
               assert {i.filename for i in files} == outer_expected
-              evidence_bytes = outer.read("_temp/employee-reporting-731-evidence.json")
+              evidence_bytes = outer.read("_temp/employee-reporting-732-evidence.json")
               assert digest(evidence_bytes) == env["SEAL_EVIDENCE_SHA256"]
               evidence = json.loads(evidence_bytes)
               assert evidence == {
-                  "schema": 1, "kind": "employee-reporting-731-seal",
+                  "schema": 1, "kind": "employee-reporting-732-seal",
                   "baseline": env["BASELINE_CANDIDATE"], "baselineSource": env["BASELINE"],
                   "sourceCandidate": env["SOURCE_CANDIDATE"], "releaseCandidate": env["CANDIDATE"],
                   "releaseTree": env["RELEASE_TREE"],
                   "files": [
                       {"path":"cloudflare/wrangler.toml","sha256":"726f1110548d3777818a4a498a17a89b77991a881023e5cd625839205bce729e"},
                       {"path":"cloudflare/src/worker.js","sha256":"0a1d389b66e64b03d1489500ce45b49d82a9b85c0b247a380b77cba14a2d6f4b"},
-                      {"path":"cloudflare/src/employee-daily-cash.js","sha256":"25c54112b06a6ff27e05952e513241cf83a58b19df0c6ff29a983d91a2cf4677"},
-                      {"path":"cloudflare/src/employee-self-service.js","sha256":"4c64b5cc170a6ca3944431b0f258ab6ae83a536298e0b5602bc9ac13a606f278"},
-                      {"path":"public/js/employee-reporting-portal.js","sha256":"7e7922945d38c19887b1d5332da5bf2f19b3915c388eb8771251d16825c7f49c"},
-                      {"path":"public/report/index.html","sha256":"856a49311b042323ae64282af85950af8945066684a830ab1ad054d2688aba0a"},
-                      {"path":"tests/employee-daily-cash.test.mjs","sha256":"b9632b6441a9437c08e2affe60ac05a9b721d27126b388d5d2bba32ebace5b42"},
-                      {"path":"tests/v114-mobile-nav-public-reporter-adversarial.mjs","sha256":"711db2737432a7a7760bcfff39428276c0878fff17c1d0a306ecc1e46e5b7cf0"},
-                      {"path":"release/production.json","sha256":"6da267e2450bef197c24eb83f5b9b676a5234133df0bfcaefa987da468274f74"},
+                      {"path":"cloudflare/src/employee-daily-cash.js","sha256":"0b34feb21776d2686f85f3f9b6868a8ba357758e49c78b0308138c6e99875038"},
+                      {"path":"cloudflare/src/employee-self-service.js","sha256":"2e4649a13a1dc858ce7d4bdc5185b2518f6c5e1b4f80b51f0af012e7c4e3e721"},
+                      {"path":"public/js/employee-reporting-portal.js","sha256":"a120cbe80d785fe50a48bbc553a1ed5efde057ef22a3e01ba0741a0e5e0be607"},
+                      {"path":"public/report/index.html","sha256":"5eebf182a3bc2b5acfa80c2cde1aeb1cdebcd6dc0859c494e395e29fc4e72a89"},
+                      {"path":"tests/employee-daily-cash.test.mjs","sha256":"8739e48e22aef88c753dba761059c2846c41add61ad6da1116bf429f036a727c"},
+                      {"path":"tests/employee-reporting-link-browser.mjs","sha256":"f41b683ff149105159a1cde553e5330d5f8dfbe6c22a8f35e1276783a858aba3"},
+                      {"path":"tests/v114-mobile-nav-public-reporter-adversarial.mjs","sha256":"0ca6e1d5a28678aae0ed0a2b0f7bcb3f438b7f6299994086809a5e959494f7b3"},
+                      {"path":"release/production.json","sha256":"0173d422f82aa7e6a00d4711c49935f2ceb2d5e658488e3e82d1dae276946ddb"},
                       {"path":"public/js/quotation-commercial-workspace.mjs","sha256":"86050601b6be832d9eee6663153cc900eb908ef6a816276e945b9d1f8c7ffc10"},
                       {"path":"public/js/quotation-customizable-page.mjs","sha256":"4afdef32e6c7e23f1d541b5dd7e2553f02c6c1e553454d6964343aa2aa7a6881"}
                   ],
                   "recoveryRuns": [49851763423, 49852693785],
-                  "schemaRun": 49308357320, "hostedAcceptanceRun": 49020724716,
-                  "sourceReviewCommit": env["MAIN_REVIEWED_HEAD"], "scopedApprovalComment": 7784242941,
-                  "scopedRecoveryRun": 49892096702, "sourceRecoveryRun": 49892965333, "manifestRecoveryRun": 49894009706,
+                  "schemaRun": 49308357320, "historicalHostedAcceptanceRun": 49020724716,
+                  "initialScopedMerge": env["INITIAL_SOURCE"], "initialScopedHead": env["INITIAL_HEAD"],
+                  "sourceReviewCommit": env["REVIEWED_HEAD"],
+                  "scopedRecoveryRun": 50106896271, "manifestRecoveryRun": 50107505817,
+                  "privateStagingRuns": [50031131407, 50032842490],
+                  "manualAcceptance": "deferred_by_owner_not_verified",
+                  "baselineDeploymentRun": 49899354436,
+                  "baselineDeploymentFinalBindingCheck": "failed_reconciled_read_only",
                   "workflow": {
                       "GITHUB_REPOSITORY": env["GITHUB_REPOSITORY"],
                       "GITHUB_WORKFLOW_REF": env["GITHUB_REPOSITORY"] + "/.github/workflows/employee-reporting-729-seal.yml@refs/heads/main",
@@ -259,7 +267,7 @@ jobs:
               }
               assert provenance["sealedArchiveSha256"] == env["SEALED_ARCHIVE_SHA256"]
               assert provenance["sealedSidecarSha256"] == env["SEALED_SIDECAR_SHA256"]
-              release_dir = Path(env["RUNNER_TEMP"]) / "employee-reporting-731-source"
+              release_dir = Path(env["RUNNER_TEMP"]) / "employee-reporting-732-source"
               release_dir.mkdir(parents=True, exist_ok=True)
               with zipfile.ZipFile(io.BytesIO(archive_bytes)) as sealed:
                   infos = [i for i in sealed.infolist() if not i.is_dir()]
@@ -272,7 +280,7 @@ jobs:
                       assert mode != 0o120000, "symlink not allowed in sealed source archive"
                   manifest_bytes = sealed.read("release/production.json")
                   assert json.loads(manifest_bytes) == {
-                      "schema": 1, "release": "production", "sequence": 731,
+                      "schema": 1, "release": "production", "sequence": 732,
                       "sourceSha": env["SOURCE_CANDIDATE"]
                   }
                   assert manifest_bytes == git_file(env["CANDIDATE"], "release/production.json")
@@ -297,22 +305,22 @@ jobs:
                       target.write_bytes(sealed.read(info))
               assert (release_dir / "package.json").is_file()
               assert (release_dir / "cloudflare/src/release-governance-entry.js").is_file()
-          print("Release 731 seal, provenance, exact source scope, quotation preservation, and live Release 730 rollback target verified.")
+          print("Release 732 seal, provenance, exact source scope, quotation preservation, and live Release 731 rollback target verified.")
           PY
       - name: Clean install from sealed lockfile
-        working-directory: ${{ runner.temp }}/employee-reporting-731-source
+        working-directory: ${{ runner.temp }}/employee-reporting-732-source
         shell: bash
         run: |
           set -euo pipefail
           npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Recheck deployment closure at candidate boundary
-        working-directory: ${{ runner.temp }}/employee-reporting-731-source
+        working-directory: ${{ runner.temp }}/employee-reporting-732-source
         env:
           BF07_EXPECTED_REPOSITORY: ${{ github.repository }}
-          BF07_EXPECTED_SHA: 332b3b4ecb726a9e7e32efa0f7036a568e564c0b
+          BF07_EXPECTED_SHA: a8166a53d6cda916fe8918f4d952edb464e96a41
           BF07_EXPECTED_REF: refs/heads/main
-          BF07_EXPECTED_RUN_ID: '49897097179'
+          BF07_EXPECTED_RUN_ID: '50112510955'
           BF07_EXPECTED_RUN_ATTEMPT: '1'
         shell: bash
         run: |
@@ -436,7 +444,7 @@ jobs:
 
       - name: Render, preflight and dry-run Cloudflare production candidate without real secrets
         id: candidate_config
-        working-directory: ${{ runner.temp }}/employee-reporting-731-source
+        working-directory: ${{ runner.temp }}/employee-reporting-732-source
         shell: bash
         run: |
           set -euo pipefail
@@ -496,7 +504,7 @@ jobs:
 
       - name: Deploy exact candidate to Cloudflare
         id: deploy_mutation
-        working-directory: ${{ runner.temp }}/employee-reporting-731-source
+        working-directory: ${{ runner.temp }}/employee-reporting-732-source
         env:
           GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -613,18 +621,18 @@ jobs:
           curl --fail --silent --show-error --max-time 20 --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$cloudflare_api/versions/$BASELINE_WORKER" \
             | jq -e --arg version "$BASELINE_WORKER" '.success == true and .result.id == $version and ([.result.resources.bindings[] | select(.name == "THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1)' >/dev/null
           curl --fail --silent --show-error --max-time 20 "$PUBLIC_ORIGIN/api/version" \
-            | jq -e --arg baseline "$BASELINE" '.ok == true and .release == "production" and .releaseSequence == 730 and .sourceSha == $baseline' >/dev/null
+            | jq -e --arg baseline "$BASELINE" '.ok == true and .release == "production" and .releaseSequence == 731 and .sourceSha == $baseline' >/dev/null
           python3 - <<'PY'
           import json
           from pathlib import Path
           manifest = json.loads(Path("release/production.json").read_text())
-          assert manifest == {"schema": 1, "release": "production", "sequence": 731,
-                              "sourceSha": "c2400234e01b549942b2921c004a984fdbd2a00d"}
+          assert manifest == {"schema": 1, "release": "production", "sequence": 732,
+                              "sourceSha": "e5c3a994916ed7158204e79def4110d14a3e4cab"}
           config = Path("cloudflare/wrangler.toml").read_text()
           assert config.count('THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED = "true"') == 1
           PY
           node scripts/verify-live-core-only-bindings.mjs
-          echo "Exact Release 730 rollback Worker: $BASELINE_WORKER ($BASELINE_DEPLOYMENT_ID)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Exact Release 731 rollback Worker: $BASELINE_WORKER ($BASELINE_DEPLOYMENT_ID)" >> "$GITHUB_STEP_SUMMARY"
           node "$WRANGLER_JS" deploy --secrets-file "$SECRETS_FILE" --config "$PROD_CONFIG"
           # Prove the active postdeploy binding freeze while this approved secret-bearing step remains in scope.
           node scripts/verify-live-core-only-bindings.mjs
@@ -720,12 +728,12 @@ jobs:
           console.log(`Production ready: version=${ready.version || 'unknown'} schema=${ready.expectedSchemaDelta || 'unknown'} registrationProof=thebe_proof oauth=${integrations}`);
           NODE
 
-      - name: Verify deployed Release 731 manifest
+      - name: Verify deployed Release 732 manifest
         shell: bash
         run: |
           set -euo pipefail
           curl --fail --silent --show-error --retry 5 --max-time 20 "$PUBLIC_ORIGIN/api/version" \
-            | jq -e --arg source "$SOURCE_CANDIDATE" '.ok == true and .release == "production" and .releaseSequence == 731 and .sourceSha == $source' >/dev/null
+            | jq -e --arg source "$SOURCE_CANDIDATE" '.ok == true and .release == "production" and .releaseSequence == 732 and .sourceSha == $source' >/dev/null
 
       - name: Verify immutable active Employee Reporting binding
         env:
@@ -735,25 +743,34 @@ jobs:
         run: |
           set -euo pipefail
           cloudflare_api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/bw-compliance-os"
-          curl --fail --silent --show-error --max-time 20 --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "$cloudflare_api/deployments?per_page=1&page=1" > "$RUNNER_TEMP/release-731-active-deployment.json"
-          active_version="$(jq -er '.result.deployments[0] | select(.strategy == "percentage" and (.versions | length == 1) and .versions[0].percentage == 100) | .versions[0].version_id' "$RUNNER_TEMP/release-731-active-deployment.json")"
-          test "$active_version" != "$BASELINE_WORKER"
-          curl --fail --silent --show-error --max-time 20 --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "$cloudflare_api/versions/$active_version" > "$RUNNER_TEMP/release-731-active-version.json"
-          jq -e --arg version "$active_version" \
-            '.success == true and .result.id == $version and
-             ([.result.resources.bindings[] | select(.name == "APP_ENV" and .type == "plain_text" and .text == "production")] | length == 1) and
-             ([.result.resources.bindings[] | select(.name == "THEBE_STAFF_PORTAL_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and
-             ([.result.resources.bindings[] | select(.name == "THEBE_EMPLOYEE_CASH_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and
-             ([.result.resources.bindings[] | select(.name == "THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and
-             ([.result.resources.bindings[] | select(.name == "PAYMENT_PROVIDER" and .type == "plain_text" and .text == "none")] | length == 1) and
-             ([.result.resources.bindings[] | select(.name == "POP_UPLOAD_STAGING_ENABLED" and .type == "plain_text" and .text == "false")] | length == 1) and
-             ([.result.resources.bindings[] | select(.name == "THEBE_AI_EXPORTS_ENABLED" and .type == "plain_text" and .text == "false")] | length == 1)' \
-            "$RUNNER_TEMP/release-731-active-version.json" >/dev/null
-          curl --fail --silent --show-error --max-time 20 "$PUBLIC_ORIGIN/api/version" \
-            | jq -e --arg source "$SOURCE_CANDIDATE" '.ok == true and .release == "production" and .releaseSequence == 731 and .sourceSha == $source' >/dev/null
-          echo "Release 731 active version: $active_version (Employee Daily Reporting enabled)." >> "$GITHUB_STEP_SUMMARY"
+          verify_active() {
+            curl --fail --silent --show-error --max-time 20 --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              "$cloudflare_api/deployments?per_page=1&page=1" > "$RUNNER_TEMP/release-732-active-deployment.json" || return 1
+            active_version="$(jq -er '.result.deployments[0] | select(.strategy == "percentage" and (.versions | length == 1) and .versions[0].percentage == 100) | .versions[0].version_id' "$RUNNER_TEMP/release-732-active-deployment.json")" || return 1
+            test "$active_version" != "$BASELINE_WORKER" || return 1
+            curl --fail --silent --show-error --max-time 20 --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+              "$cloudflare_api/versions/$active_version" > "$RUNNER_TEMP/release-732-active-version.json" || return 1
+            jq -e --arg version "$active_version" \
+              '.success == true and .result.id == $version and
+               ([.result.resources.bindings[] | select(.name == "APP_ENV" and .type == "plain_text" and .text == "production")] | length == 1) and
+               ([.result.resources.bindings[] | select(.name == "THEBE_STAFF_PORTAL_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and
+               ([.result.resources.bindings[] | select(.name == "THEBE_EMPLOYEE_CASH_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and
+               ([.result.resources.bindings[] | select(.name == "THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and
+               ([.result.resources.bindings[] | select(.name == "PAYMENT_PROVIDER" and .type == "plain_text" and .text == "none")] | length == 1) and
+               ([.result.resources.bindings[] | select(.name == "POP_UPLOAD_STAGING_ENABLED" and .type == "plain_text" and .text == "false")] | length == 1) and
+               ([.result.resources.bindings[] | select(.name == "THEBE_AI_EXPORTS_ENABLED" and .type == "plain_text" and .text == "false")] | length == 1)' \
+              "$RUNNER_TEMP/release-732-active-version.json" >/dev/null || return 1
+            curl --fail --silent --show-error --max-time 20 "$PUBLIC_ORIGIN/api/version" \
+              | jq -e --arg source "$SOURCE_CANDIDATE" '.ok == true and .release == "production" and .releaseSequence == 732 and .sourceSha == $source' >/dev/null || return 1
+          }
+          verified=false
+          for attempt in {1..12}; do
+            if verify_active; then verified=true; break; fi
+            echo "Active version/binding/manifest check not yet satisfied (attempt $attempt/12)" >&2
+            sleep 5
+          done
+          [[ "$verified" == true ]] || { echo "Immutable active binding verification failed; inspect deployment before any retry" >&2; exit 1; }
+          echo "Release 732 active version: $active_version (Employee Daily Reporting enabled)." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Record deployed SHA
         shell: bash
