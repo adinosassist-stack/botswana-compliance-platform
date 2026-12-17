@@ -14,6 +14,13 @@ const entries = [
   ["public/js/employee-daily-reporting.mjs", "js/employee-daily-reporting.mjs"],
   ["public/js/employee-daily-report-model.mjs", "js/employee-daily-report-model.mjs"],
   ["public/assets/employee-daily-reporting.css", "assets/employee-daily-reporting.css"],
+  ["public/report/index.html", "report/index.html"],
+  ["public/js/api-client.js", "js/api-client.js"],
+  ["public/js/employee-reporting-portal.js", "js/employee-reporting-portal.js"],
+  ["public/assets/employee-reporting-portal.css", "assets/employee-reporting-portal.css"],
+  ["public/assets/delivery-reminder-notifications.css", "assets/delivery-reminder-notifications.css"],
+  ["public/assets/thebe-desk-logo-symbol.png", "assets/thebe-desk-logo-symbol.png"],
+  ["public/assets/thebe-desk-favicon-512.png", "assets/thebe-desk-favicon-512.png"],
 ];
 
 const base = await readFile(join(root, "cloudflare/wrangler.employee-cash-authenticated-staging.toml"), "utf8");
@@ -30,7 +37,18 @@ const manifest = {};
 for (const [source, path] of entries) {
   const target = join(directory, "assets", path);
   await mkdir(dirname(target), { recursive: true });
-  await copyFile(join(root, source), target);
+  if (path === "report/index.html") {
+    // Never let the shared browser client canonicalize a synthetic link to production.
+    const html = await readFile(join(root, source), "utf8");
+    assert.doesNotMatch(html, /name=["\']bw-runtime-mode/);
+    assert.match(html, /<head>/);
+    assert.match(html, /<script id="reporter-browser-recovery">[^\n]*<\/script>/);
+    const staged = html.replace("<head>", '<head>\n<meta name="bw-runtime-mode" content="staging">')
+      .replace(/<script id="reporter-browser-recovery">[^\n]*<\/script>/, "");
+    await writeFile(target, staged);
+  } else {
+    await copyFile(join(root, source), target);
+  }
   const bytes = await readFile(target);
   manifest[path] = createHash("sha256").update(bytes).digest("hex");
 }
