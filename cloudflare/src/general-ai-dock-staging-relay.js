@@ -1,4 +1,5 @@
 const path = "/api/ai/general";
+const pdfPath = "/api/ai/exports/staging-pdf";
 const backendOrigin = "https://ai-staging.thebedesk.com";
 const maxRelayBodyBytes = 1024 * 1024;
 const tokenPattern = /^[a-f0-9]{64}$/;
@@ -27,13 +28,15 @@ async function readRelayBody(body) {
 }
 
 export async function relayStagingDockResearch(request, {
-  environment, enabled, workspaceOrigin, authorizeSyntheticSession, service, traceRay
+  environment, enabled, workspaceOrigin, authorizeSyntheticSession, service, traceRay, pdfEnabled=false
 } = {}) {
   const url = new URL(request.url);
+  const pdf=url.pathname===pdfPath;
+  const target=pdf?pdfPath:path;
   if (environment !== "staging" || enabled !== true ||
       !/^https:\/\/[a-z0-9-]+\.thebedesk\.com$/.test(workspaceOrigin) ||
       workspaceOrigin === "https://www.thebedesk.com" ||
-      url.origin !== workspaceOrigin || url.pathname !== path || url.search) return deny(404);
+      url.origin !== workspaceOrigin || url.pathname !== target || (pdf && pdfEnabled!==true) || url.search) return deny(404);
   if (request.method !== "POST") return deny(405);
   if (request.headers.get("origin") !== workspaceOrigin) return deny(403);
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") ?? "")) return deny(415);
@@ -63,7 +66,7 @@ export async function relayStagingDockResearch(request, {
     if (body === undefined) return deny(413);
 
     stage = "request_construction";
-    const upstreamRequest = new Request(backendOrigin + path, {
+    const upstreamRequest = new Request(backendOrigin + target, {
       method: "POST",
       headers: {
         origin: backendOrigin,
@@ -84,6 +87,16 @@ export async function relayStagingDockResearch(request, {
     }
     stage = "response_construction";
     report("upstream_response", upstream.status);
+    if(pdf && upstream.ok){
+      const disposition=upstream.headers.get("content-disposition")||"";
+      if(upstream.headers.get("content-type")!=="application/pdf"||
+         !/^attachment; filename="[A-Za-z0-9_-]{1,80}\.pdf"$/.test(disposition))return deny(502);
+      if(await authorizeSyntheticSession({token,csrf})!==true)return deny(403);
+      return new Response(upstream.body,{status:upstream.status,headers:{
+        "content-type":"application/pdf","content-disposition":disposition,
+        "cache-control":"private, no-store","x-content-type-options":"nosniff"
+      }});
+    }
     return new Response(upstream.body, {status: upstream.status, headers: {
       "content-type": "application/json; charset=utf-8",
       "cache-control": "no-store",
