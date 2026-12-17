@@ -4,6 +4,8 @@ on:
     paths:
       - '.github/workflows/ai-export-protected-remote-storage.yml'
       - 'scripts/rehearse-ai-export-remote-storage.mjs'
+      - 'scripts/qualify-ai-export-private-document-route.mjs'
+      - 'tests/ai-export-private-document-route.test.mjs'
       - 'cloudflare/wrangler.ai-export-remote-test.json'
   workflow_dispatch:
     inputs:
@@ -15,7 +17,7 @@ on:
         required: true
         type: choice
         default: DO_NOT_RUN
-        options: [DO_NOT_RUN, REHEARSE_PRIVATE_EXPORT_STAGING_ONLY]
+        options: [DO_NOT_RUN, REHEARSE_PRIVATE_EXPORT_STAGING_ONLY, REHEARSE_PRIVATE_DOCUMENT_ROUTE_STAGING_ONLY]
 permissions:
   contents: read
   actions: read
@@ -36,7 +38,12 @@ jobs:
           package-manager-cache: false
       - run: |
           node --check scripts/rehearse-ai-export-remote-storage.mjs
+          node --check scripts/qualify-ai-export-private-document-route.mjs
           node -e 'const c=require("./cloudflare/wrangler.ai-export-remote-test.json"); if(c.workers_dev!==false||c.preview_urls!==false||c.main||c.routes)process.exit(1)'
+      - name: Qualify private authenticated document composition offline
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test tests/ai-export-private-document-route.test.mjs
       - name: Verify exact owner dispatch and existing environment policy
         if: github.event_name == 'workflow_dispatch'
         env:
@@ -50,7 +57,7 @@ jobs:
           test "$GITHUB_ACTOR" = adinosassist-stack
           test "$GITHUB_TRIGGERING_ACTOR" = adinosassist-stack
           test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$AUTHORIZATION" = REHEARSE_PRIVATE_EXPORT_STAGING_ONLY
+          [[ "$AUTHORIZATION" == REHEARSE_PRIVATE_EXPORT_STAGING_ONLY || "$AUTHORIZATION" == REHEARSE_PRIVATE_DOCUMENT_ROUTE_STAGING_ONLY ]]
           test "$EXPECTED_SHA" = "$GITHUB_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$EXPECTED_SHA"
           api="repos/$GITHUB_REPOSITORY/environments/general-ai-private-staging"
@@ -72,7 +79,7 @@ jobs:
       github.triggering_actor == 'adinosassist-stack' &&
       github.run_attempt == 1 &&
       inputs.expected_main_sha == github.sha &&
-      inputs.authorization == 'REHEARSE_PRIVATE_EXPORT_STAGING_ONLY'
+      (inputs.authorization == 'REHEARSE_PRIVATE_EXPORT_STAGING_ONLY' || inputs.authorization == 'REHEARSE_PRIVATE_DOCUMENT_ROUTE_STAGING_ONLY')
     environment: general-ai-private-staging
     runs-on: ubuntu-24.04
     timeout-minutes: 12
