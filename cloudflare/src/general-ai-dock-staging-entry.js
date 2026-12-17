@@ -11,6 +11,7 @@ export async function handleStagingDockResearch(request, env) {
     environment: env?.APP_ENV,
     enabled: env?.DOCK_STAGING_RESEARCH_ENABLED === "true",
     workspaceOrigin: env?.DOCK_STAGING_WORKSPACE_ORIGIN,
+    pdfEnabled: env?.THEBE_AI_STAGING_PDF_DOWNLOAD_ENABLED === "true",
     authorizeSyntheticSession: ({token, csrf}) => verifyDockResearchFixture(new Request(request.url, {
       headers: {cookie: "__Host-bw_session=" + token}
     }), env, csrf),

@@ -68,3 +68,27 @@ test("private backend redirect fails closed", async () => {
   assert.equal(response.status, 502);
   assert.equal(response.headers.has("location"), false);
 });
+
+test("staged PDF relay is separately gated and forwards only a safe attachment",async()=>{
+ const req=()=>new Request(origin+"/api/ai/exports/staging-pdf",{method:"POST",headers:{
+  origin,"content-type":"application/json",cookie:"__Host-bw_session="+token,"x-csrf-token":csrf
+ },body:JSON.stringify({conversationId:"thread",messageId:"message"})});
+ let calls=0;
+ const service={async fetch(request){
+  calls++;assert.equal(request.url,"https://ai-staging.thebedesk.com/api/ai/exports/staging-pdf");
+  assert.deepEqual(await request.json(),{conversationId:"thread",messageId:"message"});
+  return new Response("%PDF-1.7",{headers:{"content-type":"application/pdf","content-disposition":'attachment; filename="proposal.pdf"',"set-cookie":"omit=value"}});
+ }};
+ assert.equal((await relayStagingDockResearch(req(),{...settings,service})).status,404);
+ assert.equal(calls,0);
+ const response=await relayStagingDockResearch(req(),{...settings,service,pdfEnabled:true});
+ assert.equal(response.status,200);assert.equal(response.headers.get("content-type"),"application/pdf");
+ assert.equal(response.headers.get("content-disposition"),'attachment; filename="proposal.pdf"');
+ assert.equal(response.headers.get("cache-control"),"private, no-store");
+ assert.equal(response.headers.has("set-cookie"),false);assert.equal(await response.text(),"%PDF-1.7");
+ assert.equal(calls,1);
+ const bad={fetch:async()=>new Response("bad",{headers:{"content-type":"text/html"}})};
+ assert.equal((await relayStagingDockResearch(req(),{...settings,service:bad,pdfEnabled:true})).status,502);
+ let checks=0;
+ assert.equal((await relayStagingDockResearch(req(),{...settings,service,pdfEnabled:true,authorizeSyntheticSession:async()=>++checks===1})).status,403);
+});
