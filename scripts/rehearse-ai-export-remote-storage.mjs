@@ -1,5 +1,5 @@
 /** One protected CI invocation; uses only existing isolated D1/R2 via temporary
- * Wrangler remote bindings. No public listener, deploy, provider call or customer data.
+ * Wrangler remote bindings. No public listener, deploy or customer data. Live provider mode requires separate authorization.
  */
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
@@ -21,7 +21,9 @@ assert.equal(process.env.GITHUB_RUN_ATTEMPT,"1");
 assert.equal(process.env.GITHUB_EVENT_NAME,"workflow_dispatch");
 assert.equal(process.env.EXPECTED_SHA,process.env.GITHUB_SHA);
 assert.match(process.env.EXPECTED_SHA??"",/^[a-f0-9]{40}$/);
-const routeMode=process.env.AUTHORIZATION==="REHEARSE_PRIVATE_DOCUMENT_ROUTE_STAGING_ONLY";
+const liveMode=process.env.AUTHORIZATION==="REHEARSE_PRIVATE_LIVE_DOCUMENT_PROVIDER_STAGING_ONLY";
+const routeMode=liveMode||process.env.AUTHORIZATION==="REHEARSE_PRIVATE_DOCUMENT_ROUTE_STAGING_ONLY";
+if(liveMode)assert.ok(process.env.DOCK_STAGING_RESEARCH_OPENAI_KEY?.trim().length>20,"existing staging model credential required");
 assert.ok(routeMode||process.env.AUTHORIZATION==="REHEARSE_PRIVATE_EXPORT_STAGING_ONLY");
 assert.equal(process.env.CLOUDFLARE_ACCOUNT_ID,account);
 const token=process.env.CLOUDFLARE_API_TOKEN,readToken=process.env.AI_EXPORT_STAGING_D1_READ_TOKEN;
@@ -60,6 +62,7 @@ try{
  if(routeMode){
   const query=async(sql,params)=>{const result=await api(d1+"/query",{method:"POST",credential:readToken,body:{sql,params}});assert.equal(result[0]?.success,true);return result[0].results;};
   const evidence=await qualifyPrivateDocumentRoute({db:AI_EXPORT_DB,objects:EXPORTS,
+   ...(liveMode?{liveProvider:true,modelKey:process.env.DOCK_STAGING_RESEARCH_OPENAI_KEY}:{}),
    observeDraft:async({tenantId,actorId,conversationId,messageId})=>{
     const rows=await query("SELECT COUNT(*) AS n FROM ai_document_drafts_staging WHERE tenant_id=? AND actor_id=? AND conversation_id=? AND message_id=?",[tenantId,actorId,conversationId,messageId]);assert.equal(rows[0]?.n,1);
    },
@@ -104,4 +107,4 @@ try{
  await inventory();await verifyPrivate();
 }
 assert.ok(ok);
-console.log(JSON.stringify({ok:true,actualD1:true,actualPrivateR2:true,remoteRowObserved:true,remoteObjectObserved:true,syntheticCleanup:true,privateRouteRehearsed:routeMode,customerRoute:false,productionReady:false}));
+console.log(JSON.stringify({ok:true,actualD1:true,actualPrivateR2:true,remoteRowObserved:true,remoteObjectObserved:true,syntheticCleanup:true,privateRouteRehearsed:routeMode,liveProviderVerified:liveMode,customerRoute:false,productionReady:false}));
