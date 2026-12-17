@@ -814,7 +814,7 @@
   const TEXT_HISTORY_LIMIT=24;
   // Only successful, attachment-free ordinary chat pairs are eligible for model context.
   const advisorConversation=[];
-  let activeDocument=null;
+  let activeDocument=null,activeDraftRef=null;
   function advisorPriorTurns(){return advisorConversation.slice(-6).map(turn=>({role:turn.role,content:turn.content}));}
   function retainAdvisorPair(question,answer){
     advisorConversation.push({role:"user",content:clean(question,400)},{role:"assistant",content:clean(answer,400)});
@@ -825,6 +825,7 @@
   function restoreSavedAdvisorContext(items){
     advisorConversation.splice(0);
     activeDocument=null;
+    activeDraftRef=null;
     const chronological=Array.isArray(items)?items.slice(0,50).reverse():[];
     let question="";
     for(const item of chronological){
@@ -956,6 +957,7 @@
     conversationHistory?.replaceChildren();
     advisorConversation.splice(0);
     activeDocument=null;
+    activeDraftRef=null;
     resetConversationFind();
     voiceCompletedTurns.splice(0);syncVoiceChatActivity();
     textAbortController?.abort("conversation-cleared");
@@ -1719,23 +1721,25 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     }
     return result;
   }
-  function renderDocumentPreview(documentModel){
+  function renderDocumentPreview(documentModel,saved=false){
     const host=el("section","thebe-ai-document-preview");
-    host.setAttribute("aria-label","Editable AI document draft");
+    host.setAttribute("aria-label",saved?"Saved AI document draft":"Editable AI document draft");
     const heading=el("div","thebe-ai-document-preview-heading");
     heading.append(el("b","",clean(documentModel?.title||"Untitled document",160)));
     heading.append(el("span","",String(documentModel?.documentType||"document").replaceAll("_"," ")));
     host.append(heading);
     const metadata=[documentModel?.recipient&&"To: "+documentModel.recipient,documentModel?.date,documentModel?.subject&&"Subject: "+documentModel.subject].filter(Boolean);
     if(metadata.length)host.append(el("p","thebe-ai-document-metadata",metadata.join(" · ")));
+    if(saved)host.append(el("p","thebe-ai-document-metadata","Saved draft. Ask Thebe in this conversation to revise it."));
     const blocks=Array.isArray(documentModel?.blocks)?documentModel.blocks:[];
     blocks.slice(0,300).forEach((block,index)=>{
       const field=el("textarea","thebe-ai-document-block");
       field.value=String(block?.text||"").slice(0,12000);
       field.rows=block?.type==="heading"?1:block?.type==="bullet"?2:4;
-      field.setAttribute("aria-label",`Edit document ${block?.type||"paragraph"} ${index+1}`);
+      field.readOnly=saved;
+      field.setAttribute("aria-label",`${saved?"Read":"Edit"} document ${block?.type||"paragraph"} ${index+1}`);
       field.addEventListener("input",()=>{
-        if(activeDocument!==documentModel||!activeDocument.blocks[index]||typeof activeDocument.blocks[index]!=="object")return;
+        if(saved||activeDocument!==documentModel||!activeDocument.blocks[index]||typeof activeDocument.blocks[index]!=="object")return;
         activeDocument.blocks[index].text=field.value.slice(0,12000);
       });
       host.append(field);
@@ -1781,7 +1785,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(workspaceResponse)appendAdvisorRunSummary(result);
     lastAnswer=cleanMultiline(result?.answer||"No grounded answer was returned.",3200);
     responseBox.append(responseAnswer(lastAnswer));
-    if(result?.document&&typeof result.document==="object")responseBox.append(renderDocumentPreview(result.document));
+    if(result?.document&&typeof result.document==="object")responseBox.append(renderDocumentPreview(result.document,!!result.draftRef));
     // Capture the rendered answer; later responses must not change this button's content.
     const answerForCopy=lastAnswer;
     if(answerForCopy){
@@ -2249,15 +2253,16 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       if(mode==="document"){
         const result=await api("/api/ai/general",{
           method:"POST",headers:{"content-type":"application/json"},
-          body:JSON.stringify({question:q,documentMode:true,conversationHistory:priorTurns,previousDocument:activeDocument}),
+          body:JSON.stringify(activeDraftRef?{question:q,documentMode:true,conversationHistory:priorTurns,previousDraft:activeDraftRef}:{question:q,documentMode:true,conversationHistory:priorTurns,previousDocument:activeDocument}),
           timeoutMs:45000,signal:controller.signal
         });
         if(runId!==textRunId||controller.signal.aborted||!documentAuthoringAvailable()||requestScope!==currentWorkspaceScope())return;
         if(result?.ok!==true||!result.document||typeof result.document!=="object")throw new Error("Thebe could not create a valid document. Please retry.");
         activeDocument=result.document;
+        activeDraftRef=result.draftRef&&typeof result.draftRef.conversationId==="string"&&typeof result.draftRef.messageId==="string"?{conversationId:result.draftRef.conversationId,messageId:result.draftRef.messageId}:null;
         renderResult(result,"document");
         const title=responseBox?.querySelector(".thebe-ai-response-title");
-        if(title)title.textContent="Editable document draft";
+        if(title)title.textContent=activeDraftRef?"Saved document draft":"Editable document draft";
         retainAdvisorPair(q,result.answer);
         await saveAnswer();
         return;

@@ -4,6 +4,9 @@ on:
     paths:
       - 'server/ai-document-export-http.js'
       - 'server/ai-export-*.js'
+      - 'cloudflare/src/ai-export-staging-draft-source.js'
+      - 'cloudflare/src/general-ai-route.js'
+      - 'public/js/thebe-live-voice.js'
       - 'tests/ai-document-export-http.test.mjs'
       - 'tests/ai-export-*.test.mjs'
       - 'docs/ai-export-*.sql'
@@ -37,3 +40,5 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Qualify synthetic private PDF storage roundtrip without remote access
         run: node --test tests/ai-export-staging-pdf-acceptance.test.mjs
+      - name: Qualify staging-only persisted draft source and chat revisions
+        run: node --test tests/ai-export-staging-draft-source.test.mjs tests/general-ai-route.test.mjs tests/ai-dock-document-authoring.test.mjs
