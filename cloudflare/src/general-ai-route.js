@@ -7,6 +7,7 @@ import {reserveAiBudget} from "./ai-budget-reservation.js";
 import {requiresGeneralAiSharedBudget,generalAiBudgetProfileReady,reserveGeneralAiSharedBudget,settleGeneralAiSharedBudget} from "./general-ai-shared-budget.js";
 import {recordAiUsage} from "./ai-usage-journal.js";
 import {validateAiDocumentModel} from "../../shared/ai-document-model.js";
+import {createStagingDocumentSource,stagingDraftsEnabled} from "./ai-export-staging-draft-source.js";
 
 export const generalAiResultStatus=result=>result?.ok?200:result?.error==="authorization_required"||result?.error==="action_request_not_supported"?403:result?.error==="research_sources_unavailable"||result?.error==="model_unavailable"||result?.error==="document_generation_failed"?503:400;
 const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
@@ -34,7 +35,18 @@ export async function handleGeneralAiRoute({request,path,env,auth}={}){
   const documentMode=body.documentMode===true;
   if(documentMode&&env?.THEBE_GENERAL_AI_DOCUMENTS_ENABLED!=="true")return reply({error:"documents_disabled"},404);
   let conversationHistory=[];
-  let previousDocument=null;
+  let previousDocument=null, draftSource=null, previousDraft=null;
+  if(documentMode&&stagingDraftsEnabled(env)){
+    try{draftSource=createStagingDocumentSource({env,auth})}catch{return reply({error:"draft_storage_unavailable"},503)}
+    if(body.previousDocument!=null)return reply({error:"persisted_draft_required"},400);
+    if(body.previousDraft!=null){
+      const ref=body.previousDraft;
+      if(!ref||typeof ref!=="object"||Array.isArray(ref)||Object.keys(ref).sort().join(",")!=="conversationId,messageId")return reply({error:"invalid_draft_reference"},400);
+      try{previousDocument=await draftSource.read(ref.conversationId,ref.messageId)}catch{return reply({error:"draft_storage_unavailable"},503)}
+      if(!previousDocument)return reply({error:"draft_not_found"},404);
+      previousDraft={conversationId:ref.conversationId,messageId:ref.messageId};
+    }
+  }else if(body.previousDraft!=null)return reply({error:"draft_storage_disabled"},404);
   if(documentMode){
     if(body.conversationHistory!==undefined){
       if(!Array.isArray(body.conversationHistory)||body.conversationHistory.length>6)return reply({error:"invalid_conversation_history"},400);
@@ -120,6 +132,12 @@ export async function handleGeneralAiRoute({request,path,env,auth}={}){
       // A settlement error never releases quota or retries a paid provider call.
       // The full reservation remains held if the migration/usage is unavailable.
       try{await settleGeneralAiSharedBudget(env.DB,{requestId:sharedRequestId,kind:sharedKind,usage:sharedUsage})}catch{}
+    }
+    if(draftSource&&result.ok){
+      try{
+        const draftRef=await draftSource.save(result.document,previousDraft);
+        return reply({...result,draftRef},200);
+      }catch{return reply({error:"draft_storage_unavailable"},503)}
     }
     return reply(result,generalAiResultStatus(result));
   }catch{return reply({error:"ai_provider_unavailable"},503)}
