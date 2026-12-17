@@ -25,6 +25,9 @@ export class EmployeeCashAcceptance extends WorkflowEntrypoint {
   }
   async runBrowserFixture(event, step) {
     const tenantId = event.payload?.tenantId;
+    // The operator retains the raw synthetic link locally; workflow inputs contain only its SHA-256 digest.
+    const reportingLinkHash = event.payload?.reportingLinkHash;
+    if (reportingLinkHash !== undefined && !/^[a-f0-9]{64}$/.test(reportingLinkHash)) throw Error("Invalid browser reporting-link digest");
     const ownerPassword = this.env.STAFF_BROWSER_QA_OWNER_PASSWORD;
     const employeePassword = this.env.STAFF_BROWSER_QA_EMPLOYEE_PASSWORD;
     if (this.env.STAFF_BROWSER_QA_FIXTURE_ENABLED !== "true" ||
@@ -38,7 +41,7 @@ export class EmployeeCashAcceptance extends WorkflowEntrypoint {
     const identity = await step.do("Allocate browser fixture identity", once, () =>
       createEmployeeFixtureIdentity({ ...mode, browserTenantId: tenantId }));
     const seed = await step.do("Seed browser fixture accounts", once, async () => {
-      await seedEmployeeFixtures(this.env, identity, { ...mode, ownerPassword, employeePassword });
+      await seedEmployeeFixtures(this.env, identity, { ...mode, ownerPassword, employeePassword, reportingLinkHash });
       return true;
     });
     if (!seed) throw Error("Browser fixture seed unverified");
