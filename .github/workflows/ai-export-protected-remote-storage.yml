@@ -17,7 +17,7 @@ on:
         required: true
         type: choice
         default: DO_NOT_RUN
-        options: [DO_NOT_RUN, REHEARSE_PRIVATE_EXPORT_STAGING_ONLY, REHEARSE_PRIVATE_DOCUMENT_ROUTE_STAGING_ONLY]
+        options: [DO_NOT_RUN, REHEARSE_PRIVATE_EXPORT_STAGING_ONLY, REHEARSE_PRIVATE_DOCUMENT_ROUTE_STAGING_ONLY, REHEARSE_PRIVATE_LIVE_DOCUMENT_PROVIDER_STAGING_ONLY]
 permissions:
   contents: read
   actions: read
@@ -57,7 +57,7 @@ jobs:
           test "$GITHUB_ACTOR" = adinosassist-stack
           test "$GITHUB_TRIGGERING_ACTOR" = adinosassist-stack
           test "$GITHUB_RUN_ATTEMPT" = 1
-          [[ "$AUTHORIZATION" == REHEARSE_PRIVATE_EXPORT_STAGING_ONLY || "$AUTHORIZATION" == REHEARSE_PRIVATE_DOCUMENT_ROUTE_STAGING_ONLY ]]
+          [[ "$AUTHORIZATION" == REHEARSE_PRIVATE_EXPORT_STAGING_ONLY || "$AUTHORIZATION" == REHEARSE_PRIVATE_DOCUMENT_ROUTE_STAGING_ONLY || "$AUTHORIZATION" == REHEARSE_PRIVATE_LIVE_DOCUMENT_PROVIDER_STAGING_ONLY ]]
           test "$EXPECTED_SHA" = "$GITHUB_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$EXPECTED_SHA"
           api="repos/$GITHUB_REPOSITORY/environments/general-ai-private-staging"
@@ -79,7 +79,7 @@ jobs:
       github.triggering_actor == 'adinosassist-stack' &&
       github.run_attempt == 1 &&
       inputs.expected_main_sha == github.sha &&
-      (inputs.authorization == 'REHEARSE_PRIVATE_EXPORT_STAGING_ONLY' || inputs.authorization == 'REHEARSE_PRIVATE_DOCUMENT_ROUTE_STAGING_ONLY')
+      (inputs.authorization == 'REHEARSE_PRIVATE_EXPORT_STAGING_ONLY' || inputs.authorization == 'REHEARSE_PRIVATE_DOCUMENT_ROUTE_STAGING_ONLY' || inputs.authorization == 'REHEARSE_PRIVATE_LIVE_DOCUMENT_PROVIDER_STAGING_ONLY')
     environment: general-ai-private-staging
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -118,5 +118,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GENERAL_AI_STAGING_CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN }}
           AI_EXPORT_STAGING_D1_READ_TOKEN: ${{ secrets.AI_EXPORT_STAGING_D1_READ_TOKEN }}
+          DOCK_STAGING_RESEARCH_OPENAI_KEY: ${{ inputs.authorization == 'REHEARSE_PRIVATE_LIVE_DOCUMENT_PROVIDER_STAGING_ONLY' && secrets.DOCK_STAGING_RESEARCH_OPENAI_KEY || '' }}
           WRANGLER_SEND_METRICS: "false"
         run: node scripts/rehearse-ai-export-remote-storage.mjs
