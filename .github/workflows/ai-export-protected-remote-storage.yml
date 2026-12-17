@@ -1,0 +1,115 @@
+name: AI export protected remote storage rehearsal
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/ai-export-protected-remote-storage.yml'
+      - 'scripts/rehearse-ai-export-remote-storage.mjs'
+      - 'cloudflare/wrangler.ai-export-remote-test.json'
+  workflow_dispatch:
+    inputs:
+      expected_main_sha:
+        description: Exact reviewed current main SHA
+        required: true
+        type: string
+      authorization:
+        required: true
+        type: choice
+        default: DO_NOT_RUN
+        options: [DO_NOT_RUN, REHEARSE_PRIVATE_EXPORT_STAGING_ONLY]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ai-export-staging-schema-apply
+  cancel-in-progress: false
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: |
+          node --check scripts/rehearse-ai-export-remote-storage.mjs
+          node -e 'const c=require("./cloudflare/wrangler.ai-export-remote-test.json"); if(c.workers_dev!==false||c.preview_urls!==false||c.main||c.routes)process.exit(1)'
+      - name: Verify exact owner dispatch and existing environment policy
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.expected_main_sha }}
+          AUTHORIZATION: ${{ inputs.authorization }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = adinosassist-stack/botswana-compliance-platform
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_ACTOR" = adinosassist-stack
+          test "$GITHUB_TRIGGERING_ACTOR" = adinosassist-stack
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$AUTHORIZATION" = REHEARSE_PRIVATE_EXPORT_STAGING_ONLY
+          test "$EXPECTED_SHA" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$EXPECTED_SHA"
+          api="repos/$GITHUB_REPOSITORY/environments/general-ai-private-staging"
+          reviewer="$(gh api users/thusico --jq .id)"
+          gh api "$api" | jq -e --argjson reviewer "$reviewer" '
+            .name=="general-ai-private-staging" and .can_admins_bypass==false and
+            ([.protection_rules[] | select(.type=="required_reviewers")] | length==1) and
+            any(.protection_rules[]; .type=="required_reviewers" and .prevent_self_review==true and
+              (.reviewers|length==1) and ([.reviewers[]|select(.type=="User")|.reviewer.id]==[$reviewer])) and
+            .deployment_branch_policy.protected_branches==false and .deployment_branch_policy.custom_branch_policies==true' >/dev/null
+          gh api "$api/deployment-branch-policies?per_page=100" | jq -e '
+            .total_count==1 and (.branch_policies|length==1) and .branch_policies[0].name=="main" and .branch_policies[0].type=="branch"' >/dev/null
+  synthetic-remote-roundtrip:
+    needs: preflight
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'adinosassist-stack' &&
+      github.triggering_actor == 'adinosassist-stack' &&
+      github.run_attempt == 1 &&
+      inputs.expected_main_sha == github.sha &&
+      inputs.authorization == 'REHEARSE_PRIVATE_EXPORT_STAGING_ONLY'
+    environment: general-ai-private-staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Recheck exact main and independent protection after approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          api="repos/$GITHUB_REPOSITORY/environments/general-ai-private-staging"
+          reviewer="$(gh api users/thusico --jq .id)"
+          gh api "$api" | jq -e --argjson reviewer "$reviewer" '
+            .name=="general-ai-private-staging" and .can_admins_bypass==false and
+            ([.protection_rules[] | select(.type=="required_reviewers")] | length==1) and
+            any(.protection_rules[]; .type=="required_reviewers" and .prevent_self_review==true and
+              (.reviewers|length==1) and ([.reviewers[]|select(.type=="User")|.reviewer.id]==[$reviewer])) and
+            .deployment_branch_policy.protected_branches==false and .deployment_branch_policy.custom_branch_policies==true' >/dev/null
+          gh api "$api/deployment-branch-policies?per_page=100" | jq -e '
+            .total_count==1 and (.branch_policies|length==1) and .branch_policies[0].name=="main" and .branch_policies[0].type=="branch"' >/dev/null
+      - name: Install reviewed lockfile dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: One private remote binding rehearsal
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_main_sha }}
+          AUTHORIZATION: ${{ inputs.authorization }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GENERAL_AI_STAGING_CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GENERAL_AI_STAGING_CLOUDFLARE_TOKEN }}
+          AI_EXPORT_STAGING_D1_READ_TOKEN: ${{ secrets.AI_EXPORT_STAGING_D1_READ_TOKEN }}
+          WRANGLER_SEND_METRICS: "false"
+        run: node scripts/rehearse-ai-export-remote-storage.mjs
