@@ -75,10 +75,10 @@ jobs:
           [[ "$EXPECTED_DIGEST" =~ ^[a-f0-9]{64}$ ]]
           test "$(sha256sum docs/ai-export-d1-schema-candidate.sql | cut -d' ' -f1)" = "$EXPECTED_DIGEST"
           test "$RECOVERY" = ACCEPT_AI_EXPORT_STAGING_TIME_TRAVEL_RECOVERY
-          api="repos/$GITHUB_REPOSITORY/environments/ai-export-staging-protected"
+          api="repos/$GITHUB_REPOSITORY/environments/general-ai-private-staging"
           reviewer="$(gh api users/thusico --jq .id)"
           gh api "$api" | jq -e --argjson reviewer "$reviewer" '
-            .name=="ai-export-staging-protected" and .can_admins_bypass==false and
+            .name=="general-ai-private-staging" and .can_admins_bypass==false and
             ([.protection_rules[] | select(.type=="required_reviewers")] | length==1) and
             any(.protection_rules[]; .type=="required_reviewers" and .prevent_self_review==true and
               (.reviewers|length==1) and ([.reviewers[]|select(.type=="User")|.reviewer.id]==[$reviewer])) and
@@ -96,7 +96,7 @@ jobs:
       inputs.expected_main_sha == github.sha &&
       inputs.authorization == 'APPLY_AI_EXPORT_STAGING_SCHEMA_ONLY' &&
       inputs.recovery_acceptance == 'ACCEPT_AI_EXPORT_STAGING_TIME_TRAVEL_RECOVERY'
-    environment: ai-export-staging-protected
+    environment: general-ai-private-staging
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -114,10 +114,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          api="repos/$GITHUB_REPOSITORY/environments/ai-export-staging-protected"
+          api="repos/$GITHUB_REPOSITORY/environments/general-ai-private-staging"
           reviewer="$(gh api users/thusico --jq .id)"
           gh api "$api" | jq -e --argjson reviewer "$reviewer" '
-            .name=="ai-export-staging-protected" and .can_admins_bypass==false and
+            .name=="general-ai-private-staging" and .can_admins_bypass==false and
             ([.protection_rules[] | select(.type=="required_reviewers")] | length==1) and
             any(.protection_rules[]; .type=="required_reviewers" and .prevent_self_review==true and
               (.reviewers|length==1) and ([.reviewers[]|select(.type=="User")|.reviewer.id]==[$reviewer])) and
