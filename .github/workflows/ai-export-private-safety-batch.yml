@@ -41,4 +41,4 @@ jobs:
       - name: Qualify synthetic private PDF storage roundtrip without remote access
         run: node --test tests/ai-export-staging-pdf-acceptance.test.mjs
       - name: Qualify staging-only persisted draft source and chat revisions
-        run: node --test tests/ai-export-staging-draft-source.test.mjs tests/general-ai-route.test.mjs tests/ai-dock-document-authoring.test.mjs
+        run: node --test tests/ai-export-staging-draft-source.test.mjs tests/ai-export-staging-draft-download.test.mjs tests/general-ai-route.test.mjs tests/ai-dock-document-authoring.test.mjs

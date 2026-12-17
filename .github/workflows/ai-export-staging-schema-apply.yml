@@ -6,6 +6,7 @@ on:
       - 'scripts/apply-ai-export-staging-schema.mjs'
       - 'tests/ai-export-staging-schema-apply.test.mjs'
       - 'docs/ai-export-d1-schema-candidate.sql'
+      - 'docs/ai-export-staging-draft-schema-candidate.sql'
   workflow_dispatch:
     inputs:
       expected_main_sha:
@@ -24,7 +25,7 @@ on:
         type: choice
         required: true
         default: DO_NOT_RUN
-        options: [DO_NOT_RUN, APPLY_AI_EXPORT_STAGING_SCHEMA_ONLY]
+        options: [DO_NOT_RUN, APPLY_AI_EXPORT_STAGING_SCHEMA_ONLY, APPLY_AI_EXPORT_STAGING_DRAFT_SCHEMA_ONLY]
       recovery_acceptance:
         type: choice
         required: true
@@ -55,13 +56,14 @@ jobs:
           python3 tests/ai-export-staging-schema-offline.test.py
           node scripts/qualify-ai-export-staging-schema-offline.mjs
       - name: Check dispatch and pre-existing independent protection before referencing environment
-        if: github.event_name == 'workflow_dispatch' && inputs.authorization == 'APPLY_AI_EXPORT_STAGING_SCHEMA_ONLY'
+        if: github.event_name == 'workflow_dispatch' && (inputs.authorization == 'APPLY_AI_EXPORT_STAGING_SCHEMA_ONLY' || inputs.authorization == 'APPLY_AI_EXPORT_STAGING_DRAFT_SCHEMA_ONLY')
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA: ${{ inputs.expected_main_sha }}
           EXPECTED_DATABASE: ${{ inputs.expected_database_id }}
           EXPECTED_DIGEST: ${{ inputs.expected_schema_sha256 }}
           RECOVERY: ${{ inputs.recovery_acceptance }}
+          AUTHORIZATION: ${{ inputs.authorization }}
         run: |
           set -euo pipefail
           test "$GITHUB_REPOSITORY" = adinosassist-stack/botswana-compliance-platform
@@ -73,7 +75,12 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$EXPECTED_SHA"
           test "$EXPECTED_DATABASE" = ee6ddc6b-9de7-43f5-97e8-39442f1d1135
           [[ "$EXPECTED_DIGEST" =~ ^[a-f0-9]{64}$ ]]
-          test "$(sha256sum docs/ai-export-d1-schema-candidate.sql | cut -d' ' -f1)" = "$EXPECTED_DIGEST"
+          case "$AUTHORIZATION" in
+            APPLY_AI_EXPORT_STAGING_SCHEMA_ONLY) schema=docs/ai-export-d1-schema-candidate.sql ;;
+            APPLY_AI_EXPORT_STAGING_DRAFT_SCHEMA_ONLY) schema=docs/ai-export-staging-draft-schema-candidate.sql ;;
+            *) exit 1 ;;
+          esac
+          test "$(sha256sum "$schema" | cut -d' ' -f1)" = "$EXPECTED_DIGEST"
           test "$RECOVERY" = ACCEPT_AI_EXPORT_STAGING_TIME_TRAVEL_RECOVERY
           api="repos/$GITHUB_REPOSITORY/environments/general-ai-private-staging"
           reviewer="$(gh api users/thusico --jq .id)"
@@ -94,7 +101,7 @@ jobs:
       github.triggering_actor == 'adinosassist-stack' &&
       github.run_attempt == 1 &&
       inputs.expected_main_sha == github.sha &&
-      inputs.authorization == 'APPLY_AI_EXPORT_STAGING_SCHEMA_ONLY' &&
+      (inputs.authorization == 'APPLY_AI_EXPORT_STAGING_SCHEMA_ONLY' || inputs.authorization == 'APPLY_AI_EXPORT_STAGING_DRAFT_SCHEMA_ONLY') &&
       inputs.recovery_acceptance == 'ACCEPT_AI_EXPORT_STAGING_TIME_TRAVEL_RECOVERY'
     environment: general-ai-private-staging
     runs-on: ubuntu-24.04
@@ -124,7 +131,7 @@ jobs:
             .deployment_branch_policy.protected_branches==false and .deployment_branch_policy.custom_branch_policies==true' >/dev/null
           gh api "$api/deployment-branch-policies?per_page=100" | jq -e '
             .total_count==1 and (.branch_policies|length==1) and .branch_policies[0].name=="main" and .branch_policies[0].type=="branch"' >/dev/null
-      - name: Apply exact reviewed schema to isolated empty staging D1
+      - name: Apply exact reviewed schema to verified isolated staging D1 baseline
         env:
           GITHUB_TOKEN: ${{ github.token }}
           EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
