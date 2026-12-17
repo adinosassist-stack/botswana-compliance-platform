@@ -93,3 +93,24 @@ test("browser fixtures survive enrollment and are removed by deferred teardown",
  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM tenants").get().n,0);
  assert.equal(f.sql.prepare("SELECT COUNT(*) n FROM employee_portal_accounts").get().n,0);
 });
+
+
+test("direct-entry browser fixture stores only a digest and starts with an empty report", async t => {
+ const {createHash,randomBytes}=await import("node:crypto");
+ const f=fixture(t),mode={reporting:true,ownerDaily:true};
+ const identity=createEmployeeFixtureIdentity({...mode,browserTenantId:crypto.randomUUID()});
+ const raw=randomBytes(32).toString("hex"),reportingLinkHash=createHash("sha256").update(raw).digest("hex");
+ await assert.rejects(seedEmployeeFixtures(f.env,identity,{...mode,reportingLinkHash:"invalid"}),/Invalid isolated reporting-link fixture/);
+ assert.equal(f.sql.prepare("SELECT count(*) n FROM tenants").get().n,0);
+ await seedEmployeeFixtures(f.env,identity,{...mode,reportingLinkHash});
+ try {
+  const row=f.sql.prepare("SELECT token_hash,tenant_id,employee_id,location_id,status FROM employee_reporting_access").get();
+  assert.equal(row.token_hash,reportingLinkHash);assert.notEqual(row.token_hash,raw);
+  assert.equal(row.tenant_id,identity.tenantId);assert.equal(row.employee_id,identity.employee.id);assert.equal(row.location_id,identity.reportLocation);assert.equal(row.status,"active");
+  assert.equal(f.sql.prepare("SELECT count(*) n FROM daily_employee_reports").get().n,0);
+  assert.equal(f.sql.prepare("SELECT count(*) n FROM employee_daily_cash_reports").get().n,0);
+ } finally {await removeEmployeeFixtures(f.env,identity,mode);}
+ assert.equal(f.sql.prepare("SELECT count(*) n FROM employee_reporting_access").get().n,0);
+ assert.equal(f.sql.prepare("SELECT count(*) n FROM entitlement_overrides").get().n,0);
+ assert.equal(f.sql.prepare("SELECT count(*) n FROM tenants").get().n,0);
+});

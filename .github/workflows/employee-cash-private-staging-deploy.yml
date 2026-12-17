@@ -98,7 +98,7 @@ jobs:
         run: |
           output="$(node scripts/package-employee-browser-staging.mjs)"
           package_dir="$(jq -er '.directory' <<< "$output")"
-          test "$(jq -er '.assetCount' <<< "$output")" = 7
+          test "$(jq -er '.assetCount' <<< "$output")" = 14
           trap 'rm -rf -- "$package_dir"' EXIT
           jq -er 'to_entries[] | "\(.value)  \(.key)"' "$package_dir/asset-sha256.json" | (cd "$package_dir/assets" && sha256sum --check)
           npx --no-install wrangler deploy --dry-run --config "$package_dir/wrangler.toml"

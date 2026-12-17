@@ -79,6 +79,22 @@ test("Employee browser staging gates assets and APIs with an exact Access identi
   assert.equal((await run(attention + "/unexpected", { headers: access }, env, allowOwnerDaily)).status, 404);
   assert.equal((await run(attention, { headers: access }, env, allowOwnerDaily)).status, 200);
   assert.equal(requests.at(-1).url, "https://employee-cash-staging.internal" + attention);
+  const linkPath = "/public/daily-reporting/access";
+  const allowLink = (method, path) => (method === "POST" && [linkPath, "/public/daily-reporting/submit"].includes(path)) || (["GET", "POST"].includes(method) && path === "/public/employee/cash/daily");
+  const token = "a".repeat(64);
+  assert.equal((await run("/report/")).status, 404);
+  assert.equal((await run("/report/", { headers: access })).status, 200);
+  assert.equal(assets.at(-1), "/report/index.html");
+  const post = {method:"POST", headers:{...access,origin,"content-type":"application/json"},body:JSON.stringify({token})};
+  assert.equal((await run(linkPath, post)).status, 404);
+  assert.equal((await run(linkPath, post, env, allowLink)).status, 200);
+  assert.equal(requests.at(-1).url, "https://employee-cash-staging.internal" + linkPath);
+  assert.equal((await run("/public/daily-reporting/attachments", post, env, allowLink)).status, 404);
+  const cash = {headers:{...access,"x-reporting-link":token}};
+  assert.equal((await run(path, cash)).status, 404);
+  assert.equal((await run(path, cash, env, allowLink)).status, 200);
+  assert.equal(requests.at(-1).headers.get("x-reporting-link"), token);
+  assert.equal((await run(path, {headers:{...access,"x-reporting-link":"invalid"}}, env, allowLink)).status, 404);
 });
 
 test("protected Employee staging uses one reviewed pin per browser Worker without changing release gates", async () => {

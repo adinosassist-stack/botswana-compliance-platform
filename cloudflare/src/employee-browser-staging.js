@@ -10,6 +10,13 @@ const assets = new Map([
   ["/js/employee-daily-reporting.mjs", "/js/employee-daily-reporting.mjs"],
   ["/js/employee-daily-report-model.mjs", "/js/employee-daily-report-model.mjs"],
   ["/assets/employee-daily-reporting.css", "/assets/employee-daily-reporting.css"],
+  ["/report/", "/report/index.html"],
+  ["/js/api-client.js", "/js/api-client.js"],
+  ["/js/employee-reporting-portal.js", "/js/employee-reporting-portal.js"],
+  ["/assets/employee-reporting-portal.css", "/assets/employee-reporting-portal.css"],
+  ["/assets/delivery-reminder-notifications.css", "/assets/delivery-reminder-notifications.css"],
+  ["/assets/thebe-desk-logo-symbol.png", "/assets/thebe-desk-logo-symbol.png"],
+  ["/assets/thebe-desk-favicon-512.png", "/assets/thebe-desk-favicon-512.png"],
 ]);
 const denied = () => new Response("Not Found", { status: 404 });
 
@@ -36,7 +43,8 @@ export async function createEmployeeBrowserStaging(request, env, internal, allow
         const headers = new Headers(asset.headers);
         headers.set("cache-control", "private, no-store");
         headers.set("x-content-type-options", "nosniff");
-        headers.set("content-security-policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+        headers.set("referrer-policy", "no-referrer");
+        headers.set("content-security-policy", "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
         return new Response(asset.body, { status: asset.status, headers });
       }
       const isSession = /^(?:\/api\/auth|\/public\/employee)\/(?:login|logout)$/.test(url.pathname);
@@ -44,7 +52,8 @@ export async function createEmployeeBrowserStaging(request, env, internal, allow
         /^\/api\/employee-self-service\/cash\/(?:daily(?:\/(?:export|[a-f0-9-]{36}(?:\/(?:review|reimbursements))?))?|advances)$/.test(url.pathname);
       const isAttention = url.pathname.startsWith("/api/ai/operator/attention") &&
         allowOwnerDaily(verified.method, url.pathname);
-      if ((!isSession && !isReport && !isAttention) || !["GET", "POST"].includes(verified.method)) return denied();
+      const isLinkOperation = verified.method === "POST" && ["/public/daily-reporting/access", "/public/daily-reporting/submit"].includes(url.pathname) && allowOwnerDaily(verified.method, url.pathname);
+      if ((!isSession && !isReport && !isAttention && !isLinkOperation) || !["GET", "POST"].includes(verified.method)) return denied();
       if (verified.method === "POST" && verified.headers.get("origin") !== browserOrigin) return denied();
       if (url.pathname.endsWith("/login")) {
         const data = await verified.clone().json();
@@ -54,6 +63,12 @@ export async function createEmployeeBrowserStaging(request, env, internal, allow
       for (const name of ["accept", "content-type", "x-csrf-token", "x-staff-csrf"]) {
         const value = verified.headers.get(name);
         if (value) headers.set(name, value);
+      }
+      if (url.pathname === "/public/employee/cash/daily" && verified.headers.has("x-reporting-link")) {
+        if (!allowOwnerDaily(verified.method, url.pathname)) return denied();
+        const link = verified.headers.get("x-reporting-link");
+        if (!/^[a-f0-9]{64}$/i.test(link ?? "")) return denied();
+        headers.set("x-reporting-link", link);
       }
       const cookies = (verified.headers.get("cookie") ?? "").split(";").map(value => value.trim())
         .filter(value => /^(?:__Host-bw_session|__Host-thebe_staff_session)=/.test(value));
