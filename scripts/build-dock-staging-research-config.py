@@ -19,13 +19,15 @@ WORKERS = {
 
 
 def build_profile(role, fixture_suffix, voice=False, access_team_origin=None, access_audience=None, workers_ai=False,
-                  native_run_id=None, native_deadline=None):
+                  native_run_id=None, native_deadline=None, document_exports=False):
     native_reuse = native_run_id is not None or native_deadline is not None
     if native_reuse and (role != "workspace" or not workers_ai or voice
             or not re.fullmatch(r"[a-f0-9]{32}", native_run_id or "")
             or not re.fullmatch(r"[0-9]{13}", native_deadline or "")
             or not access_team_origin or not access_audience):
         raise ValueError("Native Dock reuse requires exact protected workspace, run, deadline and Access identity")
+    if document_exports and (not workers_ai or voice or native_reuse):
+        raise ValueError("Document exports require isolated Workers AI document rehearsal")
     if workers_ai and voice:
         raise ValueError("Workers AI document rehearsal does not use the voice provider")
     if access_team_origin is not None or access_audience is not None:
@@ -114,6 +116,26 @@ def build_profile(role, fixture_suffix, voice=False, access_team_origin=None, ac
             )
             profile["ai"] = {"binding": "AI"}
             profile["d1_databases"].append({**DATABASE, "binding": "AI_BUDGET_DB"})
+    if document_exports:
+        variables.update(
+            THEBE_AI_STAGING_PERSISTED_DRAFTS_ENABLED="true",
+            THEBE_AI_STAGING_PDF_DOWNLOAD_ENABLED="true",
+            DOCK_RESEARCH_FIXTURE_USER_ID=f"dock-fixture-{fixture_suffix}-user",
+            DOCK_RESEARCH_FIXTURE_TENANT_ID=f"dock-fixture-{fixture_suffix}-tenant",
+        )
+        if role == "backend":
+            variables.update(
+                AI_EXPORT_STAGING_DATABASE_ID="ee6ddc6b-9de7-43f5-97e8-39442f1d1135",
+                AI_EXPORT_STAGING_BUCKET="bw-ai-exports-staging",
+            )
+            profile["main"] = str(directory / "src" / "ai-export-staging-dock-backend.js")
+            profile["compatibility_flags"] = ["nodejs_compat"]
+            profile["d1_databases"].append({
+                "binding": "AI_EXPORT_DB",
+                "database_name": "bw-ai-exports-staging",
+                "database_id": "ee6ddc6b-9de7-43f5-97e8-39442f1d1135",
+            })
+            profile["r2_buckets"] = [{"binding": "EXPORTS", "bucket_name": "bw-ai-exports-staging"}]
     profile["observability"] = {
         "enabled": True,
         "logs": {"enabled": True, "invocation_logs": False, "head_sampling_rate": 1},
@@ -133,9 +155,10 @@ def main():
     parser.add_argument("--access-audience")
     parser.add_argument("--native-run-id")
     parser.add_argument("--native-deadline")
+    parser.add_argument("--document-exports", action="store_true")
     args = parser.parse_args()
     print(json.dumps(build_profile(args.role, args.fixture_suffix, args.voice, args.access_team_origin, args.access_audience,
-                                   args.workers_ai, args.native_run_id, args.native_deadline), indent=2))
+                                   args.workers_ai, args.native_run_id, args.native_deadline, args.document_exports), indent=2))
 
 
 if __name__ == "__main__":
