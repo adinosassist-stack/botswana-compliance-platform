@@ -11,9 +11,17 @@ test("same-session revisions send prior turns and the previous structured docume
  assert.match(source,/activeDocument=result\.document/);
  assert.match(source,/activeDocument=null/);
 });
-test("document preview exposes editable sections and copies the rendered document",()=>{
- assert.match(source,/function renderDocumentPreview\(documentModel\)/);
+test("legacy preview exposes editable sections and copies the rendered document",()=>{
+ assert.match(source,/function renderDocumentPreview\(documentModel,saved=false\)/);
  assert.match(source,/el\("textarea","thebe-ai-document-block"\)/);
  assert.match(source,/activeDocument\.blocks\[index\]\.text=field\.value/);
  assert.match(source,/Copy document/);
+});
+test("persisted draft preview is read-only and chat revisions use the saved reference",()=>{
+ assert.match(source,/field\.readOnly=saved/);
+ assert.match(source,/if\(saved\|\|activeDocument!==documentModel/);
+ assert.match(source,/renderDocumentPreview\(result\.document,!!result\.draftRef\)/);
+ assert.match(source,/previousDraft:activeDraftRef/);
+ assert.match(source,/activeDraftRef=result\.draftRef/);
+ assert.match(source,/activeDocument=null;\s*activeDraftRef=null;/);
 });
