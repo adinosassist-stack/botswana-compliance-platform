@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {relayStagingDockResearch} from "../cloudflare/src/general-ai-dock-staging-relay.js";
+import {relayStagingDockResearch,stagingDockCapabilities} from "../cloudflare/src/general-ai-dock-staging-relay.js";
 
 const origin = "https://workspace-staging.thebedesk.com";
 const token = "a".repeat(64);
@@ -91,4 +91,21 @@ test("staged PDF relay is separately gated and forwards only a safe attachment",
  assert.equal((await relayStagingDockResearch(req(),{...settings,service:bad,pdfEnabled:true})).status,502);
  let checks=0;
  assert.equal((await relayStagingDockResearch(req(),{...settings,service,pdfEnabled:true,authorizeSyntheticSession:async()=>++checks===1})).status,403);
+});
+
+test("hosted OpenAI document capability fails closed unless the complete private admission profile is present",()=>{
+ const full={APP_ENV:"staging",DOCK_STAGING_PROVIDER:"openai-document",DOCK_STAGING_ADMISSION_ENABLED:"true",
+  DOCK_STAGING_WORKSPACE_ORIGIN:"https://dock-staging.thebedesk.com",DOCK_STAGING_ACCESS_TEAM_ORIGIN:"https://example.cloudflareaccess.com",
+  DOCK_STAGING_ACCESS_AUD:"a".repeat(64),THEBE_GENERAL_AI_RESEARCH_ENABLED:"false",THEBE_LIVE_VOICE_ENABLED:"false",
+  THEBE_AI_STAGING_PERSISTED_DRAFTS_ENABLED:"true",THEBE_GENERAL_AI_DOCUMENTS_ENABLED:"true",THEBE_AI_STAGING_PDF_DOWNLOAD_ENABLED:"true"};
+ assert.deepEqual(stagingDockCapabilities(full),{documents:true,pdf:true,research:false});
+ for(const [key,value] of Object.entries({...full,APP_ENV:"production",DOCK_STAGING_PROVIDER:"openai-document"})){
+  if(key==="DOCK_STAGING_PROVIDER")continue;
+  assert.equal(stagingDockCapabilities({...full,[key]:key==="APP_ENV"?value:undefined}),null,key);
+ }
+ assert.equal(stagingDockCapabilities({...full,DOCK_STAGING_ACCESS_TEAM_ORIGIN:"https://example.com"}),null);
+ assert.equal(stagingDockCapabilities({...full,THEBE_GENERAL_AI_RESEARCH_ENABLED:"true"}),null);
+ assert.deepEqual(stagingDockCapabilities({APP_ENV:"staging"}),{documents:false,pdf:false,research:true});
+ assert.deepEqual(stagingDockCapabilities({DOCK_STAGING_PROVIDER:"workers-ai",THEBE_GENERAL_AI_DOCUMENTS_ENABLED:"true",THEBE_AI_STAGING_PDF_DOWNLOAD_ENABLED:"true"}),{documents:true,pdf:true,research:false});
+ assert.deepEqual(stagingDockCapabilities({DOCK_STAGING_PROVIDER:"workers-ai",THEBE_AI_STAGING_PDF_DOWNLOAD_ENABLED:"true"}),{documents:false,pdf:false,research:false});
 });
