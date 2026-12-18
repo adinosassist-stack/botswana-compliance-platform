@@ -28,6 +28,12 @@ on:
         description: Enable private Dock voice with the operator-provisioned one-use invitation
         type: boolean
         default: false
+      document_tester_slot:
+        description: Hosted document browser only - one approved tester by lexicographically sorted email (1-based); no email is logged
+        type: choice
+        required: false
+        default: 'none'
+        options: ['none', '1', '2', '3', '4', '5']
       authorization:
         description: PREFLIGHT_ONLY, BOOTSTRAP_INERT_DOCK_STAGING, PROVISION_INERT_DOCK_STAGING or BOOTSTRAP_PRIVATE_DOCK_BACKEND or PREFLIGHT_DOCK_STAGING_ACTIVATION or QUALIFY_DOCK_STAGING_D1_WRITE or REHEARSE_DOCK_STAGING_RESEARCH or REHEARSE_DOCK_WORKERS_AI or REHEARSE_DOCK_WORKERS_AI_REUSE or REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY or DEPLOY_DOCK_PRIVATE_STAGING
         required: true
@@ -79,6 +85,7 @@ jobs:
           BACKEND_PIN: ${{ inputs.rollback_backend_version }}
           ENABLE_PRIVATE_VOICE: ${{ inputs.enable_private_voice }}
           CHAT_ONLY: ${{ inputs.chat_only }}
+          DOCK_DOCUMENT_TESTER_SLOT: ${{ inputs.document_tester_slot }}
         run: node scripts/phase0-qa-manifest.mjs dock
       - run: npm ci --ignore-scripts
       - run: node --test tests/phase0-qa-manifest.test.mjs
@@ -370,6 +377,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.DOCK_STAGING_PROVISION_CLOUDFLARE_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GENERAL_AI_STAGING_CLOUDFLARE_ACCOUNT_ID }}
           DOCK_STAGING_TESTER_EMAILS: ${{ secrets.DOCK_STAGING_TESTER_EMAILS }}
+          DOCK_DOCUMENT_TESTER_SLOT: ${{ inputs.document_tester_slot }}
           DOCK_WORKER_WRITE_TOKEN: ${{ secrets.DOCK_STAGING_BOOTSTRAP_CLOUDFLARE_TOKEN }}
           DOCK_ROLLBACK_WORKSPACE_VERSION: ${{ inputs.rollback_workspace_version }}
           DOCK_ROLLBACK_BACKEND_VERSION: ${{ inputs.rollback_backend_version }}
