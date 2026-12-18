@@ -27,10 +27,13 @@ async function run({liveProvider=false,modelKey}={}){
    observeObject:async key=>assert.ok(blobs.has(key))
   });
   assert.equal(result.ok,true);assert.equal(result.modelStubbed,!liveProvider);assert.equal(result.liveProviderVerified,liveProvider);assert.equal(result.hostedBrowser,false);
-  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM ai_document_drafts_staging").get().n,0);
-  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM ai_document_export_jobs").get().n,0);
-  assert.equal(blobs.size,0);
- }finally{sqlite.close()}
+ }finally{
+  try{
+   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM ai_document_drafts_staging").get().n,0);
+   assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM ai_document_export_jobs").get().n,0);
+   assert.equal(blobs.size,0);
+  }finally{sqlite.close()}
+ }
 }
 test("actual staging entry and relay compose with saved versions and PDF storage, then clean exact synthetic scope",()=>run());
 test("live provider mode uses actual OpenAI adapter and atomic budget; mocked HTTP only in offline CI",async t=>{
@@ -54,3 +57,30 @@ test("live mode rejects missing credential and stub mode rejects unsolicited cre
  await assert.rejects(qualifyPrivateDocumentRoute({liveProvider:true}),/credential required/);
  await assert.rejects(qualifyPrivateDocumentRoute({modelKey:"synthetic"}),/explicit live mode/);
 });
+
+for(const [status,outcome] of [[401,"credential_or_permission"],[429,"quota_or_rate_limit"],[503,"provider_service_error"],[null,"transport_failure"],[200,"http_success"]]){
+ test("live diagnostics classify "+outcome+" without leaking provider payload or retrying",async t=>{
+  let calls=0;
+  const sensitive="SYNTHETIC_PRIVATE_PROVIDER_PAYLOAD";
+  const mocked=t.mock.method(globalThis,"fetch",async()=>{
+   calls++;
+   if(status===null)throw Error(sensitive);
+   if(status===200)return Response.json({choices:[{message:{content:sensitive}}],usage:{prompt_tokens:100,completion_tokens:100}});
+   return Response.json({error:{message:sensitive}},{status});
+  });
+  const before=globalThis.fetch;
+  await assert.rejects(run({liveProvider:true,modelKey:"synthetic-offline-credential-not-real"}),err=>{
+   assert.ok(err.message.startsWith("private_document_creation_failed "));
+   assert.ok(!err.message.includes(sensitive));
+   assert.ok(!err.message.includes("synthetic-offline-credential-not-real"));
+   const detail=JSON.parse(err.message.slice("private_document_creation_failed ".length));
+   assert.equal(detail.status,503);
+   assert.deepEqual(detail.provider,{attempts:1,httpStatus:status,outcome});
+   assert.ok(["model_unavailable","document_generation_failed","ai_provider_unavailable","staging_auth_unavailable"].includes(detail.routeError));
+   return true;
+  });
+  assert.equal(globalThis.fetch,before);
+  assert.equal(calls,1);
+  assert.equal(mocked.mock.callCount(),1);
+ });
+}
