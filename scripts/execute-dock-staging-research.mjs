@@ -7,11 +7,12 @@ import {ACCOUNT, client, validateInputs, verifyActivationReadiness, verifyCurren
 import {DOCK_WORKER, PRIVATE_DOCK_BACKEND} from './dock-hosted-ingress-guard.mjs';
 import {createDockStagingD1} from './run-dock-staging-fixture.mjs';
 import {createDockFixtureAdapter} from '../cloudflare/src/general-ai-dock-fixture-adapter.js';
-import {runDockDocumentBrowserWindow} from "./run-dock-document-browser-window.mjs";
+import {runDockDocumentBrowserWindow,selectDocumentWindowTester} from "./run-dock-document-browser-window.mjs";
 import {describeDockBudgetImportError, runDockStagingResearch} from './run-dock-staging-research.mjs';
 
 const env = process.env;
 const repository = 'adinosassist-stack/botswana-compliance-platform';
+let hostedPhase = 'dispatch_validation';
 const versionPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
 async function main() {
@@ -54,12 +55,14 @@ async function main() {
   }
   const voice = voiceDeployment || (!hostedDocument && !chatOnly && !deployOnly && !workersAi && Boolean(env.DOCK_VOICE_OPENAI_KEY));
   if (voice && !workspacePin) throw new Error("Voice rehearsal requires exact deployed rollback versions");
+  hostedPhase = 'input_validation';
   const emails = validateInputs({...env, AUTHORIZATION: 'PREFLIGHT_DOCK_STAGING_ACTIVATION'});
   const serviceAuth = env.DOCK_RESEARCH_SERVICE_TOKEN_ID ? {
     tokenId: env.DOCK_RESEARCH_SERVICE_TOKEN_ID,
     clientId: env.DOCK_RESEARCH_SERVICE_CLIENT_ID,
     clientSecret: env.DOCK_RESEARCH_SERVICE_CLIENT_SECRET,
   } : undefined;
+  hostedPhase = 'credential_validation';
   const invalidCredentials = [];
   if (!env.GH_TOKEN?.trim()) invalidCredentials.push('GITHUB_TOKEN');
   if (!env.DOCK_WORKER_WRITE_TOKEN?.trim()) invalidCredentials.push('DOCK_STAGING_BOOTSTRAP_CLOUDFLARE_TOKEN');
@@ -76,11 +79,12 @@ async function main() {
   }
   if(hostedDocument){
     if(!serviceAuth)invalidCredentials.push('DOCK_STAGING_RESEARCH_SERVICE_TOKEN_ID');
-    if(emails.length!==1)invalidCredentials.push('exactly one reviewed staging tester email');
+    selectDocumentWindowTester(emails,env.DOCK_DOCUMENT_TESTER_SLOT);
     if(!env.AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN?.trim())invalidCredentials.push('AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN');
     if(!env.AI_EXPORT_STAGING_D1_READ_TOKEN?.trim()||env.AI_EXPORT_STAGING_D1_READ_TOKEN===env.AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN)invalidCredentials.push('separate AI_EXPORT_STAGING_D1_READ_TOKEN');
   }
   if (invalidCredentials.length) {
+    if(hostedDocument) console.error(JSON.stringify({phase:'document_window_credential_validation_failed',invalidFields:invalidCredentials}));
     throw new Error('Protected Dock rehearsal credentials are missing or malformed: ' + invalidCredentials.join(', '));
   }
 
@@ -235,6 +239,7 @@ async function main() {
     if(hostedDocument){
       // Reuse the reviewed remote binding configuration, with distinct existing
       // export credentials. Never send the Dock provisioning token to the proxy.
+      hostedPhase = 'remote_binding_config_validation';
       const configPath=resolve('cloudflare/wrangler.ai-export-remote-test.json');
       const config=JSON.parse(readFileSync(configPath,'utf8'));
       const expected={name:'bw-general-ai-staging',account_id:ACCOUNT,compatibility_date:'2026-09-03',workers_dev:false,preview_urls:false,
@@ -246,8 +251,10 @@ async function main() {
       const original=env.CLOUDFLARE_API_TOKEN;
       try{
         env.CLOUDFLARE_API_TOKEN=env.AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN;
+        hostedPhase = 'remote_proxy_import';
         const {getPlatformProxy}=await import('wrangler');
-        const evidence=await runDockDocumentBrowserWindow({api,readApi,storageApi,emails,
+        hostedPhase = 'browser_runner';
+        const evidence=await runDockDocumentBrowserWindow({api,readApi,storageApi,emails,testerSlot:env.DOCK_DOCUMENT_TESTER_SLOT,
           expectedVersion:workspacePin,expectedBackendVersion:backendPin,sessionSecret,serviceAuth,assertMain,activate,restore,
           openStorage:()=>getPlatformProxy({configPath,remoteBindings:true,persist:false})});
         console.log(JSON.stringify(evidence));
@@ -335,7 +342,7 @@ try {
   // Wrangler's captured stdout and stderr can contain credential metadata.
   if(env.AUTHORIZATION==='REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY'){
     const message=String(error?.message??'');
-    console.error(/^(?:document_window_|export_|cloudflare_request_failed_|exactly_one_reviewed_)[a-zA-Z0-9_,: -]{1,180}$/.test(message)?message:'Hosted document staging rehearsal stopped; inspect redacted step evidence');
+    console.error(/^(?:document_window_|export_|cloudflare_request_failed_|exactly_one_reviewed_)[a-zA-Z0-9_,: -]{1,180}$/.test(message)?message:'Hosted document staging rehearsal stopped at '+hostedPhase+'; inspect redacted step evidence');
   }else console.error(error.code || Object.hasOwn(error, 'stdout') ? 'Dock rehearsal command failed' : error.message);
   process.exitCode = 1;
 }

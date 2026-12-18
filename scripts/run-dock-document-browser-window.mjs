@@ -12,6 +12,12 @@ const d1=root+"/d1/database/"+database,r2=root+"/r2/buckets/"+bucketName;
 const need=(ok,reason)=>{if(!ok)throw Error(reason)};
 const scopePattern=/^dock-fixture-[a-f0-9]{32}-tenant$/;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+// Slots use the sorted, normalized allowlist: the verified Access policy is never narrowed or changed.
+export function selectDocumentWindowTester(emails,slot){
+ need(Array.isArray(emails)&&emails.length>=1&&emails.length<=5&&new Set(emails).size===emails.length&&emails.every(e=>typeof e==="string"&&e===e.trim().toLowerCase()&&/^[^@\s*]+@[^@\s*]+\.[^@\s*]+$/.test(e)),"document_window_tester_allowlist_invalid");
+ need(typeof slot==="string"&&/^[1-5]$/.test(slot)&&Number(slot)<=emails.length,"document_window_tester_slot_invalid");
+ return [...emails].sort()[Number(slot)-1];
+}
 export function createDocumentWindowStorage({readApi,storageApi,db,bucket,tenant,actor}){
  need(scopePattern.test(tenant)&&actor===tenant.replace(/-tenant$/,"-user"),"export_cleanup_scope");
  const scope=[tenant,actor],prefix="ai-exports/"+tenant+"/";
@@ -118,8 +124,8 @@ export async function runDocumentWindowLifecycle({deadline,assertMain,activate,r
  need(evidence.drafts===2&&evidence.linkedRevisions===1&&evidence.reservations===2&&evidence.knownUsage===2,"document_window_browser_actions_incomplete");
  return {...evidence,ok:true,syntheticCleanup:true,rollbackVerified:true,accessRevoked:true,physicalBrowserDownload:"operator_confirmation_required",productionReady:false};
 }
-export async function runDockDocumentBrowserWindow({api,readApi,storageApi,openStorage,emails,expectedVersion,expectedBackendVersion,sessionSecret,serviceAuth,assertMain,activate,restore,fetchImpl=fetch}){
- need(emails.length===1,"exactly_one_reviewed_human_tester_required");
+export async function runDockDocumentBrowserWindow({api,readApi,storageApi,openStorage,emails,testerSlot,expectedVersion,expectedBackendVersion,sessionSecret,serviceAuth,assertMain,activate,restore,fetchImpl=fetch}){
+ const testerEmail=selectDocumentWindowTester(emails,testerSlot);
  need(serviceAuth?.tokenId&&serviceAuth.clientId&&serviceAuth.clientSecret,"document_window_service_identity_required");
  await assertMain();
  const readiness={api,emails,expectedVersion,expectedBackendVersion,serviceTokenId:serviceAuth.tokenId,includeAccessAudience:true};
@@ -148,7 +154,7 @@ export async function runDockDocumentBrowserWindow({api,readApi,storageApi,openS
  const before=await authSnapshot();
  const suffix=randomBytes(16).toString("hex"),tenant="dock-fixture-"+suffix+"-tenant",actor=tenant.replace(/-tenant$/,"-user");
  const ticket="dock-test-"+randomBytes(32).toString("hex");
- const documentWindow={deadline:Date.now()+600000,invitation:ticket,testerEmail:emails[0],control:randomBytes(32).toString("hex"),
+ const documentWindow={deadline:Date.now()+600000,invitation:ticket,testerEmail,control:randomBytes(32).toString("hex"),
   hash:createHmac("sha256",sessionSecret).update(ticket).digest("hex"),csrf:randomBytes(32).toString("hex")};
  console.log(JSON.stringify({phase:"document_window_recovery_scope",syntheticTenant:tenant,syntheticActor:actor,rollbackVersions:baseline.rollbackVersions,deadline:new Date(documentWindow.deadline).toISOString()}));
  const proxy=await openStorage();

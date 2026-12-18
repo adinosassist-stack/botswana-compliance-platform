@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
-import {createDocumentWindowStorage,runDocumentWindowLifecycle} from "../scripts/run-dock-document-browser-window.mjs";
+import {createDocumentWindowStorage,runDocumentWindowLifecycle,selectDocumentWindowTester} from "../scripts/run-dock-document-browser-window.mjs";
 const tenant="dock-fixture-"+"a".repeat(32)+"-tenant",actor=tenant.replace(/-tenant$/,"-user");
 const database="ee6ddc6b-9de7-43f5-97e8-39442f1d1135",bucketName="bw-ai-exports-staging";
 const key="ai-exports/"+tenant+"/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
@@ -88,4 +88,13 @@ test("independent inventory verifies same conversation revision, removes scoped 
 test("unexpected scoped R2 key is not deleted and cleanup fails closed",async()=>{
  const {sql,objects,storage}=storageFixture();
  try{objects.add("ai-exports/"+tenant+"/unexpected");await assert.rejects(storage.cleanup(),/scope_conflict/);assert.equal(objects.size,1)}finally{sql.close()}
+});
+
+test("exactly one explicit tester is selected from the full verified allowlist, without changing its order or membership",()=>{
+ const emails=["z-owner@example.test","a-reviewer@example.test"];
+ assert.equal(selectDocumentWindowTester(emails,"2"),"z-owner@example.test");
+ assert.equal(selectDocumentWindowTester(emails,"1"),"a-reviewer@example.test");
+ assert.deepEqual(emails,["z-owner@example.test","a-reviewer@example.test"]);
+ for(const slot of [undefined,"","none","0","3","01","1,2",2])assert.throws(()=>selectDocumentWindowTester(emails,slot),/document_window_tester_slot_invalid/);
+ assert.throws(()=>selectDocumentWindowTester(["a@example.test","a@example.test"],"1"),/document_window_tester_allowlist_invalid/);
 });
