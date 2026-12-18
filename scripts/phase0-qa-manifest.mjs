@@ -5,8 +5,8 @@ import { fileURLToPath } from "node:url";
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const SHA=/^[a-f0-9]{40}$/, DIGEST=/^[a-f0-9]{64}$/, UUID=/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const REPOSITORY="adinosassist-stack/botswana-compliance-platform";
-const DOCK_AUTH=Object.freeze({preflight:"PREFLIGHT_ONLY","bootstrap-inert":"BOOTSTRAP_INERT_DOCK_STAGING","provision-inert-resources":"PROVISION_INERT_DOCK_STAGING","bootstrap-private-backend":"BOOTSTRAP_PRIVATE_DOCK_BACKEND","activation-preflight":"PREFLIGHT_DOCK_STAGING_ACTIVATION","qualify-d1-write":"QUALIFY_DOCK_STAGING_D1_WRITE","qualify-d1-fixture":"QUALIFY_DOCK_STAGING_D1_FIXTURE","rehearse-research":"REHEARSE_DOCK_STAGING_RESEARCH","rehearse-workers-ai":"REHEARSE_DOCK_WORKERS_AI","rehearse-workers-ai-reuse":"REHEARSE_DOCK_WORKERS_AI_REUSE","deploy-private-dock":"DEPLOY_DOCK_PRIVATE_STAGING"});
-const DOCK_PIN_REQUIRED=new Set(["activation-preflight","qualify-d1-write","qualify-d1-fixture","rehearse-research","rehearse-workers-ai","rehearse-workers-ai-reuse","deploy-private-dock"]);
+const DOCK_AUTH=Object.freeze({preflight:"PREFLIGHT_ONLY","bootstrap-inert":"BOOTSTRAP_INERT_DOCK_STAGING","provision-inert-resources":"PROVISION_INERT_DOCK_STAGING","bootstrap-private-backend":"BOOTSTRAP_PRIVATE_DOCK_BACKEND","activation-preflight":"PREFLIGHT_DOCK_STAGING_ACTIVATION","qualify-d1-write":"QUALIFY_DOCK_STAGING_D1_WRITE","qualify-d1-fixture":"QUALIFY_DOCK_STAGING_D1_FIXTURE","rehearse-research":"REHEARSE_DOCK_STAGING_RESEARCH","rehearse-workers-ai":"REHEARSE_DOCK_WORKERS_AI","rehearse-workers-ai-reuse":"REHEARSE_DOCK_WORKERS_AI_REUSE","deploy-private-dock":"DEPLOY_DOCK_PRIVATE_STAGING","rehearse-hosted-document-browser":"REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY"});
+const DOCK_PIN_REQUIRED=new Set(["activation-preflight","qualify-d1-write","qualify-d1-fixture","rehearse-research","rehearse-workers-ai","rehearse-workers-ai-reuse","deploy-private-dock","rehearse-hosted-document-browser"]);
 const EMPLOYEE_AUTH=new Set(["DO_NOT_RUN","DEPLOY_PRIVATE_EMPLOYEE_CASH_STAGING","REDEPLOY_PRIVATE_EMPLOYEE_CASH_AND_TEST","TEST_EXISTING_PRIVATE_EMPLOYEE_OWNER_DAILY","DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING","DEPLOY_PRIVATE_EMPLOYEE_BROWSER_FIXTURE_RUNNER"]);
 const OWNER_DAILY_MODES=new Set(["REDEPLOY_PRIVATE_EMPLOYEE_CASH_AND_TEST","TEST_EXISTING_PRIVATE_EMPLOYEE_OWNER_DAILY","DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING","DEPLOY_PRIVATE_EMPLOYEE_BROWSER_FIXTURE_RUNNER"]);
 const OWNER_DAILY_REQUIRED=new Set(["TEST_EXISTING_PRIVATE_EMPLOYEE_OWNER_DAILY","DEPLOY_PRIVATE_EMPLOYEE_BROWSER_STAGING","DEPLOY_PRIVATE_EMPLOYEE_BROWSER_FIXTURE_RUNNER"]);
@@ -18,12 +18,13 @@ function checkedDigest(v,expected,code){match(v,DIGEST,code+"_format");if(v!==ex
 export function buildDockQaManifest(i={}){
  const sourceSha=source(i),mode=String(i.mode||""),authorization=String(i.authorization||"");
  if(DOCK_AUTH[mode]!==authorization)throw new Error("dock_mode_authorization_mismatch");
+ if(mode==="rehearse-hosted-document-browser"&&(bool(i.enablePrivateVoice)||bool(i.chatOnly)))throw new Error("document_browser_mode_flags_invalid");
  let workerPins=null;
  if(DOCK_PIN_REQUIRED.has(mode))workerPins={workspace:match(i.workspacePin,UUID,"workspace_rollback_pin_invalid"),backend:match(i.backendPin,UUID,"backend_rollback_pin_invalid")};
  else if(i.workspacePin||i.backendPin)workerPins={workspace:i.workspacePin?match(i.workspacePin,UUID,"workspace_rollback_pin_invalid"):null,backend:i.backendPin?match(i.backendPin,UUID,"backend_rollback_pin_invalid"):null};
- const providerCallsExpected=new Set(["rehearse-research","rehearse-workers-ai","rehearse-workers-ai-reuse","deploy-private-dock"]).has(mode);
- const fixtureCleanupRequired=new Set(["qualify-d1-fixture","rehearse-research","rehearse-workers-ai","rehearse-workers-ai-reuse","deploy-private-dock"]).has(mode);
- return Object.freeze({schemaVersion:1,workflow:"dock-protected-staging-bootstrap",sourceSha,mode,authorization,protectedEnvironment:"general-ai-private-staging",preflightRiskClass:"A",operationRiskClass:mode==="preflight"?"none":"B",independentApprovalRequired:mode!=="preflight",workerPins,providerCallsExpected,privateVoiceEnabled:bool(i.enablePrivateVoice),syntheticDataOnly:true,fixtureCleanupRequired,productionChanges:false,customerDataWrites:false,externalMessages:false,credentialValuesIncluded:false});
+ const providerCallsExpected=new Set(["rehearse-research","rehearse-workers-ai","rehearse-workers-ai-reuse","deploy-private-dock","rehearse-hosted-document-browser"]).has(mode);
+ const fixtureCleanupRequired=new Set(["qualify-d1-fixture","rehearse-research","rehearse-workers-ai","rehearse-workers-ai-reuse","deploy-private-dock","rehearse-hosted-document-browser"]).has(mode);
+ return Object.freeze({schemaVersion:1,workflow:"dock-protected-staging-bootstrap",sourceSha,mode,authorization,protectedEnvironment:"general-ai-private-staging",preflightRiskClass:"A",operationRiskClass:mode==="preflight"?"none":"B",independentApprovalRequired:mode!=="preflight",workerPins,providerCallsExpected,privateVoiceEnabled:bool(i.enablePrivateVoice),...(mode==="rehearse-hosted-document-browser"?{maximumWindowMinutes:10,maxProviderRequests:2,budgetReservationMicroUsd:200000}:{}),syntheticDataOnly:true,fixtureCleanupRequired,productionChanges:false,customerDataWrites:false,externalMessages:false,credentialValuesIncluded:false});
 }
 export function buildEmployeeQaManifest(i={}){
  const sourceSha=source(i),authorization=String(i.authorization||"");
@@ -43,7 +44,7 @@ export function buildEmployeeQaManifest(i={}){
 }
 export function manifestFromEnvironment(kind,env=process.env){
  const common={repository:env.GITHUB_REPOSITORY,githubSha:env.GITHUB_SHA,githubRef:env.GITHUB_REF,expectedMainSha:env.EXPECTED_SHA||env.EXPECTED_MAIN_SHA};
- if(kind==="dock")return buildDockQaManifest({...common,mode:env.MODE,authorization:env.AUTHORIZATION,workspacePin:env.WORKSPACE_PIN,backendPin:env.BACKEND_PIN,enablePrivateVoice:env.ENABLE_PRIVATE_VOICE});
+ if(kind==="dock")return buildDockQaManifest({...common,mode:env.MODE,authorization:env.AUTHORIZATION,workspacePin:env.WORKSPACE_PIN,backendPin:env.BACKEND_PIN,enablePrivateVoice:env.ENABLE_PRIVATE_VOICE,chatOnly:env.CHAT_ONLY});
  if(kind==="employee")return buildEmployeeQaManifest({...common,authorization:env.RELEASE_MODE,includeReporting:env.INCLUDE_REPORTING,includeOwnerDaily:env.INCLUDE_OWNER_DAILY,expectedDailySchemaSha256:env.EXPECTED_DAILY_SCHEMA_SHA256,expectedOwnerAuthSchemaSha256:env.EXPECTED_OWNER_AUTH_SCHEMA_SHA256,reviewedBrowserApplicationVersion:env.REVIEWED_BROWSER_APPLICATION_VERSION,reviewedBrowserRunnerVersion:env.REVIEWED_BROWSER_RUNNER_VERSION});
  throw new Error("qa_manifest_kind_invalid");
 }

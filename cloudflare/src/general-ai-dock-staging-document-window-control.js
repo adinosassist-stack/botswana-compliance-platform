@@ -1,0 +1,112 @@
+/** Fixed-purpose machine control for a single disposable hosted document window.
+ * Only the private staging workspace version receives the ephemeral secrets.
+ */
+import {createAccessProtectedGateway} from "../../server/quotation-commercial-staging-gateway.mjs";
+import {hostedDocumentWindowOpen} from "./general-ai-dock-staging-relay.js";
+export const DOCUMENT_WINDOW_CONTROL_PATH="/dock-staging/document-window-control";
+const origin="https://dock-staging.thebedesk.com";
+const database="c63255cf-c589-4f6b-99c7-2d2e437566b5";
+const hex=v=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
+const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
+const require=(ok,code)=>{if(!ok)throw Error(code)};
+const deny=(status=404)=>new Response(null,{status,headers:{"cache-control":"private, no-store","x-content-type-options":"nosniff"}});
+function scope(env,now){
+ const tenant=env?.DOCK_RESEARCH_FIXTURE_TENANT_ID,user=env?.DOCK_RESEARCH_FIXTURE_USER_ID;
+ const match=/^(dock-fixture-[a-f0-9]{32})-tenant$/.exec(tenant??"");
+ const deadline=Number(env?.DOCK_DOCUMENT_WINDOW_DEADLINE);
+ const control=env?.DOCK_DOCUMENT_WINDOW_CONTROL,hash=env?.DOCK_DOCUMENT_WINDOW_SESSION_HASH,csrf=env?.DOCK_DOCUMENT_WINDOW_CSRF;
+ if(env?.APP_ENV!=="staging"||env.DOCK_STAGING_PROVIDER!=="openai-document"||
+    env.DOCK_STAGING_ADMISSION_ENABLED!=="true"||env.DOCK_STAGING_WORKSPACE_ORIGIN!==origin||
+    !match||user!==match[1]+"-user"||!hex(control)||!hex(hash)||!hex(csrf)||
+    new Set([control,hash,csrf]).size!==3||!/^\d{13}$/.test(env.DOCK_DOCUMENT_WINDOW_DEADLINE??"")||
+    !Number.isSafeInteger(deadline)||deadline-now>600000||now-deadline>900000||
+    !env.DB?.prepare||!env.DB?.batch)return null;
+ return {tenant,user,email:match[1]+"@dock.invalid",publicId:match[1]+"-session",control,hash,csrf,deadline};
+}
+async function batch(db,statements){
+ const result=await db.batch(statements);
+ require(Array.isArray(result)&&result.length===statements.length&&result.every(x=>x?.success===true),"window_batch_unverified");
+ return result;
+}
+const accounting=["ai_usage_journal","ai_budget_reservation","ai_monthly_budget"];
+async function counts(db,s){
+ const row=await stmt(db,`SELECT
+  (SELECT count(*) FROM tenants WHERE id=?) AS tenants,
+  (SELECT count(*) FROM users WHERE id=? OR email=?) AS users,
+  (SELECT count(*) FROM memberships WHERE user_id=? OR tenant_id=?) AS memberships,
+  (SELECT count(*) FROM sessions WHERE user_id=? OR tenant_id=? OR public_id=? OR token_hash=?) AS sessions,
+  (SELECT count(*) FROM app_state WHERE tenant_id=?) AS workspace,
+  (SELECT count(*) FROM ai_monthly_budget WHERE tenant_id=?) AS budgets,
+  (SELECT count(*) FROM ai_budget_reservation WHERE tenant_id=?) AS reservations,
+  (SELECT count(*) FROM ai_usage_journal WHERE tenant_id=?) AS usage,
+  (SELECT count(*) FROM ai_usage_journal WHERE tenant_id=? AND provider='openai' AND usage_known=1) AS knownUsage`,
+  s.tenant,s.user,s.email,s.user,s.tenant,s.user,s.tenant,s.publicId,s.hash,s.tenant,s.tenant,s.tenant,s.tenant,s.tenant).first();
+ require(row&&Object.values(row).every(n=>Number.isSafeInteger(n)&&n>=0),"window_counts_unverified");
+ return row;
+}
+async function verifyScope(db,s){
+ const marker=await stmt(db,"SELECT database_id,environment FROM dock_staging_identity WHERE id=1").first();
+ require(marker?.database_id===database&&marker.environment==="dock-hosted-staging","window_database_identity");
+ const foreign=await stmt(db,`SELECT
+  (SELECT count(*) FROM users WHERE (id=? OR email=?) AND NOT(id=? AND email=?))
+  +(SELECT count(*) FROM memberships WHERE (user_id=? OR tenant_id=?) AND NOT(user_id=? AND tenant_id=? AND role='owner'))
+  +(SELECT count(*) FROM sessions WHERE (user_id=? OR tenant_id=? OR public_id=? OR token_hash=?)
+      AND NOT(user_id=? AND tenant_id=? AND public_id=? AND role='owner' AND csrf_token=?)) AS n`,
+  s.user,s.email,s.user,s.email,s.user,s.tenant,s.user,s.tenant,
+  s.user,s.tenant,s.publicId,s.hash,s.user,s.tenant,s.publicId,s.csrf).first();
+ require(foreign?.n===0,"window_identity_conflict");
+}
+export async function mutateDocumentWindow(env,action,now=Date.now()){
+ const s=scope(env,now);require(s&&["create","status","revoke","cleanup"].includes(action),"window_scope");
+ const db=env.DB;await verifyScope(db,s);
+ const before=await counts(db,s);
+ if(action==="status")return {ok:true,...before};
+ if(action==="create"){
+  require(hostedDocumentWindowOpen(env,now)&&s.deadline-now>=30000&&Object.values(before).every(n=>n===0),"window_create_denied");
+  const result=await batch(db,[
+   stmt(db,"INSERT INTO tenants(id,name) VALUES(?,?)",s.tenant,"Synthetic document window"),
+   stmt(db,"INSERT INTO users(id,email,display_name,onboarding_complete) VALUES(?,?,?,1)",s.user,s.email,"Synthetic document tester"),
+   stmt(db,"INSERT INTO memberships(tenant_id,user_id,role,status) VALUES(?,?,'owner','active')",s.tenant,s.user),
+   stmt(db,"INSERT INTO app_state(tenant_id,version,state_json) VALUES(?,1,'{}')",s.tenant),
+   stmt(db,`INSERT INTO sessions(token_hash,public_id,user_id,tenant_id,role,csrf_token,session_generation,expires_at)
+     VALUES(?,?,?,?,'owner',?,0,datetime(?/1000,'unixepoch'))`,s.hash,s.publicId,s.user,s.tenant,s.csrf,s.deadline),
+   stmt(db,"INSERT INTO ai_monthly_budget(tenant_id,period,limit_micro_usd) VALUES(?,strftime('%Y-%m','now'),200000)",s.tenant)
+  ]);
+  require(result.every(r=>r.meta?.changes===1),"window_create_unverified");
+ }else if(action==="revoke"){
+  await batch(db,[stmt(db,"DELETE FROM sessions WHERE public_id=? AND user_id=? AND tenant_id=? AND role='owner' AND csrf_token=?",s.publicId,s.user,s.tenant,s.csrf)]);
+  require((await counts(db,s)).sessions===0,"window_revocation_unverified");
+ }else{
+  // Runner must first restore the backend, drain admitted requests and revoke.
+  // No cleanup of a live/rekeyed session or any unrelated account is allowed.
+  require(now>=s.deadline&&before.sessions===0,"window_cleanup_not_revoked");
+  await batch(db,[
+   ...accounting.map(table=>stmt(db,"DELETE FROM "+table+" WHERE tenant_id=?",s.tenant)),
+   stmt(db,"DELETE FROM app_state WHERE tenant_id=?",s.tenant),
+   stmt(db,"DELETE FROM memberships WHERE user_id=? AND tenant_id=? AND role='owner'",s.user,s.tenant),
+   stmt(db,"DELETE FROM users WHERE id=? AND email=?",s.user,s.email),
+   stmt(db,"DELETE FROM tenants WHERE id=?",s.tenant)
+  ]);
+  require(Object.values(await counts(db,s)).every(n=>n===0),"window_cleanup_unverified");
+ }
+ return {ok:true};
+}
+function same(a,b){
+ if(!hex(a)||!hex(b))return false;
+ let diff=0;for(let i=0;i<64;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0;
+}
+export async function handleDocumentWindowControl(request,env){
+ const s=scope(env,Date.now()),action=request.headers.get("x-dock-rehearsal-action");
+ if(!s||request.url!==origin+DOCUMENT_WINDOW_CONTROL_PATH||request.method!=="POST"||
+    request.headers.get("origin")!==origin||request.body!==null||
+    !["create","status","revoke","cleanup"].includes(action)||
+    !same(request.headers.get("x-dock-rehearsal-control"),s.control))return deny();
+ try{
+  const gateway=createAccessProtectedGateway({workspaceOrigin:origin,teamOrigin:env.DOCK_STAGING_ACCESS_TEAM_ORIGIN,
+   audience:env.DOCK_STAGING_ACCESS_AUD,forward:async()=>{
+    try{return Response.json(await mutateDocumentWindow(env,action),{headers:{"cache-control":"private, no-store"}})}
+    catch{return deny(409)}
+   }});
+  return await gateway.fetch(request);
+ }catch{return deny()}
+}
