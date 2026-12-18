@@ -39,6 +39,40 @@ export async function qualifyPrivateDocumentRoute({db,objects,observeDraft,obser
   sqlite.prepare("INSERT INTO ai_monthly_budget(tenant_id,period,limit_micro_usd) VALUES(?,strftime('%Y-%m','now'),200000)").run(tenantId);
  }
  let modelCalls=0,rowsObserved=0,exportObserved=false,objectObserved=false;
+ // Private rehearsal-only diagnostic: never copy upstream bodies, headers,
+ // exceptions, prompts, document contents or credentials into CI output.
+ const provider={attempts:0,httpStatus:null,outcome:"not_called"};
+ const originalFetch=globalThis.fetch;
+ const routeErrors=new Set(["staging_auth_unavailable","ai_provider_unavailable","model_unavailable",
+  "document_generation_failed","draft_storage_unavailable","ai_usage_unconfirmed",
+  "ai_budget_unavailable","ai_budget_denied","ai_shared_budget_unavailable","ai_shared_budget_denied",
+  "rate_limit_unavailable","rate_limit_exceeded","research_sources_unavailable"]);
+ function observeProviderFetch(...args){
+  if(args[0]!=="https://api.openai.com/v1/chat/completions")return originalFetch(...args);
+  if(provider.attempts>=2){provider.outcome="request_cap";throw Error("private_provider_request_cap")}
+  provider.attempts++;provider.httpStatus=null;provider.outcome="transport_failure";
+  return (async()=>{
+   const response=await originalFetch(...args);
+   const status=response.status;
+   provider.httpStatus=status;
+   provider.outcome=response.ok?"http_success":
+    status===401||status===403?"credential_or_permission":
+    status===429?"quota_or_rate_limit":
+    status===400||status===404||status===422?"request_or_model":
+    status>=500?"provider_service_error":"other_http_error";
+   return response;
+  })();
+ }
+ async function requireDocumentResponse(response,stage){
+  if(response.status===200)return response.json();
+  let routeError="unclassified";
+  try{
+   const body=await response.json();
+   if(routeErrors.has(body?.error))routeError=body.error;
+  }catch{}
+  // Only fixed stage, allowlisted route error, status and provider metadata.
+  throw Error("private_document_"+stage+"_failed "+JSON.stringify({status:response.status,routeError,provider}));
+ }
  const checkedDb={prepare(sql){const p=db.prepare(sql);return {bind(...args){const b=p.bind(...args);return {
   first:()=>b.first(),
   async run(){
@@ -76,11 +110,12 @@ export async function qualifyPrivateDocumentRoute({db,objects,observeDraft,obser
  const count=async()=>db.prepare("SELECT COUNT(*) AS n FROM ai_document_drafts_staging WHERE tenant_id=? AND actor_id=?").bind(tenantId,userId).first();
  let passed=false;
  try{
+  if(live)globalThis.fetch=observeProviderFetch;
   assert.equal((await count()).n,0);
   assert.equal((await call(general,{question:"Draft a delivery proposal.",documentMode:true},{session:""})).status,401);
   assert.equal((await call(general,{question:"Draft a delivery proposal.",documentMode:true},{csrfHeader:"0".repeat(64)})).status,403);
   const firstResponse=await call(general,{question:live?"Write a short English delivery service proposal, title Delivery proposal, with the exact price P4,500 and the placeholder [Company name]. Use plain Latin text, no emoji or references.":"Draft a delivery proposal for P4,500.",documentMode:true});
-  assert.equal(firstResponse.status,200);const first=await firstResponse.json();
+  const first=await requireDocumentResponse(firstResponse,"creation");
   const text=doc=>doc.blocks.map(block=>block.text).join(" ");
   if(live){
    assert.equal(first.document?.documentType,"proposal");
@@ -89,7 +124,7 @@ export async function qualifyPrivateDocumentRoute({db,objects,observeDraft,obser
   }else assert.deepEqual(first.document,draft);
   assert.equal((await call(general,{question:"Revise the proposal.",documentMode:true,previousDocument:draft})).status,400);
   const next=await call(general,{question:live?"Change the price to P5,200 everywhere, replace [Company name] with Example Test Trading, preserve the title and delivery service scope. Plain Latin text, no emoji or references.":"Change the price to P5,200 and add Example Test Trading.",documentMode:true,previousDraft:first.draftRef});
-  assert.equal(next.status,200);const second=await next.json();
+  const second=await requireDocumentResponse(next,"revision");
   if(live){
    assert.equal(second.document?.documentType,"proposal");
    assert.equal(second.document.title,first.document.title);
@@ -119,6 +154,7 @@ export async function qualifyPrivateDocumentRoute({db,objects,observeDraft,obser
   assert.equal(rowsObserved,2);assert.ok(exportObserved&&objectObserved);
   passed=true;
  }finally{
+  if(live)globalThis.fetch=originalFetch;
   try{
    // Exact random synthetic owner only; verify global inventory separately.
    const result=await db.prepare("DELETE FROM ai_document_drafts_staging WHERE tenant_id=? AND actor_id=?").bind(tenantId,userId).run();
