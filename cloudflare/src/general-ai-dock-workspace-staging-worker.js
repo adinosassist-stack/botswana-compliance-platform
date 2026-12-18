@@ -4,6 +4,7 @@ import workspace from "./release-governance-entry.js";
 import {readDockResearchFixture} from "./general-ai-staging-entry.js";
 import {handleStagingDockResearch} from "./general-ai-dock-staging-entry.js";
 import {hostedDocumentWindowOpen, stagingDockCapabilities} from "./general-ai-dock-staging-relay.js";
+import {handleDocumentWindowControl,DOCUMENT_WINDOW_CONTROL_PATH} from "./general-ai-dock-staging-document-window-control.js";
 import {handleNativeDockReuse, NATIVE_REUSE_PATH} from "./general-ai-dock-native-reuse.js";
 
 // This entrypoint is for the protected staging workspace build only.
@@ -13,6 +14,9 @@ export default {
     if (env?.APP_ENV !== "staging" || url.origin !== env.DOCK_STAGING_WORKSPACE_ORIGIN) {
       return new Response(null, {status: 404, headers: {"cache-control": "no-store"}});
     }
+    // A scoped machine cleanup control remains available for a bounded grace
+    // period after all human/provider traffic is disabled.
+    if (url.pathname === DOCUMENT_WINDOW_CONTROL_PATH) return handleDocumentWindowControl(request, env);
     if (env.DOCK_STAGING_PROVIDER === "openai-document" && !hostedDocumentWindowOpen(env)) {
       return new Response(null, {status: 404, headers: {"cache-control": "no-store"}});
     }
