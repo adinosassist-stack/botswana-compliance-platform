@@ -3,6 +3,7 @@ import {handleAgenticLiveVoiceRequest} from "./agentic-live-voice.js";
 import workspace from "./release-governance-entry.js";
 import {readDockResearchFixture} from "./general-ai-staging-entry.js";
 import {handleStagingDockResearch} from "./general-ai-dock-staging-entry.js";
+import {stagingDockCapabilities} from "./general-ai-dock-staging-relay.js";
 import {handleNativeDockReuse, NATIVE_REUSE_PATH} from "./general-ai-dock-native-reuse.js";
 
 // This entrypoint is for the protected staging workspace build only.
@@ -45,6 +46,8 @@ export default {
 
     const fixture = await readDockResearchFixture(request, env).catch(() => null);
     if (!fixture) return response;
+    const capabilities=stagingDockCapabilities(env);
+    if(!capabilities)return response;
 
     const headers = new Headers(response.headers);
     headers.set("cache-control", "private, no-store");
@@ -53,13 +56,10 @@ export default {
     const html = new Response(response.body, {status: response.status, headers});
     return new HTMLRewriter().on("head", {
       element(head) {
-        const capability = env.DOCK_STAGING_PROVIDER === "workers-ai"
-          ? (env.THEBE_GENERAL_AI_DOCUMENTS_ENABLED === "true"
-            ? '<meta name="thebe-general-ai-documents-enabled" content="true">' : "")
-          : '<meta name="thebe-general-ai-research-enabled" content="true">';
-        const pdfCapability = env.DOCK_STAGING_PROVIDER==="workers-ai"&&env.THEBE_GENERAL_AI_DOCUMENTS_ENABLED==="true"&&env.THEBE_AI_STAGING_PDF_DOWNLOAD_ENABLED==="true"
-          ? '<meta name="thebe-ai-staging-pdf-download-enabled" content="true">' : "";
-        head.prepend('<meta name="thebe-general-ai-enabled" content="true">' + capability + pdfCapability, {html: true});
+        const document=capabilities.documents?'<meta name="thebe-general-ai-documents-enabled" content="true">':"";
+        const research=capabilities.research?'<meta name="thebe-general-ai-research-enabled" content="true">':"";
+        const pdf=capabilities.pdf?'<meta name="thebe-ai-staging-pdf-download-enabled" content="true">':"";
+        head.prepend('<meta name="thebe-general-ai-enabled" content="true">'+document+research+pdf,{html:true});
       }
     }).transform(html);
   }

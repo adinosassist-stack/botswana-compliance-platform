@@ -5,6 +5,27 @@ const maxRelayBodyBytes = 1024 * 1024;
 const tokenPattern = /^[a-f0-9]{64}$/;
 const deny = status => new Response(null, {status, headers: {"cache-control": "no-store"}});
 
+// The new hosted document mode is fail-closed unless the complete staging
+// invitation, persistence and PDF profile is present. Ordinary research and
+// the separately reviewed Workers AI route keep their existing capabilities.
+export function stagingDockCapabilities(env) {
+  const mode=env?.DOCK_STAGING_PROVIDER;
+  const documents=env?.THEBE_GENERAL_AI_DOCUMENTS_ENABLED==="true";
+  const pdf=env?.THEBE_AI_STAGING_PDF_DOWNLOAD_ENABLED==="true";
+  if(mode==="openai-document"){
+    if(env.APP_ENV!=="staging"||env.DOCK_STAGING_ADMISSION_ENABLED!=="true"||
+       env.DOCK_STAGING_WORKSPACE_ORIGIN!=="https://dock-staging.thebedesk.com"||
+       !/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(env.DOCK_STAGING_ACCESS_TEAM_ORIGIN??"")||
+       !/^[a-f0-9]{64}$/.test(env.DOCK_STAGING_ACCESS_AUD??"")||
+       env.THEBE_GENERAL_AI_RESEARCH_ENABLED!=="false"||
+       env.THEBE_LIVE_VOICE_ENABLED!=="false"||
+       env.THEBE_AI_STAGING_PERSISTED_DRAFTS_ENABLED!=="true"||!documents||!pdf)return null;
+    return {documents:true,pdf:true,research:false};
+  }
+  const workers=mode==="workers-ai";
+  return {documents:workers&&documents,pdf:workers&&documents&&pdf,research:!workers};
+}
+
 async function readRelayBody(body) {
   if (!body) return null;
   const reader = body.getReader();
