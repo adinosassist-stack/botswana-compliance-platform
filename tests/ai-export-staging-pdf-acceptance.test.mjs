@@ -4,6 +4,7 @@ import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {PDFDocument} from "pdf-lib";
 import {rehearsePrivateStagingPdf} from "../server/ai-export-staging-pdf-acceptance.js";
+import hostedBackend from "../cloudflare/src/ai-export-staging-dock-backend.js";
 import {renderAiPdf} from "../server/ai-export-pdf-renderer.js";
 const ddl=readFileSync(new URL("../docs/ai-export-d1-schema-candidate.sql",import.meta.url),"utf8");
 function environment({corruptRead=false,failDelete=false}={}){
@@ -63,4 +64,29 @@ test("PDF supports Latin accents, common smart punctuation and multiline content
  assert.equal((await PDFDocument.load(bytes)).getPageCount(),1);
  for(const title of ["Unsupported ₱","Unsupported 中文","Unsupported 🙂"])
   await assert.rejects(renderAiPdf({...model,title}),/pdf_unicode_font_required/);
+});
+
+
+test("hosted document backend independently rejects expired, foreign or non-owner sessions before provider work",async()=>{
+ const user="dock-fixture-"+"a".repeat(32)+"-user",tenant=user.replace(/-user$/,"-tenant");
+ let reads=0;
+ const csrf="b".repeat(64);
+ const fixture={user_id:user,tenant_id:tenant,role:"owner",email:"synthetic@example.invalid",csrf_token:csrf};
+ const env={APP_ENV:"staging",DOCK_STAGING_PROVIDER:"openai-document",
+  THEBE_AI_STAGING_PERSISTED_DRAFTS_ENABLED:"true",THEBE_AI_STAGING_PDF_DOWNLOAD_ENABLED:"true",
+  THEBE_GENERAL_AI_ENABLED:"true",DOCK_DOCUMENT_WINDOW_DEADLINE:String(Date.now()+300000),
+  DOCK_RESEARCH_FIXTURE_USER_ID:user,DOCK_RESEARCH_FIXTURE_TENANT_ID:tenant,SESSION_SECRET:"s".repeat(64)};
+ const withFixture=row=>({...env,DB:{prepare:()=>({bind:()=>({first:async()=>{reads++;return row}})})}});
+ const request=(path="/api/ai/general",token=csrf)=>new Request("https://ai-staging.thebedesk.com"+path,{
+  method:"GET",headers:{cookie:"__Host-bw_session="+"c".repeat(64),"x-csrf-token":token}});
+ for(const path of ["/api/ai/general","/api/ai/exports/staging-pdf"]){
+  assert.equal((await hostedBackend.fetch(request(path),{...withFixture(fixture),DOCK_DOCUMENT_WINDOW_DEADLINE:String(Date.now()-1)})).status,404);
+ }
+ assert.equal(reads,0);
+ for(const row of [null,{...fixture,user_id:"other"},{...fixture,tenant_id:"other"},{...fixture,email:"real@example.com"},{...fixture,role:"member"}]){
+  assert.equal((await hostedBackend.fetch(request(),withFixture(row))).status,403);
+ }
+ assert.equal((await hostedBackend.fetch(request("/api/ai/general","wrong"),withFixture(fixture))).status,403);
+ // A valid synthetic session passes the outer guard, but GET cannot call a provider.
+ assert.equal((await hostedBackend.fetch(request(),withFixture(fixture))).status,405);
 });
