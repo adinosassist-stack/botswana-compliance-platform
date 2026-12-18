@@ -5,6 +5,17 @@ const maxRelayBodyBytes = 1024 * 1024;
 const tokenPattern = /^[a-f0-9]{64}$/;
 const deny = status => new Response(null, {status, headers: {"cache-control": "no-store"}});
 
+// The deadline travels with the two private Worker versions. Even if the
+// protected runner is interrupted, an expired hosted version cannot serve
+// sign-in, application routes, or additional provider requests.
+export function hostedDocumentWindowOpen(env, now=Date.now()) {
+  const raw=env?.DOCK_DOCUMENT_WINDOW_DEADLINE;
+  if(env?.APP_ENV!=="staging"||env?.DOCK_STAGING_PROVIDER!=="openai-document"||
+     typeof raw!=="string"||!/^\d{13}$/.test(raw)||!Number.isSafeInteger(now))return false;
+  const deadline=Number(raw);
+  return deadline>now&&deadline-now<=10*60*1000;
+}
+
 // The new hosted document mode is fail-closed unless the complete staging
 // invitation, persistence and PDF profile is present. Ordinary research and
 // the separately reviewed Workers AI route keep their existing capabilities.
@@ -13,7 +24,7 @@ export function stagingDockCapabilities(env) {
   const documents=env?.THEBE_GENERAL_AI_DOCUMENTS_ENABLED==="true";
   const pdf=env?.THEBE_AI_STAGING_PDF_DOWNLOAD_ENABLED==="true";
   if(mode==="openai-document"){
-    if(env.APP_ENV!=="staging"||env.DOCK_STAGING_ADMISSION_ENABLED!=="true"||
+    if(!hostedDocumentWindowOpen(env)||env.DOCK_STAGING_ADMISSION_ENABLED!=="true"||
        env.DOCK_STAGING_WORKSPACE_ORIGIN!=="https://dock-staging.thebedesk.com"||
        !/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(env.DOCK_STAGING_ACCESS_TEAM_ORIGIN??"")||
        !/^[a-f0-9]{64}$/.test(env.DOCK_STAGING_ACCESS_AUD??"")||
