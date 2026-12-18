@@ -1,8 +1,10 @@
-import {relayStagingDockResearch} from "./general-ai-dock-staging-relay.js";
+import {relayStagingDockResearch, stagingDockCapabilities} from "./general-ai-dock-staging-relay.js";
 import {verifyDockResearchFixture} from "./general-ai-staging-entry.js";
 
 // Compose into the authenticated staging workspace only.
 export async function handleStagingDockResearch(request, env) {
+  const capabilities=stagingDockCapabilities(env);
+  if(!capabilities)return new Response(null,{status:404,headers:{"cache-control":"no-store"}});
   const incomingRay = request.headers.get("cf-ray") ?? "";
   const traceRay = env?.APP_ENV === "staging" && env.DOCK_STAGING_TRACE_ENABLED === "true" &&
     /^[0-9a-f]{16}(?:-[A-Z]{3})?$/.test(incomingRay) ? incomingRay : "";
@@ -11,7 +13,7 @@ export async function handleStagingDockResearch(request, env) {
     environment: env?.APP_ENV,
     enabled: env?.DOCK_STAGING_RESEARCH_ENABLED === "true",
     workspaceOrigin: env?.DOCK_STAGING_WORKSPACE_ORIGIN,
-    pdfEnabled: env?.THEBE_AI_STAGING_PDF_DOWNLOAD_ENABLED === "true",
+    pdfEnabled: capabilities.pdf,
     authorizeSyntheticSession: ({token, csrf}) => verifyDockResearchFixture(new Request(request.url, {
       headers: {cookie: "__Host-bw_session=" + token}
     }), env, csrf),
