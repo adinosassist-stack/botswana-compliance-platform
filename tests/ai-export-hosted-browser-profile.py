@@ -1,5 +1,6 @@
 """Offline contract for the separately gated hosted document candidate."""
 import importlib.util
+import time
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
@@ -26,6 +27,7 @@ for profile in (workspace,backend):
     assert v["DOCK_RESEARCH_FIXTURE_USER_ID"]=="dock-fixture-"+suffix+"-user"
     assert v["DOCK_RESEARCH_FIXTURE_TENANT_ID"]=="dock-fixture-"+suffix+"-tenant"
     assert "OPENAI_API_KEY" not in v and "DOCK_NATIVE_REUSE_ENABLED" not in v
+    assert "DOCK_DOCUMENT_WINDOW_DEADLINE" not in v
 assert workspace["name"]=="bw-dock-research-workspace-staging"
 assert workspace["vars"]["DOCK_STAGING_ADMISSION_ENABLED"]=="true"
 assert workspace["vars"]["DOCK_STAGING_ACCESS_AUD"]==access["access_audience"]
@@ -57,6 +59,16 @@ denied("backend", **opts, workers_ai=True)
 denied("backend", **opts, voice=True)
 denied("workspace", **opts, **access, native_run_id="c"*32,native_deadline="1770000000000")
 denied("backend",document_exports=True)
+deadline=str(int(time.time()*1000)+300000)
+for role in ("backend","workspace"):
+    access_opts=access if role=="workspace" else {}
+    timed=build(role,suffix,**opts,**access_opts,document_window_deadline=deadline)
+    assert timed["vars"]["DOCK_DOCUMENT_WINDOW_DEADLINE"]==deadline
+    assert "DOCK_DOCUMENT_WINDOW_INVITATION" not in timed["vars"]
+    denied(role,document_window_deadline=deadline)
+    denied(role,**opts,**access_opts,document_window_deadline="not-a-deadline")
+    denied(role,**opts,**access_opts,document_window_deadline=str(int(time.time()*1000)-1000))
+    denied(role,**opts,**access_opts,document_window_deadline=str(int(time.time()*1000)+700000))
 for role in ("backend","workspace"):
     regular=build(role,suffix)
     assert "THEBE_AI_STAGING_PDF_DOWNLOAD_ENABLED" not in regular["vars"]
