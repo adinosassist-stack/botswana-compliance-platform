@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import tomllib
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCK_ORIGIN = "https://dock-staging.thebedesk.com"
@@ -19,7 +20,8 @@ WORKERS = {
 
 
 def build_profile(role, fixture_suffix, voice=False, access_team_origin=None, access_audience=None, workers_ai=False,
-                  native_run_id=None, native_deadline=None, document_exports=False, hosted_document_browser=False):
+                  native_run_id=None, native_deadline=None, document_exports=False, hosted_document_browser=False,
+                  document_window_deadline=None):
     native_reuse = native_run_id is not None or native_deadline is not None
     if native_reuse and (role != "workspace" or not workers_ai or voice
             or not re.fullmatch(r"[a-f0-9]{32}", native_run_id or "")
@@ -30,6 +32,11 @@ def build_profile(role, fixture_suffix, voice=False, access_team_origin=None, ac
     # candidate. No ordinary profile can enable it or use its storage.
     if hosted_document_browser and (not document_exports or workers_ai or voice or native_reuse):
         raise ValueError("Hosted document browser requires isolated OpenAI document exports")
+    if document_window_deadline is not None:
+        now = int(time.time() * 1000)
+        if (not hosted_document_browser or not re.fullmatch(r"[0-9]{13}", document_window_deadline)
+                or not now < int(document_window_deadline) <= now + 600000):
+            raise ValueError("Document window requires a future deadline within ten minutes")
     if hosted_document_browser and role == "workspace" and (not access_team_origin or not access_audience):
         raise ValueError("Hosted document browser requires exact Access issuer and audience")
     if document_exports and ((not workers_ai and not hosted_document_browser) or voice or native_reuse):
@@ -135,6 +142,8 @@ def build_profile(role, fixture_suffix, voice=False, access_team_origin=None, ac
                 THEBE_AI_BUDGET_RESERVATION_MICRO_USD="100000",
             )
             profile["d1_databases"].append({**DATABASE, "binding": "AI_BUDGET_DB"})
+    if document_window_deadline is not None:
+        variables["DOCK_DOCUMENT_WINDOW_DEADLINE"] = document_window_deadline
     if document_exports:
         variables.update(
             THEBE_AI_STAGING_PERSISTED_DRAFTS_ENABLED="true",
@@ -176,10 +185,11 @@ def main():
     parser.add_argument("--native-deadline")
     parser.add_argument("--document-exports", action="store_true")
     parser.add_argument("--hosted-document-browser", action="store_true")
+    parser.add_argument("--document-window-deadline")
     args = parser.parse_args()
     print(json.dumps(build_profile(args.role, args.fixture_suffix, args.voice, args.access_team_origin, args.access_audience,
                                    args.workers_ai, args.native_run_id, args.native_deadline, args.document_exports,
-                                   args.hosted_document_browser), indent=2))
+                                   args.hosted_document_browser, args.document_window_deadline), indent=2))
 
 
 if __name__ == "__main__":
