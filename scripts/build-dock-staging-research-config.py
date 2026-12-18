@@ -19,22 +19,28 @@ WORKERS = {
 
 
 def build_profile(role, fixture_suffix, voice=False, access_team_origin=None, access_audience=None, workers_ai=False,
-                  native_run_id=None, native_deadline=None, document_exports=False):
+                  native_run_id=None, native_deadline=None, document_exports=False, hosted_document_browser=False):
     native_reuse = native_run_id is not None or native_deadline is not None
     if native_reuse and (role != "workspace" or not workers_ai or voice
             or not re.fullmatch(r"[a-f0-9]{32}", native_run_id or "")
             or not re.fullmatch(r"[0-9]{13}", native_deadline or "")
             or not access_team_origin or not access_audience):
         raise ValueError("Native Dock reuse requires exact protected workspace, run, deadline and Access identity")
-    if document_exports and (not workers_ai or voice or native_reuse):
-        raise ValueError("Document exports require isolated Workers AI document rehearsal")
+    # The hosted OpenAI document profile is a separate, explicit offline
+    # candidate. No ordinary profile can enable it or use its storage.
+    if hosted_document_browser and (not document_exports or workers_ai or voice or native_reuse):
+        raise ValueError("Hosted document browser requires isolated OpenAI document exports")
+    if hosted_document_browser and role == "workspace" and (not access_team_origin or not access_audience):
+        raise ValueError("Hosted document browser requires exact Access issuer and audience")
+    if document_exports and ((not workers_ai and not hosted_document_browser) or voice or native_reuse):
+        raise ValueError("Document exports require an isolated document rehearsal")
     if workers_ai and voice:
         raise ValueError("Workers AI document rehearsal does not use the voice provider")
     if access_team_origin is not None or access_audience is not None:
-        if (role != "workspace" or not (voice or native_reuse)
+        if (role != "workspace" or not (voice or native_reuse or hosted_document_browser)
                 or not re.fullmatch(r"https://[a-z0-9-]+\.cloudflareaccess\.com", access_team_origin or "")
                 or not re.fullmatch(r"[a-f0-9]{64}", access_audience or "")):
-            raise ValueError("Dock invitation admission requires a voice workspace and exact Access issuer and audience")
+            raise ValueError("Dock invitation admission requires an eligible workspace and exact Access issuer and audience")
     if not re.fullmatch(r"[a-f0-9]{32}", fixture_suffix):
         raise ValueError("Expected a 32-character hexadecimal synthetic fixture suffix")
     directory = ROOT / "cloudflare"
@@ -93,7 +99,7 @@ def build_profile(role, fixture_suffix, voice=False, access_team_origin=None, ac
             DOCK_STAGING_ACCESS_TEAM_ORIGIN=access_team_origin,
             DOCK_STAGING_ACCESS_AUD=access_audience,
         )
-        if voice:
+        if voice or hosted_document_browser:
             variables["DOCK_STAGING_ADMISSION_ENABLED"] = "true"
     if native_reuse:
         variables.update(
@@ -115,6 +121,19 @@ def build_profile(role, fixture_suffix, voice=False, access_team_origin=None, ac
                 THEBE_AI_BUDGET_RESERVATION_MICRO_USD="100000",
             )
             profile["ai"] = {"binding": "AI"}
+            profile["d1_databases"].append({**DATABASE, "binding": "AI_BUDGET_DB"})
+    if hosted_document_browser:
+        variables.update(
+            DOCK_STAGING_PROVIDER="openai-document",
+            THEBE_GENERAL_AI_DOCUMENTS_ENABLED="true",
+            THEBE_GENERAL_AI_RESEARCH_ENABLED="false",
+        )
+        if role == "backend":
+            variables.update(
+                THEBE_GENERAL_AI_MODEL_PROVIDER="openai",
+                THEBE_AI_BUDGET_ENFORCEMENT_ENABLED="true",
+                THEBE_AI_BUDGET_RESERVATION_MICRO_USD="100000",
+            )
             profile["d1_databases"].append({**DATABASE, "binding": "AI_BUDGET_DB"})
     if document_exports:
         variables.update(
@@ -156,9 +175,11 @@ def main():
     parser.add_argument("--native-run-id")
     parser.add_argument("--native-deadline")
     parser.add_argument("--document-exports", action="store_true")
+    parser.add_argument("--hosted-document-browser", action="store_true")
     args = parser.parse_args()
     print(json.dumps(build_profile(args.role, args.fixture_suffix, args.voice, args.access_team_origin, args.access_audience,
-                                   args.workers_ai, args.native_run_id, args.native_deadline, args.document_exports), indent=2))
+                                   args.workers_ai, args.native_run_id, args.native_deadline, args.document_exports,
+                                   args.hosted_document_browser), indent=2))
 
 
 if __name__ == "__main__":
