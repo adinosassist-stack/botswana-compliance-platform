@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {relayStagingDockResearch,stagingDockCapabilities} from "../cloudflare/src/general-ai-dock-staging-relay.js";
+import {relayStagingDockResearch,stagingDockCapabilities,hostedDocumentWindowOpen} from "../cloudflare/src/general-ai-dock-staging-relay.js";
 
 const origin = "https://workspace-staging.thebedesk.com";
 const token = "a".repeat(64);
@@ -96,7 +96,7 @@ test("staged PDF relay is separately gated and forwards only a safe attachment",
 test("hosted OpenAI document capability fails closed unless the complete private admission profile is present",()=>{
  const full={APP_ENV:"staging",DOCK_STAGING_PROVIDER:"openai-document",DOCK_STAGING_ADMISSION_ENABLED:"true",
   DOCK_STAGING_WORKSPACE_ORIGIN:"https://dock-staging.thebedesk.com",DOCK_STAGING_ACCESS_TEAM_ORIGIN:"https://example.cloudflareaccess.com",
-  DOCK_STAGING_ACCESS_AUD:"a".repeat(64),THEBE_GENERAL_AI_RESEARCH_ENABLED:"false",THEBE_LIVE_VOICE_ENABLED:"false",
+  DOCK_STAGING_ACCESS_AUD:"a".repeat(64),DOCK_DOCUMENT_WINDOW_DEADLINE:String(Date.now()+300000),THEBE_GENERAL_AI_RESEARCH_ENABLED:"false",THEBE_LIVE_VOICE_ENABLED:"false",
   THEBE_AI_STAGING_PERSISTED_DRAFTS_ENABLED:"true",THEBE_GENERAL_AI_DOCUMENTS_ENABLED:"true",THEBE_AI_STAGING_PDF_DOWNLOAD_ENABLED:"true"};
  assert.deepEqual(stagingDockCapabilities(full),{documents:true,pdf:true,research:false});
  for(const [key,value] of Object.entries({...full,APP_ENV:"production",DOCK_STAGING_PROVIDER:"openai-document"})){
@@ -108,4 +108,16 @@ test("hosted OpenAI document capability fails closed unless the complete private
  assert.deepEqual(stagingDockCapabilities({APP_ENV:"staging"}),{documents:false,pdf:false,research:true});
  assert.deepEqual(stagingDockCapabilities({DOCK_STAGING_PROVIDER:"workers-ai",THEBE_GENERAL_AI_DOCUMENTS_ENABLED:"true",THEBE_AI_STAGING_PDF_DOWNLOAD_ENABLED:"true"}),{documents:true,pdf:true,research:false});
  assert.deepEqual(stagingDockCapabilities({DOCK_STAGING_PROVIDER:"workers-ai",THEBE_AI_STAGING_PDF_DOWNLOAD_ENABLED:"true"}),{documents:false,pdf:false,research:false});
+});
+
+
+test("hosted document window rejects invalid, missing or expired timestamps and other profiles",()=>{
+ const now=1770000000000;
+ const env={APP_ENV:"staging",DOCK_STAGING_PROVIDER:"openai-document",DOCK_DOCUMENT_WINDOW_DEADLINE:String(now+600000)};
+ assert.equal(hostedDocumentWindowOpen(env,now),true);
+ for(const deadline of [undefined,"",String(now-1),String(now),String(now+600001),"1.77e12",now+1000])
+  assert.equal(hostedDocumentWindowOpen({...env,DOCK_DOCUMENT_WINDOW_DEADLINE:deadline},now),false);
+ assert.equal(hostedDocumentWindowOpen({...env,APP_ENV:"production"},now),false);
+ assert.equal(hostedDocumentWindowOpen({...env,DOCK_STAGING_PROVIDER:"workers-ai"},now),false);
+ assert.equal(hostedDocumentWindowOpen(env,now+600000),false);
 });

@@ -3,7 +3,7 @@ import {handleAgenticLiveVoiceRequest} from "./agentic-live-voice.js";
 import workspace from "./release-governance-entry.js";
 import {readDockResearchFixture} from "./general-ai-staging-entry.js";
 import {handleStagingDockResearch} from "./general-ai-dock-staging-entry.js";
-import {stagingDockCapabilities} from "./general-ai-dock-staging-relay.js";
+import {hostedDocumentWindowOpen, stagingDockCapabilities} from "./general-ai-dock-staging-relay.js";
 import {handleNativeDockReuse, NATIVE_REUSE_PATH} from "./general-ai-dock-native-reuse.js";
 
 // This entrypoint is for the protected staging workspace build only.
@@ -11,6 +11,9 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (env?.APP_ENV !== "staging" || url.origin !== env.DOCK_STAGING_WORKSPACE_ORIGIN) {
+      return new Response(null, {status: 404, headers: {"cache-control": "no-store"}});
+    }
+    if (env.DOCK_STAGING_PROVIDER === "openai-document" && !hostedDocumentWindowOpen(env)) {
       return new Response(null, {status: 404, headers: {"cache-control": "no-store"}});
     }
     if (url.pathname === NATIVE_REUSE_PATH) return handleNativeDockReuse(request, env);
