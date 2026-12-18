@@ -1,0 +1,187 @@
+/** Protected hosted document browser lifecycle. Live activation is exclusively
+ * supplied by the existing owner-dispatched, independently approved runner.
+ */
+import {createHmac,randomBytes} from "node:crypto";
+import {setTimeout as sleep} from "node:timers/promises";
+import {ACCOUNT,verifyActivationReadiness} from "./dock-provision-inert-resources.mjs";
+import {createDockStagingD1,DATABASE_ID} from "./run-dock-staging-fixture.mjs";
+const database="ee6ddc6b-9de7-43f5-97e8-39442f1d1135",bucketName="bw-ai-exports-staging";
+const origin="https://dock-staging.thebedesk.com";
+const root="/accounts/"+ACCOUNT;
+const d1=root+"/d1/database/"+database,r2=root+"/r2/buckets/"+bucketName;
+const need=(ok,reason)=>{if(!ok)throw Error(reason)};
+const scopePattern=/^dock-fixture-[a-f0-9]{32}-tenant$/;
+const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+export function createDocumentWindowStorage({readApi,storageApi,db,bucket,tenant,actor}){
+ need(scopePattern.test(tenant)&&actor===tenant.replace(/-tenant$/,"-user"),"export_cleanup_scope");
+ const scope=[tenant,actor],prefix="ai-exports/"+tenant+"/";
+ async function query(sql,params=[]){
+  const r=(await readApi("POST",d1+"/query",{sql,params})).result;
+  need(Array.isArray(r)&&r.length===1&&r[0]?.success===true&&Array.isArray(r[0].results),"export_readback_unverified");
+  return r[0].results;
+ }
+ async function count(table,scoped=false){
+  const n=(await query("SELECT count(*) AS n FROM "+table+(scoped?" WHERE tenant_id=? AND actor_id=?":""),scoped?scope:[]))[0]?.n;
+  need(Number.isSafeInteger(n)&&n>=0,"export_count_unverified");return n;
+ }
+ async function privateBucket(){
+  const managed=(await storageApi("GET",r2+"/domains/managed")).result,custom=(await storageApi("GET",r2+"/domains/custom")).result;
+  need(managed?.enabled===false&&Array.isArray(custom?.domains)&&custom.domains.length===0,"export_bucket_not_private");
+ }
+ async function list(scoped=false){
+  const rows=(await storageApi("GET",r2+"/objects?per_page=100"+(scoped?"&prefix="+encodeURIComponent(prefix):""))).result;
+  need(Array.isArray(rows)&&rows.length<100,"export_object_inventory_unverified");
+  if(scoped)need(rows.every(row=>typeof row.key==="string"&&row.key.startsWith(prefix)&&uuid.test(row.key.slice(prefix.length))),"export_object_scope_conflict");
+  return rows;
+ }
+ async function verifyEmpty(){
+  const identity=(await readApi("GET",d1)).result;
+  need(identity?.uuid===database&&identity.name===bucketName,"export_database_identity");
+  await privateBucket();
+  need(await count("ai_document_drafts_staging")===0&&await count("ai_document_export_jobs")===0&&(await list()).length===0,"export_inventory_not_empty");
+ }
+ return Object.freeze({
+  verifyEmpty,
+  async evidence(){
+   const drafts=await count("ai_document_drafts_staging",true);
+   const linked=(await query(`SELECT count(*) AS n FROM ai_document_drafts_staging r
+     JOIN ai_document_drafts_staging p ON p.tenant_id=r.tenant_id AND p.actor_id=r.actor_id
+       AND p.conversation_id=r.conversation_id AND p.message_id=r.previous_message_id
+     WHERE r.tenant_id=? AND r.actor_id=? AND p.previous_message_id IS NULL`,scope))[0]?.n;
+   need(Number.isSafeInteger(linked)&&linked>=0,"export_revision_unverified");
+   return {drafts,linkedRevisions:linked};
+  },
+  async cleanup(){
+   await privateBucket();
+   const objects=await list(true);
+   for(const row of objects)await bucket.delete(row.key);
+   for(const table of ["ai_document_export_jobs","ai_document_drafts_staging"]){
+    const result=await db.prepare("DELETE FROM "+table+" WHERE tenant_id=? AND actor_id=?").bind(...scope).run();
+    need(result?.success===true,"export_delete_unverified");
+    need(await count(table,true)===0,"export_scoped_rows_remain");
+   }
+   need((await list(true)).length===0,"export_scoped_objects_remain");
+   await verifyEmpty();
+  }
+ });
+}
+// Dependency-injected lifecycle: deterministic failure/rollback tests invoke this
+// seam without network, timers, provider calls or production bindings.
+export async function runDocumentWindowLifecycle({deadline,assertMain,activate,restore,verifyActive,verifyRestored,verifyAuthCleanup=async()=>{},control,storage,now=Date.now,wait=sleep,report=()=>{}}){
+ let seeded=false,activated=false,primary=null,evidence=null;
+ const failures=[];
+ const attempt=async(label,fn)=>{try{return await fn()}catch{failures.push(label);return null}};
+ try{
+  await storage.verifyEmpty();
+  await assertMain();
+  const versions=await activate();
+  activated=true;
+  await verifyActive(versions);
+  await assertMain();
+  need(deadline-now()>=90000,"document_window_too_short");
+  seeded=true; // network response may be lost after a successful create
+  await control("create");
+  const created=await control("status");
+  need(created?.sessions===1&&created.budgets===1&&created.tenants===1&&created.users===1&&created.reservations===0,"document_window_seed_unverified");
+  report({phase:"hosted_document_window_open",url:origin+"/dock-staging/sign-in",expiresAt:new Date(deadline).toISOString(),maxProviderRequests:2,budgetReservationMicroUsd:200000});
+  await wait(Math.max(0,deadline-now()));
+  const status=await control("status");
+  evidence={...await storage.evidence(),reservations:status.reservations,knownUsage:status.knownUsage};
+  report({phase:"hosted_document_window_evidence",...evidence,physicalBrowserDownload:"operator_confirmation_required"});
+ }catch(error){primary=error}
+ finally{
+  // First revoke the exact session even if create was ambiguous. Disable the
+  // provider with the pinned rollback before deleting accounting and drafts.
+  if(seeded)await attempt("revoke",async()=>{
+   await control("revoke");need((await control("status")).sessions===0,"revocation_unverified");
+  });
+  const stopped=await attempt("backend_rollback",async()=>{await restore(["backend"]);return true});
+  if(seeded&&stopped){
+   // Deadline blocks fresh requests. Allow bounded in-flight provider work
+   // to finish (the model request has an 18-second timeout).
+   await attempt("drain",async()=>{await wait(Math.max(0,deadline-now())+45000);return true});
+   if(!failures.includes("drain")&&!failures.includes("revoke")){
+    await attempt("export_cleanup",()=>storage.cleanup());
+    await attempt("native_cleanup",()=>control("cleanup"));
+   }
+  }
+  // Always attempt workspace restoration, even if earlier cleanup fails.
+  await attempt("workspace_rollback",()=>restore(["workspace","backend"]));
+  await attempt("rollback_readback",verifyRestored);
+  if(seeded)await attempt("settle_readback",async()=>{await wait(5000)});
+  await attempt("export_readback",()=>storage.verifyEmpty());
+  await attempt("auth_readback",verifyAuthCleanup);
+  if(failures.length)throw Error("document_window_recovery_required:"+failures.join(","));
+ }
+ if(primary)throw primary;
+ need(activated&&evidence,"document_window_evidence_missing");
+ need(evidence.drafts===2&&evidence.linkedRevisions===1&&evidence.reservations===2&&evidence.knownUsage===2,"document_window_browser_actions_incomplete");
+ return {...evidence,ok:true,syntheticCleanup:true,rollbackVerified:true,accessRevoked:true,physicalBrowserDownload:"operator_confirmation_required",productionReady:false};
+}
+export async function runDockDocumentBrowserWindow({api,readApi,storageApi,openStorage,emails,expectedVersion,expectedBackendVersion,sessionSecret,serviceAuth,assertMain,activate,restore,fetchImpl=fetch}){
+ need(emails.length===1,"exactly_one_reviewed_human_tester_required");
+ need(serviceAuth?.tokenId&&serviceAuth.clientId&&serviceAuth.clientSecret,"document_window_service_identity_required");
+ await assertMain();
+ const readiness={api,emails,expectedVersion,expectedBackendVersion,serviceTokenId:serviceAuth.tokenId,includeAccessAudience:true};
+ const baseline=await verifyActivationReadiness(readiness);
+ need(baseline.databaseId===DATABASE_ID&&/^[a-f0-9]{64}$/.test(baseline.accessAudience??""),"document_window_baseline_unverified");
+ const db=createDockStagingD1(api);
+ const marker=await db.prepare("SELECT database_id,environment FROM dock_staging_identity WHERE id=1").bind().first();
+ need(marker?.database_id===DATABASE_ID&&marker.environment==="dock-hosted-staging","document_window_auth_db_identity");
+ const bookmark=(await api("GET",root+"/d1/database/"+DATABASE_ID+"/time_travel/bookmark")).result?.bookmark;
+ need(typeof bookmark==="string"&&bookmark.length>0,"document_window_recovery_bookmark_required");
+ const exportBookmark=(await readApi("GET",d1+"/time_travel/bookmark")).result?.bookmark;
+ need(typeof exportBookmark==="string"&&exportBookmark.length>0,"document_window_export_recovery_bookmark_required");
+ const schema=await db.prepare(`SELECT count(*) AS n FROM sqlite_master WHERE (type='table' AND name IN
+ ('ai_monthly_budget','ai_budget_reservation','ai_usage_journal')) OR (type='trigger' AND name='ai_budget_reservation_guard') OR
+ (type='index' AND name='ai_usage_journal_tenant_date')`).bind().first();
+ need(schema?.n===5,"document_window_existing_budget_schema_required");
+ const authTables=["tenants","users","memberships","sessions","app_state","ai_monthly_budget","ai_budget_reservation","ai_usage_journal"];
+ const authSnapshot=async()=>{
+  const values=[];
+  for(const table of authTables){
+   const n=(await db.prepare("SELECT count(*) AS n FROM "+table).bind().first())?.n;
+   need(Number.isSafeInteger(n)&&n>=0,"document_window_auth_inventory_unverified");values.push(n);
+  }
+  return values;
+ };
+ const before=await authSnapshot();
+ const suffix=randomBytes(16).toString("hex"),tenant="dock-fixture-"+suffix+"-tenant",actor=tenant.replace(/-tenant$/,"-user");
+ const ticket="dock-test-"+randomBytes(32).toString("hex");
+ const documentWindow={deadline:Date.now()+600000,invitation:ticket,testerEmail:emails[0],control:randomBytes(32).toString("hex"),
+  hash:createHmac("sha256",sessionSecret).update(ticket).digest("hex"),csrf:randomBytes(32).toString("hex")};
+ console.log(JSON.stringify({phase:"document_window_recovery_scope",syntheticTenant:tenant,syntheticActor:actor,rollbackVersions:baseline.rollbackVersions,deadline:new Date(documentWindow.deadline).toISOString()}));
+ const proxy=await openStorage();
+ try{
+  const storage=createDocumentWindowStorage({readApi,storageApi,db:proxy.env.AI_EXPORT_DB,bucket:proxy.env.EXPORTS,tenant,actor});
+  const control=async action=>{
+   const response=await fetchImpl(origin+"/dock-staging/document-window-control",{method:"POST",headers:{
+    "CF-Access-Client-Id":serviceAuth.clientId,"CF-Access-Client-Secret":serviceAuth.clientSecret,
+    origin,"x-dock-rehearsal-action":action,"x-dock-rehearsal-control":documentWindow.control
+   },redirect:"manual",signal:AbortSignal.timeout(30000)});
+   need(response.status===200,"document_window_control_"+action+"_http_"+response.status);
+   const data=await response.json();need(data.ok===true,"document_window_control_unverified");return data;
+  };
+  const checked=async pins=>{
+   const result=await verifyActivationReadiness({...readiness,expectedVersion:pins.workspace,expectedBackendVersion:pins.backend});
+   need(result.rollbackVersions.workspace===pins.workspace&&result.rollbackVersions.backend===pins.backend,"document_window_version_readback");
+  };
+  return await runDocumentWindowLifecycle({deadline:documentWindow.deadline,assertMain,storage,control,
+   activate:()=>activate({suffix,accessAudience:baseline.accessAudience,documentWindow}),
+   restore:roles=>restore(baseline.rollbackVersions,roles),verifyActive:checked,verifyRestored:()=>checked(baseline.rollbackVersions),
+   verifyAuthCleanup:async()=>{
+    need(JSON.stringify(await authSnapshot())===JSON.stringify(before),"document_window_auth_baseline_changed");
+    const counts=await db.prepare(`SELECT
+     (SELECT count(*) FROM tenants WHERE id=?)
+     +(SELECT count(*) FROM users WHERE id=?)
+     +(SELECT count(*) FROM sessions WHERE tenant_id=? OR user_id=?)
+     +(SELECT count(*) FROM memberships WHERE tenant_id=? OR user_id=?)
+     +(SELECT count(*) FROM app_state WHERE tenant_id=?)
+     +(SELECT count(*) FROM ai_monthly_budget WHERE tenant_id=?)
+     +(SELECT count(*) FROM ai_budget_reservation WHERE tenant_id=?)
+     +(SELECT count(*) FROM ai_usage_journal WHERE tenant_id=?) AS n`).bind(tenant,actor,tenant,actor,tenant,actor,tenant,tenant,tenant,tenant).first();
+    need(counts?.n===0,"document_window_auth_fixture_remains");
+   },
+   report:result=>console.log(JSON.stringify(result))});
+ }finally{await proxy.dispose()}
+}
