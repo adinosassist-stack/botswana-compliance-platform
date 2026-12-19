@@ -1187,7 +1187,7 @@
         const expandButton=dock.querySelector(".thebe-ai-expand");
         expandButton?.setAttribute("aria-pressed","false");
         expandButton?.setAttribute("aria-label","Expand Thebe panel");
-        if(expandButton)expandButton.title="Expand Thebe";
+        if(expandButton){expandButton.title="Expand Thebe";expandButton.textContent="⤢";}
       }
     }
     lastDockMobileMode=mobile;
@@ -2455,7 +2455,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(!document.getElementById("thebeAuraImmersiveStyle")){
       const sheet=document.createElement("link");
       sheet.id="thebeAuraImmersiveStyle";sheet.rel="stylesheet";
-      sheet.href="/assets/thebe-ai-immersive-v1.css?v=20261205-chat-home-01";
+      sheet.href="/assets/thebe-ai-immersive-v1.css?v=20261219-dock-aura-01";
       document.head.append(sheet);
     }
     const storedCollapse=safeSessionGet(STORE_KEY);
@@ -2502,6 +2502,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     expand.type="button";expand.setAttribute("aria-label","Expand Thebe panel");expand.setAttribute("aria-pressed","false");expand.title="Expand Thebe";
     const setExpanded=expanded=>{
       dock.dataset.expanded=String(expanded);
+      expand.textContent=expanded?"⤡":"⤢";
       expand.setAttribute("aria-pressed",String(expanded));
       expand.setAttribute("aria-label",expanded?"Restore Thebe panel":"Maximize Thebe panel");
       expand.title=expanded?"Restore Thebe panel":"Maximize Thebe panel";
@@ -2588,8 +2589,8 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     const core=el("span","thebe-particle-core");
     // V181: keep the Talk to Thebe voice field character-free. The public mascot now belongs only to the marketing hero.
     mascot=null;
-    // Approved clean glass sphere; no stripe, rings or particles in immersive mode.
-    // Audio meter events drive its scale and glow; phase drives the motion.
+    // Thebe's layered blue glass sphere. Real audio meter events drive its scale, tilt and glow;
+    // the inner ribbons flow at distinct rates for each voice phase.
     const ribbon=document.createElementNS(svgNS,"svg");
     ribbon.classList.add("thebe-aura-ribbon","thebe-aura-sphere");
     ribbon.setAttribute("viewBox","0 0 240 240");
@@ -2614,6 +2615,12 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     gradient("radialGradient","thebeAuraGlow",{cx:"38%",cy:"32%",r:"68%"},[
       ["0%","#65cfff",.24],["40%","#267aff",.12],["100%","#06132c",0]
     ]);
+    gradient("linearGradient","thebeAuraWave",{x1:"5%",y1:"85%",x2:"87%",y2:"12%"},[
+      ["0%","#45cfff",.64],["30%","#347cdd",.45],["66%","#1952ae",.18],["100%","#071832",0]
+    ]);
+    gradient("linearGradient","thebeAuraVeil",{x1:"8%",y1:"22%",x2:"90%",y2:"86%"},[
+      ["0%","#9beaff",.42],["34%","#367dff",.24],["75%","#1a4c9a",.08],["100%","#09234b",0]
+    ]);
     const clip=svgNode("clipPath",{id:"thebeAuraSphereClip"},defs);
     svgNode("circle",{cx:120,cy:120,r:92},clip);
     ribbon.append(defs);
@@ -2621,6 +2628,10 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     const clipped=svgNode("g",{"clip-path":"url(#thebeAuraSphereClip)"},ribbon);
     const surface=svgNode("g",{class:"thebe-aura-surface"},clipped);
     svgNode("circle",{cx:120,cy:120,r:91,fill:"url(#thebeAuraGlow)"},surface);
+    const flowing=svgNode("g",{class:"thebe-aura-ribbon-flow"},surface);
+    svgNode("path",{d:"M-8 155 C42 80 101 166 148 124 C186 91 169 48 245 31 L252 87 C193 107 212 157 160 175 C100 205 70 129 -8 211Z",fill:"url(#thebeAuraWave)"},flowing);
+    svgNode("path",{d:"M-5 69 C57 11 94 86 145 76 C190 67 207 24 246 37 L244 66 C198 52 182 119 134 112 C79 105 50 51 -5 145Z",fill:"url(#thebeAuraVeil)"},flowing);
+    svgNode("path",{d:"M-4 198 C50 138 91 224 145 190 C182 168 186 135 245 126 L246 168 C193 168 186 208 146 221 C83 245 53 190 -4 231Z",fill:"url(#thebeAuraVeil)"},flowing);
     svgNode("circle",{cx:120,cy:120,r:92,fill:"none",stroke:"url(#thebeAuraStroke)","stroke-width":1.2},ribbon);
     orb.append(wave,core);
     orb.append(ribbon);
@@ -3182,7 +3193,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
         const expandButton=dock.querySelector(".thebe-ai-expand");
         expandButton?.setAttribute("aria-pressed","false");
         expandButton?.setAttribute("aria-label","Expand Thebe panel");
-        if(expandButton)expandButton.title="Expand Thebe";
+        if(expandButton){expandButton.title="Expand Thebe";expandButton.textContent="⤢";}
         syncVisibility();
       }else setCollapsed(true);
     });
