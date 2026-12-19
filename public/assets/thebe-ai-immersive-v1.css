@@ -246,6 +246,15 @@ html body.thebe-voice-active #thebeAiDock:not([data-css-recovery="1"]) .thebe-ai
 /* Business dialogs own the interaction layer above an expanded assistant. */
 html body:has(.modal.open,.commandshade.open) #thebeAiDock.thebe-ai-dock:not([data-css-recovery="1"]){z-index:900!important}
 
+/* Keep composer ink and its surface synchronized when switching between
+   Market, Workspace and immersive voice. The generic workspace textarea
+   color transition otherwise flashes the previous theme's ink against the
+   new composer background (and can become temporarily unreadable).
+   This leaves the orb's motion and all other controls unchanged. */
+html body #thebeAiDock.thebe-ai-dock :is(.thebe-ai-compose,.thebe-ai-compose textarea){
+  transition:none!important;
+}
+
 /* Shared chat-home layout; Market stays light, Workspace follows Thebe charcoal.
    The legacy data-chat-style="light" marker identifies the layout, not the workspace theme. */
 #thebeAiDock[data-surface="workspace"]{
