@@ -257,6 +257,9 @@ html body #thebeAiDock.thebe-ai-dock :is(.thebe-ai-compose,.thebe-ai-compose tex
 
 /* Shared chat-home layout; Market stays light, Workspace follows Thebe charcoal.
    The legacy data-chat-style="light" marker identifies the layout, not the workspace theme. */
+#thebeAiDock[data-surface="public"]{
+  --thebe-chat-canvas:#f8f8f8;--thebe-chat-surface:#fff;--thebe-chat-ink:#181818;
+}
 #thebeAiDock[data-surface="workspace"]{
   --thebe-chat-canvas:#202124;--thebe-chat-surface:#303236;--thebe-chat-ink:#f5f7ff;
   --thebe-chat-muted:#bbc1cb;--thebe-chat-placeholder:#b4bac4;--thebe-chat-selected:#41454b;
@@ -337,3 +340,41 @@ html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="l
 html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"])[data-home="true"] :is(.thebe-aura-history,.thebe-ai-response,.thebe-ai-voice-chat-activity){display:none!important}
 html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"])[data-home="true"][data-busy="true"] .thebe-ai-chat-welcome{display:none!important}
 html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"])[data-home="true"][data-busy="true"] .thebe-ai-response{display:block!important}
+
+/* Market chat uses its own light composer pair, including focus. The legacy
+   narrow Market rail still supplies a dark composer treatment; do not allow
+   it to supply one half of the modern chat colour pair. Voice and CSS
+   recovery continue to use their separate surfaces. */
+html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-surface="public"][data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-compose,
+html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-surface="public"][data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-compose:focus-within{
+  background:var(--thebe-chat-surface,#fff)!important;
+  color:var(--thebe-chat-ink,#181818)!important;
+  background-image:none!important;
+}
+html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-surface="public"][data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-compose textarea,
+html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-surface="public"][data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-compose textarea:focus{
+  background:transparent!important;
+  color:var(--thebe-chat-ink,#181818)!important;
+}
+/* The dock width manager owns --thebe-spatial-width. Reserve the corresponding
+   lane from the actual compact, anchored workspace dock state, rather than
+   relying solely on a body class or padding of a full-viewport shell. Do not
+   reserve a second lane for expanded, floating, hidden or immersive voice. */
+@media(min-width:1024px){
+  html body:not(.thebe-voice-active):has(#thebeAiDock.thebe-ai-dock[data-surface="workspace"][data-workspace-resizable="true"]:not([hidden]):not([data-expanded="true"]):not([data-workspace-floating="true"]):not([data-css-recovery="1"])) #appShell{
+    width:calc(100% - var(--thebe-spatial-width) - 32px)!important;
+    max-width:calc(100% - var(--thebe-spatial-width) - 32px)!important;
+    min-width:0!important;
+    box-sizing:border-box!important;
+    margin-right:auto!important;
+    padding-right:0!important;
+    transition:none!important;
+  }
+  html body:not(.thebe-voice-active):has(#thebeAiDock.thebe-ai-dock[data-surface="workspace"][data-workspace-resizable="true"]:not([hidden]):not([data-expanded="true"]):not([data-workspace-floating="true"]):not([data-css-recovery="1"])) #appShell #mainContent{
+    box-sizing:border-box!important;
+    width:100%!important;
+    max-width:100%!important;
+    min-width:0!important;
+    margin-right:0!important;
+  }
+}
