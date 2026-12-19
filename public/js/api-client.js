@@ -1,6 +1,9 @@
 (function bootstrapBwApi(global){
   "use strict";
   const CANONICAL_PRODUCTION_ORIGIN="https://thebedesk.com";
+  // The isolated, Access-protected Dock workspace uses the real browser client.
+  // Preserve its exact HTTPS origin; server-side admission and authorization remain unchanged.
+  const PROTECTED_DOCK_STAGING_ORIGIN="https://dock-staging.thebedesk.com";
   const API_TUNNEL_PATH_PARAM="__thebe_api_path";
   const API_TUNNEL_QUERY_PARAM="__thebe_api_query";
   const API_SHADOW_PREFIX="/__thebe_api";
@@ -29,7 +32,7 @@
     try{
       if(!productionMode()||!global.location?.href)return false;
       const current=new URL(global.location.href);
-      if(current.origin===CANONICAL_PRODUCTION_ORIGIN)return false;
+      if(current.origin===CANONICAL_PRODUCTION_ORIGIN||current.origin===PROTECTED_DOCK_STAGING_ORIGIN)return false;
       if(isLocalHostname(current.hostname))return false;
       const destination=new URL(CANONICAL_PRODUCTION_ORIGIN);
       destination.pathname=current.pathname;
@@ -69,7 +72,7 @@
     function apiUrl(value){
       const base=global.location?.href||"https://invalid.local/",target=new URL(String(value||""),base);
       if(!global.location?.origin||target.origin!==global.location.origin)throw new ApiError("Blocked cross-origin application API request.",{code:"cross_origin_api_blocked"});
-      if(productionMode()&&!isLocalHostname(target.hostname)&&(target.protocol!=="https:"||target.origin!==CANONICAL_PRODUCTION_ORIGIN))throw new ApiError("Thebe Desk is switching this session to its secure production address. Reload once if it does not continue automatically.",{code:"canonical_origin_required"});
+      if(productionMode()&&!isLocalHostname(target.hostname)&&(target.protocol!=="https:"||(target.origin!==CANONICAL_PRODUCTION_ORIGIN&&target.origin!==PROTECTED_DOCK_STAGING_ORIGIN)))throw new ApiError("Thebe Desk is switching this session to its secure production address. Reload once if it does not continue automatically.",{code:"canonical_origin_required"});
       return target.href;
     }
     function isLogicalApiTarget(logicalTarget){const target=new URL(logicalTarget);return target.pathname==="/api"||target.pathname.startsWith("/api/")}
