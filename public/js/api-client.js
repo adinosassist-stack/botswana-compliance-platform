@@ -96,8 +96,16 @@
       if(transport==="shadow")return shadowTransportApiUrl(logicalTarget);
       return rootTransportApiUrl(logicalTarget);
     }
+    // The isolated Dock Worker owns these exact direct routes; the standard
+    // root/shadow tunnel would reach the ordinary workspace handler instead.
+    function isPrivateDockDirectRoute(logicalTarget){
+      const target=new URL(logicalTarget);
+      return target.origin===PROTECTED_DOCK_STAGING_ORIGIN&&
+        ["/api/ai/general","/api/ai/exports/staging-pdf"].includes(target.pathname);
+    }
+    function mutationTransport(logicalTarget){return isPrivateDockDirectRoute(logicalTarget)?"direct":preferredTransport}
     function transportCandidates(logicalTarget){
-      if(!isLogicalApiTarget(logicalTarget))return [{name:"direct",url:logicalTarget}];
+      if(!isLogicalApiTarget(logicalTarget)||isPrivateDockDirectRoute(logicalTarget))return [{name:"direct",url:logicalTarget}];
       const target=new URL(logicalTarget);
       const all=["root","shadow","direct"].map(name=>({name,url:transportApiUrl(logicalTarget,name)}));
       if(target.pathname==="/api/state"||target.pathname==="/api/auth/me"){
@@ -245,7 +253,7 @@
             result=await probeIdempotentTransports(logicalTarget,fetchOptions,method,headers,controller.signal,requestId);
           }else{
             if(authCredentialMutation)await probeAuthMutationTransport(logicalTarget,fetchOptions,method,headers,controller.signal,requestId);
-            result=await fetchApi(transportApiUrl(logicalTarget,preferredTransport),fetchOptions,method,headers,controller.signal);
+            result=await fetchApi(transportApiUrl(logicalTarget,mutationTransport(logicalTarget)),fetchOptions,method,headers,controller.signal);
           }
           clearTimeout(timer);
           if(parentSignal?.aborted)throw parentAbortError(parentSignal);
@@ -288,7 +296,7 @@
           const timedOut=controller.signal.aborted||error?.name==="AbortError";
           const err=error instanceof ApiError?error:new ApiError(timedOut?"The request timed out. Please retry.":"Network connection failed. Check connectivity and retry.",{status:0,code:timedOut?"timeout":"network_error",requestId});
           if(!idempotent&&safeRetry&&attempt+1<attempts&&!(error instanceof ApiError)){lastError=err;await sleep(200*(attempt+1));continue}
-          try{console.error("BW API request failed",JSON.stringify({path:new URL(logicalTarget).pathname,method,status:err.status,code:err.code,requestId,transport:preferredTransport,attempt:attempt+1,timeoutMs:requestTimeoutMs}));onError(err,{url:logicalTarget,method,requestId})}catch{}
+          try{console.error("BW API request failed",JSON.stringify({path:new URL(logicalTarget).pathname,method,status:err.status,code:err.code,requestId,transport:idempotent?preferredTransport:mutationTransport(logicalTarget),attempt:attempt+1,timeoutMs:requestTimeoutMs}));onError(err,{url:logicalTarget,method,requestId})}catch{}
           throw err;
         }finally{
           clearTimeout(timer);
@@ -309,8 +317,9 @@
       if(!["GET","HEAD","POST","PUT","PATCH","DELETE"].includes(method))
         throw new ApiError("Unsupported upload method.",{code:"invalid_api_method"});
       const idempotent=method==="GET"||method==="HEAD";
+      const transport=mutationTransport(logicalTarget);
       const attempts=idempotent?transportCandidates(logicalTarget):[
-        {name:preferredTransport,url:transportApiUrl(logicalTarget,preferredTransport)}
+        {name:transport,url:transportApiUrl(logicalTarget,transport)}
       ];
       const timeout=options.timeoutMs==null?timeoutMs:
         Math.max(1000,Math.min(120000,Number(options.timeoutMs)||timeoutMs));
