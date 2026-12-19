@@ -40,7 +40,7 @@ try{
     });
     await page.goto('http://localhost/');
     await page.waitForSelector('#thebeAiDock',{state:'attached'});
-    if(workspace)await page.locator('#thebeAiDockPill').click();
+    if(workspace)await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
     const dock=page.locator('#thebeAiDock'),input=page.locator('#thebeAiDockInput');
     const audio=dock.locator('.thebe-ai-header-voice'),send=dock.locator('.thebe-ai-send'),plus=dock.locator('.thebe-ai-attach');
     await dock.waitFor({state:'visible'});
@@ -59,7 +59,7 @@ try{
       assert(await dock.evaluate(el=>Number.parseFloat(el.style.getPropertyValue('--thebe-visible-height'))>0),'dock keeps a positive visible viewport height after resize');
       // Let the resize listener apply its intentional desktop-to-mobile collapse.
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-      if(await dock.isHidden())await page.locator('#thebeAiDockPill').click();
+      if(await dock.isHidden())await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
       await dock.waitFor({state:'visible'});
       const draftAfterResize=await input.inputValue();
       if(draftAfterResize!==unsentDraft){
@@ -143,7 +143,15 @@ try{
     // Exercise the same fullscreen voice entry/exit at an Android-sized viewport.
     await page.setViewportSize({width:390,height:844});
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-    if(await dock.isHidden())await page.locator('#thebeAiDockPill').click();
+    if(await dock.isHidden())await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
+    // The launcher is a group containing chat, microphone and drag controls.
+    // A group-centre click may start voice rather than open chat. Exercise the
+    // actual accessible chat action, then ensure it never starts a voice session.
+    await dock.waitFor({state:'visible'});
+    assert.equal(await page.evaluate(()=>window.voiceStarts.length),1,'opening mobile chat does not start voice');
+    assert.equal(await page.evaluate(()=>document.body.classList.contains('thebe-voice-active')),false,'opening mobile chat restores the chat surface');
+    assert(await audio.isVisible(),'header voice is visible after desktop voice exit and mobile chat reopening');
+    assert(await audio.isEnabled(),'header voice is available after desktop voice exit');
     await audio.click();
     await page.waitForFunction(()=>window.voiceStarts.length===2);
     await flow.waitFor({state:'visible'});
@@ -156,7 +164,7 @@ try{
     assert.equal(await page.evaluate(()=>document.body.classList.contains('thebe-voice-active')),false,'mobile voice restores chat');
     await page.setViewportSize({width:1440,height:960});
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-    if(await dock.isHidden())await page.locator('#thebeAiDockPill').click();
+    if(await dock.isHidden())await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
     if(workspace){
       const resize=dock.locator('.thebe-workspace-dock-resize-handle');
       await resize.waitFor({state:'visible'});
@@ -248,7 +256,7 @@ try{
       assert(await dock.locator('.thebe-ai-attachments').isHidden(),'leaving workspace clears files');assert(await plus.isHidden());
       await page.evaluate(()=>{document.querySelector('#appShell').style.display='';document.querySelector('#appShell').style.visibility='visible';document.querySelector('#marketingGate').style.display='none';document.querySelector('#marketingGate').classList.add('hidden')});
       await page.waitForFunction(()=>window.ThebeAiDock.state().workspaceVisible);
-      if(await dock.isHidden())await page.locator('#thebeAiDockPill').click();
+      if(await dock.isHidden())await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
       await page.evaluate(()=>{window.apiJson=async()=>{throw new Error('Connection lost')}});
       await input.fill('Keep this question for retry');await send.click();
       await page.waitForFunction(()=>!window.ThebeAiDock.state().textBusy);
@@ -274,7 +282,7 @@ try{
           market.style.display='none';market.classList.add('hidden');
         });
         await page.waitForFunction(()=>window.ThebeAiDock.state().workspaceVisible);
-        if(await dock.isHidden())await page.locator('#thebeAiDockPill').click();
+        if(await dock.isHidden())await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
         await input.fill('Private draft before explicit workspace exit');
         await page.evaluate(state=>{
           const shell=document.querySelector('#appShell'),market=document.querySelector('#marketingGate');
@@ -294,7 +302,7 @@ try{
       // Intentional mobile background concealment is not a surface exit; auth navigation is.
       await page.setViewportSize({width:390,height:900});
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-      if(await dock.isHidden())await page.locator('#thebeAiDockPill').click();
+      if(await dock.isHidden())await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
       await dock.waitFor({state:'visible'});
       await page.evaluate(()=>document.querySelector('#marketingGate').classList.add('hidden'));
       await dock.waitFor({state:'hidden'});
