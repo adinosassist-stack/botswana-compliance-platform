@@ -12,6 +12,24 @@ fixture=versionReleaseAssets(injectOwnerCommandCentreAssets(fixture),'a'.repeat(
 const executablePath=[process.env.CHROMIUM_EXECUTABLE_PATH,'/usr/bin/google-chrome','/usr/bin/chromium']
   .filter(Boolean).find(candidate=>fs.existsSync(candidate));
 const browser=await chromium.launch({headless:true,executablePath,args:['--no-sandbox','--disable-dev-shm-usage']});
+async function assertComposerContrast(input,phase){
+ const measured=await input.evaluate(el=>{
+  const luminance=value=>{
+   const rgb=value.match(/\d+(?:\.\d+)?/g).slice(0,3).map(Number).map(c=>{const s=c/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4});
+   return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
+  };
+  const textStyle=getComputedStyle(el),surfaceStyle=getComputedStyle(el.closest('.thebe-ai-compose'));
+  const text=luminance(textStyle.color),surface=luminance(surfaceStyle.backgroundColor);
+  return {ratio:(Math.max(text,surface)+.05)/(Math.min(text,surface)+.05),
+   ink:textStyle.color,surface:surfaceStyle.backgroundColor,
+   textTransition:textStyle.transitionProperty,surfaceTransition:surfaceStyle.transitionProperty};
+ });
+ assert(measured.ratio>=4.5,phase+' composer text maintains readable contrast: '+JSON.stringify(measured));
+ // A transition through the opposite surface's ink creates a low-contrast
+ // intermediate frame even if the eventual theme colours are correct.
+ assert.equal(measured.textTransition,'none',phase+' ink must not animate independently of its surface');
+ assert.equal(measured.surfaceTransition,'none',phase+' surface must not animate independently of its ink');
+}
 try{
  for(const workspace of [false,true]){
   const page=await browser.newPage();page.setDefaultTimeout(5000);
@@ -49,24 +67,18 @@ try{
    await expand.waitFor({state:'visible'});
    assert.equal(await expand.getAttribute('aria-pressed'),'false','maximize control remains visible on compact chat');
    await page.waitForFunction(color=>getComputedStyle(document.getElementById('thebeAiDock')).backgroundColor===color,workspace?'rgb(32, 33, 36)':'rgb(248, 248, 248)');
-   const contrast=await input.evaluate(el=>{
-    const luminance=value=>{
-     const rgb=value.match(/\d+(?:\.\d+)?/g).slice(0,3).map(Number).map(c=>{const s=c/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4});
-     return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
-    };
-    const text=luminance(getComputedStyle(el).color),surface=luminance(getComputedStyle(el.closest('.thebe-ai-compose')).backgroundColor);
-    return (Math.max(text,surface)+.05)/(Math.min(text,surface)+.05);
-   });
-   assert(contrast>=4.5,'composer text maintains readable contrast on each surface: '+contrast);
+   await assertComposerContrast(input,'compact chat');
    await input.fill('Keep this unsent draft');
    await expand.click({timeout:3000});
    await page.waitForFunction(()=>{const box=document.querySelector('#thebeAiDock').getBoundingClientRect();return Math.abs(box.width-innerWidth)<2&&Math.abs(box.height-innerHeight)<2});
    assert.equal(await expand.getAttribute('aria-label'),'Restore Thebe panel');
    assert(await expand.isVisible(),'fullscreen exposes an explicit restore control');
    assert.equal(await input.inputValue(),'Keep this unsent draft','maximizing preserves draft');
+   await assertComposerContrast(input,'maximized chat');
    await expand.click({timeout:3000});
    assert.equal(await dock.getAttribute('data-expanded'),'false');
    assert.equal(await input.inputValue(),'Keep this unsent draft','restoring preserves draft');
+   await assertComposerContrast(input,'restored chat');
    await expand.click({timeout:3000});
    await page.waitForFunction(()=>{const box=document.querySelector('#thebeAiDock').getBoundingClientRect();return Math.abs(box.width-innerWidth)<2&&Math.abs(box.height-innerHeight)<2});
    await menu.click();
