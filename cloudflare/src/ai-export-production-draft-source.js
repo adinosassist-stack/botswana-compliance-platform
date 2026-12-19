@@ -22,7 +22,7 @@ export function productionExportStorageReady(env){
    env.AI_EXPORT_PRODUCTION_BUCKET===PRODUCTION_EXPORT_BUCKET&&
    typeof env.DB?.prepare==="function"&&typeof env.AI_EXPORT_DB?.prepare==="function"&&env.AI_EXPORT_DB!==env.DB&&
    !!env.EVIDENCE&&!!env.EXPORTS&&env.EXPORTS!==env.EVIDENCE&&
-   ["put","get","head","delete"].every(k=>typeof env.EXPORTS[k]==="function");
+   ["put","get","head","delete","list"].every(k=>typeof env.EXPORTS[k]==="function");
 }
 export function productionDocumentProfileReady(env,now=Date.now()){
  return productionExportStorageReady(env)&&
@@ -54,7 +54,10 @@ export function createProductionDocumentSource({env,auth,readCurrentAuth,clock=(
  const tenant=initial.tenant_id,actor=initial.user_id;
  async function active(){
   if(!productionDocumentProfileReady(env,clock()))return false;
-  try{return sameOwner(initial,await readCurrentAuth())}catch{return false}
+  try{
+   if(!sameOwner(initial,await readCurrentAuth()))return false;
+   return !await db.prepare("SELECT tenant_id FROM ai_document_erasure_fences WHERE tenant_id=? LIMIT 1").bind(tenant).first();
+  }catch{return false}
  }
  async function read(conversationId,messageId){
   if(!productionDraftReference({conversationId,messageId})||!await active())return null;
@@ -73,6 +76,10 @@ export function createProductionDocumentSource({env,auth,readCurrentAuth,clock=(
   if(previous!==null&&!productionDraftReference(previous))throw Error("invalid_draft_reference");
   if(!await active())throw Error("document_access_revoked");
   if(previous!==null&&!await read(previous.conversationId,previous.messageId))throw Error("draft_not_found");
+  // Exercise the exact bounded renderer before committing a draft. Reject
+  // unsupported glyphs or layout instead of offering an unusable PDF download.
+  // The ephemeral bytes are neither persisted nor returned by authoring.
+  await (await import("../../server/ai-export-production-pdf-renderer.js")).renderProductionAiPdf(checked.value);
   const conversationId=previous?.conversationId??makeId(),messageId=makeId(),now=clock();
   if(!productionDraftReference({conversationId,messageId})||conversationId===messageId||
      !nowValid(now))throw Error("invalid_draft_identity");
