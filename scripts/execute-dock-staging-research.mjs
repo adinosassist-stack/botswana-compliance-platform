@@ -8,6 +8,7 @@ import {DOCK_WORKER, PRIVATE_DOCK_BACKEND} from './dock-hosted-ingress-guard.mjs
 import {createDockStagingD1} from './run-dock-staging-fixture.mjs';
 import {createDockFixtureAdapter} from '../cloudflare/src/general-ai-dock-fixture-adapter.js';
 import {runDockDocumentBrowserWindow,selectDocumentWindowTester} from "./run-dock-document-browser-window.mjs";
+import {dockActivationStep, hostedDocumentProfileArgs, prepareThenUploadHostedDocument} from "./dock-hosted-document-activation.mjs";
 import {describeDockBudgetImportError, runDockStagingResearch} from './run-dock-staging-research.mjs';
 
 const env = process.env;
@@ -175,19 +176,24 @@ async function main() {
 
   async function activate({suffix, accessAudience, nativeReuse, documentWindow}) {
     const versions = {};
-    for (const role of ['backend', 'workspace']) {
+    // Hosted document activations use the same exact profile inputs as the
+    // credential-free PR qualification. Preserve other Dock modes unchanged.
+    const step = (role, name, execute, options) => documentWindow
+      ? dockActivationStep(role, name, execute, options) : execute();
+    const prepare = async role => {
       const config = join(directory, role + '.json');
       const secretsPath = join(directory, role + '-secrets.json');
       const admissionArgs = (voiceDeployment || nativeReuse || documentWindow) && role === 'workspace'
         ? ['--access-team-origin', env.DOCK_ACCESS_TEAM_ORIGIN, '--access-audience', accessAudience]
         : [];
       if (nativeReuse && role === 'workspace') admissionArgs.push('--native-run-id',nativeReuse.runId,'--native-deadline',String(nativeReuse.deadline));
-      if (documentWindow) {
-        admissionArgs.push('--document-exports','--hosted-document-browser','--document-window-deadline',String(documentWindow.deadline));
-      }
-      const profile = runCommand(role + ' profile build', 'python3', ['scripts/build-dock-staging-research-config.py', role, suffix, ...(voice ? ['--voice'] : []), ...(workersAi ? ['--workers-ai'] : []), ...admissionArgs], {
-        env: {PATH: env.PATH}, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15000,
-      });
+      const profileArgs = documentWindow
+        ? hostedDocumentProfileArgs(role, suffix, documentWindow.deadline, env.DOCK_ACCESS_TEAM_ORIGIN, accessAudience)
+        : ['scripts/build-dock-staging-research-config.py', role, suffix, ...(voice ? ['--voice'] : []), ...(workersAi ? ['--workers-ai'] : []), ...admissionArgs];
+      const profileOptions = {env: {PATH: env.PATH}, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15000};
+      const profile = await step(role, 'profile_build', () => documentWindow
+        ? execFileSync('python3', profileArgs, profileOptions)
+        : runCommand(role + ' profile build', 'python3', profileArgs, profileOptions), {command: true});
       const secrets = {SESSION_SECRET: sessionSecret};
       if (nativeReuse && role === 'workspace') Object.assign(secrets,{
         DOCK_NATIVE_REUSE_CONTROL:nativeReuse.control,
@@ -203,20 +209,40 @@ async function main() {
       });
       if (!workersAi && role === 'backend') secrets.OPENAI_API_KEY = env.DOCK_RESEARCH_OPENAI_KEY;
       if (voice && role === 'workspace') secrets.OPENAI_API_KEY = env.DOCK_VOICE_OPENAI_KEY;
-      writeFileSync(config, profile, {mode: 0o600});
-      writeFileSync(secretsPath, JSON.stringify(secrets), {mode: 0o600});
-      files[role] = config;
-      await assertMain();
-      const output = wrangler(role + ' Worker version upload', 'versions', 'upload', '--config', config, '--secrets-file', secretsPath);
-      rmSync(secretsPath);
-      const id = output.match(/Worker Version ID:\s*([a-f0-9-]+)/)?.[1];
-      if (!versionPattern.test(id ?? '')) throw new Error('Dock Worker upload did not report a version');
-      versions[role] = id;
+      await step(role, 'profile_write', () => {
+        writeFileSync(config, profile, {mode: 0o600});
+        writeFileSync(secretsPath, JSON.stringify(secrets), {mode: 0o600});
+        files[role] = config;
+      });
+      return {config, secretsPath};
+    };
+    const upload = async (role, {config, secretsPath}) => {
+      await step(role, 'main_before_upload', assertMain);
+      const uploadArgs = ['versions', 'upload', '--config', config, '--secrets-file', secretsPath];
+      const output = await step(role, 'version_upload', () => documentWindow
+        ? execFileSync(process.execPath, [resolve('node_modules/wrangler/bin/wrangler.js'), ...uploadArgs], {
+          env: childEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 90000,
+        }) : wrangler(role + ' Worker version upload', ...uploadArgs), {command: true});
+      versions[role] = await step(role, 'version_readback', () => {
+        rmSync(secretsPath);
+        const id = output.match(/Worker Version ID:\s*([a-f0-9-]+)/)?.[1];
+        if (!versionPattern.test(id ?? '')) throw new Error('Dock Worker upload did not report a version');
+        return id;
+      });
+    };
+    if (documentWindow) {
+      await prepareThenUploadHostedDocument({prepare, upload});
+    } else {
+      for (const role of ['backend', 'workspace']) await upload(role, await prepare(role));
     }
     for (const role of ['backend', 'workspace']) {
-      await assertMain();
+      await step(role, 'main_before_deploy', assertMain);
       attempted.add(role);
-      wrangler(role + ' Worker version deploy', 'versions', 'deploy', versions[role] + '@100%', '--config', files[role], '--yes');
+      const deployArgs = ['versions', 'deploy', versions[role] + '@100%', '--config', files[role], '--yes'];
+      await step(role, 'version_deploy', () => documentWindow
+        ? execFileSync(process.execPath, [resolve('node_modules/wrangler/bin/wrangler.js'), ...deployArgs], {
+          env: childEnv, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 90000,
+        }) : wrangler(role + ' Worker version deploy', ...deployArgs), {command: true});
     }
     return versions;
   }
