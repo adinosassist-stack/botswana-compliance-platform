@@ -107,7 +107,10 @@ try{
     assert.equal(await page.evaluate(()=>voiceStarts[0].mode),workspace?'workspace':'marketing');
     const orb=dock.locator('.thebe-particle-orb'),flow=orb.locator('.thebe-aura-ribbon-flow');
     await flow.waitFor({state:'visible'});
-    await page.waitForFunction(()=>{const r=document.querySelector('#thebeAiDock').getBoundingClientRect();return Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2});
+    await page.waitForFunction(()=>{const r=document.querySelector('#thebeAiDock').getBoundingClientRect();return Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2},{},{timeout:5000}).catch(async error=>{
+      const geometry=await dock.evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {surface:el.dataset.surface,expanded:el.dataset.expanded,cssRecovery:el.dataset.cssRecovery,keyboard:el.dataset.keyboard,rect:{x:r.x,y:r.y,width:r.width,height:r.height},position:s.position,viewport:{width:innerWidth,height:innerHeight},voice:document.body.classList.contains('thebe-voice-active')}});
+      assert.fail('voice must cover the viewport: '+JSON.stringify(geometry)+'; '+error.message);
+    });
     await page.evaluate(()=>{
       dispatchEvent(new CustomEvent('thebe-live-event',{detail:{event:{type:'input_audio_buffer.speech_started'}}}));
       dispatchEvent(new CustomEvent('thebe-live-audio-level',{detail:{channel:'input',level:.8,brightness:.7}}));
@@ -144,7 +147,10 @@ try{
     await audio.click();
     await page.waitForFunction(()=>window.voiceStarts.length===2);
     await flow.waitFor({state:'visible'});
-    await page.waitForFunction(()=>{const r=document.querySelector('#thebeAiDock').getBoundingClientRect();return Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2});
+    await page.waitForFunction(()=>{const r=document.querySelector('#thebeAiDock').getBoundingClientRect();return Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2},{},{timeout:5000}).catch(async error=>{
+      const geometry=await dock.evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {surface:el.dataset.surface,expanded:el.dataset.expanded,cssRecovery:el.dataset.cssRecovery,keyboard:el.dataset.keyboard,rect:{x:r.x,y:r.y,width:r.width,height:r.height},position:s.position,viewport:{width:innerWidth,height:innerHeight},voice:document.body.classList.contains('thebe-voice-active')}});
+      assert.fail('voice must cover the viewport: '+JSON.stringify(geometry)+'; '+error.message);
+    });
     assert(await endVoice.isVisible(),'mobile fullscreen has an accessible End voice action');
     await endVoice.click();
     assert.equal(await page.evaluate(()=>document.body.classList.contains('thebe-voice-active')),false,'mobile voice restores chat');

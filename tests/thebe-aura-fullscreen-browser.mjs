@@ -67,18 +67,18 @@ try {
       orb:dock.querySelector('.thebe-ai-orb-button').getBoundingClientRect().width,
       greeting:dock.querySelector('.thebe-aura-hello').textContent,
       question:getComputedStyle(dock.querySelector('.thebe-aura-question')).display,
-      ribbons:dock.querySelectorAll('.thebe-aura-curve').length,
+      ribbons:dock.querySelectorAll('.thebe-aura-ribbon-flow path').length,
       spheres:dock.querySelectorAll('.thebe-aura-sphere').length
     };
   });
-  assert.equal(await page.locator('#thebeAiDock').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(248, 248, 248)','chat uses the reference light surface');
-  assert.equal(await page.locator('.thebe-ai-expand').isVisible(),false,'redundant restore control is hidden');
+  assert.equal(await page.locator('#thebeAiDock').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(32, 33, 36)','Workspace chat uses the charcoal surface');
+  assert(await page.getByRole('button',{name:'Restore Thebe panel',exact:true}).isVisible(),'fullscreen retains the restore control');
   assert.equal(await page.locator('.thebe-ai-minimize svg').count(),1,'close is an encoding-independent icon');
   assert.equal(initial.orb,0,'chat home leaves the blue orb to live voice');
   assert(await page.getByRole('button',{name:'Open Thebe voice',exact:true}).isVisible(),'header offers voice');
   assert.equal(initial.greeting,'Hello Tester');
-  assert.equal(initial.ribbons,0,'the approved orb has no dominant ribbon');
-  assert.equal(initial.spheres,1,'one clean blue sphere is mounted');
+  assert.equal(initial.ribbons,3,'the blue sphere contains three layered ribbons');
+  assert.equal(initial.spheres,1,'one blue sphere is mounted');
   assert.equal(await page.locator('.thebe-ai-find').evaluate(el=>getComputedStyle(el).display),'contents','closed search leaves no empty body strip');
   const chatMenu=page.getByRole('button',{name:'Open chat menu',exact:true});
   const navigation=page.getByRole('dialog',{name:'Chat navigation'});

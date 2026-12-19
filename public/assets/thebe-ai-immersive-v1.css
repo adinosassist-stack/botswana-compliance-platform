@@ -1,7 +1,11 @@
 /* Thebe Aura immersive surface (source-only). Compact dock remains unchanged.
    Uses the existing authenticated voice/audio events; never simulates audio. */
 :is(html body #thebeAiDock[data-expanded="true"].thebe-ai-dock:not([data-css-recovery="1"]),html body.thebe-voice-active #thebeAiDock.thebe-ai-dock:not([data-css-recovery="1"])){
-  /* Do not claim the compact/spatial CSS passed its health check. */
+  /* Do not claim the compact/spatial CSS passed its health check. A healthy
+     immersive surface must outrank compact Market/Workspace rail geometry. */
+  position:fixed!important;inset:0!important;width:100vw!important;min-width:0!important;max-width:none!important;
+  height:100dvh!important;min-height:0!important;max-height:100dvh!important;
+  margin:0!important;border-radius:0!important;transform:none!important;z-index:9999!important;
   background:#202124!important;
   border:0!important;outline:0!important;box-shadow:none!important;box-sizing:border-box!important;
   color:#f5f7ff!important;color-scheme:dark!important;font-family:system-ui,sans-serif!important;
@@ -235,6 +239,10 @@ html body.thebe-voice-active #thebeAiDock:not([data-css-recovery="1"]) .thebe-ai
 
 :is(html body #thebeAiDock[data-expanded="true"].thebe-ai-dock:not([data-css-recovery="1"]),html body.thebe-voice-active #thebeAiDock.thebe-ai-dock:not([data-css-recovery="1"])) .thebe-ai-dock-scroll:focus-visible{outline:0!important;box-shadow:inset 3px 0 #d1d5db!important}
 
+@media(max-width:1023px){
+  :is(html body #thebeAiDock[data-expanded="true"].thebe-ai-dock:not([data-css-recovery="1"]),html body.thebe-voice-active #thebeAiDock.thebe-ai-dock:not([data-css-recovery="1"]))[data-keyboard="true"]{height:var(--thebe-visible-height,100dvh)!important;max-height:var(--thebe-visible-height,100dvh)!important;bottom:auto!important}
+}
+
 /* Business dialogs own the interaction layer above an expanded assistant. */
 html body:has(.modal.open,.commandshade.open) #thebeAiDock.thebe-ai-dock:not([data-css-recovery="1"]){z-index:900!important}
 
@@ -268,7 +276,7 @@ html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="l
 html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-aura-turn[data-role="user"]{background:var(--thebe-chat-selected,#eaeaea)!important;color:var(--thebe-chat-ink,#181818)!important;border:0!important;border-radius:20px!important}
 html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-aura-turn[data-role="assistant"]{background:transparent!important;color:var(--thebe-chat-ink,#181818)!important}
 html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-compose{display:flex!important;align-items:flex-end!important;align-self:center!important;flex:0 0 auto!important;box-sizing:border-box!important;width:calc(100% - 32px)!important;max-width:760px!important;min-width:0!important;min-height:58px!important;gap:6px!important;margin:12px 16px max(18px,env(safe-area-inset-bottom))!important;padding:6px!important;background:var(--thebe-chat-surface,#fff)!important;color:var(--thebe-chat-ink,#181818)!important;border:0!important;border-radius:30px!important;outline:none!important;box-shadow:var(--thebe-chat-shadow,0 1px 8px #0000000a)!important}
-html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-compose:focus-within{background:var(--thebe-chat-surface,#fff)!important;border:0!important;outline:none!important;box-shadow:0 0 0 1px var(--thebe-chat-line,#929292)!important}
+html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-compose:focus-within{background:var(--thebe-chat-surface,#fff)!important;border:0!important;outline:none!important;box-shadow:0 0 0 1px #929292!important}
 html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-compose-body{flex:1 1 0%!important;min-width:0!important;width:auto!important}
 html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-compose textarea{box-sizing:border-box!important;width:100%!important;min-width:0!important;min-height:44px!important;padding:11px 6px!important;border:0!important;outline:none!important;box-shadow:none!important;background:transparent!important;color:var(--thebe-chat-ink,#181818)!important;font-size:15px!important;line-height:1.45!important}
 html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-compose textarea:focus-visible{border:0!important;outline:none!important;box-shadow:none!important}
@@ -297,6 +305,8 @@ html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="l
 html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"]) :is(.thebe-ai-response a,.thebe-aura-turn a){color:var(--thebe-chat-link,#0758a8)!important;text-decoration:underline}
 html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-response :is(small,.thebe-ai-suggestions span){color:var(--thebe-chat-muted,#555)!important}
 html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-response :is(button,summary){color:var(--thebe-chat-ink,#181818)!important}
+/* Workspace-specific ink outranks legacy composer text overrides. */
+html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-surface="workspace"][data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-compose textarea{color:var(--thebe-chat-ink)!important}
 /* Keep an explicit maximize/restore toggle on every viewport; actual voice uses End voice. */
 html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-expand:not([hidden]){display:inline-flex!important;font-size:20px!important}
 html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-chat-style="light"]:not([data-css-recovery="1"]) .thebe-ai-expand[aria-pressed="true"]{background:var(--thebe-chat-selected,#eaeaea)!important}

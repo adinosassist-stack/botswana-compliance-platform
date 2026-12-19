@@ -36,6 +36,7 @@ try{
   }
   const dock=page.locator('#thebeAiDock'),menu=page.getByRole('button',{name:'Open chat menu',exact:true});
   await dock.waitFor({state:'attached'});
+  await page.waitForFunction(()=>[...document.styleSheets].some(s=>s.href?.includes('thebe-ai-immersive-v1.css')));
   if(await dock.isHidden())await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
   const input=page.locator('#thebeAiDockInput'),nav=page.getByRole('dialog',{name:'Chat navigation'});
   for(const [width,height] of [[1440,960],[320,900],[390,430],[768,900]]){
@@ -47,8 +48,16 @@ try{
    if(await dock.getAttribute('data-expanded')==='true')await expand.click({timeout:3000});
    await expand.waitFor({state:'visible'});
    assert.equal(await expand.getAttribute('aria-pressed'),'false','maximize control remains visible on compact chat');
-   assert.equal(await dock.evaluate(el=>getComputedStyle(el).backgroundColor),workspace?'rgb(32, 33, 36)':'rgb(248, 248, 248)','Workspace is charcoal; Market remains light');
-   assert.equal(await input.evaluate(el=>getComputedStyle(el).color),workspace?'rgb(245, 247, 255)':'rgb(24, 24, 24)','composer contrast follows surface');
+   await page.waitForFunction(color=>getComputedStyle(document.getElementById('thebeAiDock')).backgroundColor===color,workspace?'rgb(32, 33, 36)':'rgb(248, 248, 248)');
+   const contrast=await input.evaluate(el=>{
+    const luminance=value=>{
+     const rgb=value.match(/\d+(?:\.\d+)?/g).slice(0,3).map(Number).map(c=>{const s=c/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4});
+     return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
+    };
+    const text=luminance(getComputedStyle(el).color),surface=luminance(getComputedStyle(el.closest('.thebe-ai-compose')).backgroundColor);
+    return (Math.max(text,surface)+.05)/(Math.min(text,surface)+.05);
+   });
+   assert(contrast>=4.5,'composer text maintains readable contrast on each surface: '+contrast);
    await input.fill('Keep this unsent draft');
    await expand.click({timeout:3000});
    await page.waitForFunction(()=>{const box=document.querySelector('#thebeAiDock').getBoundingClientRect();return Math.abs(box.width-innerWidth)<2&&Math.abs(box.height-innerHeight)<2});
