@@ -324,6 +324,7 @@
     "@aws-sdk/client-s3": "3.1126.0",
     "@aws-sdk/s3-request-presigner": "3.1126.0",
     "@noble/hashes": "2.0.1",
+    "@pdf-lib/fontkit": "1.1.1",
     "cookie-parser": "1.4.7",
     "dotenv": "17.2.1",
     "express": "5.1.0",
@@ -335,6 +336,7 @@
   },
   "packageManager": "npm@10.9.8",
   "devDependencies": {
+    "miniflare": "5.20260918.0-alpha",
     "wrangler": "4.135.0"
   }
 }
