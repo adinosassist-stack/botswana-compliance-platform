@@ -74,27 +74,27 @@ export function createDocumentWindowStorage({readApi,storageApi,db,bucket,tenant
 // Dependency-injected lifecycle: deterministic failure/rollback tests invoke this
 // seam without network, timers, provider calls or production bindings.
 export async function runDocumentWindowLifecycle({deadline,assertMain,activate,restore,verifyActive,verifyRestored,verifyAuthCleanup=async()=>{},control,storage,now=Date.now,wait=sleep,report=()=>{}}){
- let seeded=false,activated=false,primary=null,evidence=null;
+ let seeded=false,activated=false,primary=null,evidence=null,stage="storage_preflight";
  const failures=[];
- const attempt=async(label,fn)=>{try{return await fn()}catch{failures.push(label);return null}};
+ const attempt=async(label,fn)=>{try{return await fn()}catch{failures.push(label);report({phase:"document_window_recovery_step_failed",step:label});return null}};
  try{
   await storage.verifyEmpty();
-  await assertMain();
-  const versions=await activate();
+  stage="main_before_activation";await assertMain();
+  stage="activation";const versions=await activate();
   activated=true;
-  await verifyActive(versions);
-  await assertMain();
+  stage="active_readback";await verifyActive(versions);
+  stage="main_before_seed";await assertMain();
   need(deadline-now()>=90000,"document_window_too_short");
   seeded=true; // network response may be lost after a successful create
-  await control("create");
-  const created=await control("status");
+  stage="fixture_create";await control("create");
+  stage="fixture_status";const created=await control("status");
   need(created?.sessions===1&&created.budgets===1&&created.tenants===1&&created.users===1&&created.reservations===0,"document_window_seed_unverified");
   report({phase:"hosted_document_window_open",url:origin+"/dock-staging/sign-in",expiresAt:new Date(deadline).toISOString(),maxProviderRequests:2,budgetReservationMicroUsd:200000});
-  await wait(Math.max(0,deadline-now()));
-  const status=await control("status");
-  evidence={...await storage.evidence(),reservations:status.reservations,knownUsage:status.knownUsage};
+  stage="browser_window";await wait(Math.max(0,deadline-now()));
+  stage="final_status";const status=await control("status");
+  stage="browser_evidence";evidence={...await storage.evidence(),reservations:status.reservations,knownUsage:status.knownUsage};
   report({phase:"hosted_document_window_evidence",...evidence,physicalBrowserDownload:"operator_confirmation_required"});
- }catch(error){primary=error}
+ }catch(error){primary=error;report({phase:"document_window_primary_failure",stage})}
  finally{
   // First revoke the exact session even if create was ambiguous. Disable the
   // provider with the pinned rollback before deleting accounting and drafts.
@@ -123,6 +123,30 @@ export async function runDocumentWindowLifecycle({deadline,assertMain,activate,r
  need(activated&&evidence,"document_window_evidence_missing");
  need(evidence.drafts===2&&evidence.linkedRevisions===1&&evidence.reservations===2&&evidence.knownUsage===2,"document_window_browser_actions_incomplete");
  return {...evidence,ok:true,syntheticCleanup:true,rollbackVerified:true,accessRevoked:true,physicalBrowserDownload:"operator_confirmation_required",productionReady:false};
+}
+// Only fixed labels and bounded transport metadata are emitted. In particular,
+ // never log the response text, Access headers, control credential or JWT.
+const controlOutcomes=new Set(["ok","body_rejected","window_batch_unverified","window_counts_unverified","window_database_identity","window_identity_conflict","window_scope","window_create_denied","window_create_unverified","window_revocation_unverified","window_cleanup_not_revoked","window_cleanup_unverified","window_mutation_error"]);
+export function createDocumentWindowControlClient({serviceAuth,controlToken,fetchImpl=fetch,report=()=>{}}){
+ return async action=>{
+  need(["create","status","revoke","cleanup"].includes(action),"document_window_control_action_invalid");
+  let response;
+  try{
+   response=await fetchImpl(origin+"/dock-staging/document-window-control",{method:"POST",headers:{
+    "CF-Access-Client-Id":serviceAuth.clientId,"CF-Access-Client-Secret":serviceAuth.clientSecret,
+    origin,"x-dock-rehearsal-action":action,"x-dock-rehearsal-control":controlToken
+   },redirect:"manual",signal:AbortSignal.timeout(30000)});
+  }catch{
+   report({phase:"document_window_control_transport_failed",action});
+   throw Error("document_window_control_"+action+"_transport_failed");
+  }
+  const ray=response.headers.get("cf-ray")??"",mark=response.headers.get("x-dock-document-window-result");
+  report({phase:"document_window_control_response",action,status:response.status,
+   ...(/^[a-f0-9]{16,32}(?:-[A-Z]{3})?$/.test(ray)?{rayId:ray}:{}),outcome:controlOutcomes.has(mark)?mark:"unmarked"});
+  need(response.status===200,"document_window_control_"+action+"_http_"+response.status);
+  const data=await response.json().catch(()=>null);
+  need(data?.ok===true,"document_window_control_unverified");return data;
+ };
 }
 export async function runDockDocumentBrowserWindow({api,readApi,storageApi,openStorage,emails,testerSlot,expectedVersion,expectedBackendVersion,sessionSecret,serviceAuth,assertMain,activate,restore,fetchImpl=fetch}){
  const testerEmail=selectDocumentWindowTester(emails,testerSlot);
@@ -160,14 +184,8 @@ export async function runDockDocumentBrowserWindow({api,readApi,storageApi,openS
  const proxy=await openStorage();
  try{
   const storage=createDocumentWindowStorage({readApi,storageApi,db:proxy.env.AI_EXPORT_DB,bucket:proxy.env.EXPORTS,tenant,actor});
-  const control=async action=>{
-   const response=await fetchImpl(origin+"/dock-staging/document-window-control",{method:"POST",headers:{
-    "CF-Access-Client-Id":serviceAuth.clientId,"CF-Access-Client-Secret":serviceAuth.clientSecret,
-    origin,"x-dock-rehearsal-action":action,"x-dock-rehearsal-control":documentWindow.control
-   },redirect:"manual",signal:AbortSignal.timeout(30000)});
-   need(response.status===200,"document_window_control_"+action+"_http_"+response.status);
-   const data=await response.json();need(data.ok===true,"document_window_control_unverified");return data;
-  };
+  const control=createDocumentWindowControlClient({serviceAuth,controlToken:documentWindow.control,fetchImpl,
+   report:result=>console.log(JSON.stringify(result))});
   const checked=async pins=>{
    const result=await verifyActivationReadiness({...readiness,expectedVersion:pins.workspace,expectedBackendVersion:pins.backend});
    need(result.rollbackVersions.workspace===pins.workspace&&result.rollbackVersions.backend===pins.backend,"document_window_version_readback");
