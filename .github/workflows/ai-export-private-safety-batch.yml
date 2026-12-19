@@ -50,6 +50,12 @@ jobs:
           node --test tests/ai-document-export-http.test.mjs tests/ai-export-r2-binding.test.mjs tests/ai-export-r2-full-stack.test.mjs tests/ai-export-d1-metadata.test.mjs tests/ai-export-d1-sqlite-real.test.mjs tests/ai-export-persistence-composition.test.mjs tests/ai-export-atomic-quota.test.mjs tests/ai-export-staging-retention.test.mjs
       - name: Install locked dependencies for actual PDF qualification
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Qualify exact production candidate schema and private lifecycle in disposable local D1/R2
+        timeout-minutes: 4
+        env:
+          THEBE_EXPORT_LOCAL_WORKER_QUALIFICATION: '1'
+          WRANGLER_SEND_METRICS: 'false'
+        run: node --test tests/ai-export-production-store-qualification.test.mjs
       - name: Qualify synthetic private PDF storage roundtrip without remote access
         run: node --test tests/ai-export-staging-pdf-acceptance.test.mjs
       - name: Qualify staging-only persisted draft source and chat revisions
