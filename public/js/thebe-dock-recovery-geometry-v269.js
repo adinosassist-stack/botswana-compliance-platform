@@ -71,8 +71,8 @@
     style.textContent=`
 #thebeAiDock .thebe-workspace-dock-resize-handle{display:none}
 @media (min-width:1024px){
- body #thebeAiDock[data-surface="workspace"][data-workspace-resizable="true"]{left:auto!important;right:16px!important;top:88px!important;bottom:auto!important;width:var(--thebe-spatial-width)!important;max-width:var(--thebe-spatial-width)!important}
- #thebeAiDock[data-surface="workspace"][data-workspace-resizable="true"] .thebe-workspace-dock-resize-handle{display:flex;position:absolute;left:-8px;top:50%;transform:translateY(-50%);width:16px;height:88px;z-index:8;align-items:center;justify-content:center;border:0;padding:0;background:transparent;cursor:ew-resize;touch-action:none}
+ body:where(:not(.thebe-voice-active)) #thebeAiDock[data-surface="workspace"][data-workspace-resizable="true"]:where(:not([hidden]):not([data-expanded="true"]):not([data-css-recovery="1"])){left:auto!important;right:16px!important;top:88px!important;bottom:auto!important;width:var(--thebe-spatial-width)!important;max-width:var(--thebe-spatial-width)!important}
+ :where(body:not(.thebe-voice-active)) #thebeAiDock[data-surface="workspace"][data-workspace-resizable="true"]:where(:not([hidden]):not([data-expanded="true"]):not([data-css-recovery="1"])) .thebe-workspace-dock-resize-handle{display:flex;position:absolute;left:-8px;top:50%;transform:translateY(-50%);width:16px;height:88px;z-index:8;align-items:center;justify-content:center;border:0;padding:0;background:transparent;cursor:ew-resize;touch-action:none}
  #thebeAiDock[data-surface="workspace"] .thebe-workspace-dock-resize-handle::before{content:"";display:block;width:3px;height:42px;border-radius:999px;background:rgba(142,180,208,.62);box-shadow:0 0 0 1px rgba(5,24,39,.35)}
  #thebeAiDock[data-surface="workspace"] .thebe-workspace-dock-resize-handle:hover::before,#thebeAiDock[data-surface="workspace"] .thebe-workspace-dock-resize-handle:focus-visible::before{background:#8fd2ff;height:52px}
  #thebeAiDock[data-surface="workspace"] .thebe-workspace-dock-resize-handle:focus-visible{outline:3px solid #2f8fe6;outline-offset:2px;border-radius:10px}
@@ -96,6 +96,10 @@
     handle.title="Drag to resize · arrow keys adjust · Home resets · End maximizes";
     dock.appendChild(handle);
 
+    // Mobile launch intentionally maximizes chat. A desktop width preference
+    // belongs only to the visible compact rail, never the maximized or voice
+    // surface; preserve it until the user explicitly restores the panel.
+    const canResize=()=>viewportWidth()>=1024&&dock.dataset.surface==="workspace"&&dock.dataset.workspaceResizable==="true"&&!dock.hidden&&dock.dataset.expanded!=="true"&&dock.dataset.cssRecovery!=="1"&&!global.document?.body?.classList?.contains("thebe-voice-active");
     let drag=null;
     const applyPreferred=(next,{persist=true}={})=>{
       const bounds=workspaceWidthBounds();
@@ -113,7 +117,7 @@
       global.document?.body?.classList?.remove("thebe-workspace-dock-resizing");
     };
     handle.addEventListener("pointerdown",event=>{
-      if(event.button!==undefined&&event.button!==0)return;
+      if(!canResize()||(event.button!==undefined&&event.button!==0))return;
       const bounds=workspaceWidthBounds();
       if(!bounds.defaultWidth)return;
       const current=Number(dock.dataset.workspaceWidth)||dock.getBoundingClientRect?.().width||bounds.defaultWidth;
@@ -124,6 +128,7 @@
     });
     handle.addEventListener("pointermove",event=>{
       if(!drag||event.pointerId!==drag.pointerId)return;
+      if(!canResize()){stopDrag();return}
       // The dock is anchored to the right edge, so dragging left increases width.
       applyPreferred(drag.startWidth-(event.clientX-drag.startX));
       event.preventDefault?.();
@@ -132,12 +137,14 @@
     handle.addEventListener("pointercancel",stopDrag);
     handle.addEventListener("lostpointercapture",stopDrag);
     handle.addEventListener("dblclick",event=>{
+      if(!canResize())return;
       clearStoredWorkspaceWidth();
       const bounds=workspaceWidthBounds();
       applyWorkspaceWidth(dock,{preferred:bounds.defaultWidth,stored:false});
       event.preventDefault?.();
     });
     handle.addEventListener("keydown",event=>{
+      if(!canResize())return;
       const bounds=workspaceWidthBounds();
       if(!bounds.defaultWidth)return;
       const current=Number(dock.dataset.workspaceWidth)||bounds.defaultWidth;
