@@ -1,4 +1,4 @@
-/** Unmounted production PDF candidate. No Worker routes, bindings or migrations.
+/** Production PDF adapter; remains disabled until separate release and storage approval.
  * A separately reviewed deployment profile must attest the actual private resource
  * identities; the names and UUID checks below are defense in depth, not attestation.
  */
@@ -15,16 +15,20 @@ const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const id=v=>typeof v==="string"&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/.test(v)&&!v.includes("..");
 const refId=v=>typeof v==="string"&&uuid.test(v);
 const nowValid=v=>Number.isSafeInteger(v)&&v>=0&&Number.isSafeInteger(v+PRODUCTION_DRAFT_LIFETIME_MS);
-export function productionDocumentProfileReady(env,now=Date.now()){
+export function productionExportStorageReady(env){
  const dbId=env?.AI_EXPORT_PRODUCTION_DATABASE_ID;
  return env?.APP_ENV==="production"&&env.PUBLIC_ORIGIN===PRODUCTION_PDF_ORIGIN&&
-   env.THEBE_AI_EXPORTS_ENABLED==="true"&&env.THEBE_GENERAL_AI_ENABLED==="true"&&
-   env.THEBE_GENERAL_AI_DOCUMENTS_ENABLED==="true"&&env.THEBE_AI_PRODUCTION_PDF_ENABLED==="true"&&
    typeof dbId==="string"&&uuid.test(dbId)&&![STAGING_DB,CORE_DB].includes(dbId.toLowerCase())&&
    env.AI_EXPORT_PRODUCTION_BUCKET===PRODUCTION_EXPORT_BUCKET&&
    typeof env.DB?.prepare==="function"&&typeof env.AI_EXPORT_DB?.prepare==="function"&&env.AI_EXPORT_DB!==env.DB&&
    !!env.EVIDENCE&&!!env.EXPORTS&&env.EXPORTS!==env.EVIDENCE&&
-   ["put","get","head","delete"].every(k=>typeof env.EXPORTS[k]==="function")&&
+   ["put","get","head","delete"].every(k=>typeof env.EXPORTS[k]==="function");
+}
+export function productionDocumentProfileReady(env,now=Date.now()){
+ return productionExportStorageReady(env)&&
+   env.THEBE_AI_EXPORTS_ENABLED==="true"&&env.THEBE_GENERAL_AI_ENABLED==="true"&&
+   env.THEBE_GENERAL_AI_DOCUMENTS_ENABLED==="true"&&env.THEBE_AI_PRODUCTION_PDF_ENABLED==="true"&&
+   env.THEBE_AI_PRODUCTION_RETENTION_ENABLED==="true"&&
    typeof env.GENERAL_AI_RATE_LIMITER?.limit==="function"&&
    generalAiModelReady(env,PRODUCTION_PDF_ORIGIN)&&generalAiBudgetProfileReady(env,now);
 }
@@ -82,7 +86,10 @@ export function createProductionDocumentSource({env,auth,readCurrentAuth,clock=(
    await db.prepare("INSERT INTO ai_document_drafts(tenant_id,actor_id,conversation_id,message_id,previous_message_id,document_json,created_at,expires_at) SELECT ?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM ai_document_drafts WHERE tenant_id=? AND actor_id=? AND conversation_id=? AND message_id=? AND expires_at>?)")
     .bind(tenant,actor,conversationId,messageId,previous.messageId,serialized,now,now+PRODUCTION_DRAFT_LIFETIME_MS,tenant,actor,conversationId,previous.messageId,now).run();
   if(result?.success!==true||result?.meta?.changes!==1)throw Error("draft_write_failed");
-  if(!await active())throw Error("document_access_revoked");
+  if(!await active()){
+   try{await db.prepare("DELETE FROM ai_document_drafts WHERE tenant_id=? AND actor_id=? AND conversation_id=? AND message_id=?").bind(tenant,actor,conversationId,messageId).run()}catch{}
+   throw Error("document_access_revoked");
+  }
   return {conversationId,messageId};
  }});
 }
