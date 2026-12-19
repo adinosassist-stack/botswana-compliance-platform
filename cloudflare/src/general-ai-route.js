@@ -7,6 +7,7 @@ import {reserveAiBudget} from "./ai-budget-reservation.js";
 import {requiresGeneralAiSharedBudget,generalAiBudgetProfileReady,reserveGeneralAiSharedBudget,settleGeneralAiSharedBudget} from "./general-ai-shared-budget.js";
 import {recordAiUsage} from "./ai-usage-journal.js";
 import {validateAiDocumentModel} from "../../shared/ai-document-model.js";
+import {prepareProductionDocumentAuthoring} from "./ai-export-production-draft-source.js";
 import {createStagingDocumentSource,stagingDraftsEnabled} from "./ai-export-staging-draft-source.js";
 
 export const generalAiResultStatus=result=>result?.ok?200:result?.error==="authorization_required"||result?.error==="action_request_not_supported"?403:result?.error==="research_sources_unavailable"||result?.error==="model_unavailable"||result?.error==="document_generation_failed"?503:400;
@@ -16,7 +17,7 @@ const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers
  * existing application boundary; this handler additionally checks their proofs.
  * Never trusts tenant identifiers from request JSON.
  */
-export async function handleGeneralAiRoute({request,path,env,auth}={}){
+export async function handleGeneralAiRoute({request,path,env,auth,readCurrentAuth}={}){
   if(path!=="/api/ai/general")return null;
   if(request.method!=="POST")return reply({error:"method_not_allowed"},405);
   if(env?.THEBE_GENERAL_AI_ENABLED!=="true")return reply({error:"feature_disabled"},404);
@@ -34,9 +35,28 @@ export async function handleGeneralAiRoute({request,path,env,auth}={}){
   if(body.documentMode!==undefined&&typeof body.documentMode!=="boolean")return reply({error:"invalid_document_mode"},400);
   const documentMode=body.documentMode===true;
   if(documentMode&&env?.THEBE_GENERAL_AI_DOCUMENTS_ENABLED!=="true")return reply({error:"documents_disabled"},404);
+  // A current-information question must not spend provider quota when live search is unavailable.
+  const researchProvider=generalAiResearchProviderReady(env);
+  const useWorkersAi=env.THEBE_GENERAL_AI_MODEL_PROVIDER==="workers-ai";
+  const researchEnabled=researchProvider!==null;
+  const planned=planGeneralAiRequest(body.question,{researchEnabled,documentMode});
+  if(!planned.ok)return reply({error:planned.error},400);
+  // Private financial, customer, employee and operational data stays on separately
+  // authorized workspace endpoints. Document mode only permits identity placeholders.
+  if(planned.businessAuthorizationRequired)return reply({error:"use_authorized_workspace_ai"},403);
+  if(planned.approvalRequired)return reply({error:"action_request_not_supported"},403);
+  if(planned.researchRequested&&!researchEnabled)return reply({error:"research_sources_unavailable",notice:"Live research is not configured."},503);
+  // Production documents are bounded to exactly one model invocation: live
+  // research can invoke an additional paid provider and requires a new budget policy.
+  const productionDocument=documentMode&&(env?.APP_ENV==="production"||allowedOrigin==="https://thebedesk.com");
+  if(productionDocument&&planned.researchRequested)return reply({error:"document_live_research_disabled"},403);
   let conversationHistory=[];
   let previousDocument=null, draftSource=null, previousDraft=null;
-  if(documentMode&&stagingDraftsEnabled(env)){
+  if(productionDocument){
+    const prepared=await prepareProductionDocumentAuthoring({env,auth,readCurrentAuth,body});
+    if(!prepared.ok)return reply({error:prepared.error},prepared.status);
+    draftSource=prepared.source;previousDraft=prepared.previous;previousDocument=prepared.previousDocument;
+  }else if(documentMode&&stagingDraftsEnabled(env)){
     try{draftSource=createStagingDocumentSource({env,auth})}catch{return reply({error:"draft_storage_unavailable"},503)}
     if(body.previousDocument!=null)return reply({error:"persisted_draft_required"},400);
     if(body.previousDraft!=null){
@@ -63,17 +83,6 @@ export async function handleGeneralAiRoute({request,path,env,auth}={}){
       previousDocument=checked.value;
     }
   }
-  // A current-information question must not spend provider quota when live search is unavailable.
-  const researchProvider=generalAiResearchProviderReady(env);
-  const useWorkersAi=env.THEBE_GENERAL_AI_MODEL_PROVIDER==="workers-ai";
-  const researchEnabled=researchProvider!==null;
-  const planned=planGeneralAiRequest(body.question,{researchEnabled,documentMode});
-  if(!planned.ok)return reply({error:planned.error},400);
-  // Private financial, customer, employee and operational data stays on separately
-  // authorized workspace endpoints. Document mode only permits identity placeholders.
-  if(planned.businessAuthorizationRequired)return reply({error:"use_authorized_workspace_ai"},403);
-  if(planned.approvalRequired)return reply({error:"action_request_not_supported"},403);
-  if(planned.researchRequested&&!researchEnabled)return reply({error:"research_sources_unavailable",notice:"Live research is not configured."},503);
   // An independently configured Cloudflare rate-limit binding is mandatory
   // before the feature can be enabled; absent binding fails closed.
   if(typeof env?.GENERAL_AI_RATE_LIMITER?.limit!=="function")return reply({error:"rate_limit_unavailable"},503);
@@ -126,6 +135,7 @@ export async function handleGeneralAiRoute({request,path,env,auth}={}){
   }
   const search=researchEnabled&&researchProvider==="brave"?createGeneralAiSearchProvider({apiKey:env.BRAVE_SEARCH_API_KEY}):undefined;
   try{
+    if(draftSource?.isActive&&!await draftSource.isActive())return reply({error:"document_access_revoked"},403);
     const result=await answerGeneralQuestion({question:body.question,model,search,nativeResearch,researchEnabled,authorized:false,documentMode,conversationHistory,previousDocument});
     if(guarded&&result.ok&&!usageRecorded)return reply({error:"ai_usage_unconfirmed"},503);
     if(sharedBudget&&result.ok&&sharedUsageEvents===1){
@@ -133,6 +143,7 @@ export async function handleGeneralAiRoute({request,path,env,auth}={}){
       // The full reservation remains held if the migration/usage is unavailable.
       try{await settleGeneralAiSharedBudget(env.DB,{requestId:sharedRequestId,kind:sharedKind,usage:sharedUsage})}catch{}
     }
+    if(draftSource?.isActive&&!await draftSource.isActive())return reply({error:"document_access_revoked"},403);
     if(draftSource&&result.ok){
       try{
         const draftRef=await draftSource.save(result.document,previousDraft);
