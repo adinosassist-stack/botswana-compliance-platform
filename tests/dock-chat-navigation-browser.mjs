@@ -36,6 +36,7 @@ try{
   }
   const dock=page.locator('#thebeAiDock'),menu=page.getByRole('button',{name:'Open chat menu',exact:true});
   await dock.waitFor({state:'attached'});
+  await page.waitForFunction(()=>[...document.styleSheets].some(s=>s.href?.includes('thebe-ai-immersive-v1.css')));
   if(await dock.isHidden())await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
   const input=page.locator('#thebeAiDockInput'),nav=page.getByRole('dialog',{name:'Chat navigation'});
   for(const [width,height] of [[1440,960],[320,900],[390,430],[768,900]]){
@@ -43,15 +44,52 @@ try{
    await page.setViewportSize({width,height});
    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
    if(await dock.isHidden())await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
-   if(await dock.getAttribute('data-expanded')!=='true')await dock.locator('.thebe-ai-expand').click({timeout:3000});
+   const expand=dock.locator('.thebe-ai-expand');
+   if(await dock.getAttribute('data-expanded')==='true')await expand.click({timeout:3000});
+   await expand.waitFor({state:'visible'});
+   assert.equal(await expand.getAttribute('aria-pressed'),'false','maximize control remains visible on compact chat');
+   await page.waitForFunction(color=>getComputedStyle(document.getElementById('thebeAiDock')).backgroundColor===color,workspace?'rgb(32, 33, 36)':'rgb(248, 248, 248)');
+   const contrast=await input.evaluate(el=>{
+    const luminance=value=>{
+     const rgb=value.match(/\d+(?:\.\d+)?/g).slice(0,3).map(Number).map(c=>{const s=c/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4});
+     return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
+    };
+    const text=luminance(getComputedStyle(el).color),surface=luminance(getComputedStyle(el.closest('.thebe-ai-compose')).backgroundColor);
+    return (Math.max(text,surface)+.05)/(Math.min(text,surface)+.05);
+   });
+   assert(contrast>=4.5,'composer text maintains readable contrast on each surface: '+contrast);
    await input.fill('Keep this unsent draft');
+   await expand.click({timeout:3000});
+   await page.waitForFunction(()=>{const box=document.querySelector('#thebeAiDock').getBoundingClientRect();return Math.abs(box.width-innerWidth)<2&&Math.abs(box.height-innerHeight)<2});
+   assert.equal(await expand.getAttribute('aria-label'),'Restore Thebe panel');
+   assert(await expand.isVisible(),'fullscreen exposes an explicit restore control');
+   assert.equal(await input.inputValue(),'Keep this unsent draft','maximizing preserves draft');
+   await expand.click({timeout:3000});
+   assert.equal(await dock.getAttribute('data-expanded'),'false');
+   assert.equal(await input.inputValue(),'Keep this unsent draft','restoring preserves draft');
+   await expand.click({timeout:3000});
+   await page.waitForFunction(()=>{const box=document.querySelector('#thebeAiDock').getBoundingClientRect();return Math.abs(box.width-innerWidth)<2&&Math.abs(box.height-innerHeight)<2});
    await menu.click();
    assert(await nav.isVisible());
    await page.getByRole("button",{name:"Close chat menu",exact:true}).press("Shift+Tab");
    assert(await nav.getByRole("button",{name:workspace?"Business workspace":"Sign in to workspace",exact:true}).evaluate(el=>el===document.activeElement));
    await nav.getByRole("button",{name:workspace?"Business workspace":"Sign in to workspace",exact:true}).press("Tab");
    assert(await page.getByRole("button",{name:"Close chat menu",exact:true}).evaluate(el=>el===document.activeElement));
-   const box=await nav.boundingBox();assert(box.x>=0&&box.y>=0&&box.x+box.width<=width+1&&box.y+box.height<=height+1,'navigation fits the viewport');
+   const box=await nav.boundingBox();
+   const fits=box&&box.x>=0&&box.y>=0&&box.x+box.width<=width+1&&box.y+box.height<=height+1;
+   if(!fits){
+    // Preserve the strict viewport contract; report only layout metadata on failure.
+    const geometry=await nav.evaluate(node=>{
+     const dock=document.getElementById("thebeAiDock");
+     const describe=element=>{
+      const {x,y,width,height}=element.getBoundingClientRect(),style=getComputedStyle(element);
+      return {x,y,width,height,position:style.position,boxSizing:style.boxSizing,transform:style.transform,overflow:style.overflow};
+     };
+     return {navigation:describe(node),dock:dock?describe(dock):null,expanded:dock?.dataset.expanded??null,
+      viewport:{width:innerWidth,height:innerHeight,scrollX,scrollY}};
+    });
+    assert.fail("navigation fits the viewport: "+JSON.stringify({surface:workspace?"Workspace":"Market",width,height,box,geometry}));
+   }
    await page.getByRole('button',{name:'Close chat menu',exact:true}).press('Escape');
    assert(await nav.isHidden());assert(await menu.evaluate(el=>el===document.activeElement));
    assert.equal(await input.inputValue(),'Keep this unsent draft');

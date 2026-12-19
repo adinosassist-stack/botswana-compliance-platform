@@ -105,11 +105,31 @@ try{
     assert(await page.locator('#thebeVoiceScreen').isHidden(),'healthy immersive mode hides the legacy controller');
     await page.waitForFunction(()=>window.voiceStarts.length===1);
     assert.equal(await page.evaluate(()=>voiceStarts[0].mode),workspace?'workspace':'marketing');
+    const orb=dock.locator('.thebe-particle-orb'),flow=orb.locator('.thebe-aura-ribbon-flow');
+    await flow.waitFor({state:'visible'});
+    await page.waitForFunction(()=>{const r=document.querySelector('#thebeAiDock').getBoundingClientRect();return Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2},{},{timeout:5000}).catch(async error=>{
+      const geometry=await dock.evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {surface:el.dataset.surface,expanded:el.dataset.expanded,cssRecovery:el.dataset.cssRecovery,keyboard:el.dataset.keyboard,rect:{x:r.x,y:r.y,width:r.width,height:r.height},position:s.position,viewport:{width:innerWidth,height:innerHeight},voice:document.body.classList.contains('thebe-voice-active')}});
+      assert.fail('voice must cover the viewport: '+JSON.stringify(geometry)+'; '+error.message);
+    });
+    await page.evaluate(()=>{
+      dispatchEvent(new CustomEvent('thebe-live-event',{detail:{event:{type:'input_audio_buffer.speech_started'}}}));
+      dispatchEvent(new CustomEvent('thebe-live-audio-level',{detail:{channel:'input',level:.8,brightness:.7}}));
+    });
+    assert.equal(await orb.evaluate(el=>el.style.getPropertyValue('--thebe-aura-energy')),'0.800','listening responds to real meter event contract');
+    assert.equal(await flow.evaluate(el=>getComputedStyle(el).animationDuration),'2.8s');
+    await page.evaluate(()=>dispatchEvent(new CustomEvent('thebe-live-audio-level',{detail:{channel:'output',level:1,brightness:1}})));
+    assert.equal(await orb.evaluate(el=>el.style.getPropertyValue('--thebe-aura-energy')),'0.800','irrelevant audio channel does not move listening orb');
     await input.fill('I can continue typing during voice');
     await page.evaluate(()=>{
       dispatchEvent(new CustomEvent('thebe-live-event',{detail:{event:{type:'conversation.item.input_audio_transcription.delta',delta:'Show my open invoices'}}}));
       dispatchEvent(new CustomEvent('thebe-live-event',{detail:{event:{type:'response.output_audio_transcript.delta',delta:'Here are your outstanding invoices'}}}));
     });
+    await page.evaluate(()=>dispatchEvent(new CustomEvent('thebe-live-audio-level',{detail:{channel:'output',level:.6,brightness:.8}})));
+    assert.equal(await orb.evaluate(el=>el.style.getPropertyValue('--thebe-aura-energy')),'0.600','speaking responds to output meter event contract');
+    assert.equal(await flow.evaluate(el=>getComputedStyle(el).animationDuration),'1.9s');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await flow.evaluate(el=>getComputedStyle(el).animationName),'none','reduced motion pauses ribbon flow');
+    await page.emulateMedia({reducedMotion:'no-preference'});
     const activity=dock.locator('.thebe-ai-voice-chat-activity');
     await activity.waitFor({state:'visible'});
     assert((await activity.innerText()).includes('Show my open invoices'),'user speech appears in dock');
@@ -120,6 +140,23 @@ try{
     await endVoice.click();
     assert.equal(await page.locator('#thebeVoiceScreen').evaluate(el=>el.open),false,'ending voice closes floating dialog');
     assert.equal(await page.evaluate(()=>document.body.classList.contains('thebe-voice-active')),false,'ending voice restores dock presentation');
+    // Exercise the same fullscreen voice entry/exit at an Android-sized viewport.
+    await page.setViewportSize({width:390,height:844});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    if(await dock.isHidden())await page.locator('#thebeAiDockPill').click();
+    await audio.click();
+    await page.waitForFunction(()=>window.voiceStarts.length===2);
+    await flow.waitFor({state:'visible'});
+    await page.waitForFunction(()=>{const r=document.querySelector('#thebeAiDock').getBoundingClientRect();return Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2},{},{timeout:5000}).catch(async error=>{
+      const geometry=await dock.evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {surface:el.dataset.surface,expanded:el.dataset.expanded,cssRecovery:el.dataset.cssRecovery,keyboard:el.dataset.keyboard,rect:{x:r.x,y:r.y,width:r.width,height:r.height},position:s.position,viewport:{width:innerWidth,height:innerHeight},voice:document.body.classList.contains('thebe-voice-active')}});
+      assert.fail('voice must cover the viewport: '+JSON.stringify(geometry)+'; '+error.message);
+    });
+    assert(await endVoice.isVisible(),'mobile fullscreen has an accessible End voice action');
+    await endVoice.click();
+    assert.equal(await page.evaluate(()=>document.body.classList.contains('thebe-voice-active')),false,'mobile voice restores chat');
+    await page.setViewportSize({width:1440,height:960});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    if(await dock.isHidden())await page.locator('#thebeAiDockPill').click();
     if(workspace){
       const resize=dock.locator('.thebe-workspace-dock-resize-handle');
       await resize.waitFor({state:'visible'});

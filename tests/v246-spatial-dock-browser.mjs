@@ -139,8 +139,8 @@ try{
  await page.locator('#thebeAiDockPill .thebe-ai-pill-open').click();
  await page.waitForFunction(()=>document.getElementById('thebeAiDock').dataset.expanded==='true');
  assert(await page.locator('#thebeAiDock').isVisible(),'mobile launcher opens Aura conversation');
- assert(!(await page.getByRole('button',{name:'Restore Thebe panel',exact:true}).isVisible()),'Aura omits the redundant restore control in the production stylesheet cascade');
- for(const selector of ['.thebe-ai-header-voice','.thebe-ai-minimize']){
+ assert(await page.getByRole('button',{name:'Restore Thebe panel',exact:true}).isVisible(),'Aura retains the restore control in the production stylesheet cascade');
+ for(const selector of ['.thebe-ai-header-voice','.thebe-ai-minimize','.thebe-ai-expand']){
   const r=await page.locator(selector).boundingBox();
   assert(r&&r.width>=44&&r.height>=44&&r.x>=0&&r.x+r.width<=390,'Aura header controls remain accessible in the production stylesheet cascade');
  }

@@ -3,6 +3,8 @@ import {handleCompanyLogoRoute,companyLogoRoute} from "./company-logo-settings.j
 import {quotationBrowserPreview} from "./quotation-browser-preview.js";
 import worker from "./worker.js";
 import {handleAgenticRequest} from "./agentic-core.js";
+import {productionDocumentProfileReady} from "./ai-export-production-draft-source.js";
+import {sweepProductionDocumentRetention} from "./ai-export-production-retention.js";
 import {generalAiModelReady,generalAiResearchProviderReady} from "./general-ai-model-provider.js";
 import {generalAiBudgetProfileReady,requiresGeneralAiSharedBudget} from "./general-ai-shared-budget.js";
 import {durableRegistrationChallengeGate,registrationClientIp,registrationProofSecret,validateAndClaimRegistrationProof} from "./registration-boundary.js";
@@ -537,7 +539,7 @@ function normalizedCompanyLogoRequest(request){
  return new Request(new URL(logical,request.url),request);
 }
 function stripGeneralAiCapabilityMeta(html){
- const names=["thebe-general-ai-enabled","thebe-general-ai-research-enabled","thebe-general-ai-documents-enabled"];
+ const names=["thebe-general-ai-enabled","thebe-general-ai-research-enabled","thebe-general-ai-documents-enabled","thebe-ai-production-pdf-download-enabled"];
  let output=html;
  for(const name of names){
   const pattern=new RegExp(`<meta\\b(?=[^>]*\\sname\\s*=\\s*["']${name}["'])[^>]*>\\s*`,"gi");
@@ -557,7 +559,7 @@ function addGeneralAiCapabilityMeta(html,name){
  * backend. Never expose them on public pages, unexpected origins, or when the
  * provider, rate limiter, or required production shared-budget profile is absent.
  */
-function injectGeneralAiCapabilityMeta(html,env,workspaceSurface,requestUrl){
+function injectGeneralAiCapabilityMeta(html,env,workspaceSurface,requestUrl,productionOwnerAllowed=false){
  if(typeof html!=="string")return html;
  let output=stripGeneralAiCapabilityMeta(html);
  let origin="",incomingOrigin="";
@@ -570,12 +572,17 @@ function injectGeneralAiCapabilityMeta(html,env,workspaceSurface,requestUrl){
   generalAiModelReady(env,origin)&&
   typeof env?.GENERAL_AI_RATE_LIMITER?.limit==="function"&&
   (!requiresGeneralAiSharedBudget(env,origin)||generalAiBudgetProfileReady(env));
+ const productionDocuments=workspaceSurface===true&&productionOwnerAllowed===true&&origin==="https://thebedesk.com"&&incomingOrigin===origin&&productionDocumentProfileReady(env);
+ if(productionDocuments){
+  output=addGeneralAiCapabilityMeta(output,"thebe-general-ai-documents-enabled");
+  output=addGeneralAiCapabilityMeta(output,"thebe-ai-production-pdf-download-enabled");
+ }
  if(!enabled)return output;
  output=addGeneralAiCapabilityMeta(output,"thebe-general-ai-enabled");
  if(generalAiResearchProviderReady(env)!==null){
   output=addGeneralAiCapabilityMeta(output,"thebe-general-ai-research-enabled");
  }
- if(env?.THEBE_GENERAL_AI_DOCUMENTS_ENABLED==="true"){
+ if(env?.THEBE_GENERAL_AI_DOCUMENTS_ENABLED==="true"&&env?.APP_ENV!=="production"&&origin!=="https://thebedesk.com"){
   output=addGeneralAiCapabilityMeta(output,"thebe-general-ai-documents-enabled");
  }
  return output;
@@ -637,7 +644,16 @@ async function fetchWithTurnstileCspRepair(request,env,ctx){
   const workspaceSurface=path==="/"||path==="/app"||path==="/app/";
   const surfaceHtml=workspaceSurface?externalizeWorkspaceViews(externalizeWorkspaceHeadStyles(externalizeWorkspaceRuntime(baseHtml))):baseHtml;
   const repaired=workspaceSurface?injectOwnerCommandCentreAssets(surfaceHtml):publicSurface?injectPublicThebeAssets(surfaceHtml):surfaceHtml;
-  const withGeneralAi=injectGeneralAiCapabilityMeta(repaired,env,workspaceSurface,request.url);
+  let documentOwner=false;
+  if(workspaceSurface&&productionDocumentProfileReady(env)&&new URL(request.url).origin==="https://thebedesk.com"){
+    try{
+      const headers=new Headers();
+      const cookie=request.headers.get("cookie");if(cookie)headers.set("cookie",cookie);
+      const session=await worker.fetch(new Request(new URL("/__thebe_api/auth/me",request.url),{headers}),env,ctx);
+      if(session.ok){const identity=await session.json();documentOwner=identity?.user?.role==="owner"&&!identity.landingPath&&typeof identity.user.tenantId==="string";}
+    }catch{}
+  }
+  const withGeneralAi=injectGeneralAiCapabilityMeta(repaired,env,workspaceSurface,request.url,documentOwner);
   const canShowCompanyLogo=workspaceSurface&&env?.THEBE_COMPANY_LOGO_ENABLED==="true"&&
     typeof env?.COMPANY_LOGOS?.get==="function"&&
     await companyLogoWorkspaceMemberAllowed(request,env,ctx);
@@ -683,6 +699,11 @@ export {
 export default {
   fetch:fetchWithTurnstileCspRepair,
   async scheduled(event,env,ctx){
+    // Existing scheduled worker behavior is preserved; cleanup continues when
+    // customer authoring is disabled, provided separately approved storage remains bound.
+    if(event?.cron==="* * * * *"&&env?.THEBE_AI_PRODUCTION_RETENTION_ENABLED==="true"){
+      ctx.waitUntil(sweepProductionDocumentRetention({env}).catch(()=>{console.warn("ai_document_retention_failed")}));
+    }
     return worker.scheduled(event,env,ctx);
   }
 };

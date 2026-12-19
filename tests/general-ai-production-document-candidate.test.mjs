@@ -13,13 +13,13 @@ function fixture({failDelete=false,failRead=false,onGet}={}){
  sql.exec(readFileSync(new URL("../docs/ai-export-production-schema-candidate.sql",import.meta.url),"utf8"));
  const db={prepare(query){
   const stmt=sql.prepare(query);return {bind(...args){return {
-   async first(){return stmt.get(...args)??null},async run(){return {success:true,meta:{changes:stmt.run(...args).changes}}}
+   async first(){return stmt.get(...args)??null},async all(){return {success:true,results:stmt.all(...args)}},async run(){return {success:true,meta:{changes:stmt.run(...args).changes}}}
   }}};
  }};
  const blobs=new Map();
  let now=at,current={...owner},writes=0,reads=0,renders=0,authReads=0,quotaCalls=0;
  const env={APP_ENV:"production",PUBLIC_ORIGIN:PRODUCTION_PDF_ORIGIN,THEBE_AI_EXPORTS_ENABLED:"true",
-  THEBE_GENERAL_AI_ENABLED:"true",THEBE_GENERAL_AI_DOCUMENTS_ENABLED:"true",THEBE_AI_PRODUCTION_PDF_ENABLED:"true",
+  THEBE_GENERAL_AI_ENABLED:"true",THEBE_GENERAL_AI_DOCUMENTS_ENABLED:"true",THEBE_AI_PRODUCTION_PDF_ENABLED:"true",THEBE_AI_PRODUCTION_RETENTION_ENABLED:"true",
   AI_EXPORT_PRODUCTION_DATABASE_ID:"11111111-2222-4333-8444-555555555555",AI_EXPORT_PRODUCTION_BUCKET:PRODUCTION_EXPORT_BUCKET,
   THEBE_GENERAL_AI_SHARED_BUDGET_ENABLED:"true",THEBE_GENERAL_AI_MODEL:"gpt-4.1-mini-2025-04-14",
   THEBE_GENERAL_AI_RESEARCH_PROVIDER:"openai",THEBE_GENERAL_AI_MONTHLY_BUDGET_MICRO_USD:"10000000",
@@ -37,13 +37,13 @@ function fixture({failDelete=false,failRead=false,onGet}={}){
  const count=table=>Number(sql.prepare("SELECT COUNT(*) AS n FROM "+table).get().n);
  const call=(ref,{settings=env,headers={},url=PRODUCTION_PDF_ORIGIN+PRODUCTION_PDF_PATH,method="POST",authenticate=readCurrentAuth,renderPdf=async()=>{renders++;return fixturePdf}}={})=>
    handleProductionDraftPdf({request:new Request(url,{method,headers:{origin:PRODUCTION_PDF_ORIGIN,"x-csrf-token":owner.csrf_token,"content-type":"application/json",...headers},...(method==="POST"?{body:JSON.stringify(ref)}:{})}),env:settings,authenticate,clock,renderPdf});
- return {sql,env,blobs,clock,source,call,count,readCurrentAuth,setAuth:v=>{current=v},advance:ms=>{now+=ms},calls:()=>({writes,reads,renders,authReads,quotaCalls})};
+ return {sql,env,blobs,clock,source,call,count,readCurrentAuth,allowDelete:()=>{failDelete=false},setAuth:v=>{current=v},advance:ms=>{now+=ms},calls:()=>({writes,reads,renders,authReads,quotaCalls})};
 }
 test("default-off profile refuses stage, core/evidence aliases, misspelled flags and stale budget",async()=>{
  const f=fixture();try{
   assert.equal(productionDocumentProfileReady(f.env,at),true);
   for(const settings of [
-   {...f.env,THEBE_AI_EXPORTS_ENABLED:"false"},{...f.env,THEBE_AI_PRODUCTION_PDF_ENABLED:true},
+   {...f.env,THEBE_AI_EXPORTS_ENABLED:"false"},{...f.env,THEBE_AI_PRODUCTION_RETENTION_ENABLED:"false"},{...f.env,THEBE_AI_PRODUCTION_PDF_ENABLED:true},
    {...f.env,APP_ENV:"staging"},{...f.env,PUBLIC_ORIGIN:"https://dock-staging.thebedesk.com"},
    {...f.env,AI_EXPORT_PRODUCTION_DATABASE_ID:"ee6ddc6b-9de7-43f5-97e8-39442f1d1135"},
    {...f.env,AI_EXPORT_PRODUCTION_DATABASE_ID:"8e6ae3fe-e7bc-4e98-a310-ce5dd85a3dce"},
@@ -162,21 +162,96 @@ test("cleanup failure fails closed and preserves metadata for reviewed recovery"
 });
 test("production candidate real PDF renderer integration",async()=>{
  const {PDFDocument}=await import("pdf-lib");
- const {renderAiPdf}=await import("../server/ai-export-pdf-renderer.js");
+ const {renderProductionAiPdf}=await import("../server/ai-export-production-pdf-renderer.js");
  const f=fixture();try{
   const ref=await f.source().save(model);
-  const response=await f.call(ref,{renderPdf:renderAiPdf});
+  const response=await f.call(ref,{renderPdf:renderProductionAiPdf});
   assert.equal(response.status,200);
   assert.equal((await PDFDocument.load(await response.arrayBuffer())).getPageCount(),1);
   assert.equal(f.count("ai_document_export_jobs"),0);assert.equal(f.blobs.size,0);
  }finally{f.sql.close()}
 });
-test("production candidate stays unmounted and core release freeze remains explicit",()=>{
+test("production candidate remains default-off and core release freeze remains explicit",()=>{
  const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
  const profile=read("../cloudflare/wrangler.toml");
  for(const gate of ["THEBE_AI_EXPORTS_ENABLED","THEBE_GENERAL_AI_DOCUMENTS_ENABLED","THEBE_GENERAL_AI_UI_ENABLED"])
   assert.match(profile,new RegExp("^"+gate+' = "false"$',"m"));
  assert.doesNotMatch(profile,/AI_EXPORT_PRODUCTION_DATABASE_ID|AI_EXPORT_PRODUCTION_BUCKET|THEBE_AI_PRODUCTION_PDF_ENABLED\s*=\s*"true"/);
- for(const path of ["../cloudflare/src/production-entry.js","../cloudflare/src/agentic-core.js","../cloudflare/src/general-ai-route.js","../public/js/thebe-live-voice.js"])
-  assert.doesNotMatch(read(path),/ai-export-production-draft-(?:source|download)|thebe-ai-production-pdf-download-enabled|\/api\/ai\/exports\/pdf["']/);
+ assert.match(read("../cloudflare/src/agentic-core.js"),/handleProductionDraftPdf\(\{request,env,authenticate\}\)/);
+ assert.match(read("../cloudflare/src/general-ai-route.js"),/prepareProductionDocumentAuthoring\(\{env,auth,readCurrentAuth,body\}\)/);
+ assert.match(read("../cloudflare/src/production-entry.js"),/productionOwnerAllowed===true/);
+ assert.match(read("../public/js/thebe-live-voice.js"),/productionPdf\?"\/api\/ai\/exports\/pdf":"\/api\/ai\/exports\/staging-pdf"/);
+});
+test("production renderer preserves supported accented text and fails closed on unsupported glyphs or excessive layout",async()=>{
+ const {PDFDocument}=await import("pdf-lib");
+ const {renderProductionAiPdf}=await import("../server/ai-export-production-pdf-renderer.js");
+ const bytes=await renderProductionAiPdf({...model,title:"Cafe\u0301",blocks:[{type:"bullet",text:"Š and café"}]});
+ assert.equal((await PDFDocument.load(bytes)).getPageCount(),1);
+ await assert.rejects(renderProductionAiPdf({...model,title:"Unsupported 😀"}),/pdf_unicode_font_required/);
+ await assert.rejects(renderProductionAiPdf({...model,blocks:[{type:"paragraph",text:"x\n".repeat(2000)}]}),/pdf_page_limit/);
+});
+test("bounded retention cleans only expired production data even when customer activation is off",async()=>{
+ const {sweepProductionDocumentRetention}=await import("../cloudflare/src/ai-export-production-retention.js");
+ const f=fixture({failDelete:true});try{
+  const first=await f.source().save(model);
+  assert.equal((await f.call(first)).status,503);
+  const initial=[...f.blobs.keys()][0];assert.equal(f.blobs.size,1);
+  f.advance(3600001);const next=await f.source().save(model);
+  f.blobs.set("unrelated-object",{customMetadata:{}});
+  assert.deepEqual(await sweepProductionDocumentRetention({env:{...f.env,THEBE_AI_PRODUCTION_RETENTION_ENABLED:"false"},clock:f.clock}),{enabled:false});
+  assert.equal(f.count("ai_document_drafts"),2);
+  await assert.rejects(sweepProductionDocumentRetention({env:f.env,clock:f.clock}),/retention_cleanup_not_verified/);
+  assert.equal(f.count("ai_document_export_jobs"),1);assert.ok(f.blobs.has(initial));
+  f.allowDelete();
+  const result=await sweepProductionDocumentRetention({env:{...f.env,THEBE_AI_EXPORTS_ENABLED:"false"},clock:f.clock});
+  assert.equal(result.jobs,1);assert.equal(f.count("ai_document_export_jobs"),0);
+  assert.equal(f.count("ai_document_export_quota"),0);
+  assert.deepEqual([...f.blobs.keys()],["unrelated-object"]);
+  assert.deepEqual(await f.source().read(next.conversationId,next.messageId),model);
+  assert.equal(f.count("ai_document_drafts"),1);
+ }finally{f.sql.close()}
+});
+test("retention refuses wrong bound resources and mismatched artifact metadata",async()=>{
+ const {sweepProductionDocumentRetention}=await import("../cloudflare/src/ai-export-production-retention.js");
+ const f=fixture({failDelete:true});try{
+  const ref=await f.source().save(model);await f.call(ref);
+  const [key,row]=[...f.blobs.entries()][0];row.customMetadata.expiresAt="123";
+  f.advance(3600001);f.allowDelete();
+  assert.deepEqual(await sweepProductionDocumentRetention({env:{...f.env,AI_EXPORT_DB:f.env.DB},clock:f.clock}),{enabled:false});
+  await assert.rejects(sweepProductionDocumentRetention({env:f.env,clock:f.clock}),/retention_cleanup_not_verified/);
+  assert.ok(f.blobs.has(key));assert.equal(f.count("ai_document_export_jobs"),1);
+ }finally{f.sql.close()}
+});
+test("mounted production authoring preserves shared admission, persisted revision, and no paid call on rejection",async t=>{
+ const {handleGeneralAiRoute}=await import("../cloudflare/src/general-ai-route.js");
+ const f=fixture();
+ const calls=[];
+ f.env.DB={prepare(sql){return {bind(...args){return {run:async()=>{calls.push(sql.includes("global_reservation")?"reserve":"settle");return {success:true}}}}}}};
+ t.mock.method(Date,"now",()=>f.clock());
+ t.mock.method(globalThis,"fetch",async(url,opts)=>{
+  assert.equal(url,"https://api.openai.com/v1/chat/completions");
+  const body=JSON.parse(opts.body);calls.push("model");
+  const context=JSON.parse(body.messages.at(-1).content);
+  const next=context.previousDocument?{...model,title:"Revised letter"}:model;
+  return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({answer:"Here is your draft.",document:next})}}],usage:{prompt_tokens:20,completion_tokens:10}}),{headers:{"content-type":"application/json"}});
+ });
+ const call=(body,settings=f.env)=>handleGeneralAiRoute({request:new Request(PRODUCTION_PDF_ORIGIN+"/api/ai/general",{method:"POST",headers:{origin:PRODUCTION_PDF_ORIGIN,"x-csrf-token":owner.csrf_token,"content-type":"application/json"},body:JSON.stringify({documentMode:true,...body})}),path:"/api/ai/general",env:settings,auth:owner,readCurrentAuth:f.readCurrentAuth});
+ try{
+  const disabled=await call({question:"Draft a letter to a supplier."},{...f.env,THEBE_AI_PRODUCTION_PDF_ENABLED:"false"});
+  assert.equal(disabled.status,404);
+  const forged=await call({question:"Revise this letter.",previousDocument:model});
+  assert.equal(forged.status,400);
+  const liveResearch=await call({question:"Search the live web for current industry prices and draft a report."},{...f.env,THEBE_GENERAL_AI_RESEARCH_ENABLED:"true"});
+  assert.equal(liveResearch.status,403);
+  assert.deepEqual(calls,[]);
+  const first=await call({question:"Draft a letter to a supplier."});
+  assert.equal(first.status,200);const draft=await first.json();assert.ok(draft.draftRef);
+  const second=await call({question:"Revise the letter.",previousDraft:draft.draftRef});
+  assert.equal(second.status,200);const revised=await second.json();
+  assert.equal(revised.document.title,"Revised letter");
+  assert.equal(revised.draftRef.conversationId,draft.draftRef.conversationId);
+  assert.deepEqual(calls,["reserve","model","settle","reserve","model","settle"]);
+  f.setAuth(null);assert.equal((await call({question:"Draft a letter."})).status,403);
+  assert.equal(calls.length,6);
+ }finally{f.sql.close()}
 });

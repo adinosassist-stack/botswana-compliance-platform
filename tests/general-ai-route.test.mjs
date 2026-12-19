@@ -210,7 +210,7 @@ test("Workers AI drafts and revises without an OpenAI key, with a reservation an
  assert.deepEqual((await second.json()).document,revised);
  assert.deepEqual(operations.map(item=>item[0]),["reserve","model","journal","reserve","model","journal"]);
  assert.ok(operations[2][1].includes("workers-ai"));
- assert.equal((await call({question:"Draft a delivery proposal."},{...staging,APP_ENV:"production"})).status,503);
+ assert.equal((await call({question:"Draft a delivery proposal."},{...staging,APP_ENV:"production"})).status,404);
  assert.equal((await call({question:"Draft a delivery proposal."},{...staging,THEBE_AI_BUDGET_ENFORCEMENT_ENABLED:"false"})).status,503);
  assert.equal(operations.length,6);
 });

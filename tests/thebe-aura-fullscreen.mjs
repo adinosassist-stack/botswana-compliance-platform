@@ -6,7 +6,11 @@ const css=readFileSync(new URL("../public/assets/thebe-ai-immersive-v1.css",impo
 
 // Source-level invariants; authenticated Android/keyboard/voice testing is separate.
 assert.match(runtime,/thebe-aura-sphere/,"The approved clean blue sphere is mounted");
-assert.doesNotMatch(runtime,/thebe-aura-curve|thebeAuraSilk|thebeAuraFold/,"The superseded dominant stripe is not generated");
+assert.match(runtime,/thebe-aura-ribbon-flow/,"The sphere contains a layered ribbon motion group");
+assert.match(runtime,/thebeAuraWave/,"Thebe's original blue ribbon geometry is mounted");
+assert.match(runtime,/thebeAuraSphereClip/,"Ribbon artwork remains clipped within the sphere");
+assert.match(css,/rotate\(var\(--thebe-aura-tilt/,"Actual audio brightness tilts the ribbon surface");
+assert.match(css,/animation-duration:1\.9s/,"Speaking has a distinct ribbon motion cadence");
 assert.match(runtime,/thebeAuraStroke/,"The orb retains its thin illuminated rim");
 assert.match(runtime,/thebe-live-audio-level/,"The real audio event remains wired");
 assert.match(runtime,/--thebe-aura-energy/,"The orb receives measured voice energy");
