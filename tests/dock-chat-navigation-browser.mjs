@@ -51,7 +51,21 @@ try{
    assert(await nav.getByRole("button",{name:workspace?"Business workspace":"Sign in to workspace",exact:true}).evaluate(el=>el===document.activeElement));
    await nav.getByRole("button",{name:workspace?"Business workspace":"Sign in to workspace",exact:true}).press("Tab");
    assert(await page.getByRole("button",{name:"Close chat menu",exact:true}).evaluate(el=>el===document.activeElement));
-   const box=await nav.boundingBox();assert(box.x>=0&&box.y>=0&&box.x+box.width<=width+1&&box.y+box.height<=height+1,'navigation fits the viewport');
+   const box=await nav.boundingBox();
+   const fits=box&&box.x>=0&&box.y>=0&&box.x+box.width<=width+1&&box.y+box.height<=height+1;
+   if(!fits){
+    // Preserve the strict viewport contract; report only layout metadata on failure.
+    const geometry=await nav.evaluate(node=>{
+     const dock=document.getElementById("thebeAiDock");
+     const describe=element=>{
+      const {x,y,width,height}=element.getBoundingClientRect(),style=getComputedStyle(element);
+      return {x,y,width,height,position:style.position,boxSizing:style.boxSizing,transform:style.transform,overflow:style.overflow};
+     };
+     return {navigation:describe(node),dock:dock?describe(dock):null,expanded:dock?.dataset.expanded??null,
+      viewport:{width:innerWidth,height:innerHeight,scrollX,scrollY}};
+    });
+    assert.fail("navigation fits the viewport: "+JSON.stringify({surface:workspace?"Workspace":"Market",width,height,box,geometry}));
+   }
    await page.getByRole('button',{name:'Close chat menu',exact:true}).press('Escape');
    assert(await nav.isHidden());assert(await menu.evaluate(el=>el===document.activeElement));
    assert.equal(await input.inputValue(),'Keep this unsent draft');
