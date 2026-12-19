@@ -1771,7 +1771,9 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       }catch{copy.textContent="Copy unavailable"}
     });
     host.append(copy);
-    if(saved&&activeDraftRef&&document.querySelector('meta[name="thebe-ai-staging-pdf-download-enabled"]')?.content==="true"){
+    const productionPdf=document.querySelector('meta[name="thebe-ai-production-pdf-download-enabled"]')?.content==="true";
+    const stagingPdf=document.querySelector('meta[name="thebe-ai-staging-pdf-download-enabled"]')?.content==="true";
+    if(saved&&activeDraftRef&&(productionPdf!==stagingPdf)){
       const ref={...activeDraftRef},scope=currentWorkspaceScope(),epoch=textRunId;
       const button=el("button","thebe-ai-open-full","Download PDF");
       button.type="button";
@@ -1790,7 +1792,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
           csrf=String(me?.csrfToken||"");
           if(!current()||!csrf||String(me?.user?.id)!==String(workspaceUser().id)||
              String(me?.user?.tenantId)!==String(workspaceUser().tenantId))throw Error("session_changed");
-          const response=await client.requestRaw("/api/ai/exports/staging-pdf",{
+          const response=await client.requestRaw(productionPdf?"/api/ai/exports/pdf":"/api/ai/exports/staging-pdf",{
             method:"POST",headers:{"content-type":"application/json","accept":"application/pdf"},
             body:JSON.stringify(ref),timeoutMs:45000
           });
