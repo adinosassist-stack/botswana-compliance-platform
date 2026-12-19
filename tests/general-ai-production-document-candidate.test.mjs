@@ -28,6 +28,7 @@ function fixture({failDelete=false,failRead=false,onGet}={}){
   EXPORTS:{
    async put(key,bytes,options){writes++;blobs.set(key,{bytes:Buffer.from(bytes),customMetadata:options.customMetadata})},
    async head(key){return blobs.get(key)??null},
+   async list({prefix,limit}){const keys=[...blobs.keys()].filter(key=>key.startsWith(prefix));return {objects:keys.slice(0,limit).map(key=>({key})),truncated:keys.length>limit}},
    async get(key){reads++;if(onGet)onGet(()=>{current=null});const row=blobs.get(key);return row?{size:row.bytes.length,customMetadata:row.customMetadata,arrayBuffer:async()=>failRead?Buffer.from("corrupted"):row.bytes}:null},
    async delete(key){if(failDelete)throw Error("cleanup failure");blobs.delete(key)}
   }};
@@ -47,7 +48,7 @@ test("default-off profile refuses stage, core/evidence aliases, misspelled flags
    {...f.env,APP_ENV:"staging"},{...f.env,PUBLIC_ORIGIN:"https://dock-staging.thebedesk.com"},
    {...f.env,AI_EXPORT_PRODUCTION_DATABASE_ID:"ee6ddc6b-9de7-43f5-97e8-39442f1d1135"},
    {...f.env,AI_EXPORT_PRODUCTION_DATABASE_ID:"8e6ae3fe-e7bc-4e98-a310-ce5dd85a3dce"},
-   {...f.env,AI_EXPORT_DB:f.env.DB},{...f.env,EXPORTS:f.env.EVIDENCE},{...f.env,AI_EXPORT_PRODUCTION_BUCKET:"bw-ai-exports-staging"},
+   {...f.env,AI_EXPORT_DB:f.env.DB},{...f.env,EXPORTS:{...f.env.EXPORTS,list:undefined}},{...f.env,EXPORTS:f.env.EVIDENCE},{...f.env,AI_EXPORT_PRODUCTION_BUCKET:"bw-ai-exports-staging"},
    {...f.env,THEBE_GENERAL_AI_SHARED_BUDGET_ENABLED:"false"},{...f.env,GENERAL_AI_RATE_LIMITER:null},
    {...f.env,THEBE_GENERAL_AI_DOCUMENTS_ENABLED:"false"},{...f.env,THEBE_GENERAL_AI_ENABLED:"false"}
   ]){
@@ -225,14 +226,14 @@ test("retention refuses wrong bound resources and mismatched artifact metadata",
 test("mounted production authoring preserves shared admission, persisted revision, and no paid call on rejection",async t=>{
  const {handleGeneralAiRoute}=await import("../cloudflare/src/general-ai-route.js");
  const f=fixture();
- const calls=[];
+ const calls=[];let unsupported=false;
  f.env.DB={prepare(sql){return {bind(...args){return {run:async()=>{calls.push(sql.includes("global_reservation")?"reserve":"settle");return {success:true}}}}}}};
  t.mock.method(Date,"now",()=>f.clock());
  t.mock.method(globalThis,"fetch",async(url,opts)=>{
   assert.equal(url,"https://api.openai.com/v1/chat/completions");
   const body=JSON.parse(opts.body);calls.push("model");
   const context=JSON.parse(body.messages.at(-1).content);
-  const next=context.previousDocument?{...model,title:"Revised letter"}:model;
+  const next=unsupported?{...model,title:"Unsupported 😀"}:context.previousDocument?{...model,title:"Revised letter"}:model;
   return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({answer:"Here is your draft.",document:next})}}],usage:{prompt_tokens:20,completion_tokens:10}}),{headers:{"content-type":"application/json"}});
  });
  const call=(body,settings=f.env)=>handleGeneralAiRoute({request:new Request(PRODUCTION_PDF_ORIGIN+"/api/ai/general",{method:"POST",headers:{origin:PRODUCTION_PDF_ORIGIN,"x-csrf-token":owner.csrf_token,"content-type":"application/json"},body:JSON.stringify({documentMode:true,...body})}),path:"/api/ai/general",env:settings,auth:owner,readCurrentAuth:f.readCurrentAuth});
@@ -251,7 +252,90 @@ test("mounted production authoring preserves shared admission, persisted revisio
   assert.equal(revised.document.title,"Revised letter");
   assert.equal(revised.draftRef.conversationId,draft.draftRef.conversationId);
   assert.deepEqual(calls,["reserve","model","settle","reserve","model","settle"]);
+  unsupported=true;
+  const denied=await call({question:"Revise the letter.",previousDraft:revised.draftRef});
+  assert.equal(denied.status,422);
+  assert.equal((await denied.json()).error,"pdf_unicode_font_required");
+  assert.equal(f.count("ai_document_drafts"),2);
+  assert.deepEqual(calls,["reserve","model","settle","reserve","model","settle","reserve","model","settle"]);
   f.setAuth(null);assert.equal((await call({question:"Draft a letter."})).status,403);
-  assert.equal(calls.length,6);
+  assert.equal(calls.length,9);
  }finally{f.sql.close()}
+});
+
+test("unsupported glyph or excessive layout cannot persist a new draft or overwrite its valid parent",async()=>{
+ const f=fixture();try{
+  const source=f.source(),ref=await source.save(model);
+  await assert.rejects(source.save({...model,title:"Unsupported 😀"}),/pdf_unicode_font_required/);
+  await assert.rejects(source.save({...model,blocks:[{type:"paragraph",text:"x\n".repeat(2000)}]},ref),/pdf_page_limit/);
+  assert.equal(f.count("ai_document_drafts"),1);
+  assert.deepEqual(await source.read(ref.conversationId,ref.messageId),model);
+  assert.equal(f.calls().writes,0);
+ }finally{f.sql.close()}
+});
+test("approved erasure checkpoints fence only the affected tenant and wait for row and orphan cleanup",async()=>{
+ const {checkpointProductionDocumentErasure:checkpoint}=await import("../cloudflare/src/ai-export-production-erasure.js");
+ const {sweepProductionDocumentRetention:sweep}=await import("../cloudflare/src/ai-export-production-retention.js");
+ const {createAiExportD1Quota}=await import("../server/ai-export-atomic-quota.js");
+ const f=fixture({failDelete:true});try{
+  const source=f.source(),ref=await source.save(model);
+  assert.equal((await f.call(ref)).status,503);
+  assert.equal(f.count("ai_document_export_jobs"),1);
+  const other={...owner,tenant_id:"mock-production-tenant-other"};
+  f.setAuth(other);const otherRef=await f.source(other).save(model);f.setAuth(owner);
+  const context={authenticated:true,workspaceMember:true,tenantId:owner.tenant_id,actorId:owner.user_id};
+  const quota=createAiExportD1Quota({db:f.env.AI_EXPORT_DB,enabled:true,clock:f.clock});
+  assert.equal((await quota.admit(context)).allowed,true);
+  const check=()=>checkpoint({env:f.env,tenantId:owner.tenant_id,clock:f.clock});
+  assert.deepEqual(await check(),{enabled:true,done:false});
+  assert.equal(await source.isActive(),false);
+  assert.equal(await source.read(ref.conversationId,ref.messageId),null);
+  await assert.rejects(source.save(model),/document_access_revoked/);
+  assert.equal((await f.call(ref)).status,404);
+  assert.equal((await quota.admit(context)).allowed,false);
+  assert.throws(()=>f.sql.prepare("UPDATE ai_document_drafts SET expires_at=expires_at+1000 WHERE tenant_id=?").run(owner.tenant_id),/document_tenant_erasure_fenced/);
+  assert.throws(()=>f.sql.prepare("INSERT INTO ai_document_export_jobs SELECT ?,tenant_id,actor_id,conversation_id,message_id,content_hash,format,document_type,status,object_key,created_at,expires_at FROM ai_document_export_jobs WHERE tenant_id=?").run(crypto.randomUUID(),owner.tenant_id),/document_tenant_erasure_fenced/);
+  f.setAuth(other);assert.deepEqual(await f.source(other).read(otherRef.conversationId,otherRef.messageId),model);f.setAuth(owner);
+  f.advance(11*60*1000);
+  assert.deepEqual(await check(),{enabled:true,done:false});
+  const key="ai-exports/"+owner.tenant_id+"/interrupted-object";
+  const otherKey="ai-exports/"+other.tenant_id+"/untouched-object";
+  f.blobs.set(key,{customMetadata:{}});f.blobs.set(otherKey,{customMetadata:{}});
+  f.advance(2*3600000);
+  f.allowDelete();
+  await sweep({env:f.env,clock:f.clock});
+  assert.equal(f.count("ai_document_drafts"),0);
+  assert.equal(f.count("ai_document_export_quota"),0);
+  assert.equal(f.count("ai_document_export_jobs"),0);
+  assert.deepEqual(await check(),{enabled:true,done:false});
+  f.blobs.delete(key); // synthetic lifecycle backstop, not a prefix deletion
+  assert.deepEqual(await check(),{enabled:true,done:true});
+  assert.ok(f.blobs.has(otherKey));
+  f.setAuth(other);assert.ok(await f.source(other).save(model));
+  assert.equal(f.count("ai_document_erasure_fences"),1);
+  assert.equal(otherRef.conversationId.length,36);
+ }finally{f.sql.close()}
+});
+test("erasure fails closed on partial storage and malformed listing; core-only mode is untouched",async()=>{
+ const {checkpointProductionDocumentErasure:checkpoint}=await import("../cloudflare/src/ai-export-production-erasure.js");
+ const f=fixture();try{
+  const check=env=>checkpoint({env,tenantId:owner.tenant_id,clock:f.clock});
+  assert.deepEqual(await check({APP_ENV:"production",PUBLIC_ORIGIN:PRODUCTION_PDF_ORIGIN,THEBE_AI_EXPORTS_ENABLED:"false"}),{enabled:false,done:true});
+  await assert.rejects(check({...f.env,AI_EXPORT_DB:f.env.DB}),/ai_document_erasure_unverified/);
+  await assert.rejects(check({...f.env,THEBE_AI_PRODUCTION_RETENTION_ENABLED:"false"}),/ai_document_erasure_unverified/);
+  await check(f.env);f.advance(11*60*1000);
+  await assert.rejects(check({...f.env,EXPORTS:{...f.env.EXPORTS,list:async()=>({objects:[{key:"unrelated-object"}],truncated:false})}}),/ai_document_erasure_unverified/);
+  await assert.rejects(check({...f.env,EXPORTS:{...f.env.EXPORTS,list:async()=>({objects:[],truncated:true})}}),/ai_document_erasure_unverified/);
+  assert.deepEqual(await check(f.env),{enabled:true,done:true});
+ }finally{f.sql.close()}
+});
+test("existing approved tenant deletion gates both entry and finalization on private erasure",()=>{
+ const source=readFileSync(new URL("../cloudflare/src/worker.js",import.meta.url),"utf8");
+ const process=source.slice(source.indexOf("async function processDeletionRequest("),source.indexOf("async function sha256ArrayBuffer"));
+ const finalize=source.slice(source.indexOf("async function finalizeTenantDeletion("),source.indexOf("async function processDeletionRequest("));
+ assert.ok(process.includes("guardTenantDocumentErasure(env,dr,token)"));
+ assert.ok(process.indexOf("activeLegalHold")<process.indexOf("guardTenantDocumentErasure"));
+ assert.ok(process.indexOf("guardTenantDocumentErasure")<process.indexOf("purgeDailyReportAttachments"));
+ assert.ok(finalize.indexOf("activeLegalHold")<finalize.indexOf("guardTenantDocumentErasure"));
+ assert.ok(finalize.indexOf("guardTenantDocumentErasure")<finalize.indexOf("env.DB.batch"));
 });
