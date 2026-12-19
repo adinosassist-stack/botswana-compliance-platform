@@ -339,3 +339,44 @@ test("existing approved tenant deletion gates both entry and finalization on pri
  assert.ok(finalize.indexOf("activeLegalHold")<finalize.indexOf("guardTenantDocumentErasure"));
  assert.ok(finalize.indexOf("guardTenantDocumentErasure")<finalize.indexOf("env.DB.batch"));
 });
+test("actual worker erasure guard preserves claim state, retry budget, legal hold and fail-closed core deletion",async()=>{
+ const {checkpointProductionDocumentErasure}=await import("../cloudflare/src/ai-export-production-erasure.js");
+ const f=fixture(),core=new DatabaseSync(":memory:");
+ try{
+  core.exec("CREATE TABLE deletion_requests(id TEXT PRIMARY KEY,tenant_id TEXT,status TEXT,attempts INTEGER,processing_token TEXT,processing_started_at TEXT,last_error TEXT); CREATE TABLE legal_holds(id TEXT PRIMARY KEY,tenant_id TEXT,status TEXT,active INTEGER,reason TEXT)");
+  const tenant=owner.tenant_id,dr={id:"synthetic-erasure",tenant_id:tenant},token="synthetic-claim";
+  core.prepare("INSERT INTO deletion_requests VALUES(?,?,'processing',3,?,NULL,NULL)").run(dr.id,tenant,token);
+  core.prepare("INSERT INTO deletion_requests VALUES('foreign','foreign-tenant','processing',4,'foreign-claim',NULL,NULL)").run();
+  const DB={prepare(query){const stmt=core.prepare(query);return {bind(...args){return {async first(){return stmt.get(...args)??null},async run(){return {success:true,meta:{changes:stmt.run(...args).changes}}}}}}}};
+  const source=readFileSync(new URL("../cloudflare/src/worker.js",import.meta.url),"utf8");
+  const hold=source.slice(source.indexOf("async function activeLegalHold("),source.indexOf("const TENANT_NON_CASCADE_PURGE_SQL="));
+  const helpers=source.slice(source.indexOf("async function releaseTenantDeletionClaim("),source.indexOf("async function finalizeTenantDeletion("));
+  const guard=new Function("checkpointProductionDocumentErasure",hold+helpers+"return guardTenantDocumentErasure;")(args=>checkpointProductionDocumentErasure({...args,clock:f.clock}));
+  const row=()=>core.prepare("SELECT status,attempts,processing_token,last_error FROM deletion_requests WHERE id=?").get(dr.id);
+  const claim=()=>core.prepare("UPDATE deletion_requests SET status='processing',attempts=3,processing_token=? WHERE id=?").run(token,dr.id);
+  assert.equal(await guard({DB},dr,token),null);
+  assert.equal(row().attempts,3);
+  const incomplete={DB,APP_ENV:"production",THEBE_AI_PRODUCTION_RETENTION_ENABLED:"true"};
+  assert.equal((await guard(incomplete,dr,token)).error,"ai_document_erasure_unverified");
+  assert.equal(row().status,"failed");
+  assert.equal(row().processing_token,null);
+  assert.equal(f.count("ai_document_erasure_fences"),0);
+  claim();
+  const env={...f.env,DB};
+  assert.deepEqual(await guard(env,dr,token),{ok:false,inProgress:true,error:"ai_document_cleanup_in_progress"});
+  assert.equal(row().status,"approved");
+  assert.equal(row().attempts,2,"successful drain continuation must not consume a failed attempt");
+  assert.equal(row().processing_token,null);
+  assert.equal(f.count("ai_document_erasure_fences"),1);
+  claim();
+  core.prepare("INSERT INTO legal_holds VALUES('synthetic-hold',?,'active',1,'synthetic')").run(tenant);
+  assert.equal((await guard(env,dr,token)).error,"legal_hold_active");
+  assert.equal(row().status,"blocked");
+  core.exec("UPDATE legal_holds SET active=0,status='released'");
+  claim();
+  f.advance(11*60*1000);
+  assert.equal(await guard(env,dr,token),null);
+  assert.equal(row().status,"processing");
+  assert.equal(core.prepare("SELECT attempts FROM deletion_requests WHERE id='foreign'").get().attempts,4);
+ }finally{core.close();f.sql.close()}
+});
