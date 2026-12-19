@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
+import {generateKeyPairSync,sign} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {mutateDocumentWindow,handleDocumentWindowControl,DOCUMENT_WINDOW_CONTROL_PATH} from "../cloudflare/src/general-ai-dock-staging-document-window-control.js";
 const dbid="c63255cf-c589-4f6b-99c7-2d2e437566b5",origin="https://dock-staging.thebedesk.com";
@@ -65,5 +66,34 @@ test("machine route is not authorized by control secret alone",async()=>{
   const request=new Request(origin+DOCUMENT_WINDOW_CONTROL_PATH,{method:"POST",headers:{origin,"x-dock-rehearsal-action":"create","x-dock-rehearsal-control":env.DOCK_DOCUMENT_WINDOW_CONTROL}});
   assert.equal((await handleDocumentWindowControl(request,env)).status,404);
   assert.equal(sql.prepare("SELECT count(*) AS n FROM sessions").get().n,0);
+ }finally{sql.close()}
+});
+
+test("signed HTTP machine control accepts an empty POST stream, preserves Access verification and rejects every nonempty body",async()=>{
+ const {sql,env,tenant,deadline}=setup();
+ const issuer="https://test.cloudflareaccess.com",aud="a".repeat(64);
+ Object.assign(env,{DOCK_STAGING_ACCESS_TEAM_ORIGIN:issuer,DOCK_STAGING_ACCESS_AUD:aud});
+ const {privateKey,publicKey}=generateKeyPairSync("rsa",{modulusLength:2048});
+ const jwk={...publicKey.export({format:"jwk"}),alg:"RS256",use:"sig",kid:"test-key"};
+ const enc=v=>Buffer.from(JSON.stringify(v)).toString("base64url");
+ const jwt=(overrides={})=>{const payload=enc({alg:"RS256",kid:jwk.kid})+"."+enc({iss:issuer,aud:[aud],sub:"",common_name:"test-machine.access",exp:Math.floor(Date.now()/1000)+1000,...overrides});return payload+"."+sign("RSA-SHA256",Buffer.from(payload),privateKey).toString("base64url")};
+ const events=[];
+ const fetchImpl=async url=>{assert.equal(url,issuer+"/cdn-cgi/access/certs");return Response.json({keys:[jwk]})};
+ const call=(action,body,token=jwt(),extra={})=>handleDocumentWindowControl(new Request(origin+DOCUMENT_WINDOW_CONTROL_PATH,{method:"POST",headers:{origin,"x-dock-rehearsal-action":action,"x-dock-rehearsal-control":env.DOCK_DOCUMENT_WINDOW_CONTROL,"cf-access-jwt-assertion":token,...extra},body}),env,{fetchImpl,report:e=>events.push(e)});
+ try{
+  // HTTP transports can present a zero-byte POST as a non-null body stream.
+  let response=await call("create","");
+  assert.equal(response.status,200);assert.deepEqual(await response.json(),{ok:true});
+  response=await call("status",undefined);
+  assert.equal(response.status,200);assert.equal((await response.json()).sessions,1);
+  for(const body of ["x","{}"," "])assert.equal((await call("revoke",body)).status,404);
+  assert.equal((await call("revoke","",jwt({aud:["other"]}))).status,404);
+  assert.equal((await call("revoke","",jwt(),{"x-dock-rehearsal-control":"f".repeat(64)})).status,404);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM sessions WHERE tenant_id=?").get(tenant).n,1);
+  assert.equal((await call("revoke","")).status,200);
+  assert.equal((await call("status",undefined)).status,200);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM sessions WHERE tenant_id=?").get(tenant).n,0);
+  assert.ok(events.some(e=>e.outcome==="body_rejected"));assert.ok(events.some(e=>e.outcome==="access_assertion_rejected"));
+  assert.doesNotMatch(JSON.stringify(events),/test-machine|test-key|\.cloudflareaccess\.com|[a-f0-9]{64}/);
  }finally{sql.close()}
 });
