@@ -168,28 +168,41 @@ try{
     if(workspace){
       const resize=dock.locator('.thebe-workspace-dock-resize-handle');
       await resize.waitFor({state:'visible'});
-      const beforeWidth=await dock.evaluate(el=>el.getBoundingClientRect().width);
-      await resize.press('ArrowLeft');
-      await page.waitForFunction(previous=>document.querySelector('#thebeAiDock').getBoundingClientRect().width>previous,beforeWidth);
-      const resized=await page.evaluate(()=>{
+      const measureLane=()=>page.evaluate(()=>{
         const dock=document.querySelector('#thebeAiDock');
         const main=document.querySelector('#mainContent');
+        const shell=document.querySelector('#appShell');
         const dockRect=dock.getBoundingClientRect();
         const mainRect=main.getBoundingClientRect();
+        const shellRect=shell.getBoundingClientRect();
         return {
           dockOuter:dockRect.width,
           dockLeft:dockRect.left,
           mainRight:mainRect.right,
+          shellRight:shellRect.right,
+          shellPaddingRight:getComputedStyle(shell).paddingRight,
           spatial:parseFloat(getComputedStyle(document.body).getPropertyValue('--thebe-spatial-width')),
+          reserved:document.body.classList.contains('thebe-ai-dock-open'),
+          expanded:dock.dataset.expanded,
+          voice:document.body.classList.contains('thebe-voice-active'),
+          floating:dock.dataset.workspaceFloating,
           saved:Number(localStorage.getItem('thebe:workspace-dock:width:v1'))
         };
       });
+      const initialLane=await measureLane();
+      assert(initialLane.mainRight<=initialLane.dockLeft,'workspace content remains outside the dock before resizing: '+JSON.stringify(initialLane));
+      const beforeWidth=initialLane.dockOuter;
+      await resize.press('ArrowLeft');
+      await page.waitForFunction(previous=>document.querySelector('#thebeAiDock').getBoundingClientRect().width>previous,beforeWidth);
+      const resized=await measureLane();
       assert(resized.dockOuter>beforeWidth,'keyboard resize grows right-anchored workspace dock');
       assert(Number.isFinite(resized.spatial)&&resized.spatial>0,'workspace resize updates the spatial rail preference');
-      assert(resized.mainRight<=resized.dockLeft,'workspace content remains outside the rendered dock footprint');
+      assert(resized.mainRight<=resized.dockLeft,'workspace content remains outside the rendered dock footprint: '+JSON.stringify(resized));
       assert.equal(resized.saved,Math.round(resized.spatial),'workspace dock width persists');
       await resize.press('Home');
       assert.equal(await page.evaluate(()=>localStorage.getItem('thebe:workspace-dock:width:v1')),null,'Home resets saved dock width');
+      const resetLane=await measureLane();
+      assert(resetLane.mainRight<=resetLane.dockLeft,'resetting width preserves the workspace lane: '+JSON.stringify(resetLane));
 
       const file={name:'sales.txt',mimeType:'text/plain',buffer:Buffer.from('Sales total: P1200')};
       await dock.locator('input[type=file]').setInputFiles(file);
