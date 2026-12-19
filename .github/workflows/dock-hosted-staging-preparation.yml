@@ -8,6 +8,18 @@ on:
       - 'cloudflare/wrangler.dock-hosted-staging-*.review.toml'
       - 'scripts/verify-dock-inert-bootstrap.py'
       - 'scripts/build-dock-staging-research-config.py'
+      - 'scripts/dock-hosted-document-activation.mjs'
+      - 'scripts/execute-dock-staging-research.mjs'
+      - 'scripts/run-dock-document-browser-window.mjs'
+      - 'scripts/qualify-dock-hosted-document-bundles.mjs'
+      - 'tests/ai-export-hosted-document-window-runner.test.mjs'
+      - 'tests/dock-hosted-document-activation.test.mjs'
+      - 'cloudflare/src/ai-export-staging-*.js'
+      - 'server/ai-export-*.js'
+      - 'server/assets/ai-pdf-*.js'
+      - 'shared/ai-document-model.js'
+      - 'package.json'
+      - 'package-lock.json'
       - 'scripts/dock-hosted-ingress-guard.mjs'
       - 'scripts/dock-provision-inert-resources.mjs'
       - 'docs/dock-hosted-staging-provisioning.md'
@@ -99,6 +111,10 @@ jobs:
             python3 scripts/build-dock-staging-research-config.py "$role" 0123456789abcdef0123456789abcdef > "$config"
             npx --no-install wrangler deploy --dry-run --config "$config" --outdir "$temp_dir/bundle-$role"
           done
+      - name: Qualify exact hosted document version-upload bundles offline
+        run: node scripts/qualify-dock-hosted-document-bundles.mjs
+      - name: Verify redacted hosted activation and lifecycle regressions
+        run: node --test tests/dock-hosted-document-activation.test.mjs tests/ai-export-hosted-document-window-runner.test.mjs
       - run: python3 tests/general-ai-staging-session-contract.py
       - run: python3 tests/dock-hosted-staging-auth-contract.py
       - run: python3 scripts/verify-dock-inert-bootstrap.py

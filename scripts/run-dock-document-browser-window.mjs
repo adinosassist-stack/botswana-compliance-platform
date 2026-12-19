@@ -5,6 +5,7 @@ import {createHmac,randomBytes} from "node:crypto";
 import {setTimeout as sleep} from "node:timers/promises";
 import {ACCOUNT,verifyActivationReadiness} from "./dock-provision-inert-resources.mjs";
 import {createDockStagingD1,DATABASE_ID} from "./run-dock-staging-fixture.mjs";
+import {readDockActivationFailure} from "./dock-hosted-document-activation.mjs";
 const database="ee6ddc6b-9de7-43f5-97e8-39442f1d1135",bucketName="bw-ai-exports-staging";
 const origin="https://dock-staging.thebedesk.com";
 const root="/accounts/"+ACCOUNT;
@@ -94,7 +95,11 @@ export async function runDocumentWindowLifecycle({deadline,assertMain,activate,r
   stage="final_status";const status=await control("status");
   stage="browser_evidence";evidence={...await storage.evidence(),reservations:status.reservations,knownUsage:status.knownUsage};
   report({phase:"hosted_document_window_evidence",...evidence,physicalBrowserDownload:"operator_confirmation_required"});
- }catch(error){primary=error;report({phase:"document_window_primary_failure",stage})}
+ }catch(error){
+  primary=error;
+  const activation=stage==="activation"?readDockActivationFailure(error):undefined;
+  report({phase:"document_window_primary_failure",stage,...(activation?{activation}:{})});
+ }
  finally{
   // First revoke the exact session even if create was ambiguous. Disable the
   // provider with the pinned rollback before deleting accounting and drafts.
