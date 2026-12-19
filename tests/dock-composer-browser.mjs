@@ -102,6 +102,7 @@ try{
     await audio.click();
     const endVoice=dock.getByRole('button',{name:'End voice conversation'});
     await endVoice.waitFor({state:'visible'});
+    if(workspace)await dock.locator('.thebe-workspace-dock-resize-handle').waitFor({state:'hidden'});
     assert(await page.locator('#thebeVoiceScreen').isHidden(),'healthy immersive mode hides the legacy controller');
     await page.waitForFunction(()=>window.voiceStarts.length===1);
     assert.equal(await page.evaluate(()=>voiceStarts[0].mode),workspace?'workspace':'marketing');
@@ -167,7 +168,28 @@ try{
     if(await dock.isHidden())await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
     if(workspace){
       const resize=dock.locator('.thebe-workspace-dock-resize-handle');
+      // The mobile chat launcher deliberately maximizes chat. Voice exit
+      // preserves that chat mode, even when returning to a desktop viewport.
+      // Resize is meaningful only after explicitly restoring the compact rail.
+      await dock.waitFor({state:'visible'});
+      assert.equal(await dock.getAttribute('data-expanded'),'true','mobile chat remains maximized after voice exit and desktop resize');
+      await resize.waitFor({state:'attached'});
+      await resize.waitFor({state:'hidden'});
+      const savedWhileMaximized=await page.evaluate(()=>localStorage.getItem('thebe:workspace-dock:width:v1'));
+      // A stale event from a previously focused grip must not change the
+      // user's stored compact width while the maximized surface owns the UI.
+      await resize.dispatchEvent('keydown',{key:'ArrowLeft'});
+      assert.equal(await page.evaluate(()=>localStorage.getItem('thebe:workspace-dock:width:v1')),savedWhileMaximized,'maximized resize events leave the compact preference unchanged');
+      await page.waitForFunction(()=>{const r=document.querySelector('#thebeAiDock').getBoundingClientRect();return Math.abs(r.width-innerWidth)<2&&Math.abs(r.height-innerHeight)<2});
+      await dock.getByRole('button',{name:'Restore Thebe panel',exact:true}).click();
+      assert.equal(await dock.getAttribute('data-expanded'),'false','restore returns the user to compact chat');
       await resize.waitFor({state:'visible'});
+      // Wait for the compact width controller, not for the no-overlap assertion.
+      await page.waitForFunction(()=>{
+        const d=document.querySelector('#thebeAiDock'),r=d.getBoundingClientRect();
+        const width=parseFloat(getComputedStyle(document.body).getPropertyValue('--thebe-spatial-width'));
+        return Number.isFinite(width)&&r.left>0&&Math.abs(r.width-width)<2&&Math.abs(r.right-(innerWidth-16))<2;
+      });
       const measureLane=()=>page.evaluate(()=>{
         const dock=document.querySelector('#thebeAiDock');
         const main=document.querySelector('#mainContent');
@@ -223,6 +245,7 @@ try{
       const launcherChat=launcher.getByRole('button',{name:'Open Thebe AI chat'});
       await dock.locator('.thebe-ai-expand').click();
       await page.waitForFunction(()=>document.querySelector('#thebeAiDock').dataset.expanded==='true');
+      await resize.waitFor({state:'hidden'});
       assert((await dock.innerText()).includes('Sales total is P1200.'),'maximizing preserves populated answer');
       await dock.locator('.thebe-ai-minimize').click();
       await dock.waitFor({state:'hidden'});
