@@ -9,7 +9,8 @@ const database="c63255cf-c589-4f6b-99c7-2d2e437566b5";
 const hex=v=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const require=(ok,code)=>{if(!ok)throw Error(code)};
-const deny=(status=404)=>new Response(null,{status,headers:{"cache-control":"private, no-store","x-content-type-options":"nosniff"}});
+const resultHeader="x-dock-document-window-result";
+const deny=(status=404,outcome)=>new Response(null,{status,headers:{"cache-control":"private, no-store","x-content-type-options":"nosniff",...(outcome?{[resultHeader]:outcome}:{})}});
 function scope(env,now){
  const tenant=env?.DOCK_RESEARCH_FIXTURE_TENANT_ID,user=env?.DOCK_RESEARCH_FIXTURE_USER_ID;
  const match=/^(dock-fixture-[a-f0-9]{32})-tenant$/.exec(tenant??"");
@@ -95,18 +96,48 @@ function same(a,b){
  if(!hex(a)||!hex(b))return false;
  let diff=0;for(let i=0;i<64;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0;
 }
-export async function handleDocumentWindowControl(request,env){
- const s=scope(env,Date.now()),action=request.headers.get("x-dock-rehearsal-action");
- if(!s||request.url!==origin+DOCUMENT_WINDOW_CONTROL_PATH||request.method!=="POST"||
-    request.headers.get("origin")!==origin||request.body!==null||
+// An HTTP POST with no content may still have an empty ReadableStream.
+// Reject any actual bytes without buffering arbitrary caller content.
+async function emptyControlBody(request){
+ const length=request.headers.get("content-length");
+ if(length!==null&&length!=="0")return false;
+ if(request.body===null)return true;
+ const reader=request.body.getReader();
+ try{const {done,value}=await reader.read();return done===true&&(!value||value.byteLength===0)}
+ catch{return false}
+ finally{void reader.cancel().catch(()=>{});reader.releaseLock()}
+}
+const mutationCodes=new Set(["window_batch_unverified","window_counts_unverified","window_database_identity","window_identity_conflict","window_scope","window_create_denied","window_create_unverified","window_revocation_unverified","window_cleanup_not_revoked","window_cleanup_unverified"]);
+export async function handleDocumentWindowControl(request,env,{fetchImpl=fetch,report=event=>console.info(JSON.stringify(event))}={}){
+ const action=request.headers.get("x-dock-rehearsal-action");
+ // No raw diagnostics or response markings until the exact short-lived
+ // control credential and fixed staging endpoint have been established.
+ if(env?.APP_ENV!=="staging"||env.DOCK_STAGING_PROVIDER!=="openai-document"||
+    request.url!==origin+DOCUMENT_WINDOW_CONTROL_PATH||request.method!=="POST"||
+    request.headers.get("origin")!==origin||
     !["create","status","revoke","cleanup"].includes(action)||
-    !same(request.headers.get("x-dock-rehearsal-control"),s.control))return deny();
+    !same(request.headers.get("x-dock-rehearsal-control"),env.DOCK_DOCUMENT_WINDOW_CONTROL))return deny();
+ const rawRay=request.headers.get("cf-ray")??"";
+ const ray=/^[a-f0-9]{16,32}(?:-[A-Z]{3})?$/.test(rawRay)?rawRay:undefined;
+ const emit=outcome=>report({event:"dock_document_window_control",action,outcome,...(ray?{rayId:ray}:{})});
+ const s=scope(env,Date.now());
+ if(!s){emit("scope_rejected");return deny()}
  try{
   const gateway=createAccessProtectedGateway({workspaceOrigin:origin,teamOrigin:env.DOCK_STAGING_ACCESS_TEAM_ORIGIN,
-   audience:env.DOCK_STAGING_ACCESS_AUD,forward:async()=>{
-    try{return Response.json(await mutateDocumentWindow(env,action),{headers:{"cache-control":"private, no-store"}})}
-    catch{return deny(409)}
+   audience:env.DOCK_STAGING_ACCESS_AUD,fetchImpl,forward:async verified=>{
+    // Parse no caller data. Require the cryptographically verified Access
+    // assertion before even examining an empty transport body.
+    if(!await emptyControlBody(verified)){emit("body_rejected");return deny(404,"body_rejected")}
+    try{
+     const result=await mutateDocumentWindow(env,action);
+     emit("ok");return Response.json(result,{headers:{"cache-control":"private, no-store",[resultHeader]:"ok"}});
+    }catch(error){
+     const code=mutationCodes.has(error?.message)?error.message:"window_mutation_error";
+     emit(code);return deny(409,code);
+    }
    }});
-  return await gateway.fetch(request);
- }catch{return deny()}
+  const response=await gateway.fetch(request);
+  if(!response.headers.has(resultHeader))emit("access_assertion_rejected");
+  return response;
+ }catch{emit("access_gateway_error");return deny()}
 }
