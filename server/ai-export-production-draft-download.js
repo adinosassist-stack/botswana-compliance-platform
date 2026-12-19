@@ -1,21 +1,16 @@
-/** Unmounted production PDF composition; never register without release approval.
+/** Production PDF composition; never activate without release approval.
  * The existing live session resolver is the sole authority for identity. This
  * candidate supports the approved root transport as well as the exact direct path.
- * No provider request, public link, scheduling or production operation occurs here.
+ * No provider request, public link, or production operation is performed by source review.
  */
-import {Buffer} from "node:buffer";
-import {createHash,randomUUID} from "node:crypto";
-import {createProductionDocumentSource,productionDocumentProfileReady,productionOwner,productionDraftReference,PRODUCTION_PDF_ORIGIN,PRODUCTION_PDF_PATH,PRODUCTION_EXPORT_BUCKET} from "../cloudflare/src/ai-export-production-draft-source.js";
+import {createProductionDocumentSource,productionDocumentProfileReady,productionOwner,productionDraftReference,PRODUCTION_PDF_ORIGIN,PRODUCTION_PDF_PATH} from "../cloudflare/src/ai-export-production-draft-source.js";
 import {createAiExportD1Quota} from "./ai-export-atomic-quota.js";
-import {createAiExportD1Metadata} from "./ai-export-d1-metadata.js";
-import {createAiExportR2Binding} from "./ai-export-r2-binding.js";
-import {createAiPrivateObjectProvider} from "./ai-export-private-object-provider.js";
-import {createPrivateAiExportStore} from "./ai-document-export-private-store.js";
-import {createRevocationAwareAiExportStore} from "./ai-export-revocation-aware-store.js";
-import {hasExpectedAiExportSignature} from "./ai-export-artifact-signature.js";
 import {exportDownloadHeaders} from "./ai-document-export-mime.js";
 import {readGeneralAiJsonBody} from "../cloudflare/src/general-ai-request-body.js";
-const digest=bytes=>createHash("sha256").update(bytes).digest("hex");
+const MAX_PDF=4*1024*1024;
+const digest=async value=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",typeof value==="string"?new TextEncoder().encode(value):value)),v=>v.toString(16).padStart(2,"0")).join("");
+const validPdf=bytes=>bytes instanceof Uint8Array&&bytes.byteLength>=8&&bytes.byteLength<=MAX_PDF&&bytes[0]===37&&bytes[1]===80&&bytes[2]===68&&bytes[3]===70&&bytes[4]===45;
+const changed=result=>result?.success===true&&result?.meta?.changes===1;
 const deny=(status,error)=>new Response(JSON.stringify({error}),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
 // Only the sanctioned direct, path-prefix and root-tunnel encodings are admitted.
 function exactRoute(url){
@@ -25,7 +20,7 @@ function exactRoute(url){
   url.searchParams.get("__thebe_api_path")===PRODUCTION_PDF_PATH;
 }
 export async function handleProductionDraftPdf({request,env,authenticate,clock=()=>Date.now(),
- renderPdf=async model=>(await import("./ai-export-pdf-renderer.js")).renderAiPdf(model)}={}){
+ renderPdf=async model=>(await import("./ai-export-production-pdf-renderer.js")).renderProductionAiPdf(model)}={}){
  if(!productionDocumentProfileReady(env,clock())||typeof authenticate!=="function"||
     typeof renderPdf!=="function")return deny(404,"feature_disabled");
  if(!request||!exactRoute(new URL(request.url)))return deny(404,"not_found");
@@ -49,7 +44,7 @@ export async function handleProductionDraftPdf({request,env,authenticate,clock=(
   const current=await identity();
   if(current?.tenant_id!==tenantId||current?.user_id!==actorId)return null;
   const document=await createProductionDocumentSource({env,auth:current,readCurrentAuth:identity,clock}).read(conversationId,messageId);
-  return document?{authorized:true,actorRole:"assistant",contentHash:digest(JSON.stringify(document)),document}:null;
+  return document?{authorized:true,actorRole:"assistant",contentHash:await digest(JSON.stringify(document)),document}:null;
  };
  let source;
  try{source=await load({tenantId,actorId,conversationId,messageId})}catch{return deny(503,"draft_unavailable")}
@@ -62,28 +57,31 @@ export async function handleProductionDraftPdf({request,env,authenticate,clock=(
  let admission;
  try{admission=await createAiExportD1Quota({db:env.AI_EXPORT_DB,enabled:true,clock,maxPerHour:6}).admit({authenticated:true,workspaceMember:true,tenantId,actorId})}catch{return deny(503,"quota_unavailable")}
  if(admission?.allowed!==true)return deny(admission?.reason==="rate_limited"?429:503,admission?.reason==="rate_limited"?"export_quota_exceeded":"quota_unavailable");
- const jobId=randomUUID(),objectKey="ai-exports/"+tenantId+"/"+jobId;
- const scoped={id:jobId,tenantId,actorId,objectKey};
+ const jobId=crypto.randomUUID(),objectKey="ai-exports/"+tenantId+"/"+jobId;
  const db=env.AI_EXPORT_DB,bucket=env.EXPORTS;
- const metadata=createAiExportD1Metadata({db,clock,makeId:()=>jobId});
- const r2=createAiExportR2Binding({binding:bucket,clock});
- const objects=createAiPrivateObjectProvider({bucket:PRODUCTION_EXPORT_BUCKET,putObject:r2.putObject,getObject:r2.getObject,clock});
- const store=createRevocationAwareAiExportStore({store:createPrivateAiExportStore({metadata,objects,clock}),loadAuthorizedMessage:load});
- const select=()=>db.prepare("SELECT tenant_id,actor_id,content_hash,status,object_key FROM ai_document_export_jobs WHERE id=? LIMIT 1").bind(jobId).first();
+ const select=()=>db.prepare("SELECT tenant_id,actor_id,content_hash,status,object_key,expires_at FROM ai_document_export_jobs WHERE id=? LIMIT 1").bind(jobId).first();
  let attempted=false,hash=null,download=null,cleanupOk=true;
  try{
   const current=await load({tenantId,actorId,conversationId,messageId});
   if(current?.contentHash!==source.contentHash)throw Error("source_access_revoked");
   const bytes=await renderPdf(source.document);
-  if(!hasExpectedAiExportSignature(bytes,"pdf"))throw Error("invalid_pdf");
-  hash=digest(bytes);
+  if(!validPdf(bytes))throw Error("invalid_pdf");
+  hash=await digest(bytes);
+  if((await load({tenantId,actorId,conversationId,messageId}))?.contentHash!==source.contentHash)throw Error("source_access_revoked");
   if(await select()||await bucket.head(objectKey))throw Error("collision");
+  const now=clock(),expiresAt=now+600000;
+  const inserted=await db.prepare("INSERT INTO ai_document_export_jobs(id,tenant_id,actor_id,conversation_id,message_id,content_hash,format,document_type,status,created_at,expires_at) VALUES(?,?,?,?,?,?,'pdf',?,'queued',?,?)").bind(jobId,tenantId,actorId,conversationId,messageId,source.contentHash,source.document.documentType,now,expiresAt).run();
+  if(!changed(inserted))throw Error("job_insert_failed");
   attempted=true;
-  const now=clock();
-  await store.create({tenantId,actorId,conversationId,messageId,contentHash:source.contentHash,format:"pdf",documentType:source.document.documentType,createdAt:now,expiresAt:now+600000});
-  await store.complete({...scoped,format:"pdf",bytes});
-  const privateBytes=await store.readPrivate(scoped);
-  if(Buffer.isBuffer(privateBytes)&&digest(privateBytes)===hash)download=privateBytes;
+  if(clock()>=expiresAt||(await load({tenantId,actorId,conversationId,messageId}))?.contentHash!==source.contentHash)throw Error("source_access_revoked");
+  await bucket.put(objectKey,bytes,{customMetadata:{expiresAt:String(expiresAt),sha256:hash}});
+  if(!changed(await db.prepare("UPDATE ai_document_export_jobs SET status='completed',object_key=? WHERE id=? AND tenant_id=? AND actor_id=? AND status='queued' AND expires_at>?").bind(objectKey,jobId,tenantId,actorId,clock()).run()))throw Error("job_update_failed");
+  if((await load({tenantId,actorId,conversationId,messageId}))?.contentHash!==source.contentHash)throw Error("source_access_revoked");
+  const stored=await bucket.get(objectKey);
+  if(!stored||!Number.isSafeInteger(stored.size)||stored.size!==bytes.byteLength||
+    stored.customMetadata?.sha256!==hash||stored.customMetadata?.expiresAt!==String(expiresAt)||clock()>=expiresAt)throw Error("object_invalid");
+  const privateBytes=new Uint8Array(await stored.arrayBuffer());
+  if(privateBytes.byteLength===stored.size&&validPdf(privateBytes)&&await digest(privateBytes)===hash)download=privateBytes;
  }catch{download=null}
  if(attempted){
   try{
@@ -92,11 +90,9 @@ export async function handleProductionDraftPdf({request,env,authenticate,clock=(
       !(row.status==="queued"&&row.object_key===null||row.status==="completed"&&row.object_key===objectKey)))throw Error("row_conflict");
    if(blob&&blob.customMetadata?.sha256!==hash)throw Error("object_conflict");
    if(blob)await bucket.delete(objectKey);
-   if(row){
-    const result=await db.prepare("DELETE FROM ai_document_export_jobs WHERE id=? AND tenant_id=? AND actor_id=? AND content_hash=?").bind(jobId,tenantId,actorId,source.contentHash).run();
-    if(result?.success!==true||result?.meta?.changes!==1)throw Error("cleanup_failed");
-   }
-   if(await select()||await bucket.head(objectKey))throw Error("cleanup_residual");
+   if(await bucket.head(objectKey))throw Error("object_cleanup_failed");
+   if(row&&!changed(await db.prepare("DELETE FROM ai_document_export_jobs WHERE id=? AND tenant_id=? AND actor_id=? AND content_hash=?").bind(jobId,tenantId,actorId,source.contentHash).run()))throw Error("cleanup_failed");
+   if(await select())throw Error("cleanup_residual");
   }catch{cleanupOk=false}
  }
  if(!cleanupOk)return deny(503,"export_cleanup_not_verified");
