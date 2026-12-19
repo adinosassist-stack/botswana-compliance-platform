@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
-import {createDocumentWindowStorage,runDocumentWindowLifecycle,selectDocumentWindowTester} from "../scripts/run-dock-document-browser-window.mjs";
+import {createDocumentWindowStorage,runDocumentWindowLifecycle,selectDocumentWindowTester,createDocumentWindowControlClient} from "../scripts/run-dock-document-browser-window.mjs";
 const tenant="dock-fixture-"+"a".repeat(32)+"-tenant",actor=tenant.replace(/-tenant$/,"-user");
 const database="ee6ddc6b-9de7-43f5-97e8-39442f1d1135",bucketName="bw-ai-exports-staging";
 const key="ai-exports/"+tenant+"/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
@@ -97,4 +97,36 @@ test("exactly one explicit tester is selected from the full verified allowlist, 
  assert.deepEqual(emails,["z-owner@example.test","a-reviewer@example.test"]);
  for(const slot of [undefined,"","none","0","3","01","1,2",2])assert.throws(()=>selectDocumentWindowTester(emails,slot),/document_window_tester_slot_invalid/);
  assert.throws(()=>selectDocumentWindowTester(["a@example.test","a@example.test"],"1"),/document_window_tester_allowlist_invalid/);
+});
+
+test("control diagnostics retain exact action, safe HTTP status and Ray ID without echoing credentials, response body or attacker-controlled markers",async()=>{
+ const events=[],serviceAuth={clientId:"test-service-id",clientSecret:"test-service-secret"},controlToken="a".repeat(64);
+ const control=createDocumentWindowControlClient({serviceAuth,controlToken,report:e=>events.push(e),fetchImpl:async(url,options)=>{
+  assert.equal(url,"https://dock-staging.thebedesk.com/dock-staging/document-window-control");
+  assert.equal(options.headers["CF-Access-Client-Secret"],serviceAuth.clientSecret);
+  assert.equal(options.headers["x-dock-rehearsal-control"],controlToken);
+  return new Response("private diagnostic text",{status:404,headers:{"cf-ray":"a6c4ca8c3895a60c-WAW","x-dock-document-window-result":"untrusted arbitrary content"}});
+ }});
+ await assert.rejects(control("create"),/document_window_control_create_http_404/);
+ assert.deepEqual(events,[{phase:"document_window_control_response",action:"create",status:404,rayId:"a6c4ca8c3895a60c-WAW",outcome:"unmarked"}]);
+ assert.doesNotMatch(JSON.stringify(events),/test-service|private diagnostic|untrusted|[a-f0-9]{64}/);
+ await assert.rejects(control("unexpected"),/document_window_control_action_invalid/);
+});
+
+test("primary control failure remains observable when revocation also fails and rollbacks still run",async()=>{
+ const {calls,options}=lifecycle({fail:"create"});
+ const events=[],control=options.control;
+ options.report=event=>events.push(event);
+ options.control=async action=>{
+  if(action==="revoke"){calls.push(action);throw Error("private recovery error")}
+  return control(action);
+ };
+ await assert.rejects(runDocumentWindowLifecycle(options),/document_window_recovery_required:revoke/);
+ assert.deepEqual(events,[
+  {phase:"document_window_primary_failure",stage:"fixture_create"},
+  {phase:"document_window_recovery_step_failed",step:"revoke"}
+ ]);
+ for(const step of ["backend","workspace","verify-restored","verify-auth"])assert.ok(calls.includes(step),step);
+ assert.equal(calls.includes("clean-export"),false);
+ assert.equal(calls.includes("cleanup"),false);
 });
