@@ -148,7 +148,14 @@ export async function handleGeneralAiRoute({request,path,env,auth,readCurrentAut
       try{
         const draftRef=await draftSource.save(result.document,previousDraft);
         return reply({...result,draftRef},200);
-      }catch{return reply({error:"draft_storage_unavailable"},503)}
+      }catch(error){
+        if(productionDocument){
+          if(error?.message==="document_access_revoked")return reply({error:"document_access_revoked"},403);
+          if(error?.message==="pdf_unicode_font_required")return reply({error:"pdf_unicode_font_required",notice:"The current PDF font cannot render part of this document. No draft was saved."},422);
+          if(["pdf_text_limit","pdf_page_limit","pdf_size_limit"].includes(error?.message))return reply({error:"pdf_document_limit",notice:"The document exceeds the PDF rendering limit. No draft was saved."},422);
+        }
+        return reply({error:"draft_storage_unavailable"},503);
+      }
     }
     return reply(result,generalAiResultStatus(result));
   }catch{return reply({error:"ai_provider_unavailable"},503)}

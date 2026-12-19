@@ -32,6 +32,7 @@ import {handleStaffPublic,handleStaffManager} from "./employee-self-service.js";
 import {scheduleEntriesFromInput,parseReportSchedules,dueDeliveryReminders} from "./delivery-installation-reminders.js";
 import {handleEmployeeProposalReviewRequest} from "./employee-proposal-review-api.js";
 import {purgeDailyReportAttachments} from "./report-attachments-entry.js";
+import {checkpointProductionDocumentErasure} from "./ai-export-production-erasure.js";
 import {handleFinanceRequest,financeSummary} from "./finance-core.js";
 import {handleOwnerOperatorRequest,isOwnerOperatorPath} from "./owner-operator-api.js";
 import {handleReliabilityAdvisorRequest} from "./agent-reliability-api.js";
@@ -3540,6 +3541,27 @@ async function heartbeatTenantDeletionClaim(env,requestId,token){
     .bind(requestId,token).run();
   return Number(r.meta?.changes||0)===1;
 }
+// Gate both entry and finalization: no core completion while the private
+// document store is draining or its cleanup cannot be verified.
+async function guardTenantDocumentErasure(env,dr,claimToken){
+  let checkpoint;
+  try{checkpoint=await checkpointProductionDocumentErasure({env,tenantId:dr.tenant_id})}catch{
+    await releaseTenantDeletionClaim(env,dr.id,claimToken,"failed","ai_document_erasure_unverified");
+    return {ok:false,error:"ai_document_erasure_unverified"};
+  }
+  if(!checkpoint.enabled)return null;
+  if(!await heartbeatTenantDeletionClaim(env,dr.id,claimToken))return {ok:false,error:"deletion_claim_lost"};
+  const hold=await activeLegalHold(env,dr.tenant_id);
+  if(hold){
+    await releaseTenantDeletionClaim(env,dr.id,claimToken,"blocked",`legal_hold:${hold.id}`);
+    return {ok:false,error:"legal_hold_active",holdId:hold.id};
+  }
+  if(checkpoint.done)return null;
+  const continued=await env.DB.prepare("UPDATE deletion_requests SET attempts=CASE WHEN attempts>0 THEN attempts-1 ELSE 0 END WHERE id=? AND status='processing' AND processing_token=?").bind(dr.id,claimToken).run();
+  if(Number(continued.meta?.changes||0)!==1)return {ok:false,error:"deletion_claim_lost"};
+  if(!await releaseTenantDeletionClaim(env,dr.id,claimToken,"approved","ai_document_cleanup_continuing"))return {ok:false,error:"deletion_claim_lost"};
+  return {ok:false,inProgress:true,error:"ai_document_cleanup_in_progress"};
+}
 async function finalizeTenantDeletion(env,dr,claimToken,{evidenceRecords=0,evidenceObjects=0}={}){
   const current=await env.DB.prepare("SELECT id FROM deletion_requests WHERE id=? AND tenant_id=? AND status='processing' AND processing_token=? LIMIT 1")
     .bind(dr.id,dr.tenant_id,claimToken).first();
@@ -3549,6 +3571,8 @@ async function finalizeTenantDeletion(env,dr,claimToken,{evidenceRecords=0,evide
     await releaseTenantDeletionClaim(env,dr.id,claimToken,"blocked",`legal_hold:${hold.id}`);
     return {ok:false,error:"legal_hold_active",holdId:hold.id};
   }
+  const documentErasure=await guardTenantDocumentErasure(env,dr,claimToken);
+  if(documentErasure)return documentErasure;
   const tenantFingerprint=await tenantDeletionFingerprint(env,dr.tenant_id);
   const userCount=await env.DB.prepare(`SELECT count(*) c FROM memberships m WHERE m.tenant_id=? AND NOT EXISTS (
     SELECT 1 FROM memberships other WHERE other.user_id=m.user_id AND other.tenant_id<>m.tenant_id
@@ -3584,6 +3608,8 @@ async function processDeletionRequest(env,requestId){
     await releaseTenantDeletionClaim(env,requestId,token,"blocked",`legal_hold:${hold.id}`);
     return {ok:false,error:"legal_hold_active",holdId:hold.id};
   }
+  const documentErasure=await guardTenantDocumentErasure(env,dr,token);
+  if(documentErasure)return documentErasure;
   let reportCleanup;
   try{reportCleanup=await purgeDailyReportAttachments(env,{tenantId:dr.tenant_id,requestId,claimToken:token})}catch{
     await releaseTenantDeletionClaim(env,requestId,token,"failed","report_attachment_cleanup_failed");

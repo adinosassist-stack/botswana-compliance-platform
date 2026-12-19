@@ -38,3 +38,47 @@ CREATE TABLE IF NOT EXISTS ai_document_export_quota (
  PRIMARY KEY(tenant_id,actor_id,window_start)
 );
 CREATE INDEX IF NOT EXISTS idx_ai_document_export_quota_window ON ai_document_export_quota(window_start);
+
+-- Durable tenant write fence, set only during the existing approved deletion claim.
+-- The opaque tenant ID (no document content) remains until a reviewed fence
+-- retention/backup policy permits removal. Never remove it merely to retry a purge.
+CREATE TABLE IF NOT EXISTS ai_document_erasure_fences (
+ tenant_id TEXT PRIMARY KEY NOT NULL,
+ fenced_at INTEGER NOT NULL CHECK(fenced_at >= 0)
+);
+CREATE TRIGGER IF NOT EXISTS ai_document_drafts_erasure_insert
+BEFORE INSERT ON ai_document_drafts
+WHEN EXISTS (SELECT 1 FROM ai_document_erasure_fences WHERE tenant_id=NEW.tenant_id)
+BEGIN
+ SELECT RAISE(ABORT,'document_tenant_erasure_fenced');
+END;
+CREATE TRIGGER IF NOT EXISTS ai_document_drafts_erasure_update
+BEFORE UPDATE ON ai_document_drafts
+WHEN EXISTS (SELECT 1 FROM ai_document_erasure_fences WHERE tenant_id=NEW.tenant_id)
+BEGIN
+ SELECT RAISE(ABORT,'document_tenant_erasure_fenced');
+END;
+CREATE TRIGGER IF NOT EXISTS ai_document_export_jobs_erasure_insert
+BEFORE INSERT ON ai_document_export_jobs
+WHEN EXISTS (SELECT 1 FROM ai_document_erasure_fences WHERE tenant_id=NEW.tenant_id)
+BEGIN
+ SELECT RAISE(ABORT,'document_tenant_erasure_fenced');
+END;
+CREATE TRIGGER IF NOT EXISTS ai_document_export_jobs_erasure_update
+BEFORE UPDATE ON ai_document_export_jobs
+WHEN EXISTS (SELECT 1 FROM ai_document_erasure_fences WHERE tenant_id=NEW.tenant_id)
+BEGIN
+ SELECT RAISE(ABORT,'document_tenant_erasure_fenced');
+END;
+CREATE TRIGGER IF NOT EXISTS ai_document_export_quota_erasure_insert
+BEFORE INSERT ON ai_document_export_quota
+WHEN EXISTS (SELECT 1 FROM ai_document_erasure_fences WHERE tenant_id=NEW.tenant_id)
+BEGIN
+ SELECT RAISE(ABORT,'document_tenant_erasure_fenced');
+END;
+CREATE TRIGGER IF NOT EXISTS ai_document_export_quota_erasure_update
+BEFORE UPDATE ON ai_document_export_quota
+WHEN EXISTS (SELECT 1 FROM ai_document_erasure_fences WHERE tenant_id=NEW.tenant_id)
+BEGIN
+ SELECT RAISE(ABORT,'document_tenant_erasure_fenced');
+END;
