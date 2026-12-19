@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {Bucket} from './helpers/report-attachment-bucket.mjs';
 import {reportDatabase} from './helpers/report-attachment-database.mjs';
+import {checkpointProductionDocumentErasure} from '../cloudflare/src/ai-export-production-erasure.js';
 const module=await import('../cloudflare/src/report-attachments-entry.js');
 assert.equal(typeof module.purgeDailyReportAttachments,'function','tenant deletion must have a governed attachment cleanup implementation');
 const {default:withReportAttachments,purgeDailyReportAttachments,reportAttachmentPrefix}=module;
@@ -39,10 +40,10 @@ function fixture(){
   // Exercise the actual production finalizer against the complete real schema.
   const source=fs.readFileSync('cloudflare/src/worker.js','utf8');
   const constants=source.slice(source.indexOf('const TENANT_NON_CASCADE_PURGE_SQL='),source.indexOf('const TENANT_DELETION_EVIDENCE_BATCH='));
-  const finalizer=source.slice(source.indexOf('async function finalizeTenantDeletion('),source.indexOf('async function processDeletionRequest('));
-  const finalize=new Function('activeLegalHold','tenantDeletionFingerprint','releaseTenantDeletionClaim',constants+finalizer+'return finalizeTenantDeletion;')(
+  const finalizer=source.slice(source.indexOf('async function heartbeatTenantDeletionClaim('),source.indexOf('async function processDeletionRequest('));
+  const finalize=new Function('activeLegalHold','tenantDeletionFingerprint','releaseTenantDeletionClaim','checkpointProductionDocumentErasure',constants+finalizer+'return finalizeTenantDeletion;')(
     async(env,tenant)=>env.DB.prepare("SELECT id FROM legal_holds WHERE tenant_id=? AND active=1 AND status='active'").bind(tenant).first(),
-    async()=> 'synthetic-report-deletion-fingerprint',async()=>true);
+    async()=> 'synthetic-report-deletion-fingerprint',async()=>true,checkpointProductionDocumentErasure);
   assert.equal((await finalize(f.env,{id:'dr1',tenant_id:'t1'},'claim-1')).ok,true);
   assert.equal(f.db.prepare("SELECT id FROM daily_employee_reports WHERE tenant_id='t1'").get(),undefined);
   assert.equal((await f.upload(oldGrant)).status,409,'old grants stay unusable after SQL records are purged');
@@ -71,8 +72,14 @@ for(const stage of ['beforePut','afterPut']){
   f.db.exec("UPDATE deletion_requests SET status='approved',processing_token=NULL WHERE id='dr1'");
   const source=fs.readFileSync('cloudflare/src/worker.js','utf8');
   const deletionCode=source.slice(source.indexOf('async function activeLegalHold('),source.indexOf('async function sha256ArrayBuffer('));
-  const processDeletion=new Function('hmacHex','purgeDailyReportAttachments',deletionCode+'return processDeletionRequest;')(
-    async()=> 'synthetic-full-report-deletion-fingerprint',purgeDailyReportAttachments);
+  const processDeletion=new Function('hmacHex','purgeDailyReportAttachments','checkpointProductionDocumentErasure',deletionCode+'return processDeletionRequest;')(
+    async()=> 'synthetic-full-report-deletion-fingerprint',purgeDailyReportAttachments,checkpointProductionDocumentErasure);
+  const stored=f.bucket.rows.size;
+  const incomplete={...f.env,APP_ENV:'production',THEBE_AI_PRODUCTION_RETENTION_ENABLED:'true'};
+  assert.equal((await processDeletion(incomplete,'dr1')).error,'ai_document_erasure_unverified');
+  assert.equal(f.bucket.rows.size,stored,'incomplete document storage blocks irreversible report cleanup');
+  assert.equal(f.db.prepare("SELECT status FROM deletion_requests WHERE id='dr1'").get().status,'failed');
+  assert.ok(f.db.prepare("SELECT id FROM tenants WHERE id='t1'").get());
   const remove=f.bucket.delete.bind(f.bucket);f.bucket.delete=async()=>{throw new Error('storage unavailable');};
   assert.equal((await processDeletion(f.env,'dr1')).error,'report_attachment_cleanup_failed');
   assert.equal(f.db.prepare("SELECT status FROM deletion_requests WHERE id='dr1'").get().status,'failed');
