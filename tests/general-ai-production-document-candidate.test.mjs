@@ -1,0 +1,182 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {createProductionDocumentSource,prepareProductionDocumentAuthoring,productionDocumentProfileReady,PRODUCTION_PDF_PATH,PRODUCTION_PDF_ORIGIN,PRODUCTION_EXPORT_BUCKET} from "../cloudflare/src/ai-export-production-draft-source.js";
+import {handleProductionDraftPdf} from "../server/ai-export-production-draft-download.js";
+const at=Date.parse("2026-12-19T13:43:00Z");
+const owner={tenant_id:"mock-production-tenant",user_id:"mock-production-owner",role:"owner",csrf_token:"test-csrf"};
+const model={documentType:"letter",title:"Synthetic test letter",recipient:"Fictional recipient",date:"10 January 2027",subject:"Sample delivery",language:"en",blocks:[{type:"paragraph",text:"Deliver three items."}],references:[]};
+const fixturePdf=Buffer.from("%PDF-1.7\n% transport fixture, not a real rendered document\n%%EOF\n");
+function fixture({failDelete=false,failRead=false,onGet}={}){
+ const sql=new DatabaseSync(":memory:");
+ sql.exec(readFileSync(new URL("../docs/ai-export-production-schema-candidate.sql",import.meta.url),"utf8"));
+ const db={prepare(query){
+  const stmt=sql.prepare(query);return {bind(...args){return {
+   async first(){return stmt.get(...args)??null},async run(){return {success:true,meta:{changes:stmt.run(...args).changes}}}
+  }}};
+ }};
+ const blobs=new Map();
+ let now=at,current={...owner},writes=0,reads=0,renders=0,authReads=0,quotaCalls=0;
+ const env={APP_ENV:"production",PUBLIC_ORIGIN:PRODUCTION_PDF_ORIGIN,THEBE_AI_EXPORTS_ENABLED:"true",
+  THEBE_GENERAL_AI_ENABLED:"true",THEBE_GENERAL_AI_DOCUMENTS_ENABLED:"true",THEBE_AI_PRODUCTION_PDF_ENABLED:"true",
+  AI_EXPORT_PRODUCTION_DATABASE_ID:"11111111-2222-4333-8444-555555555555",AI_EXPORT_PRODUCTION_BUCKET:PRODUCTION_EXPORT_BUCKET,
+  THEBE_GENERAL_AI_SHARED_BUDGET_ENABLED:"true",THEBE_GENERAL_AI_MODEL:"gpt-4.1-mini-2025-04-14",
+  THEBE_GENERAL_AI_RESEARCH_PROVIDER:"openai",THEBE_GENERAL_AI_MONTHLY_BUDGET_MICRO_USD:"10000000",
+  OPENAI_API_KEY:"fake-do-not-invoke",DB:{prepare(){throw Error("No production core DB query permitted")}},AI_EXPORT_DB:db,EVIDENCE:{},
+  GENERAL_AI_RATE_LIMITER:{async limit(){quotaCalls++;return {success:true}}},
+  EXPORTS:{
+   async put(key,bytes,options){writes++;blobs.set(key,{bytes:Buffer.from(bytes),customMetadata:options.customMetadata})},
+   async head(key){return blobs.get(key)??null},
+   async get(key){reads++;if(onGet)onGet(()=>{current=null});const row=blobs.get(key);return row?{size:row.bytes.length,customMetadata:row.customMetadata,arrayBuffer:async()=>failRead?Buffer.from("corrupted"):row.bytes}:null},
+   async delete(key){if(failDelete)throw Error("cleanup failure");blobs.delete(key)}
+  }};
+ const clock=()=>now;
+ const readCurrentAuth=async()=>{authReads++;return current};
+ const source=(auth=owner,read=readCurrentAuth)=>createProductionDocumentSource({env,auth,readCurrentAuth:read,clock});
+ const count=table=>Number(sql.prepare("SELECT COUNT(*) AS n FROM "+table).get().n);
+ const call=(ref,{settings=env,headers={},url=PRODUCTION_PDF_ORIGIN+PRODUCTION_PDF_PATH,method="POST",authenticate=readCurrentAuth,renderPdf=async()=>{renders++;return fixturePdf}}={})=>
+   handleProductionDraftPdf({request:new Request(url,{method,headers:{origin:PRODUCTION_PDF_ORIGIN,"x-csrf-token":owner.csrf_token,"content-type":"application/json",...headers},...(method==="POST"?{body:JSON.stringify(ref)}:{})}),env:settings,authenticate,clock,renderPdf});
+ return {sql,env,blobs,clock,source,call,count,readCurrentAuth,setAuth:v=>{current=v},advance:ms=>{now+=ms},calls:()=>({writes,reads,renders,authReads,quotaCalls})};
+}
+test("default-off profile refuses stage, core/evidence aliases, misspelled flags and stale budget",async()=>{
+ const f=fixture();try{
+  assert.equal(productionDocumentProfileReady(f.env,at),true);
+  for(const settings of [
+   {...f.env,THEBE_AI_EXPORTS_ENABLED:"false"},{...f.env,THEBE_AI_PRODUCTION_PDF_ENABLED:true},
+   {...f.env,APP_ENV:"staging"},{...f.env,PUBLIC_ORIGIN:"https://dock-staging.thebedesk.com"},
+   {...f.env,AI_EXPORT_PRODUCTION_DATABASE_ID:"ee6ddc6b-9de7-43f5-97e8-39442f1d1135"},
+   {...f.env,AI_EXPORT_PRODUCTION_DATABASE_ID:"8e6ae3fe-e7bc-4e98-a310-ce5dd85a3dce"},
+   {...f.env,AI_EXPORT_DB:f.env.DB},{...f.env,EXPORTS:f.env.EVIDENCE},{...f.env,AI_EXPORT_PRODUCTION_BUCKET:"bw-ai-exports-staging"},
+   {...f.env,THEBE_GENERAL_AI_SHARED_BUDGET_ENABLED:"false"},{...f.env,GENERAL_AI_RATE_LIMITER:null},
+   {...f.env,THEBE_GENERAL_AI_DOCUMENTS_ENABLED:"false"},{...f.env,THEBE_GENERAL_AI_ENABLED:"false"}
+  ]){
+   assert.equal(productionDocumentProfileReady(settings,at),false);
+   assert.equal((await f.call({}, {settings})).status,404);
+  }
+  assert.equal(productionDocumentProfileReady(f.env,Date.parse("2027-01-01T00:00:00Z")),false);
+  assert.deepEqual(f.calls(),{writes:0,reads:0,renders:0,authReads:0,quotaCalls:0});
+ }finally{f.sql.close()}
+});
+test("authoring uses server-owned draft references, live owner session and same conversation revision",async()=>{
+ const f=fixture();try{
+  const prepare=body=>prepareProductionDocumentAuthoring({env:f.env,auth:owner,readCurrentAuth:f.readCurrentAuth,clock:f.clock,body});
+  assert.equal((await prepare({documentMode:true,previousDocument:model})).status,400);
+  const first=await prepare({documentMode:true});assert.equal(first.ok,true);assert.equal(first.previousDocument,null);
+  const ref=await first.source.save(model);
+  const next=await prepare({documentMode:true,previousDraft:ref});assert.equal(next.ok,true);
+  assert.deepEqual(next.previousDocument,model);
+  const updated={...model,date:"15 January 2027",blocks:[{type:"paragraph",text:"Deliver five items."}]};
+  const revision=await next.source.save(updated,next.previous);
+  assert.equal(revision.conversationId,ref.conversationId);assert.notEqual(revision.messageId,ref.messageId);
+  assert.equal(f.sql.prepare("SELECT previous_message_id FROM ai_document_drafts WHERE message_id=?").get(revision.messageId).previous_message_id,ref.messageId);
+  assert.deepEqual(await first.source.read(revision.conversationId,revision.messageId),updated);
+  assert.equal(f.count("ai_document_drafts"),2);
+  await assert.rejects(first.source.save({...model,documentType:"presentation"}),/invalid_pdf_document/);
+  f.setAuth({...owner,role:"manager"});assert.equal(await first.source.read(ref.conversationId,ref.messageId),null);
+  assert.equal((await prepare({documentMode:true})).status,403);
+  await assert.rejects(first.source.save(model),/document_access_revoked/);
+ }finally{f.sql.close()}
+});
+test("foreign tenant and actor references, expired and deleted parent, and revoked session cannot be reused",async()=>{
+ const f=fixture();try{
+  const first=f.source(),ref=await first.save(model);
+  for(const other of [{...owner,tenant_id:"other-tenant"},{...owner,user_id:"different-owner"}]){
+   f.setAuth(other);const source=f.source(other);
+   assert.equal(await source.read(ref.conversationId,ref.messageId),null);
+   await assert.rejects(source.save(model,ref),/draft_not_found/);
+  }
+  f.setAuth(owner);
+  f.advance(3600001);assert.equal(await first.read(ref.conversationId,ref.messageId),null);
+  await assert.rejects(first.save(model,ref),/draft_not_found/);
+  const next=await first.save(model);f.sql.prepare("DELETE FROM ai_document_drafts WHERE message_id=?").run(next.messageId);
+  await assert.rejects(first.save(model,next),/draft_not_found/);
+  f.setAuth(null);assert.equal(await first.read(ref.conversationId,ref.messageId),null);
+ }finally{f.sql.close()}
+});
+test("authenticated PDF adapter gives only exact private bytes, routes and scoped cleanup",async()=>{
+ const f=fixture();try{
+  const ref=await f.source().save(model);
+  f.blobs.set("unrelated-object",{customMetadata:{}});
+  for(const url of [PRODUCTION_PDF_ORIGIN+PRODUCTION_PDF_PATH,PRODUCTION_PDF_ORIGIN+"/?__thebe_api_path="+encodeURIComponent(PRODUCTION_PDF_PATH),PRODUCTION_PDF_ORIGIN+"/__thebe_api/ai/exports/pdf"]){
+   const response=await f.call(ref,{url});
+   assert.equal(response.status,200);assert.deepEqual(Buffer.from(await response.arrayBuffer()),fixturePdf);
+   assert.equal(response.headers.get("content-type"),"application/pdf");
+   assert.equal(response.headers.get("cache-control"),"private, no-store");
+   assert.match(response.headers.get("content-disposition"),/^attachment;/);
+   assert.equal(f.count("ai_document_export_jobs"),0);assert.deepEqual([...f.blobs.keys()],["unrelated-object"]);
+  }
+  assert.equal(f.calls().writes,3);assert.equal(f.calls().reads,3);assert.equal(f.calls().renders,3);
+  assert.equal(f.count("ai_document_drafts"),1);assert.equal(f.count("ai_document_export_quota"),1);
+ }finally{f.sql.close()}
+});
+test("malformed request, origin, role, missing CSRF, forged reference and limiter deny before rendering",async()=>{
+ const f=fixture();try{
+  const ref=await f.source().save(model);
+  const other={...owner,user_id:"other-owner"};
+  for(const [request,opts,status] of [
+   [ref,{url:PRODUCTION_PDF_ORIGIN+"/api/ai/exports/staging-pdf"},404],
+   [ref,{url:PRODUCTION_PDF_ORIGIN+"/?__thebe_api_path="+encodeURIComponent(PRODUCTION_PDF_PATH)+"&extra=x"},404],
+   [ref,{url:"https://dock-staging.thebedesk.com"+PRODUCTION_PDF_PATH},404],
+   [ref,{method:"GET"},405],
+   [ref,{headers:{origin:"https://evil.example"}},403],
+   [ref,{headers:{"x-csrf-token":"bad"}},403],
+   [ref,{authenticate:async()=>({...owner,role:"manager"})},403],
+   [ref,{authenticate:async()=>other},404],
+   [{...ref,document:model},{},400],
+   [ref,{settings:{...f.env,GENERAL_AI_RATE_LIMITER:{limit:async()=>({success:false})}}},429]
+  ])assert.equal((await f.call(request,opts)).status,status);
+  assert.equal(f.calls().renders,0);assert.equal(f.calls().writes,0);
+  assert.equal(f.count("ai_document_export_quota"),0);
+ }finally{f.sql.close()}
+});
+test("six admitted renders consume the atomic quota, including failed attempts",async()=>{
+ const f=fixture();try{
+  const ref=await f.source().save(model);
+  let attempts=0;
+  const fail=async()=>{attempts++;throw Error("renderer unavailable")};
+  const results=await Promise.all(Array.from({length:7},()=>f.call(ref,{renderPdf:fail})));
+  assert.deepEqual(results.map(r=>r.status).sort(),[429,503,503,503,503,503,503]);
+  assert.equal(attempts,6);assert.equal(f.count("ai_document_export_jobs"),0);assert.equal(f.blobs.size,0);
+  assert.equal(f.sql.prepare("SELECT used FROM ai_document_export_quota").get().used,6);
+ }finally{f.sql.close()}
+});
+test("revocation during private read and corrupted read deny bytes and remove only scoped export artifacts",async()=>{
+ for(const controls of [{onGet:revoke=>revoke()},{failRead:true}]){
+  const f=fixture(controls);try{
+   const ref=await f.source().save(model);
+   f.blobs.set("unrelated",{customMetadata:{}});
+   const response=await f.call(ref);
+   assert.notEqual(response.status,200);assert.match(response.headers.get("content-type"),/application\/json/);
+   assert.equal(f.count("ai_document_export_jobs"),0);assert.deepEqual([...f.blobs.keys()],["unrelated"]);
+  }finally{f.sql.close()}
+ }
+});
+test("cleanup failure fails closed and preserves metadata for reviewed recovery",async()=>{
+ const f=fixture({failDelete:true});try{
+  const ref=await f.source().save(model);
+  const response=await f.call(ref);
+  assert.equal(response.status,503);assert.equal((await response.json()).error,"export_cleanup_not_verified");
+  assert.equal(f.count("ai_document_export_jobs"),1);assert.equal(f.blobs.size,1);
+ }finally{f.sql.close()}
+});
+test("production candidate real PDF renderer integration",async()=>{
+ const {PDFDocument}=await import("pdf-lib");
+ const {renderAiPdf}=await import("../server/ai-export-pdf-renderer.js");
+ const f=fixture();try{
+  const ref=await f.source().save(model);
+  const response=await f.call(ref,{renderPdf:renderAiPdf});
+  assert.equal(response.status,200);
+  assert.equal((await PDFDocument.load(await response.arrayBuffer())).getPageCount(),1);
+  assert.equal(f.count("ai_document_export_jobs"),0);assert.equal(f.blobs.size,0);
+ }finally{f.sql.close()}
+});
+test("production candidate stays unmounted and core release freeze remains explicit",()=>{
+ const read=path=>readFileSync(new URL(path,import.meta.url),"utf8");
+ const profile=read("../cloudflare/wrangler.toml");
+ for(const gate of ["THEBE_AI_EXPORTS_ENABLED","THEBE_GENERAL_AI_DOCUMENTS_ENABLED","THEBE_GENERAL_AI_UI_ENABLED"])
+  assert.match(profile,new RegExp("^"+gate+' = "false"$',"m"));
+ assert.doesNotMatch(profile,/AI_EXPORT_PRODUCTION_DATABASE_ID|AI_EXPORT_PRODUCTION_BUCKET|THEBE_AI_PRODUCTION_PDF_ENABLED\s*=\s*"true"/);
+ for(const path of ["../cloudflare/src/production-entry.js","../cloudflare/src/agentic-core.js","../cloudflare/src/general-ai-route.js","../public/js/thebe-live-voice.js"])
+  assert.doesNotMatch(read(path),/ai-export-production-draft-(?:source|download)|thebe-ai-production-pdf-download-enabled|\/api\/ai\/exports\/pdf["']/);
+});
