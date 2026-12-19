@@ -2455,7 +2455,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(!document.getElementById("thebeAuraImmersiveStyle")){
       const sheet=document.createElement("link");
       sheet.id="thebeAuraImmersiveStyle";sheet.rel="stylesheet";
-      sheet.href="/assets/thebe-ai-immersive-v1.css?v=20261219-dock-aura-01";
+      sheet.href="/assets/thebe-ai-immersive-v1.css?v=20261219-dock-aura-02";
       document.head.append(sheet);
     }
     const storedCollapse=safeSessionGet(STORE_KEY);
