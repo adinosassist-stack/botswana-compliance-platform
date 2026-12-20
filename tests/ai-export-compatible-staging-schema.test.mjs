@@ -318,6 +318,19 @@ test("workflow diagnostic authorization cannot select apply or recovery receipt 
  assert.ok(protectedJob.includes("github.actor == 'adinosassist-stack'"));
  assert.ok(workflow.includes("DIAGNOSE_AI_EXPORT_COMPATIBLE_STAGING_READ_ONLY)"));
 });
+test("compatible staging metadata reads use a distinct protected read-only secret, never shared provisioning credentials",()=>{
+ const workflow=readFileSync(new URL("../.github/workflows/ai-export-staging-schema-apply.yml",import.meta.url),"utf8");
+ const job=workflow.slice(workflow.indexOf("  apply-isolated-staging:"));
+ const steps=job.split(/\n      - name: /).slice(1);
+ const compatible=steps.filter(step=>/node scripts\/apply-ai-export-compatible-staging-schema\.mjs (diagnose|prepare|apply)\b/.test(step));
+ assert.equal(compatible.length,3);
+ for(const step of compatible){
+  assert.ok(step.includes("DOCK_STAGING_METADATA_TOKEN: ${{ secrets.AI_EXPORT_COMPATIBLE_STAGING_METADATA_TOKEN }}"));
+  assert.ok(step.includes("AI_EXPORT_STAGING_D1_READ_TOKEN: ${{ secrets.AI_EXPORT_STAGING_D1_READ_TOKEN }}"));
+  assert.ok(step.includes("AI_EXPORT_STAGING_D1_WRITE_TOKEN: ${{ secrets.GENERAL_AI_STAGING_D1_QUALIFICATION_TOKEN }}"));
+ }
+ assert.ok(!workflow.includes("secrets.DOCK_STAGING_PROVISION_CLOUDFLARE_TOKEN"));
+});
 test("existing protected workflow keeps remote operations dispatch-only and uploads recovery before apply",()=>{
  const workflow=readFileSync(new URL("../.github/workflows/ai-export-staging-schema-apply.yml",import.meta.url),"utf8");
  const protectedJob=workflow.slice(workflow.indexOf("  apply-isolated-staging:"));
