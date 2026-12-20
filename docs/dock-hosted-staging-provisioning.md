@@ -32,3 +32,31 @@ The consolidated `Dock protected inert staging bootstrap` workflow now has three
 The provision job checks account and zone, both Worker subdomains, exact inert bindings and version, account/zone Access apps, Worker domains and routes, DNS collisions and D1 name availability. It creates only `bw-dock-hosted-synthetic-staging`, applies the checked-in auth/state-read schema and identity marker only to the newly returned verified empty D1, creates a dedicated Access app with explicit tester policy, verifies Access before attaching only `dock-staging.thebedesk.com` to the inert Worker, and rechecks deployment identity and ingress. No session, AI provider binding, DB binding, origin flag or voice flag is activated. The Worker continues returning 404 while inert. Mocked orchestration tests are not live Cloudflare evidence. The job stops on any uncertainty, including an existing named resource, API read permission failure or partial inventory; do not blindly rerun after partial creation. Independently inventory run-owned resources, reconcile any partial state and approve a narrowly scoped recovery plan before continuing. No automatic destructive rollback of unknown resources.
 
 Still required: qualified authenticated workspace/backend binding profiles, full conversation/voice schema and provider limits, independently verified environment credentials, protected approvals, hosted synthetic fixture and browser acceptance. This candidate does not authorize production or imply customer-ready Dock functionality.
+
+### Bounded physical Android voice check
+
+The existing voice-enabled private deploy mode is a timed rehearsal, not a
+standing staging activation. Run it only for an exact `main` commit through
+the owner-dispatched protected workflow with independent environment approval,
+both current rollback pins, and a tester ready on physical Android. Verify the
+existing isolated voice audit table, staging provider credential, Access
+allowlist, and securely pre-provisioned one-use invitation first. This mode
+does not create schema or run a research, PDF, or automated provider request.
+
+When the redacted `dock_voice_window_open` marker appears, the tester opens the
+normal private Dock admission page, uses the invitation once, types an unsent
+draft, opens voice, checks that the orb responds to actual speech, and presses
+**End voice** before verifying the draft is still present. Record only the
+device/browser and pass or fail; never record the invitation, cookie or audio.
+
+The deadline is five minutes from fixture setup; the workflow does not report
+the window open if less than two minutes remain. New calls are blocked during
+the final 90 seconds. Expiration blocks browser
+requests even if the runner is interrupted. The runner revokes the synthetic
+session, attempts both pinned rollbacks, allows in-flight staging requests to
+drain, removes the scoped fixture and voice audit records, and checks both
+versions and fixture absence. A final receipt does not prove Android UI success
+or confirm teardown of an already negotiated upstream WebRTC connection; the
+tester must end voice. If the runner is force-killed or readback fails, use the
+logged synthetic scope and both rollback pins for protected recovery, verify
+cleanup before another run, and do not replay the prior invitation.

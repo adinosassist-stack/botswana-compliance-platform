@@ -25,7 +25,7 @@ on:
         type: boolean
         default: false
       enable_private_voice:
-        description: Enable private Dock voice with the operator-provisioned one-use invitation
+        description: Open one timed private Dock voice test with the pre-provisioned one-use invitation
         type: boolean
         default: false
       document_tester_slot:
@@ -288,7 +288,7 @@ jobs:
     needs: verify
     if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && ((inputs.mode == 'rehearse-research' && inputs.authorization == 'REHEARSE_DOCK_STAGING_RESEARCH') || (((inputs.mode == 'rehearse-workers-ai' && inputs.authorization == 'REHEARSE_DOCK_WORKERS_AI') || (inputs.mode == 'rehearse-workers-ai-reuse' && inputs.authorization == 'REHEARSE_DOCK_WORKERS_AI_REUSE')) && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1') || (inputs.mode == 'deploy-private-dock' && inputs.authorization == 'DEPLOY_DOCK_PRIVATE_STAGING'))
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: ${{ inputs.enable_private_voice && 25 || 15 }}
     environment: general-ai-private-staging
     steps:
       - uses: actions/checkout@v4
