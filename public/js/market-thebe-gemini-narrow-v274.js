@@ -86,7 +86,8 @@
     const gate=document.getElementById(GATE_ID);
     if(!dock)return false;
 
-    const expanded=dock.dataset.expanded==="true"||document.body?.classList.contains("thebe-ai-expanded");
+    // Voice is an immersive viewport even when the text conversation was compact.
+    const expanded=dock.dataset.expanded==="true"||document.body?.classList.contains("thebe-ai-expanded")||document.body?.classList.contains("thebe-voice-active");
     const size=geometry(window.innerWidth,expanded);
     if(dock.dataset.surface!=="public"||(!size&&!expanded)){
       releaseDesktopGeometry(dock,gate);

@@ -78,13 +78,13 @@ try{
     };
   });
 
-  assert.equal(desktop.dockBackground,'rgb(248, 248, 248)','workspace uses the reference light surface');
-  assert.equal(desktop.dockColor,'rgb(24, 24, 24)','workspace text contrasts with the light surface');
+  assert.equal(desktop.dockBackground,'rgb(32, 33, 36)','workspace uses the charcoal surface');
+  assert.equal(desktop.dockColor,'rgb(245, 247, 255)','workspace text contrasts with the charcoal surface');
   for(const item of desktop.hiddenChrome)assert(!item.present||item.display==='none',`${item.selector} must stay visually removed in V292`);
   assert.equal(desktop.quickTotal,0,'workspace does not render preset questions');
   assert.equal(desktop.quickVisible,0,'workspace dock hides preset question shortcuts');
   assert.equal(desktop.quickRadius,null,'hidden shortcuts have no visible pill geometry');
-  assert.equal(desktop.composeBackground,'rgb(255, 255, 255)','reference white composer contrasts with light canvas');
+  assert.equal(desktop.composeBackground,'rgb(48, 50, 54)','charcoal composer contrasts with the darker canvas');
   assert.deepEqual(await page.locator('.thebe-ai-compose').evaluate(el=>{const s=getComputedStyle(el);return {border:parseFloat(s.borderWidth),outline:s.outlineStyle}}),{border:0,outline:'none'},'composer boundary remains invisible');
   assert.equal(desktop.composeRadius,'30px','composer follows the reference rounded geometry');
   assert(!desktop.composeShadow.includes('rgb(11, 102, 214)'), 'composer has no blue glow');
@@ -128,8 +128,8 @@ try{
       hiddenChrome:['.thebe-ai-presence','.thebe-ai-context-bar','.thebe-ai-mode-rail','.thebe-ai-foot','.thebe-ai-response-title'].every(selector=>{const element=dock.querySelector(selector);return !element||getComputedStyle(element).display==='none';})
     };
   });
-  assert.equal(mobile.dockBackground,'rgb(248, 248, 248)','mobile retains the reference light surface');
-  assert.equal(mobile.composeBackground,'rgb(255, 255, 255)','mobile keeps the reference white composer');
+  assert.equal(mobile.dockBackground,'rgb(32, 33, 36)','mobile retains the charcoal surface');
+  assert.equal(mobile.composeBackground,'rgb(48, 50, 54)','mobile retains the charcoal composer');
   assert(mobile.sendWidth>0&&mobile.sendHeight>0,'mobile retains a visible compact send action');
   assert(mobile.hiddenChrome,'mobile also keeps legacy dock chrome hidden');
   assert.deepEqual(errors,[],'V292 visual contract produces no browser errors');

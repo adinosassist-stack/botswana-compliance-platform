@@ -3,7 +3,7 @@ run-name: Client runtime identity ${{ github.event.pull_request.head.sha }}
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'release/ai-recovery-732-baseline']
 
 permissions:
   contents: read
