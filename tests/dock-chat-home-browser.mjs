@@ -45,7 +45,8 @@ try{
    await page.setViewportSize({width,height});
    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
    if(await dock.isHidden())await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
-   await page.waitForFunction(()=>getComputedStyle(document.querySelector('#thebeAiDock')).backgroundColor==='rgb(248, 248, 248)');
+   const expectedCanvas=workspace?'rgb(32, 33, 36)':'rgb(248, 248, 248)';
+   await page.waitForFunction(color=>getComputedStyle(document.querySelector('#thebeAiDock')).backgroundColor===color,expectedCanvas);
    const welcome=dock.locator('.thebe-ai-chat-welcome');
    assert(await welcome.isVisible(),'empty chat has a centred welcome');
    assert.match(await dock.locator('.thebe-ai-chat-greeting').innerText(),/^Happy |^Hello,/);
@@ -95,7 +96,7 @@ try{
    assert(await dock.locator('.thebe-ai-orb-button').isVisible(),'header voice opens existing orb screen');
    assert.equal(await page.evaluate(()=>voiceStarts.at(-1).mode),workspace?'workspace':'marketing');
    await page.getByRole('button',{name:'End voice conversation',exact:true}).click();
-   assert.equal(await dock.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(248, 248, 248)','ending voice restores light chat');
+   assert.equal(await dock.evaluate(el=>getComputedStyle(el).backgroundColor),expectedCanvas,'ending voice restores the surface-specific chat theme');
    await page.evaluate(()=>window.ThebeAiDock.clear());
    assert.equal(await input.getAttribute('placeholder'),'Work with Thebe','ending voice restores the chat composer wording');
    if(process.env.THEBE_AURA_SCREENSHOT_DIR){
@@ -105,5 +106,5 @@ try{
   }
   await page.close();
  }
- console.log('Reference chat home passed: light canvas, greeting, menu/search/new chat, dictation, header voice, Send and workspace-only attachments across six viewports.');
+ console.log('Reference chat home passed: surface-specific canvas, greeting, menu/search/new chat, dictation, header voice, Send and workspace-only attachments across six viewports.');
 }finally{await browser.close()}
