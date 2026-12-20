@@ -10,6 +10,8 @@ export const PRODUCTION_PDF_PATH="/api/ai/exports/pdf";
 export const PRODUCTION_EXPORT_BUCKET="bw-ai-exports-production";
 export const PRODUCTION_DRAFT_LIFETIME_MS=60*60*1000;
 const STAGING_DB="ee6ddc6b-9de7-43f5-97e8-39442f1d1135";
+// Dedicated production-compatible qualification storage is still staging, never production.
+const COMPATIBLE_STAGING_DB="f962cc50-9cdb-4a20-a6ad-1b378c39f6ad";
 const CORE_DB="8e6ae3fe-e7bc-4e98-a310-ce5dd85a3dce";
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const id=v=>typeof v==="string"&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/.test(v)&&!v.includes("..");
@@ -18,7 +20,7 @@ const nowValid=v=>Number.isSafeInteger(v)&&v>=0&&Number.isSafeInteger(v+PRODUCTI
 export function productionExportStorageReady(env){
  const dbId=env?.AI_EXPORT_PRODUCTION_DATABASE_ID;
  return env?.APP_ENV==="production"&&env.PUBLIC_ORIGIN===PRODUCTION_PDF_ORIGIN&&
-   typeof dbId==="string"&&uuid.test(dbId)&&![STAGING_DB,CORE_DB].includes(dbId.toLowerCase())&&
+   typeof dbId==="string"&&uuid.test(dbId)&&![STAGING_DB,COMPATIBLE_STAGING_DB,CORE_DB].includes(dbId.toLowerCase())&&
    env.AI_EXPORT_PRODUCTION_BUCKET===PRODUCTION_EXPORT_BUCKET&&
    typeof env.DB?.prepare==="function"&&typeof env.AI_EXPORT_DB?.prepare==="function"&&env.AI_EXPORT_DB!==env.DB&&
    !!env.EVIDENCE&&!!env.EXPORTS&&env.EXPORTS!==env.EVIDENCE&&
