@@ -124,7 +124,7 @@
 
   function apply(){
     const gate=document.getElementById("marketingGate");
-    if(!gate)return;
+    if(!gate||gate.dataset.marketLandingApproved==="1")return;
     updateHero(gate);
     updateAi(gate);
     updatePricing(gate);
