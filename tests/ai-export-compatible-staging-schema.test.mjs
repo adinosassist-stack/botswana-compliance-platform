@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {readFileSync} from "node:fs";
+import {spawnSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
 import {DatabaseSync} from "node:sqlite";
 import {ACCOUNT,DATABASE,BUCKET,LEGACY_DATABASE,CORE_DATABASE,AUTH_DATABASE,SCHEMA_SHA256,SCHEMA_PATH,
  SCHEMA_QUERY,BASELINES,profile,qualifyCompatibleSchema,schemaFingerprint} from "../scripts/ai-export-compatible-staging-profile.mjs";
-import {AUTHORIZATION,RECOVERY,validateCompatibleDispatch,prepareCompatibleSchema,applyCompatibleSchema,verifyCompatibleIsolation} from "../scripts/apply-ai-export-compatible-staging-schema.mjs";
+import {AUTHORIZATION,RECOVERY,DIAGNOSTIC_AUTHORIZATION,DIAGNOSTIC_RECOVERY,CompatibleHttpError,validateCompatibleDispatch,prepareCompatibleSchema,applyCompatibleSchema,verifyCompatibleIsolation,diagnoseCompatibleSchema} from "../scripts/apply-ai-export-compatible-staging-schema.mjs";
 import {productionExportStorageReady,PRODUCTION_EXPORT_BUCKET,PRODUCTION_PDF_ORIGIN} from "../cloudflare/src/ai-export-production-draft-source.js";
 
 const ddl=readFileSync(SCHEMA_PATH,"utf8");
@@ -185,6 +187,137 @@ test("ambiguous write or wrong postapply inventory stops without retries",async 
  }
 });
 
+const diagnosticEnv={...env,AUTHORIZATION:DIAGNOSTIC_AUTHORIZATION,RECOVERY_ACCEPTANCE:DIAGNOSTIC_RECOVERY,
+ DOCK_STAGING_METADATA_TOKEN:"synthetic-metadata"};
+test("diagnostic performs only the original preflight reads and never returns a receipt or bookmark value",async t=>{
+ const f=fixture(t),isolation=isolationFixture();
+ const result=await diagnoseCompatibleSchema({...f.options,env:diagnosticEnv,verifyIsolation:check=>verifyCompatibleIsolation(isolation.request,check)});
+ assert.deepEqual(result,{mode:"compatible_staging_read_only",stagingOnly:true,production:false,schemaWrites:0,receiptPersisted:false,status:"passed",bookmarkAvailable:true});
+ assert.equal(f.writes(),0);
+ assert.equal(isolation.calls.length,10);
+ assert.deepEqual(f.calls.filter(x=>x.path!==undefined),[
+  {path:"",token:env.AI_EXPORT_STAGING_D1_WRITE_TOKEN,sql:undefined},
+  {path:"",token:env.AI_EXPORT_STAGING_D1_READ_TOKEN,sql:undefined},
+  {path:"/query",token:env.AI_EXPORT_STAGING_D1_READ_TOKEN,sql:SCHEMA_QUERY},
+  {path:"/query",token:env.AI_EXPORT_STAGING_D1_READ_TOKEN,sql:"PRAGMA quick_check"},
+  {path:"/time_travel/bookmark",token:env.AI_EXPORT_STAGING_D1_READ_TOKEN,sql:undefined}
+ ]);
+ assert.equal(f.calls.filter(x=>x.main).length,2);
+ assert.equal(f.db.prepare(SCHEMA_QUERY).all().length,0);
+ assert.ok(!JSON.stringify(result).includes("synthetic-bookmark"));
+});
+test("diagnostic has distinct authorization; no apply, receipt preparation, or invalid dispatch may act",async t=>{
+ const f=fixture(t);
+ for(const change of [{AUTHORIZATION:AUTHORIZATION},{RECOVERY_ACCEPTANCE:RECOVERY},{GITHUB_RUN_ATTEMPT:"2"},
+  {EXPECTED_DATABASE_ID:CORE_DATABASE},{GITHUB_ACTOR:"thusico"},{EXPECTED_MAIN_SHA:"b".repeat(40)}]){
+  const result=await diagnoseCompatibleSchema({...f.options,env:{...diagnosticEnv,...change}});
+  assert.equal(result.status,"failed");assert.equal(result.stage,"dispatch_and_schema_qualification");
+ }
+ for(const [change,stage] of [
+  [{AI_EXPORT_STAGING_D1_READ_TOKEN:""},"d1_read_credential_present"],
+  [{AI_EXPORT_STAGING_D1_WRITE_TOKEN:""},"d1_write_credential_present"],
+  [{AI_EXPORT_STAGING_D1_WRITE_TOKEN:env.AI_EXPORT_STAGING_D1_READ_TOKEN},"d1_credential_separation"],
+  [{DOCK_STAGING_METADATA_TOKEN:""},"metadata_credential_present"]]){
+  const result=await diagnoseCompatibleSchema({...f.options,env:{...diagnosticEnv,...change}});
+  assert.equal(result.stage,stage);assert.equal(result.status,"failed");
+ }
+ assert.equal(f.calls.length,0);
+ await assert.rejects(()=>prepareCompatibleSchema({...f.options,env:diagnosticEnv}));
+ const receipt=await prepareCompatibleSchema(f.options);
+ const reads=f.calls.length;
+ await assert.rejects(()=>applyCompatibleSchema({...f.options,env:diagnosticEnv,receipt}));
+ assert.equal(f.calls.length,reads);
+ assert.equal(f.writes(),0);
+});
+test("diagnostic identifies each isolated R2 and Worker check with safe status only",async t=>{
+ for(const [path,stage] of [
+  ["/r2/buckets/"+BUCKET,"r2_bucket_identity"],
+  ["/r2/buckets/"+BUCKET+"/domains/managed","r2_managed_domain_private"],
+  ["/r2/buckets/"+BUCKET+"/domains/custom","r2_no_custom_domains"],
+  ["/r2/buckets/"+BUCKET+"/objects","r2_empty_object_listing"],
+  ...Object.keys(BASELINES).flatMap(worker=>[
+   ["/workers/scripts/"+worker+"/deployments","worker_version_"+worker],
+   ["/workers/scripts/"+worker+"/settings","worker_bindings_"+worker]])]){
+  const f=fixture(t),isolation=isolationFixture();
+  const result=await diagnoseCompatibleSchema({...f.options,env:diagnosticEnv,
+   verifyIsolation:check=>verifyCompatibleIsolation(async(p,q)=>{
+    if(p===path){const error=new CompatibleHttpError(403);error.message="secret raw provider body";throw error;}
+    return isolation.request(p,q);
+   },check)});
+  assert.equal(result.status,"failed");assert.equal(result.stage,stage);assert.equal(result.reason,"http_error");
+  assert.equal(result.httpStatus,403);assert.ok(!JSON.stringify(result).includes("secret"));
+  assert.equal(f.writes(),0);assert.ok(!f.calls.some(x=>x.path!==undefined));
+ }
+});
+test("diagnostic distinguishes D1 identity, inventory, integrity and bookmark failures without raw errors",async t=>{
+ for(const [match,stage] of [
+  [(path,token)=>path===""&&token===env.AI_EXPORT_STAGING_D1_WRITE_TOKEN,"d1_write_credential_identity_get_only"],
+  [(path,token)=>path===""&&token===env.AI_EXPORT_STAGING_D1_READ_TOKEN,"d1_read_identity"],
+  [(path,token,sql)=>sql===SCHEMA_QUERY,"d1_empty_application_inventory"],
+  [(path,token,sql)=>sql==="PRAGMA quick_check","d1_integrity"],
+  [path=>path==="/time_travel/bookmark","d1_time_travel_bookmark"]]){
+  const f=fixture(t);
+  const result=await diagnoseCompatibleSchema({...f.options,env:diagnosticEnv,request:(...args)=>{
+   if(match(...args))throw Error("unredacted secret raw response");
+   return f.options.request(...args);
+  }});
+  assert.equal(result.stage,stage);assert.equal(result.reason,"operation_failed");
+  assert.ok(!JSON.stringify(result).includes("secret"));assert.equal(result.schemaWrites,0);assert.equal(f.writes(),0);
+ }
+ const occupied=fixture(t,{occupied:true});
+ const result=await diagnoseCompatibleSchema({...occupied.options,env:diagnosticEnv});
+ assert.equal(result.stage,"d1_empty_application_inventory");assert.equal(result.reason,"contract_violation");
+ assert.equal(occupied.writes(),0);
+});
+test("diagnostic checks current main before and after reads and never auto-retries",async t=>{
+ for(const failAt of [1,2]){
+  const f=fixture(t);let attempts=0;
+  const result=await diagnoseCompatibleSchema({...f.options,env:diagnosticEnv,verifyMain:async()=>{
+   if(++attempts===failAt)throw Error("private main mismatch");
+  }});
+  assert.equal(result.stage,failAt===1?"current_main_before_reads":"current_main_after_bookmark");
+  assert.equal(attempts,failAt);assert.equal(f.writes(),0);
+ }
+});
+test("CLI diagnostic converts a real HTTP response into a bounded stage and status without receipt or raw provider body",()=>{
+ const script=fileURLToPath(new URL("../scripts/apply-ai-export-compatible-staging-schema.mjs",import.meta.url));
+ // Install a synthetic fetch before CLI startup. Any other request fails
+ // locally; no network access or live credential is involved.
+ const mock=`globalThis.fetch = async (url, init) => {
+  const u = new URL(url);
+  if (u.hostname === "api.github.com" && u.pathname.endsWith("/branches/main"))
+   return Response.json({commit:{sha:${JSON.stringify(sha)}}});
+  if (u.hostname === "api.cloudflare.com" && u.pathname.endsWith("/r2/buckets/${BUCKET}") && init.method === "GET")
+   return new Response("private provider message and secret value",{status:403});
+  throw Error("Unexpected network call");
+ };`;
+ const run=spawnSync(process.execPath,["--import","data:text/javascript,"+encodeURIComponent(mock),script,"diagnose"],
+  {env:{...diagnosticEnv,GITHUB_TOKEN:"synthetic-gh"},encoding:"utf8",timeout:10000});
+ assert.equal(run.status,1);
+ const result=JSON.parse(run.stdout.trim());
+ assert.equal(result.status,"failed");assert.equal(result.stage,"r2_bucket_identity");
+ assert.equal(result.reason,"http_error");assert.equal(result.httpStatus,403);
+ assert.equal(result.schemaWrites,0);assert.equal(result.receiptPersisted,false);
+ assert.ok(!run.stdout.includes("secret value")&&!run.stderr.includes("secret value"));
+});
+test("workflow diagnostic authorization cannot select apply or recovery receipt upload steps",()=>{
+ const workflow=readFileSync(new URL("../.github/workflows/ai-export-staging-schema-apply.yml",import.meta.url),"utf8");
+ const protectedJob=workflow.slice(workflow.indexOf("  apply-isolated-staging:"));
+ const steps=protectedJob.split(/\n      - name: /).slice(1);
+ const diagnostic=steps.find(step=>step.includes("scripts/apply-ai-export-compatible-staging-schema.mjs diagnose"));
+ assert.ok(diagnostic.includes("inputs.authorization == '"+DIAGNOSTIC_AUTHORIZATION+"' && inputs.recovery_acceptance == 'DO_NOT_RUN'"));
+ assert.ok(!diagnostic.includes("upload-artifact"));
+ for(const step of steps.filter(step=>step.includes("scripts/apply-ai-export-staging-schema.mjs")||step.includes("schema.mjs prepare")||step.includes("schema.mjs apply")||step.includes("upload-artifact"))){
+  const condition=step.split("\n").find(line=>line.includes("if:"));
+  assert.ok(condition&&condition.includes("inputs.authorization =="));
+  assert.ok(!condition.includes(DIAGNOSTIC_AUTHORIZATION));
+  assert.ok(!condition.includes("!="));
+ }
+ assert.ok(protectedJob.includes("environment: general-ai-private-staging"));
+ assert.ok(protectedJob.includes("github.run_attempt == 1"));
+ assert.ok(protectedJob.includes("github.actor == 'adinosassist-stack'"));
+ assert.ok(workflow.includes("DIAGNOSE_AI_EXPORT_COMPATIBLE_STAGING_READ_ONLY)"));
+});
 test("existing protected workflow keeps remote operations dispatch-only and uploads recovery before apply",()=>{
  const workflow=readFileSync(new URL("../.github/workflows/ai-export-staging-schema-apply.yml",import.meta.url),"utf8");
  const protectedJob=workflow.slice(workflow.indexOf("  apply-isolated-staging:"));
