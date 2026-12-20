@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {VOICE_WINDOW_MS} from "./run-dock-voice-window.mjs";
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const SHA=/^[a-f0-9]{40}$/, DIGEST=/^[a-f0-9]{64}$/, UUID=/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const REPOSITORY="adinosassist-stack/botswana-compliance-platform";
@@ -19,13 +20,15 @@ export function buildDockQaManifest(i={}){
  const sourceSha=source(i),mode=String(i.mode||""),authorization=String(i.authorization||"");
  if(DOCK_AUTH[mode]!==authorization)throw new Error("dock_mode_authorization_mismatch");
  if(mode==="rehearse-hosted-document-browser"&&(bool(i.enablePrivateVoice)||bool(i.chatOnly)))throw new Error("document_browser_mode_flags_invalid");
+ const privateVoiceEnabled=bool(i.enablePrivateVoice);
+ if(privateVoiceEnabled&&(mode!=="deploy-private-dock"||bool(i.chatOnly)))throw new Error("dock_voice_mode_flags_invalid");
  const documentTesterSlot=mode==="rehearse-hosted-document-browser"?match(i.documentTesterSlot,/^[1-5]$/,"document_browser_tester_slot_invalid"):null;
  let workerPins=null;
  if(DOCK_PIN_REQUIRED.has(mode))workerPins={workspace:match(i.workspacePin,UUID,"workspace_rollback_pin_invalid"),backend:match(i.backendPin,UUID,"backend_rollback_pin_invalid")};
  else if(i.workspacePin||i.backendPin)workerPins={workspace:i.workspacePin?match(i.workspacePin,UUID,"workspace_rollback_pin_invalid"):null,backend:i.backendPin?match(i.backendPin,UUID,"backend_rollback_pin_invalid"):null};
  const providerCallsExpected=new Set(["rehearse-research","rehearse-workers-ai","rehearse-workers-ai-reuse","deploy-private-dock","rehearse-hosted-document-browser"]).has(mode);
  const fixtureCleanupRequired=new Set(["qualify-d1-fixture","rehearse-research","rehearse-workers-ai","rehearse-workers-ai-reuse","deploy-private-dock","rehearse-hosted-document-browser"]).has(mode);
- return Object.freeze({schemaVersion:1,workflow:"dock-protected-staging-bootstrap",sourceSha,mode,authorization,protectedEnvironment:"general-ai-private-staging",preflightRiskClass:"A",operationRiskClass:mode==="preflight"?"none":"B",independentApprovalRequired:mode!=="preflight",workerPins,providerCallsExpected,privateVoiceEnabled:bool(i.enablePrivateVoice),...(mode==="rehearse-hosted-document-browser"?{documentTesterSlot,maximumWindowMinutes:10,maxProviderRequests:2,budgetReservationMicroUsd:200000}:{}),syntheticDataOnly:true,fixtureCleanupRequired,productionChanges:false,customerDataWrites:false,externalMessages:false,credentialValuesIncluded:false});
+ return Object.freeze({schemaVersion:1,workflow:"dock-protected-staging-bootstrap",sourceSha,mode,authorization,protectedEnvironment:"general-ai-private-staging",preflightRiskClass:"A",operationRiskClass:mode==="preflight"?"none":"B",independentApprovalRequired:mode!=="preflight",workerPins,providerCallsExpected,privateVoiceEnabled,...(privateVoiceEnabled?{maximumWindowMinutes:VOICE_WINDOW_MS/60000,physicalAndroidConfirmationRequired:true}:{}),...(mode==="rehearse-hosted-document-browser"?{documentTesterSlot,maximumWindowMinutes:10,maxProviderRequests:2,budgetReservationMicroUsd:200000}:{}),syntheticDataOnly:true,fixtureCleanupRequired,productionChanges:false,customerDataWrites:false,externalMessages:false,credentialValuesIncluded:false});
 }
 export function buildEmployeeQaManifest(i={}){
  const sourceSha=source(i),authorization=String(i.authorization||"");

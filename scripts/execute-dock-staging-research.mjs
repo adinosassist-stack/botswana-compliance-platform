@@ -4,6 +4,7 @@ import {mkdtempSync, readFileSync, writeFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {ACCOUNT, client, validateInputs, verifyActivationReadiness, verifyCurrentDeployment} from './dock-provision-inert-resources.mjs';
+import {runDockVoiceWindow, VOICE_WINDOW_MS} from './run-dock-voice-window.mjs';
 import {DOCK_WORKER, PRIVATE_DOCK_BACKEND} from './dock-hosted-ingress-guard.mjs';
 import {createDockStagingD1} from './run-dock-staging-fixture.mjs';
 import {createDockFixtureAdapter} from '../cloudflare/src/general-ai-dock-fixture-adapter.js';
@@ -38,7 +39,7 @@ async function main() {
     throw new Error('Workers AI rehearsal requires both rollback pins and voice disabled');
   }
   if (voiceDeployment) {
-    if (!deployOnly || !workspacePin || !backendPin) {
+    if (!deployOnly || !workspacePin || !backendPin || env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || env.GITHUB_TRIGGERING_ACTOR !== 'adinosassist-stack' || env.GITHUB_RUN_ATTEMPT !== '1') {
       throw new Error('Private voice requires deploy-private-dock and both rollback versions');
     }
     if (!/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(env.DOCK_ACCESS_TEAM_ORIGIN ?? '')) {
@@ -174,7 +175,7 @@ async function main() {
     }
   }
 
-  async function activate({suffix, accessAudience, nativeReuse, documentWindow}) {
+  async function activate({suffix, accessAudience, nativeReuse, documentWindow, voiceDeadline}) {
     const versions = {};
     // Hosted document activations use the same exact profile inputs as the
     // credential-free PR qualification. Preserve other Dock modes unchanged.
@@ -210,7 +211,18 @@ async function main() {
       if (!workersAi && role === 'backend') secrets.OPENAI_API_KEY = env.DOCK_RESEARCH_OPENAI_KEY;
       if (voice && role === 'workspace') secrets.OPENAI_API_KEY = env.DOCK_VOICE_OPENAI_KEY;
       await step(role, 'profile_write', () => {
-        writeFileSync(config, profile, {mode: 0o600});
+        let output = profile;
+        if (voiceDeadline !== undefined && role === 'workspace') {
+          const bounded = JSON.parse(profile);
+          Object.assign(bounded.vars, {
+            DOCK_STAGING_VOICE_WINDOW_DEADLINE: String(voiceDeadline),
+            THEBE_LIVE_VOICE_MAX_SESSION_SECONDS: '60',
+            THEBE_LIVE_VOICE_MAX_STARTS_PER_HOUR: '1',
+            THEBE_LIVE_VOICE_MAX_USER_STARTS_PER_HOUR: '1',
+          });
+          output = JSON.stringify(bounded);
+        }
+        writeFileSync(config, output, {mode: 0o600});
         writeFileSync(secretsPath, JSON.stringify(secrets), {mode: 0o600});
         files[role] = config;
       });
@@ -300,31 +312,7 @@ async function main() {
       const baseline = await verifyActivationReadiness(readiness);
       console.log(JSON.stringify({rollbackVersions: baseline.rollbackVersions}));
       const suffix = randomBytes(16).toString('hex');
-      let invitationFixture;
-      try {
-        if (voiceDeployment) {
-          if (!/^[a-f0-9]{64}$/.test(baseline.accessAudience ?? '')) {
-            throw new Error('Verified Dock Access application did not provide its audience');
-          }
-          const db = createDockStagingD1(api);
-          const identity = await db.prepare('SELECT database_id,environment FROM dock_staging_identity WHERE id=1').bind().first();
-          if (identity?.database_id !== baseline.databaseId || identity.environment !== 'dock-hosted-staging') {
-            throw new Error('Dock staging voice database marker did not match');
-          }
-          await assertMain();
-          const schema = readFileSync(new URL('../cloudflare/schema/dock-staging-voice-audit.sql', import.meta.url), 'utf8');
-          await db.batch([db.prepare(schema).bind()]);
-          const fixture = createDockFixtureAdapter({
-            db, databaseId: baseline.databaseId, qualifiedDatabaseId: baseline.databaseId,
-            fixtureId: 'dock-fixture-' + suffix,
-            tokenHash: createHmac('sha256', sessionSecret).update(env.DOCK_VOICE_INVITATION.trim()).digest('hex'),
-            csrfToken: randomBytes(32).toString('hex'),
-          });
-          await fixture.assertAbsent();
-          await fixture.create();
-          invitationFixture = fixture;
-        }
-        const versions = await activate({suffix, accessAudience: baseline.accessAudience});
+      async function verifyActive(versions) {
         for (const [role, worker] of Object.entries({backend: PRIVATE_DOCK_BACKEND, workspace: DOCK_WORKER})) {
           const path = '/accounts/' + ACCOUNT + '/workers/scripts/' + worker;
           const deployments = await api('GET', path + '/deployments');
@@ -334,18 +322,52 @@ async function main() {
             throw new Error('Unexpected public ingress for Dock ' + role);
           }
         }
-        console.log(JSON.stringify({versions, privateVoiceEnabled: voiceDeployment, hostedAcceptance: 'deferred'}));
-      } catch (error) {
+      }
+      const verifyRestored = () => verifyActivationReadiness(readiness);
+      const activateStaging = voiceDeadline => activate({suffix, accessAudience: baseline.accessAudience, voiceDeadline});
+      const rollback = () => restore(baseline.rollbackVersions);
+      if (voiceDeployment) {
+        if (!/^[a-f0-9]{64}$/.test(baseline.accessAudience ?? '')) throw Error('dock_voice_access_audience_missing');
+        const db = createDockStagingD1(api);
+        const identity = await db.prepare('SELECT database_id,environment FROM dock_staging_identity WHERE id=1').bind().first();
+        if (identity?.database_id !== baseline.databaseId || identity.environment !== 'dock-hosted-staging') {
+          throw Error('dock_voice_database_identity_mismatch');
+        }
+        // Inspection only. Missing audit schema calls for its own approval.
+        await db.prepare('SELECT tenant_id,actor_user_id,entity_type FROM audit_events LIMIT 0').bind().first();
+        await assertMain();
+        const deadline = Date.now() + VOICE_WINDOW_MS;
+        const fixture = createDockFixtureAdapter({
+          db, databaseId: baseline.databaseId, qualifiedDatabaseId: baseline.databaseId,
+          fixtureId: 'dock-fixture-' + suffix, voiceDeadlineMs: deadline,
+          tokenHash: createHmac('sha256', sessionSecret).update(env.DOCK_VOICE_INVITATION.trim()).digest('hex'),
+          csrfToken: randomBytes(32).toString('hex'),
+        });
+        const abort = new AbortController();
+        const stop = () => abort.abort(Error('dock_voice_window_interrupted'));
+        process.once('SIGINT', stop);
+        process.once('SIGTERM', stop);
+        console.log(JSON.stringify({phase:'dock_voice_recovery_scope',syntheticTenant:fixture.tenantId,
+          syntheticActor:fixture.userId,rollbackVersions:baseline.rollbackVersions,expiresAt:new Date(deadline).toISOString()}));
+        try{
+          const evidence=await runDockVoiceWindow({fixture,deadline,signal:abort.signal,
+            activate:()=>activateStaging(deadline),verifyActive,restore:rollback,verifyRestored,
+            report:value=>console.log(JSON.stringify(value))});
+          console.log(JSON.stringify(evidence));
+        }finally{
+          process.off('SIGINT',stop);
+          process.off('SIGTERM',stop);
+        }
+      } else {
         try {
-          await restore(baseline.rollbackVersions);
-        } finally {
-          if (invitationFixture) await invitationFixture.remove();
+          const versions = await activateStaging();
+          await verifyActive(versions);
+          console.log(JSON.stringify({versions, privateVoiceEnabled: false, hostedAcceptance: 'deferred'}));
+        } catch (error) {
+          await rollback();
+          await verifyRestored();
+          throw error;
         }
-        const restored = await verifyActivationReadiness(readiness);
-        if (restored.rollbackVersions.backend !== baseline.rollbackVersions.backend) {
-          throw new Error('Dock backend rollback version could not be verified');
-        }
-        throw error;
       }
       return;
     }
