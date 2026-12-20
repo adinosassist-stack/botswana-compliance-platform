@@ -65,7 +65,7 @@
   }
 
   function dockIsVisible(dock){
-    if(!dock||dock.hidden||dock.getAttribute("aria-hidden")==="true")return false;
+    if(!dock||dock.hidden||dock.dataset.marketEdgeClosed==="1"||dock.getAttribute("aria-hidden")==="true")return false;
     const style=getComputedStyle(dock);
     if(style.display==="none"||style.visibility==="hidden"||style.contentVisibility==="hidden")return false;
     return true;
@@ -116,6 +116,15 @@
       setImportant(dock,"box-sizing","border-box");
       setImportant(gate,"padding-right","0px");
       return true;
+    }
+    if(document.getElementById(GATE_ID)?.dataset.marketLandingApproved==="1"){
+      const widthRequested=Number(dock.dataset.marketEdgeWidth);
+      const available=Math.max(280,Math.min(560,window.innerWidth-620));
+      const vw=window.innerWidth;
+      const defaultWidth=vw>=1600?Math.max(334,Math.min(406,662-vw*.16)):
+        vw>=1200?406:Math.max(344,Math.min(372,vw*.31+12));
+      size.width=Math.round(Math.min(Number.isFinite(widthRequested)&&widthRequested>=280?widthRequested:defaultWidth,available));
+      size.minWidth=size.width;size.maxWidth=size.width;
     }
     setImportant(dock,"left","auto");
     setImportant(dock,"right",`${size.edge}px`);
