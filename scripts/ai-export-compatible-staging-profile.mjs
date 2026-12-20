@@ -11,7 +11,9 @@ export const CORE_DATABASE="8e6ae3fe-e7bc-4e98-a310-ce5dd85a3dce";
 export const AUTH_DATABASE="c63255cf-c589-4f6b-99c7-2d2e437566b5";
 export const SCHEMA_SHA256="b6c81a56bea6fee2d454f08d6f97418e67d14350069b91dbfab5b9e3e914d398";
 export const SCHEMA_PATH=new URL("../docs/ai-export-production-schema-candidate.sql",import.meta.url);
-export const SCHEMA_QUERY="SELECT type,name,tbl_name,sql FROM sqlite_master WHERE substr(name,1,7)<>'sqlite_' AND NOT (type='table' AND name='_cf_METADATA') ORDER BY type,name";
+// D1 exposes reserved _cf_KV in sqlite_master even on an empty database.
+// Exclude only these exact provider table names, not other _cf_* objects.
+export const SCHEMA_QUERY="SELECT type,name,tbl_name,sql FROM sqlite_master WHERE substr(name,1,7)<>'sqlite_' AND NOT (type='table' AND name IN ('_cf_METADATA','_cf_KV')) ORDER BY type,name";
 export const TABLES=Object.freeze(["ai_document_drafts","ai_document_export_jobs","ai_document_export_quota","ai_document_erasure_fences"]);
 export const BASELINES=Object.freeze({
  "bw-compliance-os":"b5b5a3e0-c7b1-4355-b8a7-10817866122c",
