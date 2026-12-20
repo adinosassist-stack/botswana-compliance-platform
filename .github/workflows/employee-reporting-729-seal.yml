@@ -1,4 +1,4 @@
-name: Employee Reporting Release 732 scoped BF-07 seal
+name: Thebe AI Release 733 scoped BF-07 seal
 
 on:
   workflow_dispatch:
@@ -15,14 +15,14 @@ jobs:
     timeout-minutes: 45
     env:
       PUBLIC_ORIGIN: https://thebedesk.com
-      BASELINE: 60dad0783426d257d44317ea318a9694c6e684ef
-      BASELINE_SOURCE: c2400234e01b549942b2921c004a984fdbd2a00d
-      INITIAL_SOURCE: 8badbc37066e216f3ee97b940826047334b78609
-      INITIAL_HEAD: 36cff92bf77a4e216187018cfbd0b75ea7584a14
-      SOURCE_CANDIDATE: e5c3a994916ed7158204e79def4110d14a3e4cab
-      REVIEWED_HEAD: ead0d7d30eae8b23f76d80b9abfaf3f9697b5fe1
-      CANDIDATE: 9eb28dd81d1869758c8332f7d0f83ab366c14bf4
-      REVIEWED_MANIFEST_HEAD: 237daa1ab9967d2468af494a2f2360b0fbf6bc51
+      BASELINE: 9eb28dd81d1869758c8332f7d0f83ab366c14bf4
+      BASELINE_SOURCE: e5c3a994916ed7158204e79def4110d14a3e4cab
+      SOURCE_CANDIDATE: 34ca11cf4baba07a0a880543b4f3ae92eba54904
+      REVIEWED_HEAD: cb59c26b77d5ad688a7f629154a274dda310ec6c
+      CANDIDATE: c9c9193dd986471a3e0ecac853d611846e03fa2c
+      REVIEWED_MANIFEST_HEAD: 47ebfa3100d89d2fa33c7bb7bfeb64e858d32fd8
+      BASELINE_WORKER: b5b5a3e0-c7b1-4355-b8a7-10817866122c
+      BASELINE_DEPLOYMENT_ID: f2534fdd-bf84-4c06-8231-f128d8d0631b
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -39,52 +39,41 @@ jobs:
           test "$(git rev-parse HEAD^1)" = "$SOURCE_CANDIDATE"
           test "$(git rev-parse HEAD^2)" = "$REVIEWED_MANIFEST_HEAD"
           test "$(git rev-parse HEAD^{tree})" = "$(git rev-parse "$REVIEWED_MANIFEST_HEAD^{tree}")"
-          test "$(git rev-parse "$SOURCE_CANDIDATE^1")" = "$INITIAL_SOURCE"
+          test "$(git rev-parse "$SOURCE_CANDIDATE^1")" = "$BASELINE"
           test "$(git rev-parse "$SOURCE_CANDIDATE^2")" = "$REVIEWED_HEAD"
           test "$(git rev-parse "$SOURCE_CANDIDATE^{tree}")" = "$(git rev-parse "$REVIEWED_HEAD^{tree}")"
-          test "$(git rev-parse "$INITIAL_SOURCE^1")" = "$BASELINE"
-          test "$(git rev-parse "$INITIAL_SOURCE^2")" = "$INITIAL_HEAD"
-          test "$(git rev-parse "$INITIAL_SOURCE^{tree}")" = "$(git rev-parse "$INITIAL_HEAD^{tree}")"
-          diff -u <(printf 'M\tcloudflare/src/employee-daily-cash.js\nM\tcloudflare/src/employee-self-service.js\nM\tpublic/js/employee-reporting-portal.js\nM\tpublic/report/index.html\nM\ttests/employee-daily-cash.test.mjs\nM\ttests/employee-reporting-link-browser.mjs\nM\ttests/v114-mobile-nav-public-reporter-adversarial.mjs\n') <(git diff --no-renames --name-status "$BASELINE" "$SOURCE_CANDIDATE")
-          diff -u <(printf 'M\tpublic/report/index.html\n') <(git diff --no-renames --name-status "$INITIAL_SOURCE" "$SOURCE_CANDIDATE")
+          diff -u <(printf 'M\t.github/workflows/client-runtime-identity-ci.yml\nM\t.github/workflows/dock-composer-ci.yml\nM\tpublic/assets/thebe-ai-immersive-v1.css\nM\tpublic/js/market-thebe-gemini-narrow-v274.js\nM\tpublic/js/thebe-dock-recovery-geometry-v269.js\nM\tpublic/js/thebe-live-voice.js\nM\ttests/dock-chat-home-browser.mjs\nM\ttests/dock-chat-navigation-browser.mjs\nM\ttests/dock-composer-browser.mjs\nM\ttests/market-dock-fallback-lane-2157.test.mjs\nM\ttests/thebe-aura-fullscreen-browser.mjs\nM\ttests/thebe-aura-fullscreen.mjs\nM\ttests/v246-spatial-dock-browser.mjs\nM\ttests/v292-dock-visual-contract-browser.mjs\n') <(git diff --no-renames --name-status "$BASELINE" "$SOURCE_CANDIDATE")
           diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE_CANDIDATE" "$CANDIDATE")
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
-          for pair in "3250:$INITIAL_SOURCE:$INITIAL_HEAD" "3251:$SOURCE_CANDIDATE:$REVIEWED_HEAD" "3252:$CANDIDATE:$REVIEWED_MANIFEST_HEAD"; do
+          for pair in "3293:$SOURCE_CANDIDATE:$REVIEWED_HEAD" "3294:$CANDIDATE:$REVIEWED_MANIFEST_HEAD"; do
             IFS=: read -r number merge head <<< "$pair"
             gh api "repos/$GITHUB_REPOSITORY/pulls/$number" | jq -e --arg merge "$merge" --arg head "$head" '.merged == true and .merge_commit_sha == $merge and .head.sha == $head'
             gh api "repos/$GITHUB_REPOSITORY/pulls/$number/reviews" | jq -e --arg head "$head" '([.[] | select(.user.login == "thusico" and .commit_id == $head)] | last | .state) == "APPROVED"'
           done
-          # The initial historical wording failures were fixed by #3251; never seal the uncorrected tree.
-          for run in 50091980426 50091980054 50091979966 50091979890 50091979802 50091979594 50091979600 50091979650 50091979670 50091979726 50091979747; do
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$INITIAL_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
-          done
-          for run in 50106896377 50106896322 50106896248 50106896328 50106896286 50106896229 50106896266 50106896330 50106896271 50106896460; do
+          for run in 50675913995 50675914041 50675914059 50675914017 50675914067 50675914065 50675914018 50675914054 50675914004 50675914057 50675914055 50675914140 50675914032; do
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
           done
-          for run in 50107505817 50107505926 50107505929 50107505864 50107505918 50107505827 50107505828 50107505811; do
+          for run in 50676932574 50676932521 50676932569 50676932634 50676932665 50676932578 50676932513 50676932520 50676932540; do
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_MANIFEST_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
           done
-          for run in 49851763423 49852693785 49308357320 49020724716 50031131407 50032842490; do
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --argjson run "$run" '.id == $run and .status == "completed" and .conclusion == "success"'
-          done
-          # Release 731 deployed successfully; its final binding assertion was red and reconciled independently.
-          # Do not treat that workflow as green. Require its successful deploy/readiness/manifest steps and live manifest.
-          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/153781636998" | jq -e '.run_id == 49899354436 and .conclusion == "failure" and ([.steps[] | select(.number == 15 or .number == 16 or .number == 17)] | length == 3 and all(.conclusion == "success")) and any(.steps[]; .number == 18 and .conclusion == "failure")'
+          # Historical deployment evidence, not a fresh Cloudflare active binding check.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50126012428" | jq -e '.head_sha == "cfadf194f432ca411cfb6ba78dfc67f7d88f5a77" and .status == "completed" and .conclusion == "success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/154560429373" | jq -e '.run_id == 50126012428 and .conclusion == "success" and ([.steps[] | select(.number >= 15 and .number <= 19)] | length == 5 and all(.conclusion == "success"))'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50112510955" | jq -e '.head_sha == "a8166a53d6cda916fe8918f4d952edb464e96a41" and .status == "completed" and .conclusion == "success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50112510955/artifacts" | jq -e 'any(.artifacts[]; .id == 17144665271 and .name == "employee-reporting-732-seal-9eb28dd81d1869758c8332f7d0f83ab366c14bf4-1" and .expired == false and .digest == "sha256:466cb5132fab88193a9e5aa1a4a78c8c04b0ae2155393c1af569538db9dd7d65")'
           curl --fail --silent --show-error --max-time 30 "$PUBLIC_ORIGIN/api/version" > "$RUNNER_TEMP/live.json"
           python3 - <<'PY'
           import json, os, subprocess
           from pathlib import Path
           env = os.environ
-          path = "cloudflare/wrangler.toml"
-          base = subprocess.check_output(["git", "show", f'{env["BASELINE"]}:{path}'])
-          assert base.count(b'THEBE_EMPLOYEE_CASH_ENABLED = "true"\n') == 1
-          assert b'THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED = "true"\n' in base
-          assert Path(path).read_bytes() == base
+          for path in ("cloudflare/wrangler.toml", "cloudflare/src/worker.js", "cloudflare/src/production-entry.js"):
+              base = subprocess.check_output(["git", "show", f'{env["BASELINE"]}:{path}'])
+              assert Path(path).read_bytes() == base, path
           assert json.loads(Path("release/production.json").read_bytes()) == {
-              "schema": 1, "release": "production", "sequence": 732, "sourceSha": env["SOURCE_CANDIDATE"]}
+              "schema": 1, "release": "production", "sequence": 733, "sourceSha": env["SOURCE_CANDIDATE"]}
           live = json.loads((Path(env["RUNNER_TEMP"]) / "live.json").read_bytes())
           assert live.get("ok") is True and live.get("release") == "production"
-          assert live.get("releaseSequence") == 731 and live.get("sourceSha") == env["BASELINE_SOURCE"]
+          assert live.get("releaseSequence") == 732 and live.get("sourceSha") == env["BASELINE_SOURCE"]
           PY
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
@@ -110,12 +99,32 @@ jobs:
           provenance = Path("dist/bf07-verification/release-provenance.json")
           def digest(data):
               return hashlib.sha256(data).hexdigest()
-          paths = ["cloudflare/wrangler.toml", "cloudflare/src/worker.js",
-                   "cloudflare/src/employee-daily-cash.js", "cloudflare/src/employee-self-service.js",
-                   "public/js/employee-reporting-portal.js", "public/report/index.html",
-                   "tests/employee-daily-cash.test.mjs", "tests/employee-reporting-link-browser.mjs", "tests/v114-mobile-nav-public-reporter-adversarial.mjs",
-                   "release/production.json", "public/js/quotation-commercial-workspace.mjs",
-                   "public/js/quotation-customizable-page.mjs"]
+          paths = [
+              ".github/workflows/client-runtime-identity-ci.yml",
+              ".github/workflows/dock-composer-ci.yml",
+              "public/assets/thebe-ai-immersive-v1.css",
+              "public/js/market-thebe-gemini-narrow-v274.js",
+              "public/js/thebe-dock-recovery-geometry-v269.js",
+              "public/js/thebe-live-voice.js",
+              "tests/dock-chat-home-browser.mjs",
+              "tests/dock-chat-navigation-browser.mjs",
+              "tests/dock-composer-browser.mjs",
+              "tests/market-dock-fallback-lane-2157.test.mjs",
+              "tests/thebe-aura-fullscreen-browser.mjs",
+              "tests/thebe-aura-fullscreen.mjs",
+              "tests/v246-spatial-dock-browser.mjs",
+              "tests/v292-dock-visual-contract-browser.mjs",
+              "cloudflare/wrangler.toml",
+              "cloudflare/src/worker.js",
+              "cloudflare/src/production-entry.js",
+              "cloudflare/src/employee-daily-cash.js",
+              "cloudflare/src/employee-self-service.js",
+              "public/js/employee-reporting-portal.js",
+              "public/report/index.html",
+              "release/production.json",
+              "public/js/quotation-commercial-workspace.mjs",
+              "public/js/quotation-customizable-page.mjs",
+          ]
           files = []
           with zipfile.ZipFile(archives) as sealed:
               for path in paths:
@@ -129,32 +138,36 @@ jobs:
           assert proof["sealedArchiveSha256"] == archive_hash
           assert proof["sealedSidecarSha256"] == sidecar_hash
           receipt = {
-              "schema": 1, "kind": "employee-reporting-732-seal",
+              "schema": 1, "kind": "ai-recovery-733-seal",
               "baseline": env["BASELINE"], "baselineSource": env["BASELINE_SOURCE"],
               "sourceCandidate": env["SOURCE_CANDIDATE"], "releaseCandidate": env["CANDIDATE"],
               "releaseTree": subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip(),
-              "files": files, "recoveryRuns": [49851763423, 49852693785],
-              "schemaRun": 49308357320, "historicalHostedAcceptanceRun": 49020724716,
-              "initialScopedMerge": env["INITIAL_SOURCE"], "initialScopedHead": env["INITIAL_HEAD"],
+              "files": files,
               "sourceReviewCommit": env["REVIEWED_HEAD"],
-              "scopedRecoveryRun": 50106896271, "manifestRecoveryRun": 50107505817,
-              "privateStagingRuns": [50031131407, 50032842490],
-              "manualAcceptance": "deferred_by_owner_not_verified",
-              "baselineDeploymentRun": 49899354436,
-              "baselineDeploymentFinalBindingCheck": "failed_reconciled_read_only",
+              "manifestReviewCommit": env["REVIEWED_MANIFEST_HEAD"],
+              "sourceQualificationRuns": [50675913995,50675914041,50675914059,50675914017,50675914067,50675914065,50675914018,50675914054,50675914004,50675914057,50675914055,50675914140,50675914032],
+              "manifestQualificationRuns": [50676932574,50676932521,50676932569,50676932634,50676932665,50676932578,50676932513,50676932520,50676932540],
+              "manualAcceptance": "physical_android_and_live_provider_not_verified",
+              "baselineDeploymentRun": 50126012428,
+              "baselineSealRun": 50112510955, "baselineSealArtifact": 17144665271,
+              "baselineSealArtifactDigest": "sha256:466cb5132fab88193a9e5aa1a4a78c8c04b0ae2155393c1af569538db9dd7d65",
+              "historicalBaselineWorker": env["BASELINE_WORKER"],
+              "historicalBaselineDeployment": env["BASELINE_DEPLOYMENT_ID"],
+              "baselineLiveManifestVerified": True,
+              "activeBindingReverificationRequired": True,
               "workflow": {key: env[key] for key in ("GITHUB_REPOSITORY", "GITHUB_WORKFLOW_REF", "GITHUB_WORKFLOW_SHA", "GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT")},
               "archive": {"name": archives.name, "sha256": archive_hash, "sidecarSha256": sidecar_hash},
               "bf07ReleaseProvenanceSha256": digest(provenance.read_bytes())
           }
-          (Path(env["RUNNER_TEMP"]) / "employee-reporting-732-evidence.json").write_text(json.dumps(receipt, indent=2) + "\n")
+          (Path(env["RUNNER_TEMP"]) / "ai-recovery-733-evidence.json").write_text(json.dumps(receipt, indent=2) + "\n")
           PY
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: employee-reporting-732-seal-${{ env.CANDIDATE }}-${{ github.run_attempt }}
+          name: ai-recovery-733-seal-${{ env.CANDIDATE }}-${{ github.run_attempt }}
           if-no-files-found: error
           retention-days: 30
           path: |
             dist/*_RELEASE_SEALED.zip
             dist/*_RELEASE_SEALED.zip.sha256
             dist/bf07-verification/release-provenance.json
-            ${{ runner.temp }}/employee-reporting-732-evidence.json
+            ${{ runner.temp }}/ai-recovery-733-evidence.json
