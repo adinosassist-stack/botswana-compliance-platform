@@ -4,6 +4,12 @@ on:
     paths:
       - '.github/workflows/ai-export-staging-schema-apply.yml'
       - 'scripts/apply-ai-export-staging-schema.mjs'
+      - 'scripts/apply-ai-export-compatible-staging-schema.mjs'
+      - 'scripts/ai-export-compatible-staging-profile.mjs'
+      - 'tests/ai-export-compatible-staging-schema.test.mjs'
+      - 'docs/ai-export-production-schema-candidate.sql'
+      - 'docs/ai-export-compatible-staging-plan.md'
+      - 'cloudflare/src/ai-export-production-draft-source.js'
       - 'tests/ai-export-staging-schema-apply.test.mjs'
       - 'docs/ai-export-d1-schema-candidate.sql'
       - 'docs/ai-export-staging-draft-schema-candidate.sql'
@@ -25,12 +31,12 @@ on:
         type: choice
         required: true
         default: DO_NOT_RUN
-        options: [DO_NOT_RUN, APPLY_AI_EXPORT_STAGING_SCHEMA_ONLY, APPLY_AI_EXPORT_STAGING_DRAFT_SCHEMA_ONLY]
+        options: [DO_NOT_RUN, APPLY_AI_EXPORT_STAGING_SCHEMA_ONLY, APPLY_AI_EXPORT_STAGING_DRAFT_SCHEMA_ONLY, APPLY_AI_EXPORT_COMPATIBLE_STAGING_SCHEMA_ONLY]
       recovery_acceptance:
         type: choice
         required: true
         default: DO_NOT_RUN
-        options: [DO_NOT_RUN, ACCEPT_AI_EXPORT_STAGING_TIME_TRAVEL_RECOVERY]
+        options: [DO_NOT_RUN, ACCEPT_AI_EXPORT_STAGING_TIME_TRAVEL_RECOVERY, ACCEPT_AI_EXPORT_COMPATIBLE_STAGING_TIME_TRAVEL_RECOVERY]
 permissions:
   contents: read
   actions: read
@@ -52,11 +58,13 @@ jobs:
       - run: |
           set -euo pipefail
           node --check scripts/apply-ai-export-staging-schema.mjs
+          node --check scripts/apply-ai-export-compatible-staging-schema.mjs
+          node --test tests/ai-export-compatible-staging-schema.test.mjs
           node --test tests/ai-export-staging-schema-apply.test.mjs tests/ai-export-staging-schema-plan.test.mjs
           python3 tests/ai-export-staging-schema-offline.test.py
           node scripts/qualify-ai-export-staging-schema-offline.mjs
       - name: Check dispatch and pre-existing independent protection before referencing environment
-        if: github.event_name == 'workflow_dispatch' && (inputs.authorization == 'APPLY_AI_EXPORT_STAGING_SCHEMA_ONLY' || inputs.authorization == 'APPLY_AI_EXPORT_STAGING_DRAFT_SCHEMA_ONLY')
+        if: github.event_name == 'workflow_dispatch' && (inputs.authorization == 'APPLY_AI_EXPORT_STAGING_SCHEMA_ONLY' || inputs.authorization == 'APPLY_AI_EXPORT_STAGING_DRAFT_SCHEMA_ONLY' || inputs.authorization == 'APPLY_AI_EXPORT_COMPATIBLE_STAGING_SCHEMA_ONLY')
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA: ${{ inputs.expected_main_sha }}
@@ -73,15 +81,24 @@ jobs:
           test "$GITHUB_RUN_ATTEMPT" = 1
           test "$EXPECTED_SHA" = "$GITHUB_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$EXPECTED_SHA"
-          test "$EXPECTED_DATABASE" = ee6ddc6b-9de7-43f5-97e8-39442f1d1135
           [[ "$EXPECTED_DIGEST" =~ ^[a-f0-9]{64}$ ]]
           case "$AUTHORIZATION" in
-            APPLY_AI_EXPORT_STAGING_SCHEMA_ONLY) schema=docs/ai-export-d1-schema-candidate.sql ;;
-            APPLY_AI_EXPORT_STAGING_DRAFT_SCHEMA_ONLY) schema=docs/ai-export-staging-draft-schema-candidate.sql ;;
+            APPLY_AI_EXPORT_STAGING_SCHEMA_ONLY|APPLY_AI_EXPORT_STAGING_DRAFT_SCHEMA_ONLY)
+              test "$EXPECTED_DATABASE" = ee6ddc6b-9de7-43f5-97e8-39442f1d1135
+              test "$RECOVERY" = ACCEPT_AI_EXPORT_STAGING_TIME_TRAVEL_RECOVERY
+              if [ "$AUTHORIZATION" = APPLY_AI_EXPORT_STAGING_SCHEMA_ONLY ]; then
+                schema=docs/ai-export-d1-schema-candidate.sql
+              else
+                schema=docs/ai-export-staging-draft-schema-candidate.sql
+              fi ;;
+            APPLY_AI_EXPORT_COMPATIBLE_STAGING_SCHEMA_ONLY)
+              test "$EXPECTED_DATABASE" = f962cc50-9cdb-4a20-a6ad-1b378c39f6ad
+              test "$EXPECTED_DIGEST" = b6c81a56bea6fee2d454f08d6f97418e67d14350069b91dbfab5b9e3e914d398
+              test "$RECOVERY" = ACCEPT_AI_EXPORT_COMPATIBLE_STAGING_TIME_TRAVEL_RECOVERY
+              schema=docs/ai-export-production-schema-candidate.sql ;;
             *) exit 1 ;;
           esac
           test "$(sha256sum "$schema" | cut -d' ' -f1)" = "$EXPECTED_DIGEST"
-          test "$RECOVERY" = ACCEPT_AI_EXPORT_STAGING_TIME_TRAVEL_RECOVERY
           api="repos/$GITHUB_REPOSITORY/environments/general-ai-private-staging"
           reviewer="$(gh api users/thusico --jq .id)"
           gh api "$api" | jq -e --argjson reviewer "$reviewer" '
@@ -101,8 +118,10 @@ jobs:
       github.triggering_actor == 'adinosassist-stack' &&
       github.run_attempt == 1 &&
       inputs.expected_main_sha == github.sha &&
-      (inputs.authorization == 'APPLY_AI_EXPORT_STAGING_SCHEMA_ONLY' || inputs.authorization == 'APPLY_AI_EXPORT_STAGING_DRAFT_SCHEMA_ONLY') &&
-      inputs.recovery_acceptance == 'ACCEPT_AI_EXPORT_STAGING_TIME_TRAVEL_RECOVERY'
+      (((inputs.authorization == 'APPLY_AI_EXPORT_STAGING_SCHEMA_ONLY' || inputs.authorization == 'APPLY_AI_EXPORT_STAGING_DRAFT_SCHEMA_ONLY') &&
+      inputs.recovery_acceptance == 'ACCEPT_AI_EXPORT_STAGING_TIME_TRAVEL_RECOVERY') ||
+      (inputs.authorization == 'APPLY_AI_EXPORT_COMPATIBLE_STAGING_SCHEMA_ONLY' &&
+      inputs.recovery_acceptance == 'ACCEPT_AI_EXPORT_COMPATIBLE_STAGING_TIME_TRAVEL_RECOVERY'))
     environment: general-ai-private-staging
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -132,6 +151,7 @@ jobs:
           gh api "$api/deployment-branch-policies?per_page=100" | jq -e '
             .total_count==1 and (.branch_policies|length==1) and .branch_policies[0].name=="main" and .branch_policies[0].type=="branch"' >/dev/null
       - name: Apply exact reviewed schema to verified isolated staging D1 baseline
+        if: inputs.authorization != 'APPLY_AI_EXPORT_COMPATIBLE_STAGING_SCHEMA_ONLY'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
@@ -142,8 +162,43 @@ jobs:
           AI_EXPORT_STAGING_D1_READ_TOKEN: ${{ secrets.AI_EXPORT_STAGING_D1_READ_TOKEN }}
           AI_EXPORT_STAGING_D1_WRITE_TOKEN: ${{ secrets.GENERAL_AI_STAGING_D1_QUALIFICATION_TOKEN }}
         run: node scripts/apply-ai-export-staging-schema.mjs
+      - name: Prepare compatible staging schema recovery receipt without DDL
+        if: inputs.authorization == 'APPLY_AI_EXPORT_COMPATIBLE_STAGING_SCHEMA_ONLY'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          EXPECTED_DATABASE_ID: ${{ inputs.expected_database_id }}
+          EXPECTED_SCHEMA_SHA256: ${{ inputs.expected_schema_sha256 }}
+          AUTHORIZATION: ${{ inputs.authorization }}
+          RECOVERY_ACCEPTANCE: ${{ inputs.recovery_acceptance }}
+          AI_EXPORT_STAGING_D1_READ_TOKEN: ${{ secrets.AI_EXPORT_STAGING_D1_READ_TOKEN }}
+          AI_EXPORT_STAGING_D1_WRITE_TOKEN: ${{ secrets.GENERAL_AI_STAGING_D1_QUALIFICATION_TOKEN }}
+          DOCK_STAGING_METADATA_TOKEN: ${{ secrets.DOCK_STAGING_PROVISION_CLOUDFLARE_TOKEN }}
+        run: node scripts/apply-ai-export-compatible-staging-schema.mjs prepare
+      - name: Persist compatible staging preapply recovery artifact before DDL
+        id: compatible_recovery_upload
+        if: inputs.authorization == 'APPLY_AI_EXPORT_COMPATIBLE_STAGING_SCHEMA_ONLY'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: ai-export-compatible-staging-recovery-${{ github.run_id }}
+          path: ${{ runner.temp }}/ai-export-compatible-staging-recovery.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Apply exact schema to the new compatible staging D1 only
+        if: inputs.authorization == 'APPLY_AI_EXPORT_COMPATIBLE_STAGING_SCHEMA_ONLY' && steps.compatible_recovery_upload.outcome == 'success'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          EXPECTED_DATABASE_ID: ${{ inputs.expected_database_id }}
+          EXPECTED_SCHEMA_SHA256: ${{ inputs.expected_schema_sha256 }}
+          AUTHORIZATION: ${{ inputs.authorization }}
+          RECOVERY_ACCEPTANCE: ${{ inputs.recovery_acceptance }}
+          AI_EXPORT_STAGING_D1_READ_TOKEN: ${{ secrets.AI_EXPORT_STAGING_D1_READ_TOKEN }}
+          AI_EXPORT_STAGING_D1_WRITE_TOKEN: ${{ secrets.GENERAL_AI_STAGING_D1_QUALIFICATION_TOKEN }}
+          DOCK_STAGING_METADATA_TOKEN: ${{ secrets.DOCK_STAGING_PROVISION_CLOUDFLARE_TOKEN }}
+        run: node scripts/apply-ai-export-compatible-staging-schema.mjs apply
       - name: Preserve preapply recovery receipt on success or failure
-        if: always()
+        if: always() && inputs.authorization != 'APPLY_AI_EXPORT_COMPATIBLE_STAGING_SCHEMA_ONLY'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: ai-export-staging-recovery-${{ github.run_id }}
