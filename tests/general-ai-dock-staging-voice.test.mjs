@@ -28,3 +28,26 @@ test('private Dock voice does not expose marketing or delegation routes', async 
     assert.equal((await worker.fetch(request, env)).status, 404);
   }
 });
+
+test('bounded voice profile denies all traffic after its deadline, including admission', async () => {
+  for(const deadline of [String(Date.now()-60_000),'invalid','']){
+    for(const path of ['/dock-staging/sign-in','/app/','/api/agentic/live/status']){
+      const r=await worker.fetch(new Request(origin+path),{...env,DOCK_STAGING_VOICE_WINDOW_DEADLINE:deadline});
+      assert.equal(r.status,404);
+      assert.equal(r.headers.get('cache-control'),'no-store');
+    }
+  }
+});
+test('voice profile keeps the fixture gate and does not run research or PDF',async()=>{
+  const bounded={...env,DOCK_STAGING_VOICE_WINDOW_DEADLINE:String(Date.now()+60_000)};
+  assert.equal((await worker.fetch(new Request(origin+'/api/agentic/live/status'),bounded)).status,401);
+  for(const path of ['/api/ai/general','/api/ai/exports/staging-pdf']){
+    assert.equal((await worker.fetch(new Request(origin+path,{method:'POST'}),bounded)).status,404);
+  }
+});
+
+test('voice window does not start a new live call in the final 90 seconds',async()=>{
+  const r=await worker.fetch(new Request(origin+'/api/agentic/live/session',{method:'POST'}),
+    {...env,DOCK_STAGING_VOICE_WINDOW_DEADLINE:String(Date.now()+89_000)});
+  assert.equal(r.status,404);
+});

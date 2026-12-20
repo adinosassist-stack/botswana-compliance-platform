@@ -172,3 +172,24 @@ test('reuse clears only its temporary Owner session when acceptance fails', asyn
     sql.close();
   }
 });
+
+test('timed voice fixture revokes rekeyed sessions and cleans only its own audit rows',async()=>{
+  const {sql,options}=setup();
+  sql.exec(readFileSync(new URL('../cloudflare/schema/dock-staging-voice-audit.sql',import.meta.url),'utf8'));
+  const deadline=Date.now()+240_000;
+  const a=createDockFixtureAdapter({...options,voiceDeadlineMs:deadline});
+  const b=createDockFixtureAdapter({...options,fixtureId:'dock-fixture-'+'d'.repeat(32),tokenHash:'e'.repeat(64)});
+  try{
+    await a.assertAbsent();await a.create();await b.create();
+    assert.equal(sql.prepare('SELECT unixepoch(expires_at) AS n FROM sessions WHERE tenant_id=?').get(a.tenantId).n,Math.floor(deadline/1000));
+    sql.prepare('UPDATE sessions SET token_hash=? WHERE tenant_id=?').run('f'.repeat(64),a.tenantId);
+    for(const f of [a,b]){
+      sql.prepare("INSERT INTO audit_events(tenant_id,actor_user_id,event_type,entity_type,event_data) VALUES(?,?,'THEBE_LIVE_SESSION_STARTED','thebe_live_session','{}')").run(f.tenantId,f.userId);
+    }
+    await a.revoke();
+    assert.equal(sql.prepare('SELECT count(*) AS n FROM sessions WHERE tenant_id=?').get(a.tenantId).n,0);
+    await a.remove();await a.assertAbsent();
+    assert.equal(sql.prepare('SELECT count(*) AS n FROM audit_events WHERE tenant_id=?').get(b.tenantId).n,1);
+    assert.equal(sql.prepare('SELECT count(*) AS n FROM sessions WHERE tenant_id=?').get(b.tenantId).n,1);
+  }finally{sql.close();}
+});

@@ -13,3 +13,16 @@ test("Employee manifest rejects malformed/stale digests and incompatible owner m
 test("read-only Employee manifest contains no credential material",()=>{const m=buildEmployeeQaManifest({...source,authorization:"DO_NOT_RUN",includeOwnerDaily:false,includeReporting:false,reviewedBrowserApplicationVersion:"6237ca05-96ce-44a6-9152-8f57524c6dd6",reviewedBrowserRunnerVersion:"72c00944-e24a-4a4e-8f72-0103edee9ca7"});const json=JSON.stringify(m);assert.equal(m.independentApprovalRequired,false);assert.equal(m.credentialValuesIncluded,false);assert.doesNotMatch(json,/password|token|cookie|secret|@example\.test/i)});
 
  test("Hosted document browser manifest requires exact authorization and pins, disables voice, and caps reservation",()=>{const i={...source,mode:"rehearse-hosted-document-browser",authorization:"REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY",workspacePin:workspace,backendPin:backend,documentTesterSlot:"2"};const m=buildDockQaManifest(i);assert.equal(m.maxProviderRequests,2);assert.equal(m.budgetReservationMicroUsd,200000);assert.equal(m.maximumWindowMinutes,10);assert.equal(m.documentTesterSlot,"2");for(const slot of [undefined,"","none","0","6","01","1,2",2])assert.throws(()=>buildDockQaManifest({...i,documentTesterSlot:slot}),/document_browser_tester_slot_invalid/);assert.equal(m.fixtureCleanupRequired,true);assert.equal(m.independentApprovalRequired,true);assert.equal(m.productionChanges,false);for(const patch of [{enablePrivateVoice:true},{chatOnly:true}])assert.throws(()=>buildDockQaManifest({...i,...patch}),/document_browser_mode_flags_invalid/);assert.throws(()=>buildDockQaManifest({...i,backendPin:""}),/backend_rollback_pin_invalid/)});
+
+test('timed Dock voice approval binds both pins and discloses scope before approval',()=>{
+ const i={...source,mode:'deploy-private-dock',authorization:'DEPLOY_DOCK_PRIVATE_STAGING',
+   workspacePin:workspace,backendPin:backend,enablePrivateVoice:true};
+ const m=buildDockQaManifest(i);
+ assert.equal(m.privateVoiceEnabled,true);
+ assert.equal(m.maximumWindowMinutes,5);
+ assert.equal(m.physicalAndroidConfirmationRequired,true);
+ assert.equal(m.fixtureCleanupRequired,true);
+ assert.equal(m.productionChanges,false);
+ assert.throws(()=>buildDockQaManifest({...i,chatOnly:true}),/dock_voice_mode_flags_invalid/);
+ assert.throws(()=>buildDockQaManifest({...i,mode:'rehearse-research',authorization:'REHEARSE_DOCK_STAGING_RESEARCH'}),/dock_voice_mode_flags_invalid/);
+});

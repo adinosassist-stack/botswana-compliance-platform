@@ -14,6 +14,21 @@ export default {
     if (env?.APP_ENV !== "staging" || url.origin !== env.DOCK_STAGING_WORKSPACE_ORIGIN) {
       return new Response(null, {status: 404, headers: {"cache-control": "no-store"}});
     }
+    // An interrupted runner cannot leave this specific voice profile reachable.
+    const voiceDeadline = env.DOCK_STAGING_VOICE_WINDOW_DEADLINE;
+    if (voiceDeadline !== undefined &&
+        (!/^[0-9]{13}$/.test(voiceDeadline) || Date.now() >= Number(voiceDeadline))) {
+      return new Response(null, {status: 404, headers: {"cache-control": "no-store"}});
+    }
+    if (voiceDeadline !== undefined && (url.pathname === "/api/ai/general" || url.pathname === "/api/ai/exports/staging-pdf")) {
+      return new Response(null, {status: 404, headers: {"cache-control": "no-store"}});
+    }
+    // Reserve the existing 60-second client duration plus the maximum 30-second
+    // provider setup time. Do not start a new call near the window deadline.
+    if (voiceDeadline !== undefined && url.pathname === "/api/agentic/live/session" &&
+        Number(voiceDeadline) - Date.now() < 90_000) {
+      return new Response(null, {status: 404, headers: {"cache-control": "no-store"}});
+    }
     // A scoped machine cleanup control remains available for a bounded grace
     // period after all human/provider traffic is disabled.
     if (url.pathname === DOCUMENT_WINDOW_CONTROL_PATH) return handleDocumentWindowControl(request, env);
