@@ -17,14 +17,20 @@ test('approved homepage stays out of app, auth and reporting routes',()=>{
   assert.ok(loader.indexOf('path!=="/"&&path!=="/home.html"')<loader.indexOf('market-approved-landing-v1.js'));
 });
 
-test('public HTML preserves plan routes and a manually shared WhatsApp PDF',()=>{
-  assert.match(blocks.whatsapp,/Attach the PDF, choose your customer and press Send/);
-  for(const plan of ['starter','business','pro'])assert.ok(blocks.pricing.includes('plan='+plan));
-  assert.match(blocks.pricing,/Pay by local EFT/);
-  assert.match(blocks.trust,/It doesn’t replace your accountant, lawyer or the relevant authority/);
-  for(const html of Object.values(blocks)){
-    assert.doesNotMatch(html,/<script|\son\w+=|<iframe|data:image|<form[^>]+action=/i);
-  }
+test('public content preserves plan routes and avoids HTML string injection',()=>{
+  const text=node=>typeof node==="string"?node:node[2].map(text).join(" ");
+  const visit=(node,fn)=>{if(typeof node==="string")return;fn(node);for(const c of node[2])visit(c,fn);};
+  const links=[];
+  visit(blocks.pricing,([tag,attrs])=>{if(tag==="a")links.push(Object.fromEntries(attrs).href);});
+  assert.match(text(blocks.whatsapp),/Attach the PDF, choose your customer and press Send/);
+  for(const plan of ['starter','business','pro'])assert.ok(links.some(href=>href.endsWith('plan='+plan)));
+  assert.match(text(blocks.pricing),/Pay by local EFT/);
+  assert.match(text(blocks.trust),/It doesn’t replace your accountant, lawyer or the relevant authority/);
+  for(const block of Object.values(blocks))visit(block,([tag,attrs])=>{
+    assert.doesNotMatch(tag,/^(script|iframe)$/);
+    assert.ok(attrs.every(([name,value])=>!/^on/i.test(name)&&(name!=="href"||["/","#","https://wa.me/"].some(prefix=>value.startsWith(prefix)))));
+  });
+  assert.doesNotMatch(source,/\.(?:innerHTML|outerHTML)\s*=|insertAdjacentHTML\s*\(/);
 });
 
 test('edge interactions keep page width with hidden Dock and mark their accessibility state',()=>{

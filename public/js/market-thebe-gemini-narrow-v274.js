@@ -117,7 +117,7 @@
       setImportant(gate,"padding-right","0px");
       return true;
     }
-    if(document.getElementById(GATE_ID)?.dataset.marketLandingApproved==="1"){
+    if(gate?.dataset?.marketLandingApproved==="1"){
       const widthRequested=Number(dock.dataset.marketEdgeWidth);
       const available=Math.max(280,Math.min(560,window.innerWidth-620));
       const vw=window.innerWidth;
