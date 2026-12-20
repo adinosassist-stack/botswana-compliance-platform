@@ -47,7 +47,10 @@ jobs:
           git merge-base --is-ancestor "$BASELINE" "$SOURCE_CANDIDATE"
           test "$(git rev-parse "$SOURCE_CANDIDATE^2")" = "$REVIEWED_HEAD"
           test "$(git rev-parse "$SOURCE_CANDIDATE^{tree}")" = "$(git rev-parse "$REVIEWED_HEAD^{tree}")"
-          diff -u <(printf 'A\tpublic/assets/market-approved-landing-v1.css\nA\tpublic/js/market-approved-landing-v1.js\nM\tpublic/js/market-refinement-v21.js\nM\tpublic/js/market-thebe-gemini-narrow-v274.js\nM\tpublic/js/reporter-link-redirect.js\nA\ttests/market-approved-landing-v1.test.mjs\n') <(git diff --no-renames --name-status "$BASELINE" "$SOURCE_CANDIDATE")
+          diff -u <(printf 'A\tpublic/assets/market-approved-landing-v1.css\nA\tpublic/js/market-approved-landing-v1.js\nM\tpublic/js/market-refinement-v21.js\nM\tpublic/js/market-thebe-gemini-narrow-v274.js\nM\tpublic/js/reporter-link-redirect.js\nM\trelease/production.json\nA\ttests/market-approved-landing-v1.test.mjs\n') <(git diff --no-renames --name-status "$BASELINE" "$SOURCE_CANDIDATE")
+          # The scoped source merge inherits the superseded manifest unchanged; only the final reviewed merge may repin it.
+          diff -u <(printf 'M\tpublic/assets/market-approved-landing-v1.css\nM\tpublic/js/market-approved-landing-v1.js\nM\tpublic/js/reporter-link-redirect.js\nM\ttests/market-approved-landing-v1.test.mjs\n') <(git diff --no-renames --name-status "$SUPERSEDED_CANDIDATE" "$SOURCE_CANDIDATE")
+          git diff --exit-code "$SUPERSEDED_CANDIDATE" "$SOURCE_CANDIDATE" -- release/production.json
           diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE_CANDIDATE" "$CANDIDATE")
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
           for pair in "3302:$SOURCE_CANDIDATE:$REVIEWED_HEAD" "3303:$CANDIDATE:$REVIEWED_MANIFEST_HEAD"; do
