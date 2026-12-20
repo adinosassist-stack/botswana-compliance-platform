@@ -17,6 +17,9 @@ const fragment=key=>buildNode(FRAGMENTS[key]);
 function install(){
  const gate=document.getElementById("marketingGate"), dock=document.getElementById("thebeAiDock");
  if(!gate||gate.hidden||gate.dataset.marketLandingApproved==="1"||dock?.dataset.surface!=="public")return false;
+ // The legacy conversion script renders in requestAnimationFrame. Let it finish
+ // before publishing the approved copy so the hero and AI notes are not replaced.
+ if(gate.dataset.marketCroV18!=="1"||gate.dataset.marketRefinementV21!=="21")return false;
  const hero=gate.querySelector(".hero"), product=gate.querySelector("#product"), ai=gate.querySelector("#thebe-ai"),
         botswana=gate.querySelector("#botswana"), pricing=gate.querySelector("#pricing"), faq=gate.querySelector("#faq"),
         closing=gate.querySelector(".final"), h1=hero?.querySelector("h1"), p=hero?.querySelector(".hero-grid>div:first-child>p"),
@@ -28,6 +31,11 @@ function install(){
  gate.dataset.marketLandingApproved="1";
  h1.textContent="Send quotes on WhatsApp. Invoice without retyping.";
  p.textContent="Create a quote in Thebe, share the PDF on WhatsApp, then turn it into an invoice when your customer accepts.";
+ const eyebrow=hero.querySelector(".eyebrow");
+ if(eyebrow){
+  const dot=document.createElement("span");dot.className="dot";dot.setAttribute("aria-hidden","true");
+  eyebrow.replaceChildren(dot,document.createTextNode("Live in Botswana · Namibia next"));
+ }
  hero.querySelector(".market-africa-note")?.remove();
  secondary.replaceWith(fragments.quoteButton);
  lead.querySelector("b").textContent="Quotation Q-1042";
@@ -40,9 +48,24 @@ function install(){
  if(aiTitle)aiTitle.textContent="Ask Thebe what needs doing next.";
  if(aiCopy)aiCopy.textContent="Ask for a summary of deadlines, missing documents or records you can access in your workspace.";
  if(aiNote)aiNote.textContent="Thebe can summarise records, flag missing paperwork and suggest a next step.";
+ gate.querySelectorAll("section#trust").forEach(section=>section.remove());
  botswana.replaceWith(fragments.botswana,fragments.trust);
  pricing.replaceWith(fragments.pricing);faq.replaceWith(fragments.faq);closing.replaceWith(fragments.closing);
- for(const link of gate.querySelectorAll('header a[href="/trust/"]'))link.href="#trust";
+ const desktopNav=gate.querySelector("header nav.links");
+ if(desktopNav){
+  const normalizeTrust=()=>{
+   const links=[...desktopNav.querySelectorAll('a[href="#trust"],a[href="/trust/"]')];
+   if(!links.length)return;
+   const [primary,...duplicates]=links;
+   if(primary.getAttribute("href")!=="#trust")primary.setAttribute("href","#trust");
+   duplicates.forEach(link=>link.remove());
+  };
+  normalizeTrust();
+  // v20 may append its legal-page shortcut once more during late startup.
+  const navObserver=new MutationObserver(normalizeTrust);
+  navObserver.observe(desktopNav,{childList:true});
+  setTimeout(()=>navObserver.disconnect(),2000);
+ }
  const mobileNav=gate.querySelector("#publicMobileNav");
  if(mobileNav&&!mobileNav.querySelector('a[href="#trust"]')){
   const link=document.createElement("a");link.href="#trust";link.textContent="Trust";mobileNav.append(link);
@@ -202,6 +225,6 @@ get('demoNext').addEventListener('click',()=>{if(i===2)d.close();else{i++;render
 })();
  return true;
 }
-const start=()=>{if(install())return;const observer=new MutationObserver(()=>{if(install())observer.disconnect();});observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["data-surface","hidden"]});setTimeout(()=>observer.disconnect(),12000);};
+const start=()=>{if(install())return;const observer=new MutationObserver(()=>{if(install())observer.disconnect();});observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:["data-surface","hidden","data-market-cro-v18","data-market-refinement-v21"]});setTimeout(()=>observer.disconnect(),12000);};
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start();
 })();

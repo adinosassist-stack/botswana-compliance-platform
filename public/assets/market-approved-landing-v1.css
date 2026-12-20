@@ -298,3 +298,6 @@ body:not([data-market-edge-active="1"]) .preview-edge-tab,
 body.thebe-voice-active .preview-edge-tab,body.thebe-ai-expanded .preview-edge-tab,
 body.thebe-voice-active .preview-dock-resizer,body.thebe-ai-expanded .preview-dock-resizer {display:none!important}
 html body #thebeAiDock[data-surface="public"][data-market-edge-closed="1"]{display:none!important}
+
+/* The captured baseline includes a legacy #trust {display:none!important}. */
+html body #marketingGate[data-market-landing-approved="1"] #trust.batch-trust{display:block!important}
