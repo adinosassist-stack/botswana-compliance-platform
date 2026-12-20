@@ -180,7 +180,7 @@ jobs:
           RECOVERY_ACCEPTANCE: ${{ inputs.recovery_acceptance }}
           AI_EXPORT_STAGING_D1_READ_TOKEN: ${{ secrets.AI_EXPORT_STAGING_D1_READ_TOKEN }}
           AI_EXPORT_STAGING_D1_WRITE_TOKEN: ${{ secrets.GENERAL_AI_STAGING_D1_QUALIFICATION_TOKEN }}
-          DOCK_STAGING_METADATA_TOKEN: ${{ secrets.DOCK_STAGING_PROVISION_CLOUDFLARE_TOKEN }}
+          DOCK_STAGING_METADATA_TOKEN: ${{ secrets.AI_EXPORT_COMPATIBLE_STAGING_METADATA_TOKEN }}
         run: node scripts/apply-ai-export-compatible-staging-schema.mjs diagnose
       - name: Prepare compatible staging schema recovery receipt without DDL
         if: inputs.authorization == 'APPLY_AI_EXPORT_COMPATIBLE_STAGING_SCHEMA_ONLY'
@@ -193,7 +193,7 @@ jobs:
           RECOVERY_ACCEPTANCE: ${{ inputs.recovery_acceptance }}
           AI_EXPORT_STAGING_D1_READ_TOKEN: ${{ secrets.AI_EXPORT_STAGING_D1_READ_TOKEN }}
           AI_EXPORT_STAGING_D1_WRITE_TOKEN: ${{ secrets.GENERAL_AI_STAGING_D1_QUALIFICATION_TOKEN }}
-          DOCK_STAGING_METADATA_TOKEN: ${{ secrets.DOCK_STAGING_PROVISION_CLOUDFLARE_TOKEN }}
+          DOCK_STAGING_METADATA_TOKEN: ${{ secrets.AI_EXPORT_COMPATIBLE_STAGING_METADATA_TOKEN }}
         run: node scripts/apply-ai-export-compatible-staging-schema.mjs prepare
       - name: Persist compatible staging preapply recovery artifact before DDL
         id: compatible_recovery_upload
@@ -215,7 +215,7 @@ jobs:
           RECOVERY_ACCEPTANCE: ${{ inputs.recovery_acceptance }}
           AI_EXPORT_STAGING_D1_READ_TOKEN: ${{ secrets.AI_EXPORT_STAGING_D1_READ_TOKEN }}
           AI_EXPORT_STAGING_D1_WRITE_TOKEN: ${{ secrets.GENERAL_AI_STAGING_D1_QUALIFICATION_TOKEN }}
-          DOCK_STAGING_METADATA_TOKEN: ${{ secrets.DOCK_STAGING_PROVISION_CLOUDFLARE_TOKEN }}
+          DOCK_STAGING_METADATA_TOKEN: ${{ secrets.AI_EXPORT_COMPATIBLE_STAGING_METADATA_TOKEN }}
         run: node scripts/apply-ai-export-compatible-staging-schema.mjs apply
       - name: Preserve preapply recovery receipt on success or failure
         if: always() && (inputs.authorization == 'APPLY_AI_EXPORT_STAGING_SCHEMA_ONLY' || inputs.authorization == 'APPLY_AI_EXPORT_STAGING_DRAFT_SCHEMA_ONLY')
