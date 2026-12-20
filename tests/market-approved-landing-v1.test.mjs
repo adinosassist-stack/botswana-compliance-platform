@@ -42,3 +42,13 @@ test('edge interactions keep page width with hidden Dock and mark their accessib
   assert.match(source,/dock\.dataset\.surface!=='public'/);
   assert.doesNotMatch(source,/fetch\s*\(|XMLHttpRequest|localStorage/);
 });
+
+test("approved content waits for legacy writers and visibly replaces Trust",()=>{
+  assert.match(source,/marketCroV18!=="1"/);
+  assert.match(source,/data-market-cro-v18/);
+  assert.match(source,/section#trust/);
+  assert.match(source,/const normalizeTrust=/);
+  assert.match(css,/#trust\.batch-trust\{display:block!important\}/);
+  assert.match(loader,/market-approved-landing-v1\.css\?v=2/);
+  assert.match(loader,/market-approved-landing-v1\.js\?v=2/);
+});
