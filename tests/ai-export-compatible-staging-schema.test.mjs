@@ -132,6 +132,28 @@ test("prepare has zero DDL writes; matching preapply receipt gates one exact wri
  await assert.rejects(()=>applyCompatibleSchema({...f.options,receipt}));
  assert.equal(f.writes(),1);
 });
+test("observed D1 reserved system table is not an application object before or after exact schema apply",async t=>{
+ const f=fixture(t);
+ // Reproduce the sqlite_master row observed in the empty remote D1 database.
+ f.db.exec("CREATE TABLE _cf_KV (\n        key TEXT PRIMARY KEY,\n        value BLOB\n      ) WITHOUT ROWID");
+ assert.equal(f.db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name='_cf_KV'").get().n,1);
+ const receipt=await prepareCompatibleSchema(f.options);
+ assert.equal(f.writes(),0);
+ assert.equal(receipt.baselineFingerprint,schemaFingerprint([]));
+ const result=await applyCompatibleSchema({...f.options,receipt});
+ assert.equal(f.writes(),1);
+ assert.equal(result.objects,14);
+ assert.equal(result.rows,0);
+ assert.equal(f.db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name='_cf_KV'").get().n,1);
+});
+test("only the exact reserved table names are excluded; lookalikes and non-table objects still block",async t=>{
+ for(const statement of ["CREATE TABLE _cf_KV_extra(x)", "CREATE TABLE _cf_unexpected(x)", "CREATE VIEW _cf_KV AS SELECT 1 AS x"]){
+  const f=fixture(t);
+  f.db.exec(statement);
+  await assert.rejects(()=>prepareCompatibleSchema(f.options),/staging target not empty/);
+  assert.equal(f.writes(),0);
+ }
+});
 test("wrong database, occupied store, missing bookmark or unverified isolation stops prepare",async t=>{
  for(const opt of [{badId:true},{occupied:true},{missingBookmark:true}]){
   const f=fixture(t,opt);
