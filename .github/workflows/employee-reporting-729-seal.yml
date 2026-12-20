@@ -1,10 +1,10 @@
-name: Thebe Landing Release 734 scoped BF-07 seal
+name: Thebe Landing Release 734 corrected scoped BF-07 seal
 
 on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type SEAL_THEBE_LANDING_RELEASE_734_NO_DEPLOY
+        description: Type SEAL_CORRECTED_THEBE_LANDING_734_NO_DEPLOY
         required: true
         type: string
 
@@ -15,17 +15,18 @@ permissions:
 
 jobs:
   seal:
-    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1' && inputs.confirmation == 'SEAL_THEBE_LANDING_RELEASE_734_NO_DEPLOY'
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1' && inputs.confirmation == 'SEAL_CORRECTED_THEBE_LANDING_734_NO_DEPLOY'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       PUBLIC_ORIGIN: https://thebedesk.com
       BASELINE: c9c9193dd986471a3e0ecac853d611846e03fa2c
       BASELINE_SOURCE: 34ca11cf4baba07a0a880543b4f3ae92eba54904
-      SOURCE_CANDIDATE: b060e11461b786b71cae3fc8c5ada5ee5b2da3f7
-      REVIEWED_HEAD: c121d473b16cb4a707592e4b0b1d4da2b7b7c295
-      CANDIDATE: 18365efab63796321b77c1c25845893d810875bb
-      REVIEWED_MANIFEST_HEAD: 696d468a71f7d60f2c4f290c8597254efbdd902c
+      SUPERSEDED_CANDIDATE: 18365efab63796321b77c1c25845893d810875bb
+      SOURCE_CANDIDATE: 559e4ceb60f905472875fdd6f5fe72d9a01e152a
+      REVIEWED_HEAD: 6200a08a3e4396b0842c4d5a5b9707fd590b2aee
+      CANDIDATE: ff1da913a1bcb0d8229c34a10892902f70dcb5e2
+      REVIEWED_MANIFEST_HEAD: 17ae65f47626908f23140d1deba5b087b5b787d4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -42,24 +43,22 @@ jobs:
           test "$(git rev-parse HEAD^1)" = "$SOURCE_CANDIDATE"
           test "$(git rev-parse HEAD^2)" = "$REVIEWED_MANIFEST_HEAD"
           test "$(git rev-parse HEAD^{tree})" = "$(git rev-parse "$REVIEWED_MANIFEST_HEAD^{tree}")"
-          test "$(git rev-parse "$SOURCE_CANDIDATE^1")" = "$BASELINE"
+          test "$(git rev-parse "$SOURCE_CANDIDATE^1")" = "$SUPERSEDED_CANDIDATE"
+          git merge-base --is-ancestor "$BASELINE" "$SOURCE_CANDIDATE"
           test "$(git rev-parse "$SOURCE_CANDIDATE^2")" = "$REVIEWED_HEAD"
           test "$(git rev-parse "$SOURCE_CANDIDATE^{tree}")" = "$(git rev-parse "$REVIEWED_HEAD^{tree}")"
           diff -u <(printf 'A\tpublic/assets/market-approved-landing-v1.css\nA\tpublic/js/market-approved-landing-v1.js\nM\tpublic/js/market-refinement-v21.js\nM\tpublic/js/market-thebe-gemini-narrow-v274.js\nM\tpublic/js/reporter-link-redirect.js\nA\ttests/market-approved-landing-v1.test.mjs\n') <(git diff --no-renames --name-status "$BASELINE" "$SOURCE_CANDIDATE")
           diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE_CANDIDATE" "$CANDIDATE")
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
-          for pair in "3298:$SOURCE_CANDIDATE:$REVIEWED_HEAD" "3299:$CANDIDATE:$REVIEWED_MANIFEST_HEAD"; do
+          for pair in "3302:$SOURCE_CANDIDATE:$REVIEWED_HEAD" "3303:$CANDIDATE:$REVIEWED_MANIFEST_HEAD"; do
             IFS=: read -r number merge head <<< "$pair"
             gh api "repos/$GITHUB_REPOSITORY/pulls/$number" | jq -e --arg merge "$merge" --arg head "$head" '.merged == true and .merge_commit_sha == $merge and .head.sha == $head'
-            if [[ "$number" == 3298 ]]; then
-              gh api "repos/$GITHUB_REPOSITORY/pulls/$number/reviews" | jq -e --arg head "$head" '([.[] | select(.user.login == "thusico" and .user.id == 203964304 and .commit_id == $head)] | last | .state) == "APPROVED"'
-            fi
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$number/reviews" | jq -e --arg head "$head" '([.[] | select(.user.login == "thusico" and .user.id == 203964304 and .commit_id == $head)] | last | .state) == "APPROVED"'
           done
-          gh api "repos/$GITHUB_REPOSITORY/issues/comments/7895813139" | jq -e --arg sha "$CANDIDATE" --arg source "$SOURCE_CANDIDATE" '.user.login == "thusico" and .user.id == 203964304 and .created_at == .updated_at and (.body | contains("I independently reviewed and approve the Release 734 manifest only") and contains($sha) and contains($source))'
-          for run in 50687940569 50687940327 50687940389 50687940332 50687940346 50687940356 50687940408 50687940376 50687940404 50687940421; do
+          for run in 50692630574 50692630579 50692630590 50692630592 50692630599 50692630602 50692630610 50692630625 50692630644 50692630688; do
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
           done
-          for run in 50688235224 50688235187 50688235287 50688235163 50688235185 50688235235 50688235319 50688235218; do
+          for run in 50692783943 50692783959 50692783993 50692784012 50692784023 50692784039 50692784060 50692784144; do
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_MANIFEST_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
           done
           # Verify the release-branch tip and the active release's retained rollback archive.
@@ -137,17 +136,18 @@ jobs:
           assert proof["sealedArchiveSha256"] == archive_hash
           assert proof["sealedSidecarSha256"] == sidecar_hash
           receipt = {
-              "schema": 1, "kind": "landing-734-seal",
+              "schema": 1, "kind": "landing-734-corrected-seal",
               "baseline": env["BASELINE"], "baselineSource": env["BASELINE_SOURCE"],
               "sourceCandidate": env["SOURCE_CANDIDATE"], "releaseCandidate": env["CANDIDATE"],
               "releaseTree": subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip(),
               "files": files,
               "sourceReviewCommit": env["REVIEWED_HEAD"],
               "manifestReviewCommit": env["REVIEWED_MANIFEST_HEAD"],
-              "sourceQualificationRuns": [50687940569, 50687940327, 50687940389, 50687940332, 50687940346, 50687940356, 50687940408, 50687940376, 50687940404, 50687940421],
-              "manifestQualificationRuns": [50688235224, 50688235187, 50688235287, 50688235163, 50688235185, 50688235235, 50688235319, 50688235218],
+              "sourceQualificationRuns": [50692630574, 50692630579, 50692630590, 50692630592, 50692630599, 50692630602, 50692630610, 50692630625, 50692630644, 50692630688],
+              "manifestQualificationRuns": [50692783943, 50692783959, 50692783993, 50692784012, 50692784023, 50692784039, 50692784060, 50692784144],
               "manualAcceptance": "protected_hosted_staging_not_verified",
-              "manifestApprovalCommentId": 7895813139,
+              "reviewPullRequests": [3302, 3303],
+              "supersededSealArtifact": 17391961781,
               "baselineSealRun": 50678644264, "baselineSealArtifact": 17387436759,
               "baselineSealArtifactDigest": "sha256:15be1a7ec0ef371da8827ff9f02b019a67e546c8e149db60cc83b6c66dc4c127",
               "baselineLiveManifestVerified": True,
@@ -160,7 +160,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: landing-734-seal-${{ env.CANDIDATE }}-${{ github.run_attempt }}
+          name: landing-734-corrected-seal-${{ env.CANDIDATE }}-${{ github.run_attempt }}
           if-no-files-found: error
           retention-days: 30
           path: |
