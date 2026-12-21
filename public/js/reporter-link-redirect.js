@@ -173,10 +173,10 @@
   }
   if(!document.querySelector('script[data-market-approved-landing-v1]')){
     const css=document.createElement("link");
-    css.rel="stylesheet";css.href="/assets/market-approved-landing-v1.css?v=2";
+    css.rel="stylesheet";css.href="/assets/market-approved-landing-v1.css?v=3";
     document.head.appendChild(css);
     const landing=document.createElement("script");
-    landing.src="/js/market-approved-landing-v1.js?v=2";
+    landing.src="/js/market-approved-landing-v1.js?v=3";
     landing.dataset.marketApprovedLandingV1="1";
     landing.async=false;
     document.head.appendChild(landing);
