@@ -2503,7 +2503,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
         if(!liveApi){responseMessage("The public voice sample is not available in this browser right now.","error");closeVoiceScreen();return}
         const liveState=liveApi.status?.().state||"idle";
         if(liveState==="connected"||liveState==="connecting"||liveState==="closing"){liveApi.stop();return}
-        responseMessage("Opening a short Thebe voice sample…","thinking");
+        // The live-state event owns voice progress; keep typed chat independent.
         liveApi.start({mode:"marketing"}).catch(error=>{
           responseMessage(clean(error?.message||"The public voice sample could not start.",320),"error");
           closeVoiceScreen();
