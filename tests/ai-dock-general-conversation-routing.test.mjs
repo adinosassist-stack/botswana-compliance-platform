@@ -24,3 +24,46 @@ test('general conversation still requires activation and excludes existing priva
  assert.equal(choose('What is the latest business news?',enabled),'web_research');
  assert.equal(choose('What is the latest business news?',{enabled:true}),'research_unavailable');
 });
+
+test('successful ordinary answer is transmitted on the next same-workspace advisor request',async()=>{
+ const contextStart=source.indexOf('const advisorConversation=[];');
+ const contextEnd=source.indexOf('// Small visible icons',contextStart);
+ const askStart=source.indexOf('async function ask(mode,question,files=[])');
+ const askEnd=source.indexOf('function quickButton(',askStart);
+ assert.ok(contextStart>=0&&contextEnd>contextStart&&askStart>=0&&askEnd>askStart);
+ const calls=[];
+ let scope='tenant-a';
+ const noop=()=>{};
+ const api=async(path,options)=>{
+  calls.push({path,body:JSON.parse(options.body)});
+  return {ok:true,generationMode:'workers_ai',answer:calls.length===1?'READY':'Copper Baobab 47'};
+ };
+ const run=new Function('clean','chooseAutomaticAiRoute','api','currentWorkspaceScope',`
+  ${source.slice(contextStart,contextEnd)}
+  let textBusy=false,savedThreadBusy=false,lastWorkspaceScope=null,pendingFiles=[],lastAnswer='',textRunId=0,
+   textAbortController=null,lastGoal='',lastAdvisorTrust='',autoFollowResponse=false;
+  const MAX_QUESTION=1000, conversationHistory={children:[]},dock={dataset:{}},latestResponseButton=null,responseBox=null,
+   input=null,modeCopy={ask:{}},assistantMode='ask',shellVisible=()=>true,documentAuthoringAvailable=()=>false,
+   automaticAiAvailable=()=>true,webResearchAvailable=()=>false,archiveCurrentAnswer=()=>{},appendConversationTurn=()=>{},
+   syncWorkspaceVisualInvariants=()=>{},syncMission=()=>{},syncBusyControls=()=>{},responseMessage=()=>{},scrollResponseIntoView=()=>{},
+   filePayload=()=>{},contextualQuestion=q=>q,requireAdvisorAnswer=r=>{if(!r.answer)throw Error('empty answer')},
+   renderAttachmentTray=()=>{},renderResult=r=>{lastAnswer=r.answer},saveCompletedTextExchange=async()=>{},
+   clearConversation=()=>{advisorConversation.splice(0);lastAnswer=''},surfaceLatestResponse=()=>{};
+  ${source.slice(askStart,askEnd)}
+  return ask;
+ `)((value,max)=>String(value).trim().slice(0,max),choose,api,()=>scope);
+ const first='Remember my fictional phrase Copper Baobab 47.';
+ await run('ask',first);
+ await run('ask','Repeat the phrase.');
+ assert.deepEqual(calls,[
+  {path:'/api/ai/advisor',body:{mode:'ask',question:first}},
+  {path:'/api/ai/advisor',body:{mode:'ask',question:'Repeat the phrase.',conversationHistory:[
+   {role:'user',content:first},{role:'assistant',content:'READY'}
+  ]}}
+ ]);
+ scope='tenant-b';
+ await run('ask','What is my next task?');
+ assert.equal(calls.length,2,'transition clears scope before sending');
+ await run('ask','What is my next task?');
+ assert.deepEqual(calls[2],{path:'/api/ai/advisor',body:{mode:'ask',question:'What is my next task?'}});
+});
