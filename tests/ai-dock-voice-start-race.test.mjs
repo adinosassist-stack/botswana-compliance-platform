@@ -51,3 +51,40 @@ test('a denied gate allows the next deliberate start to retry',async()=>{
  assert.equal(f.calls,2);
  assert.equal(f.context.state,'idle');
 });
+
+test('public voice uses its own status through connect, speech and end without replacing typed chat',async()=>{
+ const start=source.indexOf('orbButton.addEventListener("click",()=>{');
+ const end=source.indexOf('    voiceLabel=el(',start);
+ const stateStart=source.indexOf('global.addEventListener("thebe-live-state",event=>{');
+ const stateEnd=source.indexOf('  global.addEventListener("thebe-live-event"',stateStart);
+ const eventEnd=source.indexOf('\n  global.addEventListener(',stateEnd+3);
+ assert.ok(start>=0&&end>start&&stateStart>=0&&stateEnd>stateStart&&eventEnd>stateEnd);
+ const handlers={};
+ let state='idle', phase='idle', status='Prior typed answer', textState='ready', opened=false;
+ const emit=next=>{state=next;handlers['thebe-live-state']({detail:{state:next,mode:'marketing'}})};
+ const liveApi={status:()=>({state}),start:async()=>{emit('connecting')},stop:()=>{emit('closing');emit('idle')}};
+ const ctx=vm.createContext({
+  global:{ThebeLiveVoice:liveApi,addEventListener:(name,fn)=>{handlers[name]=fn}},
+  orbButton:{addEventListener:(name,fn)=>{handlers[name]=fn}},shellVisible:()=>false,surfaceMode:()=>'public',
+  openVoiceScreen:()=>{opened=true},closeVoiceScreen:()=>{opened=false},
+  responseMessage:(message,next)=>{status=message;textState=next},
+  setPhase:(next)=>{phase=next;ctx.voicePhase=next},renderVoiceTranscript(){},retainVoiceTurn(){},
+  voiceInput:'',voiceOutput:'',voicePhase:'idle',clean:value=>String(value)
+ });
+ vm.runInContext(source.slice(start,end)+source.slice(stateStart,eventEnd),ctx);
+ handlers.click();
+ assert.equal(phase,'connecting');
+ assert.equal(status,'Prior typed answer','voice startup must not replace the typed answer');
+ assert.equal(textState,'ready');
+ emit('connected');
+ assert.equal(phase,'ready');
+ handlers['thebe-live-event']({detail:{event:{type:'response.output_audio_transcript.delta',delta:'Hello'}}});
+ assert.equal(phase,'speaking');
+ // Simulate an independent typed request during the voice session.
+ status='Thinking…';textState='thinking';
+ liveApi.stop();
+ assert.equal(phase,'idle');
+ assert.equal(opened,false);
+ assert.equal(status,'Thinking…','voice teardown must not clear the independent text request');
+ assert.equal(textState,'thinking');
+});
