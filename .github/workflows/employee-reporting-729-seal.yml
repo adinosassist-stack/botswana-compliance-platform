@@ -1,10 +1,10 @@
-name: Thebe Landing Release 734 corrected scoped BF-07 seal
+name: Thebe Landing and Voice Release 734 scoped BF-07 seal
 
 on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type SEAL_CORRECTED_THEBE_LANDING_734_NO_DEPLOY
+        description: Type SEAL_THEBE_LANDING_VOICE_734_NO_DEPLOY
         required: true
         type: string
 
@@ -15,18 +15,22 @@ permissions:
 
 jobs:
   seal:
-    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1' && inputs.confirmation == 'SEAL_CORRECTED_THEBE_LANDING_734_NO_DEPLOY'
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1' && inputs.confirmation == 'SEAL_THEBE_LANDING_VOICE_734_NO_DEPLOY'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       PUBLIC_ORIGIN: https://thebedesk.com
       BASELINE: c9c9193dd986471a3e0ecac853d611846e03fa2c
       BASELINE_SOURCE: 34ca11cf4baba07a0a880543b4f3ae92eba54904
-      SUPERSEDED_CANDIDATE: 18365efab63796321b77c1c25845893d810875bb
-      SOURCE_CANDIDATE: 559e4ceb60f905472875fdd6f5fe72d9a01e152a
-      REVIEWED_HEAD: 6200a08a3e4396b0842c4d5a5b9707fd590b2aee
-      CANDIDATE: ff1da913a1bcb0d8229c34a10892902f70dcb5e2
-      REVIEWED_MANIFEST_HEAD: 17ae65f47626908f23140d1deba5b087b5b787d4
+      SUPERSEDED_CANDIDATE: ff1da913a1bcb0d8229c34a10892902f70dcb5e2
+      LANDING_PRIOR_SOURCE: 18365efab63796321b77c1c25845893d810875bb
+      LANDING_SOURCE: 559e4ceb60f905472875fdd6f5fe72d9a01e152a
+      LANDING_REVIEWED_HEAD: 6200a08a3e4396b0842c4d5a5b9707fd590b2aee
+      LANDING_MANIFEST_HEAD: 17ae65f47626908f23140d1deba5b087b5b787d4
+      SOURCE_CANDIDATE: 60028650076e5a2cc715f4b7090087f57c4fcb45
+      REVIEWED_HEAD: c46836d5695222884b6baf970658046a7f584d75
+      CANDIDATE: 8c84db5ce99f2e6cd6b72b85eb8bc1dfe2839819
+      REVIEWED_MANIFEST_HEAD: a7848dd442adf0f482512e4f494593f122a41e6c
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -47,21 +51,36 @@ jobs:
           git merge-base --is-ancestor "$BASELINE" "$SOURCE_CANDIDATE"
           test "$(git rev-parse "$SOURCE_CANDIDATE^2")" = "$REVIEWED_HEAD"
           test "$(git rev-parse "$SOURCE_CANDIDATE^{tree}")" = "$(git rev-parse "$REVIEWED_HEAD^{tree}")"
-          diff -u <(printf 'A\tpublic/assets/market-approved-landing-v1.css\nA\tpublic/js/market-approved-landing-v1.js\nM\tpublic/js/market-refinement-v21.js\nM\tpublic/js/market-thebe-gemini-narrow-v274.js\nM\tpublic/js/reporter-link-redirect.js\nM\trelease/production.json\nA\ttests/market-approved-landing-v1.test.mjs\n') <(git diff --no-renames --name-status "$BASELINE" "$SOURCE_CANDIDATE")
+          diff -u <(printf 'A\tpublic/assets/market-approved-landing-v1.css\nA\tpublic/js/market-approved-landing-v1.js\nM\tpublic/js/market-refinement-v21.js\nM\tpublic/js/market-thebe-gemini-narrow-v274.js\nM\tpublic/js/reporter-link-redirect.js\nM\tpublic/js/thebe-live-voice.js\nM\trelease/production.json\nM\ttests/ai-dock-general-conversation-routing.test.mjs\nM\ttests/ai-dock-voice-start-race.test.mjs\nA\ttests/market-approved-landing-v1.test.mjs\n') <(git diff --no-renames --name-status "$BASELINE" "$SOURCE_CANDIDATE")
           # The scoped source merge inherits the superseded manifest unchanged; only the final reviewed merge may repin it.
-          diff -u <(printf 'M\tpublic/assets/market-approved-landing-v1.css\nM\tpublic/js/market-approved-landing-v1.js\nM\tpublic/js/reporter-link-redirect.js\nM\ttests/market-approved-landing-v1.test.mjs\n') <(git diff --no-renames --name-status "$SUPERSEDED_CANDIDATE" "$SOURCE_CANDIDATE")
+          diff -u <(printf 'M\tpublic/js/thebe-live-voice.js\nM\ttests/ai-dock-general-conversation-routing.test.mjs\nM\ttests/ai-dock-voice-start-race.test.mjs\n') <(git diff --no-renames --name-status "$SUPERSEDED_CANDIDATE" "$SOURCE_CANDIDATE")
           git diff --exit-code "$SUPERSEDED_CANDIDATE" "$SOURCE_CANDIDATE" -- release/production.json
+          test "$(git rev-parse "$SUPERSEDED_CANDIDATE^1")" = "$LANDING_SOURCE"
+          test "$(git rev-parse "$SUPERSEDED_CANDIDATE^2")" = "$LANDING_MANIFEST_HEAD"
+          test "$(git rev-parse "$SUPERSEDED_CANDIDATE^{tree}")" = "$(git rev-parse "$LANDING_MANIFEST_HEAD^{tree}")"
+          test "$(git rev-parse "$LANDING_SOURCE^1")" = "$LANDING_PRIOR_SOURCE"
+          test "$(git rev-parse "$LANDING_SOURCE^2")" = "$LANDING_REVIEWED_HEAD"
+          test "$(git rev-parse "$LANDING_SOURCE^{tree}")" = "$(git rev-parse "$LANDING_REVIEWED_HEAD^{tree}")"
+          diff -u <(printf 'M\tpublic/assets/market-approved-landing-v1.css\nM\tpublic/js/market-approved-landing-v1.js\nM\tpublic/js/reporter-link-redirect.js\nM\ttests/market-approved-landing-v1.test.mjs\n') <(git diff --no-renames --name-status "$LANDING_PRIOR_SOURCE" "$LANDING_SOURCE")
+          git diff --exit-code "$LANDING_PRIOR_SOURCE" "$LANDING_SOURCE" -- release/production.json
+          diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$LANDING_SOURCE" "$SUPERSEDED_CANDIDATE")
           diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE_CANDIDATE" "$CANDIDATE")
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
-          for pair in "3302:$SOURCE_CANDIDATE:$REVIEWED_HEAD" "3303:$CANDIDATE:$REVIEWED_MANIFEST_HEAD"; do
+          for pair in "3302:$LANDING_SOURCE:$LANDING_REVIEWED_HEAD" "3303:$SUPERSEDED_CANDIDATE:$LANDING_MANIFEST_HEAD" "3307:$SOURCE_CANDIDATE:$REVIEWED_HEAD" "3308:$CANDIDATE:$REVIEWED_MANIFEST_HEAD"; do
             IFS=: read -r number merge head <<< "$pair"
             gh api "repos/$GITHUB_REPOSITORY/pulls/$number" | jq -e --arg merge "$merge" --arg head "$head" '.merged == true and .merge_commit_sha == $merge and .head.sha == $head'
             gh api "repos/$GITHUB_REPOSITORY/pulls/$number/reviews" | jq -e --arg head "$head" '([.[] | select(.user.login == "thusico" and .user.id == 203964304 and .commit_id == $head)] | last | .state) == "APPROVED"'
           done
           for run in 50692630574 50692630579 50692630590 50692630592 50692630599 50692630602 50692630610 50692630625 50692630644 50692630688; do
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$LANDING_REVIEWED_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
           done
           for run in 50692783943 50692783959 50692783993 50692784012 50692784023 50692784039 50692784060 50692784144; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$LANDING_MANIFEST_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
+          done
+          for run in 50749278237 50749278330 50749278306 50749278417 50749278365 50749278245 50749278288 50749278432 50749278362 50749278290; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
+          done
+          for run in 50750758327 50750758260 50750758343 50750758266 50750758379 50750758326 50750758460 50750758358; do
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_MANIFEST_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
           done
           # Verify the release-branch tip and the active release's retained rollback archive.
@@ -115,6 +134,9 @@ jobs:
               "public/js/market-thebe-gemini-narrow-v274.js",
               "public/js/reporter-link-redirect.js",
               "tests/market-approved-landing-v1.test.mjs",
+              "public/js/thebe-live-voice.js",
+              "tests/ai-dock-general-conversation-routing.test.mjs",
+              "tests/ai-dock-voice-start-race.test.mjs",
               "cloudflare/wrangler.toml",
               "cloudflare/src/worker.js",
               "cloudflare/src/production-entry.js",
@@ -139,18 +161,21 @@ jobs:
           assert proof["sealedArchiveSha256"] == archive_hash
           assert proof["sealedSidecarSha256"] == sidecar_hash
           receipt = {
-              "schema": 1, "kind": "landing-734-corrected-seal",
+              "schema": 1, "kind": "landing-voice-734-seal",
               "baseline": env["BASELINE"], "baselineSource": env["BASELINE_SOURCE"],
               "sourceCandidate": env["SOURCE_CANDIDATE"], "releaseCandidate": env["CANDIDATE"],
               "releaseTree": subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip(),
               "files": files,
               "sourceReviewCommit": env["REVIEWED_HEAD"],
               "manifestReviewCommit": env["REVIEWED_MANIFEST_HEAD"],
-              "sourceQualificationRuns": [50692630574, 50692630579, 50692630590, 50692630592, 50692630599, 50692630602, 50692630610, 50692630625, 50692630644, 50692630688],
-              "manifestQualificationRuns": [50692783943, 50692783959, 50692783993, 50692784012, 50692784023, 50692784039, 50692784060, 50692784144],
+              "landingSourceQualificationRuns": [50692630574, 50692630579, 50692630590, 50692630592, 50692630599, 50692630602, 50692630610, 50692630625, 50692630644, 50692630688],
+              "landingManifestQualificationRuns": [50692783943, 50692783959, 50692783993, 50692784012, 50692784023, 50692784039, 50692784060, 50692784144],
               "manualAcceptance": "protected_hosted_staging_not_verified",
-              "reviewPullRequests": [3302, 3303],
-              "supersededSealArtifact": 17391961781,
+              "reviewPullRequests": [3302, 3303, 3307, 3308],
+              "sourceQualificationRuns": [50749278237, 50749278330, 50749278306, 50749278417, 50749278365, 50749278245, 50749278288, 50749278432, 50749278362, 50749278290],
+              "manifestQualificationRuns": [50750758327, 50750758260, 50750758343, 50750758266, 50750758379, 50750758326, 50750758460, 50750758358],
+              "priorLandingCandidate": env["SUPERSEDED_CANDIDATE"],
+              "supersededSealArtifacts": [17391961781, 17394280285],
               "baselineSealRun": 50678644264, "baselineSealArtifact": 17387436759,
               "baselineSealArtifactDigest": "sha256:15be1a7ec0ef371da8827ff9f02b019a67e546c8e149db60cc83b6c66dc4c127",
               "baselineLiveManifestVerified": True,
@@ -163,7 +188,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: landing-734-corrected-seal-${{ env.CANDIDATE }}-${{ github.run_attempt }}
+          name: landing-voice-734-seal-${{ env.CANDIDATE }}-${{ github.run_attempt }}
           if-no-files-found: error
           retention-days: 30
           path: |
