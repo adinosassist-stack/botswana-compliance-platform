@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type SEAL_THEBE_WEBSITE_735_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY
+        description: Type SEAL_THEBE_WEBSITE_735_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY
         required: true
         type: string
 
@@ -213,7 +213,7 @@ jobs:
             ${{ runner.temp }}/website-735-evidence.json
 
   dependency-diagnostic:
-    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1' && inputs.confirmation == 'DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY'
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1' && (inputs.confirmation == 'DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY' || inputs.confirmation == 'VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -259,6 +259,7 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - name: Resolve lock only in ephemeral runner and report package metadata differences
+        if: inputs.confirmation == 'DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY'
         shell: bash
         run: |
           set -euo pipefail
@@ -304,3 +305,166 @@ jobs:
               "releaseAuthorized": False,
           }, sort_keys=True))
           PY
+      - name: Verify exact registry packages against failed-seal lock digest
+        if: inputs.confirmation == 'VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          test "$(node -p 'process.versions.node')" = "$(tr -d '[:space:]v' < .nvmrc)"
+          test "$(npm --version)" = "$(node -p "String(require('./package.json').packageManager||'').replace(/^npm@/,'')")"
+          export NPM_CONFIG_CACHE="$(mktemp -d "$RUNNER_TEMP/bf07-package-cache.XXXXXX")"
+          export NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+          export NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true
+          trap 'rm -rf "$NPM_CONFIG_CACHE"; rm -f package-lock.json "$RUNNER_TEMP/dep-baseline-lock.json" "$RUNNER_TEMP/dep-baseline.zip" "$RUNNER_TEMP/package-audit.json"' EXIT
+          python3 - <<'PYVERIFY'
+          import base64
+          import copy
+          import difflib
+          import hashlib
+          import io
+          import json
+          import os
+          from pathlib import Path, PurePosixPath
+          import re
+          import tarfile
+          from urllib.parse import quote
+          from urllib.request import build_opener, HTTPRedirectHandler, Request
+
+          EXPECTED = {
+              "@aws-sdk/token-providers": ("3.1194.0", "3.1195.0"),
+              "ip-address": ("10.7.7", "10.7.8"),
+          }
+          REGISTRY = "https://registry.npmjs.org/"
+          MAX_ARCHIVE = 16 * 1024 * 1024
+          MAX_UNPACKED = 64 * 1024 * 1024
+
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  raise ValueError("Registry redirect refused")
+
+
+          def require(condition, message):
+              if not condition:
+                  raise ValueError(message)
+
+
+          def download(url, limit):
+              require(url.startswith(REGISTRY), "Unexpected registry")
+              opener = build_opener(NoRedirect())
+              with opener.open(Request(url, headers={"Accept": "application/json, application/octet-stream"}), timeout=30) as response:
+                  data = response.read(limit + 1)
+              require(len(data) <= limit, "Registry response exceeds limit")
+              return data
+
+
+          def sha256(data):
+              return hashlib.sha256(data).hexdigest()
+
+
+          def check_archive(data, integrity):
+              require(isinstance(integrity, str) and re.fullmatch(r"sha512-[A-Za-z0-9+/]{86}==", integrity), "Expected SHA-512 SRI")
+              actual = "sha512-" + base64.b64encode(hashlib.sha512(data).digest()).decode("ascii")
+              require(actual == integrity, "Tarball integrity mismatch")
+              files = {}
+              total = 0
+              with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+                  for index, member in enumerate(archive):
+                      require(index < 4096, "Too many archive members")
+                      path = PurePosixPath(member.name)
+                      require(path.parts and path.parts[0] == "package" and ".." not in path.parts and not path.is_absolute(), "Unsafe archive path")
+                      if member.isdir():
+                          continue
+                      require(member.isfile() and len(path.parts) >= 2, "Unexpected non-regular archive member")
+                      key = str(path)
+                      require(key not in files, "Duplicate archive member")
+                      total += member.size
+                      require(total <= MAX_UNPACKED, "Uncompressed package exceeds limit")
+                      data_file = archive.extractfile(member).read()
+                      require(len(data_file) == member.size, "Truncated archive member")
+                      files[key] = data_file
+              require("package/package.json" in files, "Missing package manifest")
+              return files
+
+
+          def registry_package(name, version):
+              metadata = json.loads(download(REGISTRY + quote(name, safe="") + "/" + version, 1024 * 1024))
+              require(metadata["name"] == name and metadata["version"] == version, "Unexpected registry package identity")
+              tarball = REGISTRY + name + "/-/" + name.rsplit("/", 1)[-1] + "-" + version + ".tgz"
+              require(metadata["dist"]["tarball"] == tarball, "Unexpected tarball URL")
+              integrity = metadata["dist"]["integrity"]
+              files = check_archive(download(tarball, MAX_ARCHIVE), integrity)
+              manifest = json.loads(files["package/package.json"])
+              require(manifest["name"] == name and manifest["version"] == version, "Unexpected tarball manifest identity")
+              return {"version": version, "resolved": tarball, "integrity": integrity}, files
+
+
+          def compare_files(before, after):
+              changes = []
+              for path in sorted(set(before) | set(after)):
+                  old, new = before.get(path), after.get(path)
+                  if old == new:
+                      continue
+                  row = {"path": path, "beforeSha256": None if old is None else sha256(old),
+                         "afterSha256": None if new is None else sha256(new)}
+                  if path.endswith((".js", ".cjs", ".mjs", ".ts", ".json", ".md", ".map")):
+                      try:
+                          diff = "".join(difflib.unified_diff(
+                              (old or b"").decode("utf-8").splitlines(keepends=True),
+                              (new or b"").decode("utf-8").splitlines(keepends=True),
+                              fromfile="baseline", tofile="candidate", n=3))
+                          row["diff"] = diff if len(diff) <= 24000 else None
+                          row["diffOmitted"] = len(diff) > 24000
+                      except UnicodeDecodeError:
+                          row["diffOmitted"] = True
+                  else:
+                      row["diffOmitted"] = True
+                  changes.append(row)
+              return changes
+
+
+          def verify(old_bytes, expected_baseline, expected_candidate, fetch=registry_package):
+              require(sha256(old_bytes) == expected_baseline, "Baseline lock digest mismatch")
+              old = json.loads(old_bytes)
+              require((json.dumps(old, ensure_ascii=False, indent=2) + "\n").encode() == old_bytes, "Lock serialization mismatch")
+              candidate = copy.deepcopy(old)
+              rows = []
+              for name, (before_version, after_version) in EXPECTED.items():
+                  key = "node_modules/" + name
+                  previous = old["packages"][key]
+                  require(previous["version"] == before_version, "Unexpected baseline version")
+                  old_dist, old_files = fetch(name, before_version)
+                  require(all(previous[field] == value for field, value in old_dist.items()), "Baseline registry metadata mismatch")
+                  new_dist, new_files = fetch(name, after_version)
+                  candidate["packages"][key].update(new_dist)
+                  rows.append({"package": name, "before": old_dist, "after": new_dist,
+                               "changedFiles": compare_files(old_files, new_files)})
+              result = (json.dumps(candidate, ensure_ascii=False, indent=2) + "\n").encode()
+              actual = sha256(result)
+              require(actual == expected_candidate, "Reconstructed lock does not match failed-seal SHA-256: " + actual)
+              return result, rows
+
+
+          if __name__ == "__main__":
+              tmp = Path(os.environ["RUNNER_TEMP"])
+              result, rows = verify((tmp / "dep-baseline-lock.json").read_bytes(),
+                                    os.environ["BASELINE_LOCK_SHA"], os.environ["FAILED_LOCK_SHA"])
+              Path("package-lock.json").write_bytes(result)
+              report = {"lockSha256": sha256(result), "releaseAuthorized": False, "packages": rows}
+              # JSON escaping prevents filenames or diff text from becoming workflow commands.
+              print("PACKAGE_CONTENT_VERIFICATION " + json.dumps(report, sort_keys=True))
+          PYVERIFY
+          printf '%s  %s\n' "$FAILED_LOCK_SHA" package-lock.json | sha256sum --check
+          audit_status=0
+          npm audit --package-lock-only --ignore-scripts --no-fund --json --registry="$NPM_CONFIG_REGISTRY" > "$RUNNER_TEMP/package-audit.json" || audit_status=$?
+          printf '%s  %s\n' "$FAILED_LOCK_SHA" package-lock.json | sha256sum --check
+          python3 - "$audit_status" <<'PYAUDIT'
+          import json, os, sys
+          from pathlib import Path
+          report = json.loads((Path(os.environ["RUNNER_TEMP"]) / "package-audit.json").read_bytes())
+          summary = report["metadata"]["vulnerabilities"]
+          print("PACKAGE_AUDIT " + json.dumps({"exitStatus": int(sys.argv[1]), "summary": summary, "releaseAuthorized": False}, sort_keys=True))
+          if int(sys.argv[1]) != 0 or summary["total"] != 0 or "error" in report:
+              raise SystemExit("Package audit did not report zero known vulnerabilities")
+          PYAUDIT
