@@ -146,14 +146,31 @@ jobs:
                   old = {i.filename: digest(prior.read(i)) for i in prior.infolist() if not i.is_dir()}
           with zipfile.ZipFile(archives) as sealed:
               new = {i.filename: digest(sealed.read(i)) for i in sealed.infolist() if not i.is_dir()}
-          assert old.keys() == new.keys()
-          assert {p for p in old if old[p] != new[p]} == {
+          expected = {
               "bf07-provenance.json", "release/production.json",
               "public/assets/market-approved-landing-v1.css",
               "public/js/market-approved-landing-v1.js",
               "public/js/reporter-link-redirect.js",
               "tests/market-approved-landing-v1.test.mjs",
           }
+          removed = set(old) - set(new)
+          added = set(new) - set(old)
+          changed = {p for p in old.keys() & new.keys() if old[p] != new[p]}
+          unexpected = changed - expected
+          missing = expected - changed
+          if removed or added or unexpected or missing:
+              # Report only archive paths and SHA-256 values, never file contents.
+              # JSON escapes untrusted path characters before writing to CI logs.
+              report = {
+                  "removed": sorted(removed), "added": sorted(added),
+                  "unexpectedChanged": sorted(unexpected),
+                  "expectedButUnchangedOrAbsent": sorted(missing),
+                  "hashes": {p: {"baseline": old.get(p), "candidate": new.get(p)}
+                             for p in sorted(removed | added | unexpected | missing)},
+              }
+              print("ARCHIVE_SCOPE_MISMATCH " + json.dumps(report, sort_keys=True), flush=True)
+          assert old.keys() == new.keys()
+          assert changed == expected
           proof = json.loads(provenance.read_bytes())
           archive_hash = digest(archives.read_bytes())
           sidecar_hash = digest(sidecar.read_bytes())
