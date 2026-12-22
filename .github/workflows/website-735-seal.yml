@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type SEAL_THEBE_WEBSITE_735_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY
+        description: Type SEAL_THEBE_WEBSITE_735_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY
         required: true
         type: string
 
@@ -213,7 +213,7 @@ jobs:
             ${{ runner.temp }}/website-735-evidence.json
 
   dependency-diagnostic:
-    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1' && (inputs.confirmation == 'DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY' || inputs.confirmation == 'VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY')
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1' && (inputs.confirmation == 'DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY' || inputs.confirmation == 'VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY' || inputs.confirmation == 'COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -468,3 +468,107 @@ jobs:
           if int(sys.argv[1]) != 0 or summary["total"] != 0 or "error" in report:
               raise SystemExit("Package audit did not report zero known vulnerabilities")
           PYAUDIT
+      - name: Compare exact baseline and candidate full and production advisory reports
+        if: inputs.confirmation == 'COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          test "$(node -p 'process.versions.node')" = "$(tr -d '[:space:]v' < .nvmrc)"
+          test "$(npm --version)" = "$(node -p "String(require('./package.json').packageManager||'').replace(/^npm@/,'')")"
+          export NPM_CONFIG_CACHE="$(mktemp -d "$RUNNER_TEMP/bf07-audit-cache.XXXXXX")"
+          export NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+          export NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true
+          trap 'rm -rf "$NPM_CONFIG_CACHE"; rm -f package-lock.json "$RUNNER_TEMP/dep-baseline-lock.json" "$RUNNER_TEMP/dep-baseline.zip" "$RUNNER_TEMP/dep-candidate-lock.json" "$RUNNER_TEMP/audit-evidence.py" "$RUNNER_TEMP"/{baseline,candidate}-{full,production}{,-summary}.json' EXIT
+          cat > "$RUNNER_TEMP/audit-evidence.py" <<'PYCOMPARE'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          REPLACEMENTS = {
+              "node_modules/@aws-sdk/token-providers": ("3.1194.0", "3.1195.0", "https://registry.npmjs.org/@aws-sdk/token-providers/-/token-providers-3.1195.0.tgz", "sha512-pnz9m6Q8Z14ebwEONxa1mbHt/uaYEYlg5Rqp7/LubdGjqsSrGql6y5TNTDNlCnee4eJfcEIPhWI6bQq6XwXZ3g=="),
+              "node_modules/ip-address": ("10.7.7", "10.7.8", "https://registry.npmjs.org/ip-address/-/ip-address-10.7.8.tgz", "sha512-+8FnKCMojco38ZaIPeXH3tuGvPugGeu9qn3047/yst8m7wfd4B9H4rXTi9rD3hRTIQqYEj8EAea0MpBHR0m6Lg=="),
+          }
+
+          def require(condition, message):
+              if not condition:
+                  raise ValueError(message)
+
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+
+          def reconstruct(baseline, baseline_sha, candidate_sha):
+              require(digest(baseline) == baseline_sha, "Baseline lock digest mismatch")
+              lock = json.loads(baseline)
+              for path, (old, new, url, integrity) in REPLACEMENTS.items():
+                  row = lock["packages"][path]
+                  require(row["version"] == old, "Unexpected baseline version")
+                  row.update(version=new, resolved=url, integrity=integrity)
+              result = (json.dumps(lock, ensure_ascii=False, indent=2) + "\n").encode()
+              require(digest(result) == candidate_sha, "Candidate lock digest mismatch")
+              return result
+
+          def summarize(report, status, lock, label, lock_sha):
+              require(status in (0, 1) and "error" not in report, "Audit infrastructure failure")
+              vulnerabilities = report["vulnerabilities"]
+              counts = report["metadata"]["vulnerabilities"]
+              require(isinstance(vulnerabilities, dict) and all(isinstance(counts[k], int) and counts[k] >= 0 for k in ("info", "low", "moderate", "high", "critical", "total")), "Invalid report schema")
+              require(counts["total"] == len(vulnerabilities) == sum(counts[k] for k in ("info", "low", "moderate", "high", "critical")), "Inconsistent audit counts")
+              require((status == 0) == (counts["total"] == 0), "Inconsistent audit status")
+              rows = []
+              for name, vuln in sorted(vulnerabilities.items()):
+                  paths = vuln["nodes"]
+                  require(isinstance(paths, list) and all(p in lock["packages"] for p in paths), "Audit reported unknown lock path")
+                  via = []
+                  for advisory in vuln["via"]:
+                      if isinstance(advisory, str):
+                          via.append({"viaPackage": advisory})
+                      else:
+                          via.append({k: advisory.get(k) for k in ("source", "name", "dependency", "severity", "range", "url", "title")})
+                  rows.append({"name": name, "severity":vuln["severity"],"range":vuln.get("range"),
+                               "nodes":[{"path": p, "version":lock["packages"][p]["version"],"devOnly":lock["packages"][p].get("dev") is True} for p in paths],
+                               "via":via,"fixAvailable":vuln.get("fixAvailable")})
+              return {"label": label,"lockSha256":lock_sha,"exitStatus":status,"summary":counts,"findings":rows,"releaseAuthorized":False}
+
+
+          if __name__ == "__main__":
+              import sys
+              tmp = Path(os.environ["RUNNER_TEMP"])
+              if sys.argv[1] == "reconstruct":
+                  baseline = (tmp / "dep-baseline-lock.json").read_bytes()
+                  candidate = reconstruct(baseline, os.environ["BASELINE_LOCK_SHA"], os.environ["FAILED_LOCK_SHA"])
+                  (tmp / "dep-candidate-lock.json").write_bytes(candidate)
+              else:
+                  label, status, lock_sha = sys.argv[2:]
+                  lock_bytes = Path("package-lock.json").read_bytes()
+                  require(digest(lock_bytes) == lock_sha, "Lock changed during audit")
+                  report = json.loads((tmp / (label + ".json")).read_bytes())
+                  summary = summarize(report, int(status), json.loads(lock_bytes), label, lock_sha)
+                  print("AUDIT_COMPARISON " + json.dumps(summary, sort_keys=True))
+                  (tmp / (label + "-summary.json")).write_text(json.dumps(summary))
+          PYCOMPARE
+          python3 "$RUNNER_TEMP/audit-evidence.py" reconstruct
+          for version in baseline candidate; do
+            expected="$BASELINE_LOCK_SHA"
+            if [[ "$version" == candidate ]]; then expected="$FAILED_LOCK_SHA"; fi
+            cp "$RUNNER_TEMP/dep-$version-lock.json" package-lock.json
+            printf '%s  %s\n' "$expected" package-lock.json | sha256sum --check
+            for scope in full production; do
+              args=(--include=dev)
+              if [[ "$scope" == production ]]; then args=(--omit=dev); fi
+              audit_status=0
+              npm audit --package-lock-only --ignore-scripts --no-fund --audit-level=info --json --registry="$NPM_CONFIG_REGISTRY" "${args[@]}" > "$RUNNER_TEMP/$version-$scope.json" || audit_status=$?
+              python3 "$RUNNER_TEMP/audit-evidence.py" summarize "$version-$scope" "$audit_status" "$expected"
+            done
+          done
+          python3 - <<'PYRESULT'
+          import json, os
+          from pathlib import Path
+          tmp = Path(os.environ["RUNNER_TEMP"])
+          labels = ["baseline-full", "baseline-production", "candidate-full", "candidate-production"]
+          results = {label: json.loads((tmp / (label + "-summary.json")).read_bytes()) for label in labels}
+          print("AUDIT_COMPARISON_COMPLETE " + json.dumps({"summaries": {label: report["summary"] for label, report in results.items()}, "releaseAuthorized": False}, sort_keys=True))
+          if any(report["summary"]["total"] != 0 for report in results.values()):
+              raise SystemExit("One or more advisory reports contain findings; independent review required")
+          PYRESULT
