@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type SEAL_THEBE_WEBSITE_735_NO_DEPLOY
+        description: Type SEAL_THEBE_WEBSITE_735_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY
         required: true
         type: string
 
@@ -211,3 +211,96 @@ jobs:
             dist/*_RELEASE_SEALED.zip.sha256
             dist/bf07-verification/release-provenance.json
             ${{ runner.temp }}/website-735-evidence.json
+
+  dependency-diagnostic:
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1' && inputs.confirmation == 'DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      BASELINE: 8c84db5ce99f2e6cd6b72b85eb8bc1dfe2839819
+      CANDIDATE: 5ba16cf892e537f2869349760ee491bec4304694
+      BASELINE_LOCK_SHA: 8b081cbbe0b50d65615981e682ba84b070f67ccd83dc3362a8a1788905c1faa0
+      FAILED_LOCK_SHA: f01f803e016919561744c2daf08a926239bbc72fc3fbd7115a805c529d812165
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify unchanged reviewed dependency inputs and baseline artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/branches/release%2Fwebsite-735-from-734-20261222" | jq -e --arg sha "$CANDIDATE" '.commit.sha == $sha'
+          git diff --exit-code "$BASELINE" "$CANDIDATE" -- package.json package-lock.json .nvmrc .npmrc scripts/resolve-bf07.sh
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50754194252/artifacts" | jq -e 'any(.artifacts[]; .id == 17417637429 and .name == "landing-voice-734-seal-8c84db5ce99f2e6cd6b72b85eb8bc1dfe2839819-1" and .expired == false and .digest == "sha256:b1b81bb0b7d6a2808b3429f15c4affc148aef90e917ff5349685b9a50d2f6343")'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17417637429/zip" > "$RUNNER_TEMP/dep-baseline.zip"
+          printf '%s  %s\n' 'b1b81bb0b7d6a2808b3429f15c4affc148aef90e917ff5349685b9a50d2f6343' "$RUNNER_TEMP/dep-baseline.zip" | sha256sum --check
+          python3 - <<'PY'
+          import hashlib, io, os, zipfile
+          from pathlib import Path
+          env = os.environ
+          tmp = Path(env["RUNNER_TEMP"])
+          with zipfile.ZipFile(tmp / "dep-baseline.zip") as outer:
+              name, = [n for n in outer.namelist() if n.endswith("_RELEASE_SEALED.zip")]
+              archive = outer.read(name)
+              assert hashlib.sha256(archive).hexdigest() == "681b063a6b887e77784a5d207bb5dc39aba1423dcdc4e11be965754a3cd37791"
+              with zipfile.ZipFile(io.BytesIO(archive)) as sealed:
+                  lock = sealed.read("package-lock.json")
+                  assert hashlib.sha256(lock).hexdigest() == env["BASELINE_LOCK_SHA"]
+                  (tmp / "dep-baseline-lock.json").write_bytes(lock)
+          PY
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Resolve lock only in ephemeral runner and report package metadata differences
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          test "$(node -p 'process.versions.node')" = "$(tr -d '[:space:]v' < .nvmrc)"
+          test "$(npm --version)" = "$(node -p "String(require('./package.json').packageManager||'').replace(/^npm@/,'')")"
+          export NPM_CONFIG_CACHE="$(mktemp -d "$RUNNER_TEMP/bf07-dep-cache.XXXXXX")"
+          export NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+          export NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true NPM_CONFIG_FUND=false
+          trap 'rm -rf "$NPM_CONFIG_CACHE"; rm -f package-lock.json "$RUNNER_TEMP/dep-baseline-lock.json" "$RUNNER_TEMP/dep-baseline.zip"' EXIT
+          test -z "$(find "$NPM_CONFIG_CACHE" -mindepth 1 -print -quit)"
+          npm ping --registry="$NPM_CONFIG_REGISTRY" >/dev/null
+          rm -f package-lock.json
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-online --registry="$NPM_CONFIG_REGISTRY"
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          env = os.environ
+          old_bytes = (Path(env["RUNNER_TEMP"]) / "dep-baseline-lock.json").read_bytes()
+          new_bytes = Path("package-lock.json").read_bytes()
+          old = json.loads(old_bytes)
+          new = json.loads(new_bytes)
+          old_packages, new_packages = old["packages"], new["packages"]
+          assert isinstance(old_packages, dict) and isinstance(new_packages, dict)
+          rows = []
+          for name in sorted(set(old_packages) | set(new_packages)):
+              before, after = old_packages.get(name), new_packages.get(name)
+              if before == after:
+                  continue
+              fields = sorted(k for k in set(before or {}) | set(after or {})
+                              if (before or {}).get(k) != (after or {}).get(k))
+              rows.append({"path": name, "state": "added" if before is None else "removed" if after is None else "changed",
+                           "baselineVersion": (before or {}).get("version"), "candidateVersion": (after or {}).get("version"),
+                           "changedFields": fields,
+                           "integrityChanged": "integrity" in fields})
+          current_hash = hashlib.sha256(new_bytes).hexdigest()
+          print("DEPENDENCY_DIAGNOSTIC " + json.dumps({
+              "baselineLockSha256": hashlib.sha256(old_bytes).hexdigest(),
+              "freshLockSha256": current_hash,
+              "matchesFailedSealLock": current_hash == env["FAILED_LOCK_SHA"],
+              "topLevelChangedFields": sorted(k for k in set(old) | set(new) if k != "packages" and old.get(k) != new.get(k)),
+              "packageDeltaCount": len(rows), "packages": rows,
+              "releaseAuthorized": False,
+          }, sort_keys=True))
+          PY
