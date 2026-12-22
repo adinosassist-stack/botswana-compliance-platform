@@ -49,6 +49,28 @@ test("approved content waits for legacy writers and visibly replaces Trust",()=>
   assert.match(source,/section#trust/);
   assert.match(source,/const normalizeTrust=/);
   assert.match(css,/#trust\.batch-trust\{display:block!important\}/);
-  assert.match(loader,/market-approved-landing-v1\.css\?v=2/);
-  assert.match(loader,/market-approved-landing-v1\.js\?v=2/);
+  assert.match(loader,/market-approved-landing-v1\.css\?v=3/);
+  assert.match(loader,/market-approved-landing-v1\.js\?v=3/);
+});
+
+test('quote demo offers neutral free-trial entry only after the last step',()=>{
+  const find=(node,id)=>typeof node==='string'?null:Object.fromEntries(node[1]).id===id?node:node[2].map(c=>find(c,id)).find(Boolean);
+  const trial=find(blocks.demo,'demoTrial');
+  assert.ok(trial,'a real trial link must exist');
+  assert.equal(trial[0],'a');
+  assert.equal(Object.fromEntries(trial[1]).href,'/auth/?mode=register');
+  assert.ok(Object.hasOwn(Object.fromEntries(trial[1]),'hidden'));
+  const make=()=>({listeners:{},classList:{toggle(){}},hidden:false,textContent:'',disabled:false,addEventListener(name,fn){this.listeners[name]=fn;},focus(){}});
+  const nodes=Object.fromEntries(['demo','demoCount','demoStep','demoText','demoRecord','demoState','demoBack','demoNext','demoTrial'].map(id=>[id,make()]));
+  const demo=nodes.demo;demo.showModal=()=>{demo.open=true};demo.close=()=>{demo.open=false};
+  const trigger=make();
+  const block=source.match(/\(\(\)=>\{\nconst d=document\.getElementById\('demo'\)[\s\S]*?\n\}\)\(\);/)[0];
+  runInNewContext(block,{document:{getElementById:id=>nodes[id],querySelectorAll:()=>[trigger]}},{timeout:1000});
+  trigger.listeners.click();assert.equal(nodes.demoTrial.hidden,true);assert.equal(demo.open,true);
+  nodes.demoNext.listeners.click();assert.equal(nodes.demoTrial.hidden,true);
+  nodes.demoNext.listeners.click();assert.equal(nodes.demoTrial.hidden,false);
+  nodes.demoBack.listeners.click();assert.equal(nodes.demoTrial.hidden,true);
+  nodes.demoNext.listeners.click();assert.equal(nodes.demoTrial.hidden,false);
+  nodes.demoNext.listeners.click();assert.equal(demo.open,false);
+  trigger.listeners.click();assert.equal(nodes.demoTrial.hidden,true);
 });
