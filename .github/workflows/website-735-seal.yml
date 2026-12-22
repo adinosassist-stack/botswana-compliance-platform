@@ -1,0 +1,196 @@
+name: Thebe Website Release 735 scoped BF-07 seal
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type SEAL_THEBE_WEBSITE_735_NO_DEPLOY
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+jobs:
+  seal:
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1' && inputs.confirmation == 'SEAL_THEBE_WEBSITE_735_NO_DEPLOY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PUBLIC_ORIGIN: https://thebedesk.com
+      BASELINE: 8c84db5ce99f2e6cd6b72b85eb8bc1dfe2839819
+      BASELINE_SOURCE: 60028650076e5a2cc715f4b7090087f57c4fcb45
+      SOURCE_CANDIDATE: 1842a4ee3df504e38cf343197d22526b1ebf28a8
+      REVIEWED_HEAD: 20d19a9a0a9900734da1a38ffc86969a33e8935c
+      CANDIDATE: 5ba16cf892e537f2869349760ee491bec4304694
+      REVIEWED_MANIFEST_HEAD: d18a1724d9722bee2c365cc43cff5a34f04ac48c
+      MAIN_REVIEWED_HEAD: 64c4417e5a54070b7acd7a8a7a1e2b7e59038c4d
+      MAIN_REVIEWED_MERGE: 450ee5a1cfd975485d0b3b8b8e913557d3d314ef
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact reviewed scope, source and manifest ancestry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse HEAD^1)" = "$SOURCE_CANDIDATE"
+          test "$(git rev-parse HEAD^2)" = "$REVIEWED_MANIFEST_HEAD"
+          test "$(git rev-parse HEAD^{tree})" = "$(git rev-parse "$REVIEWED_MANIFEST_HEAD^{tree}")"
+          test "$(git rev-parse "$SOURCE_CANDIDATE^1")" = "$BASELINE"
+          test "$(git rev-parse "$SOURCE_CANDIDATE^2")" = "$REVIEWED_HEAD"
+          test "$(git rev-parse "$SOURCE_CANDIDATE^{tree}")" = "$(git rev-parse "$REVIEWED_HEAD^{tree}")"
+          diff -u <(printf 'M\tpublic/assets/market-approved-landing-v1.css\nM\tpublic/js/market-approved-landing-v1.js\nM\tpublic/js/reporter-link-redirect.js\nM\ttests/market-approved-landing-v1.test.mjs\n') <(git diff --no-renames --name-status "$BASELINE" "$SOURCE_CANDIDATE")
+          diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE_CANDIDATE" "$CANDIDATE")
+          for path in public/assets/market-approved-landing-v1.css public/js/market-approved-landing-v1.js public/js/reporter-link-redirect.js tests/market-approved-landing-v1.test.mjs; do
+            test "$(git rev-parse "$MAIN_REVIEWED_HEAD:$path")" = "$(git rev-parse "$SOURCE_CANDIDATE:$path")"
+          done
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          for pair in "3311:$MAIN_REVIEWED_MERGE:$MAIN_REVIEWED_HEAD" "3312:$SOURCE_CANDIDATE:$REVIEWED_HEAD" "3313:$CANDIDATE:$REVIEWED_MANIFEST_HEAD"; do
+            IFS=: read -r number merge head <<< "$pair"
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$number" | jq -e --arg merge "$merge" --arg head "$head" '.merged == true and .merge_commit_sha == $merge and .head.sha == $head'
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$number/reviews" | jq -e --arg head "$head" '([.[] | select(.user.login == "thusico" and .user.id == 203964304 and .commit_id == $head)] | last | .state) == "APPROVED"'
+          done
+          for run in 50886340839 50886340846 50886340738 50886340652 50886340754 50886340715 50886340790 50886340719 50886340706 50886340700 50886340713 50886340692; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$MAIN_REVIEWED_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
+          done
+          for run in 51009567903 51009567880 51009567863 51009568010 51009567815 51009568226 51009567928 51009567814 51009567888 51009567870; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
+          done
+          for run in 51010705866 51010705827 51010705846 51010705994 51010706281 51010705815 51010705930 51010705845; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_MANIFEST_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
+          done
+          # Verify the release-branch tip and the active release's retained rollback archive.
+          gh api "repos/$GITHUB_REPOSITORY/branches/release%2Fwebsite-735-from-734-20261222" | jq -e --arg sha "$CANDIDATE" '.commit.sha == $sha'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50754194252" | jq -e '.head_sha == "56dd3adfdb8d45674faaae77d0cc6d723cb482f6" and .status == "completed" and .conclusion == "success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50754194252/artifacts" | jq -e 'any(.artifacts[]; .id == 17417637429 and .name == "landing-voice-734-seal-8c84db5ce99f2e6cd6b72b85eb8bc1dfe2839819-1" and .expired == false and .digest == "sha256:b1b81bb0b7d6a2808b3429f15c4affc148aef90e917ff5349685b9a50d2f6343")'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17417637429/zip" > "$RUNNER_TEMP/website-735-baseline.zip"
+          printf '%s  %s\n' 'b1b81bb0b7d6a2808b3429f15c4affc148aef90e917ff5349685b9a50d2f6343' "$RUNNER_TEMP/website-735-baseline.zip" | sha256sum --check
+          curl --fail --silent --show-error --max-time 30 "$PUBLIC_ORIGIN/api/version" > "$RUNNER_TEMP/live.json"
+          python3 - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          env = os.environ
+          for path in ("cloudflare/wrangler.toml", "cloudflare/src/worker.js", "cloudflare/src/production-entry.js"):
+              base = subprocess.check_output(["git", "show", f'{env["BASELINE"]}:{path}'])
+              assert Path(path).read_bytes() == base, path
+          assert json.loads(Path("release/production.json").read_bytes()) == {
+              "schema": 1, "release": "production", "sequence": 735, "sourceSha": env["SOURCE_CANDIDATE"]}
+          live = json.loads((Path(env["RUNNER_TEMP"]) / "live.json").read_bytes())
+          assert live.get("ok") is True and live.get("release") == "production"
+          assert live.get("releaseSequence") == 734 and live.get("sourceSha") == env["BASELINE_SOURCE"]
+          PY
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Run existing BF-07 resolver without production credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          bash scripts/resolve-bf07.sh
+      - name: Bind sealed archive to reviewed configuration and manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          python3 - <<'PY'
+          import hashlib, io, json, os, subprocess, zipfile
+          from pathlib import Path
+          env = os.environ
+          archives, = Path("dist").glob("*_RELEASE_SEALED.zip")
+          sidecar = archives.with_name(archives.name + ".sha256")
+          provenance = Path("dist/bf07-verification/release-provenance.json")
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+          paths = [
+              "public/assets/market-approved-landing-v1.css",
+              "public/js/market-approved-landing-v1.js",
+              "public/js/market-refinement-v21.js",
+              "public/js/market-thebe-gemini-narrow-v274.js",
+              "public/js/reporter-link-redirect.js",
+              "tests/market-approved-landing-v1.test.mjs",
+              "public/js/thebe-live-voice.js",
+              "tests/ai-dock-general-conversation-routing.test.mjs",
+              "tests/ai-dock-voice-start-race.test.mjs",
+              "cloudflare/wrangler.toml",
+              "cloudflare/src/worker.js",
+              "cloudflare/src/production-entry.js",
+              "cloudflare/src/employee-daily-cash.js",
+              "cloudflare/src/employee-self-service.js",
+              "public/js/employee-reporting-portal.js",
+              "public/report/index.html",
+              "release/production.json",
+              "public/js/quotation-commercial-workspace.mjs",
+              "public/js/quotation-customizable-page.mjs",
+          ]
+          files = []
+          with zipfile.ZipFile(archives) as sealed:
+              for path in paths:
+                  data = subprocess.check_output(["git", "show", f'{env["CANDIDATE"]}:{path}'])
+                  assert sealed.namelist().count(path) == 1 and sealed.read(path) == data, path
+                  files.append({"path": path, "sha256": digest(data)})
+          with zipfile.ZipFile(Path(env["RUNNER_TEMP"]) / "website-735-baseline.zip") as outer:
+              prior_name, = [n for n in outer.namelist() if n.endswith("_RELEASE_SEALED.zip")]
+              prior_archive = outer.read(prior_name)
+              assert digest(prior_archive) == "681b063a6b887e77784a5d207bb5dc39aba1423dcdc4e11be965754a3cd37791"
+              with zipfile.ZipFile(io.BytesIO(prior_archive)) as prior:
+                  old = {i.filename: digest(prior.read(i)) for i in prior.infolist() if not i.is_dir()}
+          with zipfile.ZipFile(archives) as sealed:
+              new = {i.filename: digest(sealed.read(i)) for i in sealed.infolist() if not i.is_dir()}
+          assert old.keys() == new.keys()
+          assert {p for p in old if old[p] != new[p]} == {
+              "bf07-provenance.json", "release/production.json",
+              "public/assets/market-approved-landing-v1.css",
+              "public/js/market-approved-landing-v1.js",
+              "public/js/reporter-link-redirect.js",
+              "tests/market-approved-landing-v1.test.mjs",
+          }
+          proof = json.loads(provenance.read_bytes())
+          archive_hash = digest(archives.read_bytes())
+          sidecar_hash = digest(sidecar.read_bytes())
+          assert sidecar.read_text().split() == [archive_hash, archives.name]
+          assert proof["sealedArchiveSha256"] == archive_hash
+          assert proof["sealedSidecarSha256"] == sidecar_hash
+          receipt = {
+              "schema": 1, "kind": "website-735-seal",
+              "baseline": env["BASELINE"], "baselineSource": env["BASELINE_SOURCE"],
+              "sourceCandidate": env["SOURCE_CANDIDATE"], "releaseCandidate": env["CANDIDATE"],
+              "releaseTree": subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip(),
+              "files": files,
+              "sourceReviewCommit": env["REVIEWED_HEAD"],
+              "manifestReviewCommit": env["REVIEWED_MANIFEST_HEAD"],
+              "mainReviewCommit": env["MAIN_REVIEWED_HEAD"],
+              "mainQualificationRuns": [50886340839, 50886340846, 50886340738, 50886340652, 50886340754, 50886340715, 50886340790, 50886340719, 50886340706, 50886340700, 50886340713, 50886340692],
+              "manualAcceptance": "public_desktop_mobile_not_verified",
+              "reviewPullRequests": [3311, 3312, 3313],
+              "sourceQualificationRuns": [51009567903, 51009567880, 51009567863, 51009568010, 51009567815, 51009568226, 51009567928, 51009567814, 51009567888, 51009567870],
+              "manifestQualificationRuns": [51010705866, 51010705827, 51010705846, 51010705994, 51010706281, 51010705815, 51010705930, 51010705845],
+              "baselineSealRun": 50754194252, "baselineSealArtifact": 17417637429,
+              "baselineSealArtifactDigest": "sha256:b1b81bb0b7d6a2808b3429f15c4affc148aef90e917ff5349685b9a50d2f6343",
+              "baselineLiveManifestVerified": True,
+              "activeBindingReverificationRequired": True,
+              "workflow": {key: env[key] for key in ("GITHUB_REPOSITORY", "GITHUB_WORKFLOW_REF", "GITHUB_WORKFLOW_SHA", "GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT")},
+              "archive": {"name": archives.name, "sha256": archive_hash, "sidecarSha256": sidecar_hash},
+              "bf07ReleaseProvenanceSha256": digest(provenance.read_bytes())
+          }
+          (Path(env["RUNNER_TEMP"]) / "website-735-evidence.json").write_text(json.dumps(receipt, indent=2) + "\n")
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: website-735-seal-${{ env.CANDIDATE }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            dist/*_RELEASE_SEALED.zip
+            dist/*_RELEASE_SEALED.zip.sha256
+            dist/bf07-verification/release-provenance.json
+            ${{ runner.temp }}/website-735-evidence.json
