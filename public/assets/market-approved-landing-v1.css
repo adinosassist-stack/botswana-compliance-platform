@@ -120,7 +120,9 @@
 .batch-dialog .demoBody p{margin:8px 0;color:#485669}
 .batch-dialog .specimen{display:flex;align-items:center;justify-content:space-between;gap:8px;background:white;padding:8px;border-radius:5px;font-size:.78rem}
 .batch-dialog .badge{color:#175d42;font-weight:750}
-.batch-dialog .actions{display:flex;gap:8px;margin-top:13px}
+.batch-dialog .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+.batch-dialog #demoTrial{display:inline-flex;align-items:center;justify-content:center;padding:0 12px;text-decoration:none}
+.batch-dialog #demoTrial[hidden]{display:none!important}
 .batch-dialog .btn{min-height:42px;border:1px solid #1849cd;border-radius:7px;background:#1849cd;color:white;font-weight:750}
 .batch-dialog .btn.secondary{background:white;color:#173680;border-color:#cbd6e7}
 .batch-dialog :disabled{opacity:.5;cursor:default}
