@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type SEAL_THEBE_WEBSITE_735_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY
+        description: Type SEAL_THEBE_WEBSITE_735_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY
         required: true
         type: string
 
@@ -572,3 +572,178 @@ jobs:
           if any(report["summary"]["total"] != 0 for report in results.values()):
               raise SystemExit("One or more advisory reports contain findings; independent review required")
           PYRESULT
+
+  toolchain-qualification:
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1' && (inputs.confirmation == 'QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      BASELINE: 8c84db5ce99f2e6cd6b72b85eb8bc1dfe2839819
+      CANDIDATE: 5ba16cf892e537f2869349760ee491bec4304694
+      BASELINE_LOCK_SHA: 8b081cbbe0b50d65615981e682ba84b070f67ccd83dc3362a8a1788905c1faa0
+      FAILED_LOCK_SHA: f01f803e016919561744c2daf08a926239bbc72fc3fbd7115a805c529d812165
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify unchanged reviewed dependency inputs and baseline artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/branches/release%2Fwebsite-735-from-734-20261222" | jq -e --arg sha "$CANDIDATE" '.commit.sha == $sha'
+          git diff --exit-code "$BASELINE" "$CANDIDATE" -- package.json package-lock.json .nvmrc .npmrc scripts/resolve-bf07.sh
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50754194252/artifacts" | jq -e 'any(.artifacts[]; .id == 17417637429 and .name == "landing-voice-734-seal-8c84db5ce99f2e6cd6b72b85eb8bc1dfe2839819-1" and .expired == false and .digest == "sha256:b1b81bb0b7d6a2808b3429f15c4affc148aef90e917ff5349685b9a50d2f6343")'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17417637429/zip" > "$RUNNER_TEMP/dep-baseline.zip"
+          printf '%s  %s\n' 'b1b81bb0b7d6a2808b3429f15c4affc148aef90e917ff5349685b9a50d2f6343' "$RUNNER_TEMP/dep-baseline.zip" | sha256sum --check
+          python3 - <<'PY'
+          import hashlib, io, os, zipfile
+          from pathlib import Path
+          env = os.environ
+          tmp = Path(env["RUNNER_TEMP"])
+          with zipfile.ZipFile(tmp / "dep-baseline.zip") as outer:
+              name, = [n for n in outer.namelist() if n.endswith("_RELEASE_SEALED.zip")]
+              archive = outer.read(name)
+              assert hashlib.sha256(archive).hexdigest() == "681b063a6b887e77784a5d207bb5dc39aba1423dcdc4e11be965754a3cd37791"
+              with zipfile.ZipFile(io.BytesIO(archive)) as sealed:
+                  lock = sealed.read("package-lock.json")
+                  assert hashlib.sha256(lock).hexdigest() == env["BASELINE_LOCK_SHA"]
+                  (tmp / "dep-baseline-lock.json").write_bytes(lock)
+          PY
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Qualify exact development toolchain in ephemeral candidate checkout
+        shell: bash
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+          CI: 'true'
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          test "$(node -p 'process.versions.node')" = "$(tr -d '[:space:]v' < .nvmrc)"
+          test "$(npm --version)" = "$(node -p "String(require('./package.json').packageManager||'').replace(/^npm@/,'')")"
+          export NPM_CONFIG_CACHE="$(mktemp -d "$RUNNER_TEMP/bf07-toolchain-cache.XXXXXX")"
+          export NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+          export NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true
+          trap 'rm -rf "$NPM_CONFIG_CACHE" node_modules; rm -f "$RUNNER_TEMP/dep-baseline-lock.json" "$RUNNER_TEMP/dep-baseline.zip" "$RUNNER_TEMP/pre-upgrade-lock.json" "$RUNNER_TEMP/qualify.py"' EXIT
+          cat > "$RUNNER_TEMP/qualify.py" <<'PYQUALIFY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          REPLACEMENTS = {
+              "node_modules/@aws-sdk/token-providers": ("3.1194.0", "3.1195.0", "https://registry.npmjs.org/@aws-sdk/token-providers/-/token-providers-3.1195.0.tgz", "sha512-pnz9m6Q8Z14ebwEONxa1mbHt/uaYEYlg5Rqp7/LubdGjqsSrGql6y5TNTDNlCnee4eJfcEIPhWI6bQq6XwXZ3g=="),
+              "node_modules/ip-address": ("10.7.7", "10.7.8", "https://registry.npmjs.org/ip-address/-/ip-address-10.7.8.tgz", "sha512-+8FnKCMojco38ZaIPeXH3tuGvPugGeu9qn3047/yst8m7wfd4B9H4rXTi9rD3hRTIQqYEj8EAea0MpBHR0m6Lg=="),
+          }
+
+          def require(condition, message):
+              if not condition:
+                  raise ValueError(message)
+
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+
+          def reconstruct(baseline, baseline_sha, candidate_sha):
+              require(digest(baseline) == baseline_sha, "Baseline lock digest mismatch")
+              lock = json.loads(baseline)
+              for path, (old, new, url, integrity) in REPLACEMENTS.items():
+                  row = lock["packages"][path]
+                  require(row["version"] == old, "Unexpected baseline version")
+                  row.update(version=new, resolved=url, integrity=integrity)
+              result = (json.dumps(lock, ensure_ascii=False, indent=2) + "\n").encode()
+              require(digest(result) == candidate_sha, "Candidate lock digest mismatch")
+              return result
+
+
+          def prepare(tmp):
+              old = (tmp / "dep-baseline-lock.json").read_bytes()
+              candidate = reconstruct(old, os.environ["BASELINE_LOCK_SHA"], os.environ["FAILED_LOCK_SHA"])
+              (tmp / "pre-upgrade-lock.json").write_bytes(candidate)
+              Path("package-lock.json").write_bytes(candidate)
+              pkg = Path("package.json")
+              before = pkg.read_text()
+              manifest = json.loads(before)
+              require(manifest.get("devDependencies") == {"wrangler": "4.135.0"}, "Unexpected candidate dev manifest")
+              require(before.count('"wrangler": "4.135.0"') == 1, "Unexpected Wrangler manifest pin")
+              pkg.write_text(before.replace('"wrangler": "4.135.0"', '"wrangler": "4.177.0"'))
+              # Only temporary policy/runbook source; never execute the deploy script.
+              for name, count in (("scripts/dependency-policy.mjs", 2), ("cloudflare/deploy-free.sh", 1)):
+                  path = Path(name)
+                  content = path.read_text()
+                  require(content.count("4.135.0") == count, "Unexpected pin count: " + name)
+                  path.write_text(content.replace("4.135.0", "4.177.0"))
+
+          def scope(old, new):
+              previous, after = old["packages"], new["packages"]
+              def production(rows):
+                  return {p: v for p, v in rows.items() if p and v.get("dev") is not True}
+              require(production(previous) == production(after), "Production lock entries changed")
+              root_before, root_after = dict(previous[""]), dict(after[""])
+              require(root_before.pop("devDependencies") == {"wrangler": "4.135.0"}, "Unexpected baseline root development dependencies")
+              require(root_after.pop("devDependencies") == {"wrangler": "4.177.0"}, "Unexpected candidate root development dependencies")
+              require(root_before == root_after, "Unexpected root lock metadata change")
+              require({k:v for k,v in old.items() if k!="packages"} == {k:v for k,v in new.items() if k!="packages"}, "Unexpected top-level lock metadata change")
+              require(after["node_modules/wrangler"]["version"] == "4.177.0" and after["node_modules/wrangler"].get("dev") is True, "Wrong Wrangler version/scope")
+              rows=[]
+              for p in sorted(set(previous)|set(after)):
+                  if p and previous.get(p) != after.get(p):
+                      rows.append({"path":p,"before":previous.get(p,{}).get("version"),"after":after.get(p,{}).get("version")})
+              return rows
+
+          if __name__ == "__main__":
+              import sys
+              tmp=Path(os.environ["RUNNER_TEMP"])
+              if sys.argv[1]=="prepare":
+                  prepare(tmp)
+              else:
+                  old=(tmp/"pre-upgrade-lock.json").read_bytes()
+                  new=Path("package-lock.json").read_bytes()
+                  changes=scope(json.loads(old),json.loads(new))
+                  report={"beforeSha256":digest(old),"afterSha256":digest(new),"productionEntriesUnchanged":True,
+                          "devDelta":changes,"releaseAuthorized":False}
+                  print("TOOLCHAIN_LOCK_SCOPE "+json.dumps(report,sort_keys=True))
+                  (tmp/"toolchain-lock-scope.json").write_text(json.dumps(report,indent=2)+"\n")
+          PYQUALIFY
+          python3 "$RUNNER_TEMP/qualify.py" prepare
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-online --registry="$NPM_CONFIG_REGISTRY"
+          python3 "$RUNNER_TEMP/qualify.py" scope
+          lock_sha="$(sha256sum package-lock.json | cut -d' ' -f1)"
+          test "$(git diff --name-only | sort)" = "$(printf '%s\n' cloudflare/deploy-free.sh package-lock.json package.json scripts/dependency-policy.mjs | sort)"
+          audit_status=0
+          npm audit --package-lock-only --ignore-scripts --include=dev --audit-level=info --no-fund --json --registry="$NPM_CONFIG_REGISTRY" > "$RUNNER_TEMP/toolchain-audit.json" || audit_status=$?
+          python3 - "$audit_status" <<'PYAUDIT'
+          import json, os, sys
+          from pathlib import Path
+          audit=json.loads((Path(os.environ["RUNNER_TEMP"])/"toolchain-audit.json").read_text())
+          print("TOOLCHAIN_FULL_AUDIT " + json.dumps({"exitStatus":int(sys.argv[1]),"summary":audit.get("metadata",{}).get("vulnerabilities"),"findings":audit.get("vulnerabilities",{}),"error":audit.get("error")}, sort_keys=True))
+          if int(sys.argv[1]) != 0 or "error" in audit or audit["metadata"]["vulnerabilities"]["total"] != 0:
+              raise SystemExit("Full audit failed")
+          PYAUDIT
+          npm ci --ignore-scripts --no-audit --no-fund --prefer-online --registry="$NPM_CONFIG_REGISTRY"
+          test "$(node -p "require('./node_modules/wrangler/package.json').version")" = 4.177.0
+          npm run check:dependency-policy
+          bash -n cloudflare/deploy-free.sh
+          node_modules/.bin/wrangler --version
+          node --test tests/market-approved-landing-v1.test.mjs
+          npm run check
+          printf '%s  %s\n' "$lock_sha" package-lock.json | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/toolchain-review"
+          cp package.json package-lock.json "$RUNNER_TEMP/toolchain-review/"
+          cp "$RUNNER_TEMP/toolchain-lock-scope.json" "$RUNNER_TEMP/toolchain-audit.json" "$RUNNER_TEMP/toolchain-review/"
+          git diff -- cloudflare/deploy-free.sh scripts/dependency-policy.mjs package.json > "$RUNNER_TEMP/toolchain-review/proposed-source.patch"
+          git grep -l -F '4.135.0' -- ':!package-lock.json' > "$RUNNER_TEMP/toolchain-review/remaining-pin-paths.txt" || test "$?" = 1
+          printf '%s\n' 'QUALIFICATION_ONLY_NO_DEPLOYMENT_NO_SEAL' > "$RUNNER_TEMP/toolchain-review/authority.txt"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: website-735-toolchain-review-${{ env.CANDIDATE }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: error
+          path: ${{ runner.temp }}/toolchain-review/
