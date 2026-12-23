@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type SEAL_THEBE_WEBSITE_735_REMEDIATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY
+        description: Type SEAL_THEBE_WEBSITE_735_REMEDIATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY
         required: true
         type: string
 
@@ -838,3 +838,127 @@ jobs:
           retention-days: 14
           if-no-files-found: error
           path: ${{ runner.temp }}/toolchain-review/
+
+  fresh-lock-diagnostic:
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1' && inputs.confirmation == 'DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CANDIDATE: 77c3cd7376e235383c3732b7317112fd9ade4ecc
+      QUALIFIED_LOCK_SHA: 9fe61453e858063ed2f5d98e8c4acd4304c4c45971151cc255eca270fb7c7c13
+      QUALIFIED_SBOM_SHA: 8d5c89b7e3275834c00231bf27c9d59866f6d2b844f2f5a603b2f77c7ea50b87
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+      - name: Verify reviewed candidate and retained rollback reference
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/branches/release%2Fwebsite-735-from-734-20261222" | jq -e --arg sha "$CANDIDATE" '.commit.sha == $sha'
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3321" | jq -e --arg sha "$CANDIDATE" '.merged == true and .merge_commit_sha == $sha'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50754194252/artifacts" | jq -e 'any(.artifacts[]; .id == 17417637429 and .expired == false and .digest == "sha256:b1b81bb0b7d6a2808b3429f15c4affc148aef90e917ff5349685b9a50d2f6343")'
+          printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Capture one clean BF-07-equivalent lock resolution and compare
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          evidence="$RUNNER_TEMP/website-735-fresh-lock"
+          mkdir "$evidence"
+          cp package-lock.json "$evidence/reviewed-lock.json"
+          cp package.json "$evidence/package.json"
+          export NPM_CONFIG_CACHE="$(mktemp -d "$RUNNER_TEMP/bf07-fresh-lock-cache.XXXXXX")"
+          export NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+          export NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true NPM_CONFIG_FUND=false
+          trap 'rm -rf "$NPM_CONFIG_CACHE"' EXIT
+          test -z "$(find "$NPM_CONFIG_CACHE" -mindepth 1 -print -quit)"
+          npm ping --registry="$NPM_CONFIG_REGISTRY" >/dev/null
+          rm -rf node_modules
+          rm -f package-lock.json sbom.cdx.json audit-report.json audit-report.json.tmp bf07-evidence.json bf07-provenance.json
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-online --registry="$NPM_CONFIG_REGISTRY"
+          cp package-lock.json "$evidence/fresh-lock.json"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          cmp package.json "$evidence/package.json"
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          evidence = Path(os.environ["RUNNER_TEMP"]) / "website-735-fresh-lock"
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+          before = (evidence / "reviewed-lock.json").read_bytes()
+          after = (evidence / "fresh-lock.json").read_bytes()
+          assert digest(before) == os.environ["QUALIFIED_LOCK_SHA"]
+          old, new = json.loads(before), json.loads(after)
+          for lock in (old, new):
+              assert lock["lockfileVersion"] == 3
+              for path, row in lock["packages"].items():
+                  if path:
+                      assert row["resolved"].startswith("https://registry.npmjs.org/") and row.get("integrity"), path
+          rows = []
+          for path in sorted(set(old["packages"]) | set(new["packages"])):
+              a, b = old["packages"].get(path), new["packages"].get(path)
+              if a == b:
+                  continue
+              scope = "development-only" if path and all(r.get("dev") is True for r in (a, b) if r is not None) else "production-or-root"
+              rows.append({"path": path, "scope": scope, "beforeVersion": a.get("version") if a is not None else None,
+                           "afterVersion": b.get("version") if b is not None else None,
+                           "changedFields": sorted(k for k in set(a or {}) | set(b or {}) if (a or {}).get(k) != (b or {}).get(k))})
+          top = sorted(k for k in set(old) | set(new) if k != "packages" and old.get(k) != new.get(k))
+          receipt = {"kind": "fresh-lock-diagnostic", "candidate": os.environ["CANDIDATE"],
+                     "reviewedSha256": digest(before), "freshSha256": digest(after),
+                     "byteIdentical": before == after, "topLevelChanges": top,
+                     "productionOrRootChanges": sum(r["scope"] == "production-or-root" for r in rows),
+                     "developmentOnlyChanges": sum(r["scope"] == "development-only" for r in rows),
+                     "changes": rows, "sealAuthorized": False, "deploymentAuthorized": False}
+          (evidence / "lock-delta.json").write_text(json.dumps(receipt, indent=2) + "\n")
+          print("FRESH_LOCK_DELTA " + json.dumps(receipt, sort_keys=True))
+          PY
+          for version in reviewed fresh; do
+            cp "$evidence/$version-lock.json" package-lock.json
+            for scope in full production; do
+              args=(--include=dev)
+              if [ "$scope" = production ]; then args=(--omit=dev); fi
+              status=0
+              npm audit --package-lock-only --ignore-scripts --audit-level=info --no-fund --json --registry="$NPM_CONFIG_REGISTRY" "${args[@]}" > "$evidence/$version-$scope-audit.json" || status=$?
+              printf '%s\n' "$status" > "$evidence/$version-$scope-exit.txt"
+              cmp package-lock.json "$evidence/$version-lock.json"
+            done
+          done
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          evidence = Path(os.environ["RUNNER_TEMP"]) / "website-735-fresh-lock"
+          results = {}
+          for version in ("reviewed", "fresh"):
+              for scope in ("full", "production"):
+                  key = version + "-" + scope
+                  report = json.loads((evidence / (key + "-audit.json")).read_bytes())
+                  status = int((evidence / (key + "-exit.txt")).read_text())
+                  summary = report["metadata"]["vulnerabilities"]
+                  assert report["auditReportVersion"] == 2 and "error" not in report
+                  assert isinstance(report["vulnerabilities"], dict)
+                  assert (status == 0) == (summary["total"] == 0) and status in (0, 1)
+                  results[key] = {"exit": status, "severityCounts": summary, "affectedPackages": sorted(report["vulnerabilities"])}
+          (evidence / "audit-comparison.json").write_text(json.dumps(results, indent=2) + "\n")
+          print("FRESH_LOCK_AUDITS " + json.dumps(results, sort_keys=True))
+          PY
+          cp "$evidence/fresh-lock.json" package-lock.json
+          npm --version > "$evidence/npm-version.txt"
+          node --version > "$evidence/node-version.txt"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: website-735-fresh-lock-diagnostic-${{ env.CANDIDATE }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 7
+          path: ${{ runner.temp }}/website-735-fresh-lock/
