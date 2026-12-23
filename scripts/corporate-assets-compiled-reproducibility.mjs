@@ -19,7 +19,7 @@ export function compareIndependentDryRuns({expectedSha,first,second}={}){
  const errors=[];
  if(!SHA.test(expectedSha||''))errors.push('expected_sha_invalid');
  for(const [n,b] of [['first',first],['second',second]]){
-  if(b?.reviewedCommit!==expectedSha||b?.compiler!=='wrangler@4.135.0'||
+  if(b?.reviewedCommit!==expectedSha||b?.compiler!=='wrangler@4.177.0'||
    b?.dryRun!==true||!HEX.test(b?.inputManifestDigest||'')||
    !HEX.test(b?.bundleDigest||'')||
    b?.cloudflareUploadVerified!==false||

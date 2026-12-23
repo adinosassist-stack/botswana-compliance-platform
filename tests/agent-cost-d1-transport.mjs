@@ -9,7 +9,7 @@ import {inspectAgentCostSchema} from "../scripts/agent-cost-schema-preflight.mjs
 // Do not load the production Wrangler config, environment files or credentials.
 const root=resolve('.');
 const wrangler=join(root,'node_modules/wrangler/bin/wrangler.js');
-assert.equal(JSON.parse(readFileSync(join(root,'node_modules/wrangler/package.json'),'utf8')).version,'4.135.0');
+assert.equal(JSON.parse(readFileSync(join(root,'node_modules/wrangler/package.json'),'utf8')).version,'4.177.0');
 const dir=mkdtempSync(join(tmpdir(),'thebe-cost-local-d1-'));
 const config=join(dir,'wrangler.json');
 const childEnv={...process.env,WRANGLER_SEND_METRICS:'false'};

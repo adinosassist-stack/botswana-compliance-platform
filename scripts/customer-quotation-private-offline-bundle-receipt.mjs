@@ -16,7 +16,7 @@ const LOCK=Object.freeze({
  binding:"CUSTOMER_CONSENT_DB",
  databaseName:"bw-essentials-customer-consent-private-staging",
  databaseId:"56f48000-9d89-47d5-a077-47dfe0825662",
- wranglerVersion:"4.135.0"
+ wranglerVersion:"4.177.0"
 });
 const failure=k=>{throw Error("c4_offline_build_"+k)};
 const digest=bytes=>createHash("sha256").update(bytes).digest("hex");

@@ -28,7 +28,7 @@ export function buildInputReceipt({expectedSha,checkoutSha,files,config,lockVers
   config?.vars?.ASSETS_STAGING_WRITES_ENABLED!=='false'||
   config?.d1_databases?.length!==1||
   config?.d1_databases[0]?.database_id!=='e19f09de-3bb9-4021-b4f8-44df04c8aaa8')throw Error('isolated_build_configuration_required');
- if(lockVersion!=='4.135.0')throw Error('pinned_wrangler_version_required');
+ if(lockVersion!=='4.177.0')throw Error('pinned_wrangler_version_required');
  const checksums=Object.fromEntries(INPUTS.map(p=>[p,digest(files[p])]));
  const manifest={schema:'thebe.assets.build-inputs.v1',repository:'adinosassist-stack/botswana-compliance-platform',
   reviewedCommit:expectedSha,worker:'bw-corporate-assets-staging',wrangler:lockVersion,
@@ -44,7 +44,7 @@ export function collectInputReceipt({expectedSha,sourceRoot=root,env=process.env
  const files=Object.fromEntries(INPUTS.map(p=>[p,readFileSync(resolve(sourceRoot,p),'utf8')]));
  const pkg=JSON.parse(files['package.json']);
  const lock=JSON.parse(files['package-lock.json']);
- if(pkg.devDependencies?.wrangler!=='4.135.0'||lock.packages?.['node_modules/wrangler']?.version!=='4.135.0')
+ if(pkg.devDependencies?.wrangler!=='4.177.0'||lock.packages?.['node_modules/wrangler']?.version!=='4.177.0')
   throw Error('wrangler_lockfile_version_mismatch');
  const config=renderCorporateAssetsStagingConfig({
   ASSETS_STAGING_SOURCE_SHA:expectedSha,

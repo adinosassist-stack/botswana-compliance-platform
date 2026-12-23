@@ -29,7 +29,7 @@ bootstrap, and must never be presented as the new C4 customer host.
 The new path-scoped GitHub Actions job performs only these actions:
 
 1. Checks out the current PR/commit without preserving credentials.
-2. Uses the repository Node version and exact lockfile / Wrangler 4.135.0.
+2. Uses the repository Node version and exact lockfile / Wrangler 4.177.0.
 3. Runs the existing private Worker adversarial suite and new receipt
    tampering, no-public-route, source and binding negative tests.
 4. Executes a Wrangler *dry run* that writes the compiled JS into the local
