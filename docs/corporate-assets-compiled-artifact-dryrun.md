@@ -2,7 +2,7 @@
 
 The reviewed-source input manifest alone cannot prove which JavaScript module Wrangler actually bundles. This batch adds a separate, offline, compiled artifact receipt.
 
-On a CI checkout, the pinned `wrangler@4.135.0` runs `versions upload --dry-run --outdir` against a temporary isolated Worker configuration, with Cloudflare credentials removed from its subprocess environment. No Worker version is created. The resulting files are hashed with SHA-256 and recorded by name and in a sorted manifest. The manifest includes the exact Git checkout and the input manifest digest.
+On a CI checkout, the pinned `wrangler@4.177.0` runs `versions upload --dry-run --outdir` against a temporary isolated Worker configuration, with Cloudflare credentials removed from its subprocess environment. No Worker version is created. The resulting files are hashed with SHA-256 and recorded by name and in a sorted manifest. The manifest includes the exact Git checkout and the input manifest digest.
 
 This closes the gap between source input and locally compiled dry-run output. It **does not** prove Cloudflare has received or will receive identical bytes; only a future independently reviewed protected upload flow can establish that. A pull-request receipt relates to its actual checkout, potentially a synthetic merge SHA, and cannot be mistaken for a final production reviewed-main artifact.
 

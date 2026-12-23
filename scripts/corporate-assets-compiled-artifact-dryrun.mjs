@@ -28,7 +28,7 @@ export function bundledReceipt({expectedSha,inputs,bundleFiles,command='versions
  const files=Object.fromEntries([...bundleFiles].sort((a,b)=>a.name.localeCompare(b.name,'en'))
   .map(x=>[x.name,sha256(x.bytes)]));
  const evidence={schema:'thebe.assets.compiled-artifact-dryrun.v1',reviewedCommit:expectedSha,
-  inputManifestDigest:inputs.manifestDigest,compiler:'wrangler@4.135.0',
+  inputManifestDigest:inputs.manifestDigest,compiler:'wrangler@4.177.0',
   dryRun:true,bundleFiles:files};
  return Object.freeze({...evidence,bundleDigest:sha256(JSON.stringify(evidence)),
   cloudflareUploadVerified:false,versionCreationAuthorized:false,deploymentAuthorized:false});

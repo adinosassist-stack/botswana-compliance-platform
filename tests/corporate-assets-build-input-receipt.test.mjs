@@ -4,7 +4,7 @@ import {INPUTS,buildInputReceipt} from '../scripts/corporate-assets-build-input-
 const sha='a'.repeat(40),db='e19f09de-3bb9-4021-b4f8-44df04c8aaa8';
 const input=()=>({expectedSha:sha,checkoutSha:sha,
  files:Object.fromEntries(INPUTS.map(name=>[name,'synthetic-file:'+name])),
- lockVersion:'4.135.0',
+ lockVersion:'4.177.0',
  config:{name:'bw-corporate-assets-staging',main:'/tmp/synthetic/corporate-assets-staging-entry.js',
   workers_dev:false,preview_urls:false,keep_vars:false,routes:[],
   vars:{ASSETS_STAGING_SOURCE_SHA:sha,THEBE_CORPORATE_ASSETS_ENABLED:'false',ASSETS_STAGING_WRITES_ENABLED:'false'},
