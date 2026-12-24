@@ -11,6 +11,8 @@ on:
       - 'scripts/dock-hosted-document-activation.mjs'
       - 'scripts/execute-dock-staging-research.mjs'
       - 'scripts/run-dock-document-browser-window.mjs'
+      - 'scripts/run-dock-voice-window.mjs'
+      - 'server/dock-voice-control-results.mjs'
       - 'scripts/qualify-dock-hosted-document-bundles.mjs'
       - 'scripts/qualify-release-735-staging-assets.py'
       - 'tests/release-735-sealed-assets.test.py'

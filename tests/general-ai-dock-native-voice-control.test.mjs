@@ -56,9 +56,20 @@ test("machine route rejects missing, human, wrong audience, wrong control and no
  const enc=v=>Buffer.from(JSON.stringify(v)).toString("base64url");
  const jwt=(overrides={})=>{const p=enc({alg:"RS256",kid:jwk.kid})+"."+enc({iss:issuer,aud:[aud],common_name:"test-machine.access",exp:Math.floor(Date.now()/1000)+300,...overrides});return p+"."+sign("RSA-SHA256",Buffer.from(p),privateKey).toString("base64url")};
  const fetchImpl=async url=>{assert.equal(url,issuer+"/cdn-cgi/access/certs");return Response.json({keys:[jwk]})};
- const call=(token=jwt(),body="",key=env.DOCK_VOICE_WINDOW_CONTROL)=>handleVoiceWindowControl(new Request(origin+VOICE_WINDOW_CONTROL_PATH,{method:"POST",headers:{origin,"x-dock-rehearsal-action":"create","x-dock-rehearsal-control":key,"cf-access-jwt-assertion":token},body}),env,{fetchImpl});
+ const call=(token=jwt(),body="",key=env.DOCK_VOICE_WINDOW_CONTROL,scopeEnv=env)=>handleVoiceWindowControl(new Request(origin+VOICE_WINDOW_CONTROL_PATH,{method:"POST",headers:{origin,"x-dock-rehearsal-action":"create","x-dock-rehearsal-control":key,"cf-access-jwt-assertion":token},body}),scopeEnv,{fetchImpl});
  try{
   for(const result of [await call(""),await call(jwt({common_name:null,email:"human@example.invalid"})),await call(jwt({aud:["wrong"]})),await call(jwt(),"x"),await call(jwt(),"","f".repeat(64))])assert.equal(result.status,404);
+  const header="x-dock-voice-control-result";
+  for(const response of [await call(""),await call(jwt({common_name:null,email:"human@example.invalid"})),await call(jwt({aud:["wrong"]})),await call(jwt(),"","f".repeat(64))])
+   assert.equal(response.headers.get(header),null);
+  const invalidScope=await call(jwt(),"",env.DOCK_VOICE_WINDOW_CONTROL,{...env,DOCK_VOICE_WINDOW_NATIVE:"false"});
+  assert.equal(invalidScope.status,404);assert.equal(invalidScope.headers.get(header),"scope_rejected");
+  const bodyDenied=await call(jwt(),"x");assert.equal(bodyDenied.headers.get(header),"body_rejected");
+  sql.exec("UPDATE dock_staging_identity SET database_id='wrong'");
+  const badDb=await call();assert.equal(badDb.status,409);assert.equal(badDb.headers.get(header),"database_identity_unqualified");
+  sql.exec("UPDATE dock_staging_identity SET database_id='c63255cf-c589-4f6b-99c7-2d2e437566b5'");
+  const secretError=await call(jwt(),"",env.DOCK_VOICE_WINDOW_CONTROL,{...env,DB:{...env.DB,prepare(){throw Error("synthetic private SQL error")}}});
+  assert.equal(secretError.headers.get(header),"mutation_unverified");assert.equal(await secretError.text(),"");
   assert.equal(sql.prepare("SELECT count(*) n FROM sessions").get().n,0);
   assert.equal((await call()).status,200);
   assert.equal((await call()).status,409);
@@ -98,4 +109,23 @@ test("control client restricts actions and never follows redirects",async()=>{
   fetchImpl:async(url,opts)=>{calls.push({url,redirect:opts.redirect,method:opts.method});return Response.json({ok:true})}});
  await assert.rejects(control("delete"));await control("absent");
  assert.deepEqual(calls,[{url:origin+VOICE_WINDOW_CONTROL_PATH,redirect:"manual",method:"POST"}]);
+});
+
+test("control client diagnoses only fixed status and allowlisted outcomes, never response content",async()=>{
+ const header="x-dock-voice-control-result";
+ const cases=[
+  [()=>new Response(null,{status:302,headers:{location:"https://example.invalid/private"}}),"access_redirect"],
+  [()=>new Response(null,{status:403}),"access_denied"],
+  [()=>new Response(null,{status:404}),"access_or_control_rejected"],
+  [()=>new Response(null,{status:404,headers:{[header]:"scope_rejected"}}),"scope_rejected"],
+  [()=>new Response(null,{status:409,headers:{[header]:"database_identity_unqualified"}}),"database_identity_unqualified"],
+  [()=>new Response("private response",{status:409,headers:{[header]:"private token"}}),"mutation_unverified"],
+  [()=>new Response(null,{status:503}),"upstream_unavailable"],
+  [()=>new Response("private response",{status:200}),"invalid_success_response"],
+  [()=>{throw Error("private network detail")},"transport_unverified"],
+ ];
+ for(const [response,expected] of cases){
+  const control=createNativeVoiceControlClient({serviceAuth:{clientId:"synthetic-id",clientSecret:"synthetic-secret"},controlToken:"a".repeat(64),fetchImpl:async()=>response()});
+  await assert.rejects(control("absent"),error=>error.message==="voice_control_absent_unverified:"+expected);
+ }
 });

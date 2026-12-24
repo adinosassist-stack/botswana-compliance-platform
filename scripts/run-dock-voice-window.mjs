@@ -1,4 +1,5 @@
 import {setTimeout as sleep} from 'node:timers/promises';
+import {voiceControlFailureKind} from '../server/dock-voice-control-results.mjs';
 
 export const VOICE_WINDOW_MS = 300_000;
 export const MIN_VOICE_WINDOW_REMAINING_MS = 120_000;
@@ -89,11 +90,15 @@ export function createNativeVoiceControlClient({serviceAuth,controlToken,fetchIm
   const origin="https://dock-staging.thebedesk.com";
   return async action=>{
     if(!["absent","create","revoke","cleanup"].includes(action))throw Error("voice_control_action");
+    const rejected=kind=>Error("voice_control_"+action+"_unverified:"+kind);
+    let result;
     try{
-      const result=await fetchImpl(origin+"/dock-staging/voice-window-control",{method:"POST",redirect:"manual",signal:AbortSignal.timeout(30000),headers:{
+      result=await fetchImpl(origin+"/dock-staging/voice-window-control",{method:"POST",redirect:"manual",signal:AbortSignal.timeout(30000),headers:{
         origin,"CF-Access-Client-Id":serviceAuth.clientId,"CF-Access-Client-Secret":serviceAuth.clientSecret,
         "x-dock-rehearsal-control":controlToken,"x-dock-rehearsal-action":action}});
-      if(result.status!==200||(await result.json()).ok!==true)throw Error();
-    }catch{throw Error("voice_control_"+action+"_unverified")}
+    }catch{throw rejected("transport_unverified")}
+    if(result.status!==200)throw rejected(voiceControlFailureKind(result));
+    try{if((await result.json()).ok!==true)throw Error()}
+    catch{throw rejected("invalid_success_response")}
   };
 }
