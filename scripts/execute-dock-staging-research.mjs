@@ -4,7 +4,7 @@ import {mkdtempSync, readFileSync, writeFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {ACCOUNT, client, validateInputs, verifyActivationReadiness, verifyCurrentDeployment} from './dock-provision-inert-resources.mjs';
-import {runDockVoiceWindow, VOICE_WINDOW_MS} from './run-dock-voice-window.mjs';
+import {runDockVoiceWindow, runNativeDockVoiceWindow, createNativeVoiceControlClient, VOICE_WINDOW_MS} from './run-dock-voice-window.mjs';
 import {DOCK_WORKER, PRIVATE_DOCK_BACKEND} from './dock-hosted-ingress-guard.mjs';
 import {createDockStagingD1} from './run-dock-staging-fixture.mjs';
 import {createDockFixtureAdapter} from '../cloudflare/src/general-ai-dock-fixture-adapter.js';
@@ -30,6 +30,10 @@ async function main() {
     throw new Error('Both exact rollback versions are required for a post-deployment rehearsal');
   }
   const voiceDeployment = env.DOCK_ENABLE_PRIVATE_VOICE === 'true';
+  const release735Voice = env.DOCK_RELEASE_735_VOICE === 'true';
+  if (release735Voice && (!voiceDeployment || !deployOnly || !env.DOCK_RELEASE_735_SEAL_PATH)) {
+    throw Error('Release 735 sealed voice requires the exact protected voice dispatch and seal');
+  }
   const chatOnly = env.DOCK_CHAT_ONLY === 'true';
   if (hostedDocument && (chatOnly || voiceDeployment || !workspacePin || !backendPin || env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || env.GITHUB_TRIGGERING_ACTOR !== 'adinosassist-stack' || env.GITHUB_RUN_ATTEMPT !== '1')) throw new Error('Hosted document mode requires its exact one-use owner dispatch, rollback pins and voice disabled');
   if (chatOnly && (deployOnly || workersAi || voiceDeployment)) {
@@ -69,7 +73,7 @@ async function main() {
   if (!env.GH_TOKEN?.trim()) invalidCredentials.push('GITHUB_TOKEN');
   if (!env.DOCK_WORKER_WRITE_TOKEN?.trim()) invalidCredentials.push('DOCK_STAGING_BOOTSTRAP_CLOUDFLARE_TOKEN');
   if (!workersAi && !env.DOCK_RESEARCH_OPENAI_KEY?.trim()) invalidCredentials.push('DOCK_STAGING_RESEARCH_OPENAI_KEY');
-  if (!deployOnly) {
+  if (!deployOnly || release735Voice) {
     if (serviceAuth) {
       if (!versionPattern.test(serviceAuth.tokenId)) invalidCredentials.push('DOCK_STAGING_RESEARCH_SERVICE_TOKEN_ID');
       const validServiceCredential = value => /^[a-zA-Z0-9_.-]{16,256}$/.test(value ?? '');
@@ -79,6 +83,7 @@ async function main() {
       invalidCredentials.push('DOCK_STAGING_RESEARCH_ACCESS_TOKEN (or configure the Access service token ID and credentials)');
     }
   }
+  if(release735Voice && !serviceAuth) invalidCredentials.push('DOCK_STAGING_RESEARCH_SERVICE_TOKEN_ID');
   if(hostedDocument){
     if(!serviceAuth)invalidCredentials.push('DOCK_STAGING_RESEARCH_SERVICE_TOKEN_ID');
     selectDocumentWindowTester(emails,env.DOCK_DOCUMENT_TESTER_SLOT);
@@ -175,7 +180,7 @@ async function main() {
     }
   }
 
-  async function activate({suffix, accessAudience, nativeReuse, documentWindow, voiceDeadline}) {
+  async function activate({suffix, accessAudience, nativeReuse, documentWindow, voiceDeadline, voiceControl, sealedAssets}) {
     const versions = {};
     // Hosted document activations use the same exact profile inputs as the
     // credential-free PR qualification. Preserve other Dock modes unchanged.
@@ -210,6 +215,11 @@ async function main() {
       });
       if (!workersAi && role === 'backend') secrets.OPENAI_API_KEY = env.DOCK_RESEARCH_OPENAI_KEY;
       if (voice && role === 'workspace') secrets.OPENAI_API_KEY = env.DOCK_VOICE_OPENAI_KEY;
+      if (voiceControl && role === 'workspace') Object.assign(secrets,{
+        DOCK_VOICE_WINDOW_CONTROL:voiceControl.control,
+        DOCK_VOICE_WINDOW_SESSION_HASH:voiceControl.hash,
+        DOCK_VOICE_WINDOW_CSRF:voiceControl.csrf,
+      });
       await step(role, 'profile_write', () => {
         let output = profile;
         if (voiceDeadline !== undefined && role === 'workspace') {
@@ -220,6 +230,13 @@ async function main() {
             THEBE_LIVE_VOICE_MAX_STARTS_PER_HOUR: '1',
             THEBE_LIVE_VOICE_MAX_USER_STARTS_PER_HOUR: '1',
           });
+          if (voiceControl) {
+            if (!release735Voice || !sealedAssets || bounded.assets?.directory !== resolve('public') ||
+                bounded.assets?.binding !== 'ASSETS' || bounded.assets?.run_worker_first !== true)
+              throw Error('release_735_voice_asset_binding_mismatch');
+            bounded.vars.DOCK_VOICE_WINDOW_NATIVE = 'true';
+            bounded.assets.directory = sealedAssets;
+          }
           output = JSON.stringify(bounded);
         }
         writeFileSync(config, output, {mode: 0o600});
@@ -230,6 +247,11 @@ async function main() {
     };
     const upload = async (role, {config, secretsPath}) => {
       await step(role, 'main_before_upload', assertMain);
+      if (voiceControl && role === 'workspace') {
+        runCommand('Release 735 sealed asset readback','python3',[
+          'scripts/qualify-release-735-staging-assets.py',env.DOCK_RELEASE_735_SEAL_PATH,'--verify-assets',sealedAssets
+        ],{env:{PATH:env.PATH},encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:60000});
+      }
       const uploadArgs = ['versions', 'upload', '--config', config, '--secrets-file', secretsPath];
       const output = await step(role, 'version_upload', () => documentWindow
         ? execFileSync(process.execPath, [resolve('node_modules/wrangler/bin/wrangler.js'), ...uploadArgs], {
@@ -328,6 +350,39 @@ async function main() {
       const rollback = () => restore(baseline.rollbackVersions);
       if (voiceDeployment) {
         if (!/^[a-f0-9]{64}$/.test(baseline.accessAudience ?? '')) throw Error('dock_voice_access_audience_missing');
+        if (release735Voice) {
+          // No management API D1 mutations: the existing bound workspace validates
+          // and creates only this one disposable voice fixture.
+          const sealedAssets=join(directory,'release735-public');
+          const preparation=runCommand('Release 735 sealed assets','python3',[
+            'scripts/qualify-release-735-staging-assets.py',env.DOCK_RELEASE_735_SEAL_PATH,'--prepare-assets',sealedAssets
+          ],{env:{PATH:env.PATH},encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:60000});
+          console.log(preparation.trim());
+          const bookmark=(await api('GET','/accounts/'+ACCOUNT+'/d1/database/'+baseline.databaseId+'/time_travel/bookmark')).result?.bookmark;
+          if(typeof bookmark!=='string'||!bookmark)throw Error('dock_voice_recovery_bookmark_required');
+          await assertMain();
+          const deadline=Date.now()+VOICE_WINDOW_MS;
+          const voiceControl={control:randomBytes(32).toString('hex'),
+            hash:createHmac('sha256',sessionSecret).update(env.DOCK_VOICE_INVITATION.trim()).digest('hex'),
+            csrf:randomBytes(32).toString('hex')};
+          const control=createNativeVoiceControlClient({serviceAuth,controlToken:voiceControl.control});
+          const abort=new AbortController();
+          const stop=()=>abort.abort(Error('dock_voice_window_interrupted'));
+          process.once('SIGINT',stop);process.once('SIGTERM',stop);
+          console.log(JSON.stringify({phase:'dock_native_voice_recovery_scope',syntheticTenant:'dock-fixture-'+suffix+'-tenant',
+            rollbackVersions:baseline.rollbackVersions,expiresAt:new Date(deadline).toISOString()}));
+          try{
+            const checked=async versions=>{
+              await verifyActive(versions);
+              await verifyActivationReadiness({...readiness,expectedVersion:versions.workspace,expectedBackendVersion:versions.backend});
+            };
+            const evidence=await runNativeDockVoiceWindow({control,deadline,signal:abort.signal,
+              activate:()=>activate({suffix,accessAudience:baseline.accessAudience,voiceDeadline:deadline,voiceControl,sealedAssets}),
+              verifyActive:checked,restore:rollback,verifyRestored,report:value=>console.log(JSON.stringify(value))});
+            console.log(JSON.stringify({...evidence,releaseCandidate:'efff98eaeaff7d517cfe2aac60ae974774663344'}));
+          }finally{process.off('SIGINT',stop);process.off('SIGTERM',stop)}
+          return;
+        }
         const db = createDockStagingD1(api);
         const identity = await db.prepare('SELECT database_id,environment FROM dock_staging_identity WHERE id=1').bind().first();
         if (identity?.database_id !== baseline.databaseId || identity.environment !== 'dock-hosted-staging') {
