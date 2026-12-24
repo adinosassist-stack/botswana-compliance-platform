@@ -303,6 +303,29 @@ test('quotation preview opens separately on desktop and mobile without losing ed
  }finally{await context.close()}
 });
 
+test('quotation startup overlaps authorized banking and saved-document reads without requesting Finance customers',async()=>{
+ const context=await browser.newContext(),page=await context.newPage();
+ let unblockBank,bankStarted,documentStarted,customerReads=0;
+ const bankBarrier=new Promise(resolve=>{unblockBank=resolve});
+ const bankSeen=new Promise(resolve=>{bankStarted=resolve});
+ const documentsSeen=new Promise(resolve=>{documentStarted=resolve});
+ let timeout;
+ try{
+  await page.route('**/api/quotation/banking',async route=>{bankStarted();await bankBarrier;await route.continue()});
+  await page.route('**/api/quotation/documents',route=>{documentStarted();return route.continue()});
+  await page.route('**/api/finance/customers',route=>{customerReads++;return route.fulfill({status:503,json:{items:[]}})});
+  await page.goto(url,{waitUntil:'commit'});
+  await Promise.race([Promise.all([bankSeen,documentsSeen]),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Saved documents must start while banking is unresolved')),5000)})]);
+  unblockBank();
+  await page.waitForFunction(()=>window.ready||window.failed);
+  assert.equal(await page.evaluate(()=>window.failed),undefined);
+  assert.equal(customerReads,0,'Finance customers must not be required for new quotations');
+  await field(page,'Customer name').fill('Startup performance test');
+  assert.equal(await field(page,'Customer name').inputValue(),'Startup performance test');
+  assert.equal(await page.locator('.qc-heading .qc-primary').isEnabled(),true);
+ }finally{clearTimeout(timeout);unblockBank();await context.close()}
+});
+
 test('conversion explains unavailable customers, retries loading, and validates inputs before creating an invoice',async()=>{
  const context=await browser.newContext({viewport:{width:375,height:812}}),page=await context.newPage();
  const quoteId='conversion-validation',document=quotationCustomSample();
@@ -312,10 +335,11 @@ test('conversion explains unavailable customers, retries loading, and validates 
  try{
   assert.equal((await call('documents/'+quoteId,'PUT',{revision:0,document})).status,200);
   assert.equal((await call('documents/'+quoteId+'/issue','POST',{revision:1})).status,200);
-  let customerStatus=503,customerItems=[],conversions=0;
-  await page.route('**/api/finance/customers',route=>route.fulfill({status:customerStatus,contentType:'application/json',body:JSON.stringify({items:customerItems})}));
+  let customerStatus=503,customerItems=[],conversions=0,customerReads=0;
+  await page.route('**/api/finance/customers',route=>{customerReads++;return route.fulfill({status:customerStatus,contentType:'application/json',body:JSON.stringify({items:customerItems})})});
   page.on('request',request=>{if(request.url().endsWith('/convert'))conversions++});
   await ready(page);
+  assert.equal(customerReads,0);
   await field(page,'Saved quotations and invoices').selectOption(quoteId);
   await page.getByRole('button',{name:'Open saved',exact:true}).click();
   await page.locator('summary').filter({hasText:/^Convert to invoice$/}).click();

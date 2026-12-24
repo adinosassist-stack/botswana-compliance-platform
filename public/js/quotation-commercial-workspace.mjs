@@ -214,24 +214,30 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   if(openFinanceCustomers()!==true)notice('Open Money and choose Add customer, then return here to reload customers.');
  }):null;
  if(financeButton)financeButton.hidden=true;
- let customersReady=false;
+ let customersReady=false,customersAttempted=false;
+ customer.disabled=true;conversionHelp.textContent='Open conversion to load Finance customers.';
  async function loadCustomers(){
-  customersReady=false;customer.disabled=true;if(financeButton)financeButton.hidden=true;
+  if(disposed||current?.kind!=='quote'||current?.status!=='issued')return;
+  customersAttempted=true;customersReady=false;conversionHelp.textContent='Loading Finance customers…';customer.disabled=true;if(financeButton)financeButton.hidden=true;
   const previous=customer.value;customer.replaceChildren();
   const placeholder=node('option','Choose a Finance customer');placeholder.value='';customer.append(placeholder);
   try{
    const response=await fetchImpl('/api/finance/customers',{credentials:'same-origin',cache:'no-store',redirect:'error'});
+   if(disposed)return;
    if(response.status===401){conversionHelp.textContent='Your session has expired. Sign in again to load customers.';return}
    if(!response.ok)throw Error('customer_list_unavailable');
-   const data=await response.json();if(!Array.isArray(data.items))throw Error('customer_list_unavailable');
+   const data=await response.json();if(disposed)return;if(!Array.isArray(data.items))throw Error('customer_list_unavailable');
    for(const x of data.items){if(x.status&&x.status!=='active')continue;const option=node('option',x.name);option.value=x.id;customer.append(option)}
    customersReady=customer.options.length>1;customer.disabled=!customersReady;
    if(financeButton)financeButton.hidden=customersReady;
    if(Array.from(customer.options).some(option=>option.value===previous))customer.value=previous;
    conversionHelp.textContent=customersReady?'Choose the Finance customer for this quotation and enter an invoice due date.':'No active Finance customers. Add the quotation customer in Finance, then reload customers.';
-  }catch{conversionHelp.textContent='Customer list unavailable. Retry loading customers before converting.'}
+  }catch{if(!disposed)conversionHelp.textContent='Customer list unavailable. Retry loading customers before converting.'}
  }
  button(invoice,'Reload customers',()=>run(loadCustomers));
+ // Finance customers are required only for invoice conversion, not quotation startup.
+ function ensureCustomers(){if(!disposed&&!busy&&conversion.open&&!conversion.hidden&&!customersAttempted)void run(loadCustomers)}
+ conversion.addEventListener('toggle',ensureCustomers);
  const convertButton=button(invoice,'Create invoice draft',()=>run(async()=>{
   if(!current||current.status!=='issued'||current.kind!=='quote')throw Error('Open an issued quotation first.');
   if(!customersReady||!customer.value)throw Object.assign(Error('Choose the Finance customer for this invoice.'),{field:customer});
@@ -343,6 +349,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   share.hidden=active===share;
   changes.hidden=Array.from(changes.querySelectorAll('button')).every(button=>button.hidden);
   moreActions.hidden=changes.hidden&&delivery.hidden;
+  if(conversion.open&&!conversion.hidden&&!customersAttempted)queueMicrotask(ensureCustomers);
  }
  function sendDocument(){
    if(busy||disposed)return;
@@ -428,8 +435,8 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  deposit.addEventListener('input',queueAutosave);instalments.addEventListener('input',queueAutosave);
  try{
  const me=await fetchImpl('/api/auth/me',{credentials:'same-origin',cache:'no-store',redirect:'error'});if(!me.ok)throw Error('Your session has expired. Sign in again.');const identity=await me.json();csrf=identity.csrfToken;if(!csrf)throw Error('Unable to verify your session. Sign in again.');
- const bank=await request('banking');bankingRevision=bank.revision;for(const [k,v] of Object.entries(bank.banking||{}))if(fields[k])fields[k].value=v;
- await list();await loadCustomers();
+ // Both reads are tenant-authorized after identity/CSRF; neither depends on the other.
+ const [bank]=await Promise.all([request('banking'),list()]);bankingRevision=bank.revision;for(const [k,v] of Object.entries(bank.banking||{}))if(fields[k])fields[k].value=v;
  busy=false;openNew(bank.banking);notice('Ready. Enter customer details and amounts, then save your quotation.');
  }catch(e){notice(e.message);newButton.disabled=true;saveButton.disabled=true;issueButton.disabled=true;convertButton.disabled=true;prepare.disabled=true;download.disabled=true;share.disabled=true;}
  return {ready:!!editor,openSaved,destroy(){disposed=true;clearTimeout(autosaveTimer);window.removeEventListener('beforeunload',beforeUnload);pendingConfirmation?.(false);sendDialog?.();editor?.destroy();clearPdf();root.replaceChildren();root.classList.remove('quotation-workspace')}};
