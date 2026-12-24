@@ -97,7 +97,7 @@ export function attachOwnerV3Rings(doc=globalThis.document,win=globalThis.window
       observer=new win.MutationObserver(entries=>{
         // Newly rendered source fields, not the generated chart, unlock an
         // invalidated view after company selection changes.
-        if(entries.some(x=>root.contains(x.target)))waiting=false;
+        if(waiting&&entries.some(x=>{const marker=doc.getElementById("ownerBriefStatus");return marker&&root.contains(marker)&&marker.contains(x.target)&&/\b(?:live|partial)\b/i.test(marker.textContent)}))waiting=false;
         schedule();
       });
       for(const id of SOURCE_IDS){

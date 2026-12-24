@@ -174,7 +174,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  async function request(path,method='GET',body){
  const response=await fetchImpl('/api/quotation/'+path,{method,credentials:'same-origin',redirect:'error',cache:'no-store',headers:{'content-type':'application/json','x-csrf-token':csrf},...(body===undefined?{}:{body:JSON.stringify(body)})});
  if(response.status===401)throw Error('Your session has expired. Sign in again. Your saved documents and banking details are unchanged.');
- const data=await response.json();if(!response.ok)throw Object.assign(Error(messages[data.error]||'The action could not be completed. Check your details and retry.'),{code:data.error,invoiceId:data.invoiceId});return data;
+ const data=await response.json();if(disposed)throw Error('Workspace closed.');if(!response.ok)throw Object.assign(Error(messages[data.error]||'The action could not be completed. Check your details and retry.'),{code:data.error,invoiceId:data.invoiceId});return data;
  }
  async function run(fn){if(busy||disposed)return;const returnFocus=document.activeElement;let errorFocus;busy=true;editorHost.inert=true;for(const b of row.querySelectorAll('button'))b.disabled=true;try{await fn()}catch(e){notice(e.message);errorFocus=e.field}finally{busy=false;editorHost.inert=false;if(!disposed){paint();const target=errorFocus||returnFocus;if(target?.isConnected&&!target.disabled)target.focus()}}}
  const hasBankingDefaults=banking=>['bankName','accountHolder','accountNumber','branch'].every(key=>typeof banking?.[key]==='string'&&banking[key].trim().length>0);
