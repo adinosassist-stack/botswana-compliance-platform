@@ -57,7 +57,7 @@ test.before(async()=>{
  await new Promise(ok=>server.listen(0,'127.0.0.1',ok));url='http://127.0.0.1:'+server.address().port;
 });
 test.after(async()=>{await new Promise(ok=>server?.close(ok));await browser?.close();await mf?.dispose()});
-async function ready(page,{browse=true}={}){await page.goto(url);await page.waitForFunction(()=>window.ready||window.failed);assert.equal(await page.evaluate(()=>window.failed),undefined);if(browse)await page.getByText('Find saved documents',{exact:true}).click()}
+async function ready(page,{browse=true}={}){await page.goto(url);await page.waitForFunction(()=>window.ready||window.failed);assert.equal(await page.evaluate(()=>window.failed),undefined);if(browse){await page.getByText('Find saved documents',{exact:true}).click();await page.locator('.qc-document-count').filter({hasText:/recent documents/}).waitFor()}}
 function field(page,text){return page.getByLabel(text,{exact:true})}
 test('private invitation form installs an HttpOnly session once without putting its ticket in a URL',async()=>{
  const privateOrigin='https://quotation-commercial-staging.thebedesk.com',tenant='00000000-0000-4000-8000-000000000001',user='private-browser-owner';
@@ -305,14 +305,16 @@ test('quotation preview opens separately on desktop and mobile without losing ed
 
 test('quotation startup overlaps authorized banking and saved-document reads without requesting Finance customers',async()=>{
  const context=await browser.newContext(),page=await context.newPage();
- let unblockBank,bankStarted,documentStarted,customerReads=0;
+ let unblockBank,unblockDocuments,bankStarted,documentStarted,customerReads=0;
  const bankBarrier=new Promise(resolve=>{unblockBank=resolve});
+ const documentBarrier=new Promise(resolve=>{unblockDocuments=resolve});
  const bankSeen=new Promise(resolve=>{bankStarted=resolve});
  const documentsSeen=new Promise(resolve=>{documentStarted=resolve});
  let timeout;
  try{
   await page.route('**/api/quotation/banking',async route=>{bankStarted();await bankBarrier;await route.continue()});
-  await page.route('**/api/quotation/documents',route=>{documentStarted();return route.continue()});
+  let listReads=0;
+  await page.route('**/api/quotation/documents',async route=>{listReads++;documentStarted();if(listReads===1){await documentBarrier;return route.fulfill({status:503,json:{error:'quotation_storage_unavailable'}})}return route.continue()});
   await page.route('**/api/finance/customers',route=>{customerReads++;return route.fulfill({status:503,json:{items:[]}})});
   await page.goto(url,{waitUntil:'commit'});
   await Promise.race([Promise.all([bankSeen,documentsSeen]),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('Saved documents must start while banking is unresolved')),5000)})]);
@@ -323,7 +325,16 @@ test('quotation startup overlaps authorized banking and saved-document reads wit
   await field(page,'Customer name').fill('Startup performance test');
   assert.equal(await field(page,'Customer name').inputValue(),'Startup performance test');
   assert.equal(await page.locator('.qc-heading .qc-primary').isEnabled(),true);
- }finally{clearTimeout(timeout);unblockBank();await context.close()}
+  await page.getByText('Find saved documents',{exact:true}).click();
+  assert.equal(await page.locator('.qc-document-count').innerText(),'Loading saved documents…');
+  assert.equal(await page.getByRole('button',{name:'Open saved',exact:true}).isEnabled(),false);
+  unblockDocuments();
+  await page.locator('.qc-document-count').filter({hasText:'Saved document list unavailable.'}).waitFor();
+  assert.equal(await page.locator('.qc-heading .qc-primary').isEnabled(),true);
+  await page.getByRole('button',{name:'Retry saved documents'}).click();
+  await page.locator('.qc-document-count').filter({hasText:/recent documents/}).waitFor();
+  assert.equal(listReads,2);assert.equal(await field(page,'Customer name').inputValue(),'Startup performance test');
+ }finally{clearTimeout(timeout);unblockBank();unblockDocuments();await context.close()}
 });
 
 test('conversion explains unavailable customers, retries loading, and validates inputs before creating an invoice',async()=>{
@@ -527,7 +538,7 @@ test('quotation navigation retains the workspace sidebar and draft, adapts to co
    await page.setViewportSize({width,height:1000});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'workspace overflow at '+width+' '+JSON.stringify(await page.evaluate(()=>Array.from(document.querySelectorAll('#quotations *')).map(n=>({tag:n.tagName,cls:n.className,x:n.getBoundingClientRect().x,right:n.getBoundingClientRect().right})).filter(n=>n.right>innerWidth+1).slice(0,8))));
   }
   await page.setViewportSize({width:1440,height:1000});
-  await page.getByText('Find saved documents',{exact:true}).click();await field(page,'Document type').selectOption('quote');await field(page,'Search quotations and invoices').fill('Workspace QA');
+  await page.getByText('Find saved documents',{exact:true}).click();await page.locator('.qc-document-count').filter({hasText:/recent documents/}).waitFor();await field(page,'Document type').selectOption('quote');await field(page,'Search quotations and invoices').fill('Workspace QA');
   assert.equal(await field(page,'Saved quotations and invoices').locator('option').count(),1);
   assert.match(await field(page,'Saved quotations and invoices').innerText(),/Workspace QA.*P14000.00.*Issued/);
   await page.getByText('Browse saved documents',{exact:true}).click();
