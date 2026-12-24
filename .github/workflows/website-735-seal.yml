@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type SEAL_THEBE_WEBSITE_735_REMEDIATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY
+        description: Type SEAL_THEBE_735_CONSOLIDATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY
         required: true
         type: string
 
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   seal:
-    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1' && inputs.confirmation == 'SEAL_THEBE_WEBSITE_735_REMEDIATED_NO_DEPLOY'
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1' && inputs.confirmation == 'SEAL_THEBE_735_CONSOLIDATED_NO_DEPLOY'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -31,7 +31,13 @@ jobs:
       REMEDIATED_MANIFEST: 77c3cd7376e235383c3732b7317112fd9ade4ecc
       PINNED_SOURCE: bb0dbcc5a16c9e72ac0149c2cbf4b04bbe74678c
       REVIEWED_PIN_HEAD: bce1a35d38522f05afb42fb332ebb35786f1fc83
-      CANDIDATE: 06d9fe44b30f98c08c7e07cfde10a88d87da0bdc
+      PRE_CONSOLIDATED_CANDIDATE: 06d9fe44b30f98c08c7e07cfde10a88d87da0bdc
+      WORKSPACE_MAIN_HEAD: 1f3d0b02f6fe9f5cff1cf8b6b8d88f9b9c0db217
+      WORKSPACE_MAIN_MERGE: 2f7ffbc90aa005e0d510fcd526a4462e4c14d6b1
+      REVIEWED_CONSOLIDATED_HEAD: cb4e290ac8df573363cff2bb51330b85e882c29c
+      CONSOLIDATED_SOURCE: 0f0d4c2f422739f5839d0609621b9b1f83c2b2ee
+      REVIEWED_CONSOLIDATED_MANIFEST_HEAD: 19e2b5a0c0b50000b2923a3e533e21f9100efa74
+      CANDIDATE: efff98eaeaff7d517cfe2aac60ae974774663344
       REVIEWED_FINAL_MANIFEST_HEAD: 9a0e68bfd6b1ac074872f0deb97bd2842302ab1b
       REVIEWED_MANIFEST_HEAD: 842d0feb090b9e00e69b94800c951911060d55d5
       QUALIFIED_LOCK_SHA: 9fe61453e858063ed2f5d98e8c4acd4304c4c45971151cc255eca270fb7c7c13
@@ -51,10 +57,10 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$CANDIDATE"
-          test "$(git rev-parse HEAD^1)" = "$PINNED_SOURCE"
-          test "$(git rev-parse HEAD^2)" = "$REVIEWED_FINAL_MANIFEST_HEAD"
-          test "$(git rev-parse HEAD^{tree})" = "$(git rev-parse "$REVIEWED_FINAL_MANIFEST_HEAD^{tree}")"
-          for pair in "$WEBSITE_SOURCE:$BASELINE:$REVIEWED_HEAD" "$WEBSITE_MANIFEST:$WEBSITE_SOURCE:$WEBSITE_MANIFEST_HEAD" "$SOURCE_CANDIDATE:$WEBSITE_MANIFEST:$REVIEWED_REMEDIATION_HEAD" "$REMEDIATED_MANIFEST:$SOURCE_CANDIDATE:$REVIEWED_MANIFEST_HEAD" "$PINNED_SOURCE:$REMEDIATED_MANIFEST:$REVIEWED_PIN_HEAD"; do
+          test "$(git rev-parse HEAD^1)" = "$CONSOLIDATED_SOURCE"
+          test "$(git rev-parse HEAD^2)" = "$REVIEWED_CONSOLIDATED_MANIFEST_HEAD"
+          test "$(git rev-parse HEAD^{tree})" = "$(git rev-parse "$REVIEWED_CONSOLIDATED_MANIFEST_HEAD^{tree}")"
+          for pair in "$WEBSITE_SOURCE:$BASELINE:$REVIEWED_HEAD" "$WEBSITE_MANIFEST:$WEBSITE_SOURCE:$WEBSITE_MANIFEST_HEAD" "$SOURCE_CANDIDATE:$WEBSITE_MANIFEST:$REVIEWED_REMEDIATION_HEAD" "$REMEDIATED_MANIFEST:$SOURCE_CANDIDATE:$REVIEWED_MANIFEST_HEAD" "$PINNED_SOURCE:$REMEDIATED_MANIFEST:$REVIEWED_PIN_HEAD" "$PRE_CONSOLIDATED_CANDIDATE:$PINNED_SOURCE:$REVIEWED_FINAL_MANIFEST_HEAD" "$CONSOLIDATED_SOURCE:$PRE_CONSOLIDATED_CANDIDATE:$REVIEWED_CONSOLIDATED_HEAD"; do
             IFS=: read -r merge parent head <<< "$pair"
             test "$(git rev-parse "$merge^1")" = "$parent"
             test "$(git rev-parse "$merge^2")" = "$head"
@@ -65,12 +71,20 @@ jobs:
           diff -u <(printf 'M\t%s\n' .github/workflows/deploy-production.yml .github/workflows/evaluation-lane.yml RELEASE_PROFILE.json cloudflare/deploy-free.sh docs/corporate-assets-build-input-receipt.md docs/corporate-assets-compiled-artifact-dryrun.md docs/customer-quotation-private-offline-bundle-handoff.md package-lock.json package.json sbom.cdx.json scripts/corporate-assets-build-input-receipt.mjs scripts/corporate-assets-compiled-artifact-dryrun.mjs scripts/corporate-assets-compiled-reproducibility.mjs scripts/customer-quotation-private-offline-bundle-receipt.mjs scripts/dependency-policy.mjs tests/agent-cost-d1-transport.mjs tests/corporate-assets-build-input-receipt.test.mjs tests/corporate-assets-compiled-reproducibility.test.mjs tests/customer-quotation-private-offline-bundle-receipt.test.mjs tests/v78-12149-deployment-preview-csp-adversarial.mjs tests/v78-thebe-desk-deployment-closure-adversarial.mjs) <(git diff --no-renames --name-status "$WEBSITE_MANIFEST" "$SOURCE_CANDIDATE")
           diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE_CANDIDATE" "$REMEDIATED_MANIFEST")
           diff -u <(printf 'M\tpackage.json\nM\tscripts/dependency-policy.mjs\n') <(git diff --no-renames --name-status "$REMEDIATED_MANIFEST" "$PINNED_SOURCE")
-          diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$PINNED_SOURCE" "$CANDIDATE")
+          diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$PINNED_SOURCE" "$PRE_CONSOLIDATED_CANDIDATE")
+          diff -u <(printf '%s\n' $'M\tpackage.json' $'M\tpublic/assets/workspace-visual-consistency-v319.css' $'A\tpublic/js/owner-workspace-circular-v3.mjs' $'M\tpublic/js/quotation-commercial-workspace.mjs' $'M\tpublic/js/thebe-context-starters-v336.js' $'M\tpublic/js/workspace-readiness-v305.js' $'M\tscripts/dependency-policy.mjs' $'M\ttests/quotation-commercial-browser.test.mjs' $'A\ttests/release-735-quotation-startup.test.mjs' $'M\ttests/v251-workspace-visual-consistency-v319-static.mjs' $'M\ttests/v252-thebe-context-starters-v336-static.mjs') <(git diff --no-renames --name-status "$PRE_CONSOLIDATED_CANDIDATE" "$CONSOLIDATED_SOURCE")
+          diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$CONSOLIDATED_SOURCE" "$CANDIDATE")
+          for path in public/assets/workspace-visual-consistency-v319.css public/js/owner-workspace-circular-v3.mjs public/js/thebe-context-starters-v336.js public/js/workspace-readiness-v305.js tests/release-735-quotation-startup.test.mjs tests/v251-workspace-visual-consistency-v319-static.mjs tests/v252-thebe-context-starters-v336-static.mjs; do
+            test "$(git rev-parse "$WORKSPACE_MAIN_HEAD:$path")" = "$(git rev-parse "$CONSOLIDATED_SOURCE:$path")"
+          done
+          for path in public/assets/workspace-visual-consistency-v319.css public/js/owner-workspace-circular-v3.mjs public/js/quotation-commercial-workspace.mjs public/js/thebe-context-starters-v336.js public/js/workspace-readiness-v305.js tests/quotation-commercial-browser.test.mjs tests/release-735-quotation-startup.test.mjs tests/v251-workspace-visual-consistency-v319-static.mjs tests/v252-thebe-context-starters-v336-static.mjs; do
+            test "$(git rev-parse "$WORKSPACE_MAIN_HEAD:$path")" = "$(git rev-parse "$WORKSPACE_MAIN_MERGE:$path")"
+          done
           for path in public/assets/market-approved-landing-v1.css public/js/market-approved-landing-v1.js public/js/reporter-link-redirect.js tests/market-approved-landing-v1.test.mjs; do
             test "$(git rev-parse "$MAIN_REVIEWED_HEAD:$path")" = "$(git rev-parse "$SOURCE_CANDIDATE:$path")"
           done
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
-          for pair in "3311:$MAIN_REVIEWED_MERGE:$MAIN_REVIEWED_HEAD" "3312:$WEBSITE_SOURCE:$REVIEWED_HEAD" "3313:$WEBSITE_MANIFEST:$WEBSITE_MANIFEST_HEAD" "3320:$SOURCE_CANDIDATE:$REVIEWED_REMEDIATION_HEAD" "3321:$REMEDIATED_MANIFEST:$REVIEWED_MANIFEST_HEAD" "3324:$PINNED_SOURCE:$REVIEWED_PIN_HEAD" "3325:$CANDIDATE:$REVIEWED_FINAL_MANIFEST_HEAD"; do
+          for pair in "3311:$MAIN_REVIEWED_MERGE:$MAIN_REVIEWED_HEAD" "3312:$WEBSITE_SOURCE:$REVIEWED_HEAD" "3313:$WEBSITE_MANIFEST:$WEBSITE_MANIFEST_HEAD" "3320:$SOURCE_CANDIDATE:$REVIEWED_REMEDIATION_HEAD" "3321:$REMEDIATED_MANIFEST:$REVIEWED_MANIFEST_HEAD" "3324:$PINNED_SOURCE:$REVIEWED_PIN_HEAD" "3325:$PRE_CONSOLIDATED_CANDIDATE:$REVIEWED_FINAL_MANIFEST_HEAD" "3328:$WORKSPACE_MAIN_MERGE:$WORKSPACE_MAIN_HEAD" "3330:$CONSOLIDATED_SOURCE:$REVIEWED_CONSOLIDATED_HEAD" "3331:$CANDIDATE:$REVIEWED_CONSOLIDATED_MANIFEST_HEAD"; do
             IFS=: read -r number merge head <<< "$pair"
             gh api "repos/$GITHUB_REPOSITORY/pulls/$number" | jq -e --arg merge "$merge" --arg head "$head" '.merged == true and .merge_commit_sha == $merge and .head.sha == $head'
             gh api "repos/$GITHUB_REPOSITORY/pulls/$number/reviews" | jq -e --arg head "$head" '([.[] | select(.user.login == "thusico" and .user.id == 203964304 and .commit_id == $head)] | last | .state) == "APPROVED"'
@@ -96,6 +110,15 @@ jobs:
           for run in 51378712434 51378712621 51378712413 51378712630 51378712424 51378712529 51378712640 51378712646; do
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_FINAL_MANIFEST_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
           done
+          for run in 51668371293 51668371289 51668371393 51668371276 51668371302 51668371311 51668371313 51668371335 51668371421 51668371388 51668371357 51668371315 51668371443 51668371350 51668371345; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$WORKSPACE_MAIN_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
+          done
+          for run in 51670033921 51670033709 51670034045 51670033569 51670033965 51670033822 51670033735 51670033567 51670034017 51670033564 51670033658 51670033623 51670033570 51670033730 51670033968; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_CONSOLIDATED_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
+          done
+          for run in 51670825726 51670825684 51670825704 51670825824 51670825771 51670825844 51670825777 51670825843; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_CONSOLIDATED_MANIFEST_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
+          done
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/51254615456" | jq -e '.head_sha == "ea67ed4f5ad4bf823c4d1a427630c358ba34b73a" and .status == "completed" and .conclusion == "success"'
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/51254615456/artifacts" | jq -e 'any(.artifacts[]; .id == 17630057339 and .name == "website-735-toolchain-review-5ba16cf892e537f2869349760ee491bec4304694-1" and .expired == false and .digest == "sha256:c1551268354387b0262eccff927f6d4c5a8d0c8bb704e157d17b8872f2549a25")'
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17630057339/zip" > "$RUNNER_TEMP/website-735-qualified.zip"
@@ -111,15 +134,20 @@ jobs:
               prior_package = subprocess.check_output(["git", "show", f'{env["SOURCE_CANDIDATE"]}:package.json'])
               assert archive.read("package.json") == prior_package
               assert archive.read("package-lock.json") == Path("package-lock.json").read_bytes()
-          # Permit only the independently reviewed exact root override.
+          # Preserve the previous independently reviewed pin and allow only the new exact S3 pin.
           prior = json.loads(prior_package)
+          pinned = json.loads(subprocess.check_output(["git", "show", f'{env["PINNED_SOURCE"]}:package.json']))
           candidate = json.loads(Path("package.json").read_bytes())
           assert "overrides" not in prior
-          assert candidate.pop("overrides") == {"@aws-sdk/token-providers": "3.1195.0"}
+          assert pinned.pop("overrides") == {"@aws-sdk/token-providers": "3.1195.0"}
+          assert pinned == prior
+          pins = {"@aws-sdk/token-providers": "3.1195.0", "@aws-sdk/middleware-sdk-s3": "3.972.98"}
+          assert candidate.pop("overrides") == pins
           assert candidate == prior
           lock = json.loads(Path("package-lock.json").read_bytes())
-          matches = [row for path, row in lock["packages"].items() if path.endswith("node_modules/@aws-sdk/token-providers")]
-          assert matches and all(row["version"] == "3.1195.0" for row in matches)
+          for name, version in pins.items():
+              matches = [row for path, row in lock["packages"].items() if path.endswith("node_modules/" + name)]
+              assert matches and all(row["version"] == version for row in matches), name
           PY
           # Verify the release-branch tip and the active release's retained rollback archive.
           gh api "repos/$GITHUB_REPOSITORY/branches/release%2Fwebsite-735-from-734-20261222" | jq -e --arg sha "$CANDIDATE" '.commit.sha == $sha'
@@ -136,7 +164,7 @@ jobs:
               base = subprocess.check_output(["git", "show", f'{env["BASELINE"]}:{path}'])
               assert Path(path).read_bytes() == base, path
           assert json.loads(Path("release/production.json").read_bytes()) == {
-              "schema": 1, "release": "production", "sequence": 735, "sourceSha": env["PINNED_SOURCE"]}
+              "schema": 1, "release": "production", "sequence": 735, "sourceSha": env["CONSOLIDATED_SOURCE"]}
           live = json.loads((Path(env["RUNNER_TEMP"]) / "live.json").read_bytes())
           assert live.get("ok") is True and live.get("release") == "production"
           assert live.get("releaseSequence") == 734 and live.get("sourceSha") == env["BASELINE_SOURCE"]
@@ -221,6 +249,20 @@ jobs:
               "tests/v78-12149-deployment-preview-csp-adversarial.mjs",
               "tests/v78-thebe-desk-deployment-closure-adversarial.mjs",
           ]
+          previous_remediation_paths = paths[-21:]
+          consolidated_paths = [
+              "public/assets/workspace-visual-consistency-v319.css",
+              "public/js/owner-workspace-circular-v3.mjs",
+              "public/js/quotation-commercial-workspace.mjs",
+              "public/js/thebe-context-starters-v336.js",
+              "public/js/workspace-readiness-v305.js",
+              "tests/quotation-commercial-browser.test.mjs",
+              "tests/release-735-quotation-startup.test.mjs",
+              "tests/v251-workspace-visual-consistency-v319-static.mjs",
+              "tests/v252-thebe-context-starters-v336-static.mjs",
+          ]
+          expected_added = {"public/js/owner-workspace-circular-v3.mjs", "tests/release-735-quotation-startup.test.mjs"}
+          paths += [path for path in consolidated_paths if path not in paths]
           files = []
           with zipfile.ZipFile(archives) as sealed:
               for path in paths:
@@ -254,25 +296,30 @@ jobs:
               "public/js/reporter-link-redirect.js",
               "tests/market-approved-landing-v1.test.mjs",
           }
-          expected.update(paths[-21:])
+          expected.update(previous_remediation_paths)
           expected.update(("audit-report.json", "bf07-evidence.json"))
+          expected.update(set(consolidated_paths) - expected_added)
+          assert len(expected) == 36 and len(expected_added) == 2 and not (expected & expected_added)
           removed = set(old) - set(new)
           added = set(new) - set(old)
           changed = {p for p in old.keys() & new.keys() if old[p] != new[p]}
           unexpected = changed - expected
           missing = expected - changed
-          if removed or added or unexpected or missing:
+          unexpected_added = added - expected_added
+          missing_added = expected_added - added
+          if removed or unexpected_added or missing_added or unexpected or missing:
               # Report only archive paths and SHA-256 values, never file contents.
               # JSON escapes untrusted path characters before writing to CI logs.
               report = {
                   "removed": sorted(removed), "added": sorted(added),
+                  "unexpectedAdded": sorted(unexpected_added), "missingAdded": sorted(missing_added),
                   "unexpectedChanged": sorted(unexpected),
                   "expectedButUnchangedOrAbsent": sorted(missing),
                   "hashes": {p: {"baseline": old.get(p), "candidate": new.get(p)}
                              for p in sorted(removed | added | unexpected | missing)},
               }
               print("ARCHIVE_SCOPE_MISMATCH " + json.dumps(report, sort_keys=True), flush=True)
-          assert old.keys() == new.keys()
+          assert not removed and added == expected_added
           assert changed == expected
           proof = json.loads(provenance.read_bytes())
           archive_hash = digest(archives.read_bytes())
@@ -283,18 +330,23 @@ jobs:
           receipt = {
               "schema": 1, "kind": "website-735-seal",
               "baseline": env["BASELINE"], "baselineSource": env["BASELINE_SOURCE"],
-              "sourceCandidate": env["PINNED_SOURCE"], "releaseCandidate": env["CANDIDATE"],
+              "sourceCandidate": env["CONSOLIDATED_SOURCE"], "releaseCandidate": env["CANDIDATE"],
+              "previousPinnedSource": env["PINNED_SOURCE"], "previousReleaseCandidate": env["PRE_CONSOLIDATED_CANDIDATE"],
               "remediationSourceCandidate": env["SOURCE_CANDIDATE"], "remediatedManifestCandidate": env["REMEDIATED_MANIFEST"],
               "releaseTree": subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip(),
               "files": files,
-              "sourceReviewCommit": env["REVIEWED_PIN_HEAD"],
+              "sourceReviewCommit": env["REVIEWED_CONSOLIDATED_HEAD"], "previousSourceReviewCommit": env["REVIEWED_PIN_HEAD"],
+              "workspaceMainReviewCommit": env["WORKSPACE_MAIN_HEAD"],
               "remediationSourceReviewCommit": env["REVIEWED_REMEDIATION_HEAD"],
               "websiteSourceCandidate": env["WEBSITE_SOURCE"],
               "websiteManifestCandidate": env["WEBSITE_MANIFEST"],
               "websiteSourceReviewCommit": env["REVIEWED_HEAD"],
               "websiteManifestReviewCommit": env["WEBSITE_MANIFEST_HEAD"],
-              "sourceQualificationRuns": [51275040574, 51275040647, 51275040664, 51275040517, 51275040570, 51275040616, 51275040596, 51275040528, 51275040559, 51275040612],
-              "manifestQualificationRuns": [51378712434, 51378712621, 51378712413, 51378712630, 51378712424, 51378712529, 51378712640, 51378712646],
+              "sourceQualificationRuns": [51670033921, 51670033709, 51670034045, 51670033569, 51670033965, 51670033822, 51670033735, 51670033567, 51670034017, 51670033564, 51670033658, 51670033623, 51670033570, 51670033730, 51670033968],
+              "workspaceMainQualificationRuns": [51668371293, 51668371289, 51668371393, 51668371276, 51668371302, 51668371311, 51668371313, 51668371335, 51668371421, 51668371388, 51668371357, 51668371315, 51668371443, 51668371350, 51668371345],
+              "previousSourceQualificationRuns": [51275040574, 51275040647, 51275040664, 51275040517, 51275040570, 51275040616, 51275040596, 51275040528, 51275040559, 51275040612],
+              "manifestQualificationRuns": [51670825726, 51670825684, 51670825704, 51670825824, 51670825771, 51670825844, 51670825777, 51670825843],
+              "previousManifestQualificationRuns": [51378712434, 51378712621, 51378712413, 51378712630, 51378712424, 51378712529, 51378712640, 51378712646],
               "remediationSourceQualificationRuns": [51255613911, 51255613947, 51255613910, 51255613880, 51255613954, 51255613960, 51255613951, 51255614073, 51255613983, 51255613921, 51255614081, 51255613993, 51255614016, 51255613943, 51255613903, 51255613863, 51255613831, 51255613817],
               "remediatedManifestQualificationRuns": [51256139690, 51256139873, 51256139743, 51256139761, 51256139685, 51256139686, 51256139714, 51256139667],
               "toolchainQualificationRun": 51254615456,
@@ -302,13 +354,13 @@ jobs:
               "qualifiedLockSha256": env["QUALIFIED_LOCK_SHA"],
               "qualifiedSbomSha256": env["QUALIFIED_SBOM_SHA"],
               "fullAuditSha256": digest(full_audit_file.read_bytes()),
-              "approvedArchiveDelta": sorted(expected),
-              "manifestReviewCommit": env["REVIEWED_FINAL_MANIFEST_HEAD"],
+              "approvedArchiveDelta": sorted(expected), "approvedArchiveAdded": sorted(expected_added),
+              "manifestReviewCommit": env["REVIEWED_CONSOLIDATED_MANIFEST_HEAD"], "previousManifestReviewCommit": env["REVIEWED_FINAL_MANIFEST_HEAD"],
               "remediatedManifestReviewCommit": env["REVIEWED_MANIFEST_HEAD"],
               "mainReviewCommit": env["MAIN_REVIEWED_HEAD"],
               "mainQualificationRuns": [50886340839, 50886340846, 50886340738, 50886340652, 50886340754, 50886340715, 50886340790, 50886340719, 50886340706, 50886340700, 50886340713, 50886340692],
-              "manualAcceptance": "public_desktop_mobile_not_verified",
-              "reviewPullRequests": [3311, 3312, 3313, 3320, 3321, 3324, 3325],
+              "manualAcceptance": "authenticated_workspace_desktop_physical_android_live_voice_performance_not_verified",
+              "reviewPullRequests": [3311, 3312, 3313, 3320, 3321, 3324, 3325, 3328, 3330, 3331],
               "websiteSourceQualificationRuns": [51009567903, 51009567880, 51009567863, 51009568010, 51009567815, 51009568226, 51009567928, 51009567814, 51009567888, 51009567870],
               "websiteManifestQualificationRuns": [51010705866, 51010705827, 51010705846, 51010705994, 51010706281, 51010705815, 51010705930, 51010705845],
               "baselineSealRun": 50754194252, "baselineSealArtifact": 17417637429,
