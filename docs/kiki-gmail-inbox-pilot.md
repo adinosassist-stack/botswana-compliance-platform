@@ -43,3 +43,14 @@ Independent review before any mounted route, OAuth client, secret, schema, provi
 - [WhatsApp Business Platform](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
 
 Run `node --test tests/kiki-gmail-inbox-reader.test.mjs tests/kiki-customer-reply-review.test.mjs tests/kiki-reply-claim-ledger.test.mjs tests/kiki-private-provider-transport.test.mjs`. 16 Gmail tests, 10 review tests, 11 claim-ledger tests and six transport tests use fake transport and synthetic records, with the real existing consent migration tested locally on SQLite. They do not verify Google sign-in, live provider payloads, a signed-in application, OAuth verification, or delivery.
+
+
+## Morning brief and review-only host candidate
+
+The source-only queue reuses existing owner-attention evidence for overdue invoices and aged issued quotations, and recent Gmail metadata candidates. It suppresses stale, resolved, paused, ambiguous, conflicting, cross-tenant, and paid records. It does not infer customer acceptance, guess recipients, expose untrusted inbox headers to an action, or authorize dispatch. Bounded source coverage is explicit.
+
+The morning brief gives a concise source-backed reason and a typed review intent, signed using a host-held HMAC key, for an exact current record. Intent expires after two minutes and the resolver rechecks current evidence, owner/tenant, and revision. The result grants no external execution, body access or send authority. The existing private review service must independently verify all exact customer, recipient, document, approval and dispatch bindings.
+
+The unmounted private host requires existing owner-attention flag, separate pilot flag and authenticated active owner membership, checked before and after reads. Independent private Gmail consent must be confirmed; no background mailbox access or auto-send. Explicit inbox review or recheck is required. This is not a mounted app or live provider test. The actual production host, secure key, route authorization, real D1 and provider acceptance require further independent qualification.
+
+Additional test command: node --test tests/kiki-daily-queue.test.mjs tests/kiki-morning-brief.test.mjs tests/kiki-brief-host.test.mjs

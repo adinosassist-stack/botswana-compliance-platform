@@ -15,6 +15,12 @@ on:
       - 'cloudflare/src/kiki-private-provider-transport.js'
       - 'tests/kiki-private-provider-transport.test.mjs'
       - 'docs/kiki-private-send-claims-candidate.sql'
+      - 'cloudflare/src/kiki-daily-queue.js'
+      - 'tests/kiki-daily-queue.test.mjs'
+      - 'cloudflare/src/kiki-morning-brief.js'
+      - 'tests/kiki-morning-brief.test.mjs'
+      - 'cloudflare/src/kiki-brief-host.js'
+      - 'tests/kiki-brief-host.test.mjs'
       - 'cloudflare/src/finance-receivables.js'
       - 'tests/v286-customer-relationship-foundation.mjs'
       - '.github/workflows/customer-relationships-ci.yml'
@@ -68,3 +74,7 @@ jobs:
           node --check cloudflare/src/kiki-reply-claim-ledger.js
           node --check cloudflare/src/kiki-private-provider-transport.js
           node --test tests/kiki-gmail-inbox-reader.test.mjs tests/kiki-customer-reply-review.test.mjs tests/kiki-reply-claim-ledger.test.mjs tests/kiki-private-provider-transport.test.mjs
+          node --check cloudflare/src/kiki-daily-queue.js
+          node --check cloudflare/src/kiki-morning-brief.js
+          node --check cloudflare/src/kiki-brief-host.js
+          node --test tests/kiki-daily-queue.test.mjs tests/kiki-morning-brief.test.mjs tests/kiki-brief-host.test.mjs
