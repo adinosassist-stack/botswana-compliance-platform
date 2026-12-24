@@ -128,3 +128,202 @@ body.thebe-ai-dock-open #appShell :where(
 @media (prefers-reduced-motion:reduce){
   #appShell :where(details,summary){scroll-behavior:auto!important}
 }
+
+/* Owner workspace refinement: keep live controls, IDs, data and role boundaries.
+   Style the existing command centre, not a second dashboard. */
+#appShell #dashboard{
+  width:100%!important;
+  max-width:1440px!important;
+  margin-inline:auto!important;
+}
+#appShell #dashboard>.owner-command-hero{
+  min-height:0!important;
+  padding:16px 20px!important;
+  margin:0 0 12px!important;
+  background:#fff!important;
+  background-image:none!important;
+  border:1px solid #e3e8ee!important;
+  border-radius:12px!important;
+  box-shadow:none!important;
+}
+#appShell #dashboard>.owner-command-hero::after{display:none!important}
+#appShell #dashboard #ownerGreeting{
+  font-size:clamp(22px,2.2vw,29px)!important;
+  letter-spacing:-.035em!important;
+  line-height:1.2!important;
+  margin:4px 0!important;
+}
+#appShell #dashboard .owner-command-company{
+  flex-wrap:wrap!important;
+  line-height:1.5!important;
+}
+#appShell #dashboard #homeDecisionCenter{
+  padding:16px!important;
+  gap:12px!important;
+  border:1px solid #e1e6ec!important;
+  border-radius:12px!important;
+  box-shadow:none!important;
+  background:#fff!important;
+}
+#appShell #dashboard .home-decision-head{
+  margin:0!important;
+  gap:12px!important;
+  align-items:center!important;
+}
+#appShell #dashboard .home-decision-head h2{
+  font-size:clamp(17px,1.7vw,22px)!important;
+  line-height:1.25!important;
+  letter-spacing:-.025em!important;
+}
+#appShell #dashboard .owner-today-grid{
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,138px),1fr))!important;
+  gap:1px!important;
+  border:1px solid #e3e8ee!important;
+  border-radius:10px!important;
+  background:#e3e8ee!important;
+  overflow:hidden!important;
+  margin:0!important;
+}
+#appShell #dashboard .owner-today-card{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:flex-start!important;
+  gap:5px!important;
+  min-width:0!important;
+  min-height:104px!important;
+  padding:13px 12px!important;
+  border:0!important;
+  border-radius:0!important;
+  background:#fff!important;
+  box-shadow:none!important;
+  text-align:left!important;
+}
+#appShell #dashboard .owner-today-card::before{
+  width:7px!important;height:7px!important;
+  margin:0 0 1px!important;
+  background:#0b66d6!important;
+  border-radius:50%!important;
+}
+#appShell #dashboard .owner-today-card:hover{background:#f6faff!important}
+#appShell #dashboard .owner-today-card:focus-visible{
+  outline:2px solid #0b66d6!important;outline-offset:-3px!important;
+}
+#appShell #dashboard .owner-today-label{
+  color:#56677a!important;font-size:11px!important;letter-spacing:0!important;text-transform:none!important;
+}
+#appShell #dashboard .owner-today-value{
+  font-size:clamp(17px,1.9vw,24px)!important;
+  line-height:1.18!important;letter-spacing:-.035em!important;
+  font-variant-numeric:tabular-nums!important;
+  max-width:100%!important;overflow-wrap:anywhere!important;
+}
+#appShell #dashboard .owner-today-detail{
+  display:block!important;
+  font-size:11px!important;line-height:1.4!important;
+  overflow:visible!important;
+  -webkit-line-clamp:unset!important;
+  white-space:normal!important;
+}
+/* Keep the existing numerical rings truthful: no new percentage or estimated values. */
+#appShell #dashboard .metric-ring-grid{
+  gap:10px!important;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))!important;
+}
+#appShell #dashboard .metric-ring-card{
+  border:1px solid #e3e8ee!important;
+  border-radius:10px!important;
+  box-shadow:none!important;
+  padding:13px!important;
+}
+#appShell #dashboard .metric-ring-core .score,
+#appShell #dashboard .metric-orb .score{
+  font-variant-numeric:tabular-nums!important;letter-spacing:-.04em!important;
+}
+#appShell #dashboard .home-status-strip{
+  gap:7px!important;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,106px),1fr))!important;
+}
+#appShell #dashboard .home-status-chip{
+  min-width:0!important;box-shadow:none!important;
+  border:1px solid #e3e8ee!important;border-radius:8px!important;
+  background:#f7f9fc!important;padding:9px!important;
+}
+#appShell #dashboard .home-thebe-agent{
+  width:100%!important;
+  margin:0!important;
+  padding:12px!important;
+  box-shadow:none!important;
+  border:1px solid #e3e8ee!important;
+  border-radius:10px!important;
+  background:#f8fafc!important;
+}
+#appShell #dashboard .home-thebe-agent-compose{
+  width:100%!important;max-width:none!important;min-width:0!important;
+}
+#appShell #dashboard #homeDecisionCenter .daily-brief-grid{
+  gap:12px!important;align-items:start!important;
+  grid-template-columns:minmax(0,1.45fr) minmax(230px,1fr)!important;
+}
+#appShell #dashboard #homeDecisionCenter :is(.home-queue-card,.daily-change-card,.home-signal-card){
+  min-width:0!important;
+  border:1px solid #e3e8ee!important;border-radius:10px!important;
+  background:#fff!important;box-shadow:none!important;padding:13px!important;
+}
+#appShell #dashboard #homeDecisionCenter .home-queue-head h3{
+  color:#17212e!important;font-size:18px!important;
+}
+#appShell #dashboard #homeDecisionCenter .home-queue-head .section-eyebrow{
+  color:#0b66d6!important;
+}
+#appShell #dashboard #homeDecisionCenter .home-action-row{
+  padding:10px 0!important;gap:10px!important;
+}
+#appShell #dashboard #homeDecisionCenter .home-action-copy b{font-size:13px!important}
+#appShell #dashboard .home-signal-card .muted.small{
+  display:block!important;line-height:1.4!important;overflow:visible!important;
+  -webkit-line-clamp:unset!important;white-space:normal!important;
+}
+#appShell #dashboard .home-signal-value{font-variant-numeric:tabular-nums!important}
+#appShell #dashboard .home-safety-detail,
+#appShell #dashboard .dashboard-details{border-radius:10px!important}
+/* Match the available main-pane width, including a resized right AI Dock. */
+@media(max-width:1100px){
+  #appShell #dashboard #homeDecisionCenter .daily-brief-grid{grid-template-columns:1fr!important}
+}
+body.thebe-ai-dock-open #appShell #dashboard #homeDecisionCenter .daily-brief-grid{
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr))!important;
+}
+@media(max-width:760px){
+  #appShell #dashboard>.owner-command-hero{padding:12px 14px!important}
+  #appShell #dashboard #homeDecisionCenter{padding:10px!important;gap:10px!important}
+  #appShell #dashboard .owner-today-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  #appShell #dashboard .owner-today-card{min-height:98px!important;padding:10px!important}
+  #appShell #dashboard .owner-today-card:last-child{grid-column:1/-1!important}
+  #appShell #dashboard #homeDecisionCenter .daily-brief-grid{grid-template-columns:1fr!important}
+  #appShell #dashboard .home-thebe-agent{padding:9px!important}
+}
+/* The assistant remains a conversation. Its canonical scope and permissions stay in the existing runtime. */
+html body #thebeAiDock[data-surface="workspace"] .thebe-ai-context-bar{display:none!important}
+
+/* Circular scores are always the existing calculated values. Open-action count
+   has no denominator, so it is displayed in a plain circle rather than an arc. */
+#appShell #dashboard .metric-ring-card{
+  grid-template-columns:minmax(0,1fr)!important;
+  grid-template-rows:auto auto auto!important;
+  align-content:start!important;justify-items:center!important;
+  min-height:0!important;gap:10px!important;
+}
+#appShell #dashboard .metric-ring-card .metric-copy{
+  min-width:0!important;width:100%!important;text-align:center!important;
+}
+#appShell #dashboard :is(.metric-ring,.metric-orb){width:min(100%,120px)!important}
+#appShell #dashboard .metric-orb{
+  aspect-ratio:1!important;
+  background:#f3f7fc!important;
+  border:10px solid #d6e5f7!important;
+  box-shadow:none!important;
+}
+#appShell #dashboard .metric-orb .score{color:#0b66d6!important}
+#appShell #dashboard .metric-ring-card :is(.metric-progress,.metric-caption,.metric-link){
+  grid-column:1/-1!important;width:100%!important;
+}
