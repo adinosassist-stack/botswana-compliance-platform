@@ -9,7 +9,7 @@ function evidence(channel='gmail'){
  return {
   selection:{tenantId,ownerId,id:'sel',ownerSelected:true,expiresAt:NOW+600000,connectionId:'conn',connectionRevision:2,threadId:'thread',latestMessageId:'msg',quotationId:'q',quotationRevision:3,draftId:'draft',draftRevision:4},
   connection:{tenantId,ownerId,id:'conn',revision:2,providerAccountId:'isolated-provider',enabled:true,pilot:'lovely-tombstones',isolatedTestAccount:true,expiresAt:NOW+600000,channel,senderAddress:sender},
-  contact:{tenantId,id:'contact',customerId:'cust',channel,address:recipient,active:true,customerActive:true,consentStatus:'opted_in',consentRevision:1},
+  contact:{tenantId,id:'contact',customerId:'cust',channel,address:recipient,active:true,customerActive:true,consentStatus:'opted_in',contactHash:'c'.repeat(64),consentRevision:1},
   thread:{tenantId,connectionId:'conn',channel,id:'thread',revision:2,latestMessageId:'msg',latestDirection:'inbound',needsReply:true,customerBindingVerified:true,customerId:'cust',verifiedInboundAddress:recipient,latestAt:NOW-60000,signedInboundVerified:wa,freeformReplyAllowed:wa,replySubject:wa?null:'Re: Your quotation'},
   quote:{tenantId,id:'q',customerId:'cust',revision:3,status:'issued',reference:'QT-2027',issuedAt:NOW-60000,expiresAt:NOW+600000},
   pdf:{tenantId,id:'pdf',revision:1,customerId:'cust',quotationId:'q',quotationRevision:3,status:'private-ready',mimeType:'application/pdf',sha256:HASH,byteLength:BYTES.byteLength},
@@ -28,7 +28,7 @@ for(const channel of ['gmail','whatsapp'])test(channel+' exact review and approv
  const f=fixture(channel),review=await f.api.prepare(OWNER,'sel');
  assert.equal(review.state,'review_only');assert.equal(review.sendAuthorized,false);assert.equal(review.preview.recipient,f.data.contact.address);
  assert.equal(review.preview.attachmentSha256,HASH);assert.equal(review.preview.attachmentName,'QT-2027.pdf');
- f.approve(review.reviewDigest);assert.deepEqual(await f.api.recheckApproved(OWNER,'sel','approval'),{state:'approved_review_current',reviewDigest:review.reviewDigest,sendAuthorized:false});
+ f.approve(review.reviewDigest);const verified=await f.api.recheckApproved(OWNER,'sel','approval');assert.equal(verified.state,'approved_review_current');assert.equal(verified.reviewDigest,review.reviewDigest);assert.equal(verified.claimBinding.messageId,'msg');assert.equal(verified.claimBinding.contactHash,'c'.repeat(64));assert.equal(verified.sendAuthorized,false);
  assert.equal(f.loads(),2);
 });
 test('unknown, opt-out, cross-tenant and unverified identity are held before PDF access',async()=>{

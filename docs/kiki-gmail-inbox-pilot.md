@@ -11,6 +11,12 @@ The unmounted review service resolves host-owned selection, verified contact/con
 
 The existing customer relationship tables already store consent and unsent owner-approved follow-ups; do not reinterpret that historical approval as authority to send a new exact quotation or use the existing queued/sent fields without a reviewed durable claim contract.
 
+## One-time send claim (private test proposal only)
+
+The existing customer-consent migration is exercised in local SQLite with a candidate schema housed in `docs/kiki-private-send-claims-candidate.sql`, not in the migration directory. The unmounted D1-compatible claim ledger revalidates exact owner approval and review binding, then performs one atomic INSERT SELECT against the current approval, provider account, tenant/customer and contact consent. Unique stable provider-account/inbound-message and approval identifiers defeat retries even after reconnect, repeated approval, crash or unknown provider outcome. Consent/customer revocation is irreversible for that approval. Only a separately verified host transport receipt can settle one claim; provider acceptance is never represented as delivery. All returned states retain `sendAuthorized:false`.
+
+No remote D1 schema application, live credentials or provider calls have occurred. A separately reviewed durable authorization writer and revocation strategy, tenant erasure/retention-compatible tombstones, final provider/native reply recheck immediately before submission, and actual private D1 qualification are required before enabling any adapter. A crash after a claim or ambiguous response requires manual reconciliation; no automatic retry.
+
 ## Next acceptance gates
 1. Separately approve a private OAuth test mailbox, exact label and limited test session. Confirm restricted-scope Google OAuth verification and data-handling requirements before connecting any real mailbox.
 2. Bind the server's authenticated owner, revocable consent record and credential vault to the reader, then run a synthetic inbound message and native-reply suppression rehearsal. No historical import.
@@ -27,4 +33,4 @@ Independent review before any mounted route, OAuth client, secret, schema, provi
 - [Gmail threads.get](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads/get)
 - [WhatsApp Business Platform](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
 
-Run `node --test tests/kiki-gmail-inbox-reader.test.mjs tests/kiki-customer-reply-review.test.mjs`. The 16 Gmail tests and 10 review tests use fake transport and synthetic records exclusively. They do not verify Google sign-in, live provider payloads, a signed-in application, OAuth verification, or delivery.
+Run `node --test tests/kiki-gmail-inbox-reader.test.mjs tests/kiki-customer-reply-review.test.mjs tests/kiki-reply-claim-ledger.test.mjs`. 16 Gmail tests, 10 review tests and 9 claim-ledger tests use fake transport and synthetic records, with the real existing consent migration tested locally on SQLite. They do not verify Google sign-in, live provider payloads, a signed-in application, OAuth verification, or delivery.

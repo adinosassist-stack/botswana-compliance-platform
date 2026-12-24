@@ -38,7 +38,7 @@ function validated(e,scope,selectionId,now){
  const normalize=c.channel==='gmail'?mail:phone;
  const from=normalize(c.senderAddress),to=normalize(contact?.address);
  if(!from||!to||from===to||!tenant(contact,scope)||contact.channel!==c.channel||contact.active!==true||
-    contact.customerActive!==true||contact.consentStatus!=='opted_in'||!version(contact.consentRevision)||!id(contact.id)||!id(contact.customerId))
+    contact.customerActive!==true||contact.consentStatus!=='opted_in'||typeof contact.contactHash!=='string'||!SHA.test(contact.contactHash)||!version(contact.consentRevision)||!id(contact.id)||!id(contact.customerId))
    fail('kiki_reply_contact_consent_required');
  // Provider header/hint alone is never treated as verified customer identity.
  if(!tenant(thread,scope)||thread.connectionId!==c.id||thread.channel!==c.channel||thread.id!==s.threadId||
@@ -61,7 +61,7 @@ function validated(e,scope,selectionId,now){
  const expiresAt=Math.min(s.expiresAt,c.expiresAt,quote.expiresAt,c.channel==='whatsapp'?thread.latestAt+WHATSAPP_WINDOW:Number.MAX_SAFE_INTEGER);
  const review={schema:1,tenantId:scope.tenantId,ownerId:scope.ownerId,selectionId,expiresAt,selectionExpiresAt:s.expiresAt,connectionExpiresAt:c.expiresAt,quotationExpiresAt:quote.expiresAt,quotationIssuedAt:quote.issuedAt,
   channel:c.channel,connectionId:c.id,connectionRevision:c.revision,providerAccountId:c.providerAccountId,sender:from,recipient:to,
-  contactId:contact.id,customerId:contact.customerId,consentRevision:contact.consentRevision,
+  contactId:contact.id,contactHash:contact.contactHash,customerId:contact.customerId,consentRevision:contact.consentRevision,
   threadId:thread.id,messageId:thread.latestMessageId,threadRevision:thread.revision,inboundAt:thread.latestAt,
   quotationId:quote.id,quotationRevision:quote.revision,quotationReference:quote.reference,
   pdfId:pdf.id,pdfRevision:pdf.revision,pdfSha256:pdf.sha256,pdfByteLength:pdf.byteLength,
@@ -106,7 +106,7 @@ export function createKikiCustomerReplyReview({loadCurrentEvidence,loadPrivatePd
    if(JSON.parse(approval)[1]!==reviewDigest||await readApproval()!==approval||!current(review.expiresAt,now()))fail('kiki_reply_approval_stale');
    // The future durable claim must atomically recheck this digest, approval and consent;
    // this method cannot claim, queue, send, retry or mark delivered.
-   return {state:'approved_review_current',reviewDigest,sendAuthorized:false};
+   return {state:'approved_review_current',reviewDigest,claimBinding:{connectionId:review.connectionId,connectionRevision:review.connectionRevision,channel:review.channel,providerAccountId:review.providerAccountId,contactId:review.contactId,contactHash:review.contactHash,customerId:review.customerId,threadId:review.threadId,messageId:review.messageId,expiresAt:review.expiresAt},sendAuthorized:false};
   }
  };
 }
