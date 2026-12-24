@@ -5,7 +5,7 @@ const readiness=fs.readFileSync("public/js/workspace-readiness-v305.js","utf8");
 const css=fs.readFileSync("public/assets/workspace-visual-consistency-v319.css","utf8");
 
 assert.match(readiness,/thebe-workspace-visual-consistency-v319/,"workspace readiness must install the v319 visual-consistency stylesheet once");
-assert.match(readiness,/workspace-visual-consistency-v319\.css\?v=20261224b/,"workspace readiness must load the versioned v319 stylesheet");
+assert.match(readiness,/workspace-visual-consistency-v319\.css\?v=20261224c/,"workspace readiness must load the versioned v319 stylesheet");
 assert.match(readiness,/data(?:set)?\.workspaceOnly|dataset\.workspaceOnly/,"workspace visual layer must remain explicitly workspace-scoped");
 
 for(const selector of [
@@ -37,7 +37,7 @@ assert.notEqual(selector,-1);
 let desktop=true,overflowY="auto",visible=true,listener,observe;
 const pane={scrollTop:200,getClientRects:()=>visible?[{}]:[]};
 const title={};
-runInNewContext(readiness.slice(selector),{
+runInNewContext(readiness.slice(selector,readiness.indexOf("/* V3 circular visuals",selector)),{
   document:{readyState:"complete",getElementById:id=>id==="mainContent"?pane:title},
   window:{matchMedia:()=>({matches:desktop}),getComputedStyle:()=>({overflowY}),addEventListener:(n,f)=>{assert.equal(n,"thebe:workspace-view-change");listener=f}},
   MutationObserver:class{constructor(f){observe=f}observe(){}}
@@ -48,3 +48,54 @@ pane.scrollTop=100;desktop=false;listener();assert.equal(pane.scrollTop,100,"mob
 desktop=true;overflowY="visible";listener();assert.equal(pane.scrollTop,100,"deferred CSS leaves window fallback intact");
 overflowY="auto";visible=false;listener();assert.equal(pane.scrollTop,100,"hidden workspace untouched");
 console.log("Desktop scroll lane and navigation reset passed");
+
+const {deriveOwnerRings}=await import("../public/js/owner-workspace-circular-v3.mjs");
+const sample={ownerBriefStatus:"Thebe Brief · live",homeReceivablesDetail:"3 outstanding invoices · 1 overdue",homeMoneyOwed:"P12,450",homeActionCount:"7",homeHighPriorityCount:"3",homeOpsCoverage:"80%"};
+const rings=deriveOwnerRings(sample);
+assert.equal(rings.invoices.total,3);
+assert.equal(rings.invoices.part,1);
+assert.equal(rings.work.part,3);
+assert.equal(rings.work.total,7);
+assert.equal(rings.reporting,80);
+assert.equal(deriveOwnerRings({...sample,homeReceivablesDetail:"Checking…"}).invoices,null);
+assert.equal(deriveOwnerRings({...sample,homeMoneyOwed:"Unavailable"}).invoices,null);
+assert.equal(deriveOwnerRings({...sample,homeReceivablesDetail:"1 outstanding invoice · 2 overdue"}).invoices,null);
+assert.equal(deriveOwnerRings({...sample,homeActionCount:"2",homeHighPriorityCount:"3"}).work,null);
+assert.equal(deriveOwnerRings({...sample,homeOpsCoverage:"101%"}).reporting,null);
+assert.deepEqual(deriveOwnerRings({...sample,homeActionCount:"0",homeHighPriorityCount:"0"}).work,{part:0,total:0,percent:null});
+assert.deepEqual(deriveOwnerRings({...sample,ownerBriefStatus:"Thebe Brief · unavailable"}),{status:"Unavailable",invoices:null,work:null,reporting:null});
+assert.equal(deriveOwnerRings({...sample,ownerBriefStatus:"Thebe Brief · stale"}).status,"Last confirmed");
+const circularSource=fs.readFileSync("public/js/owner-workspace-circular-v3.mjs","utf8");
+assert.doesNotMatch(circularSource,/fetch\s*\(|localStorage|sessionStorage|\.innerHTML|\/api\//,"charts must use visible source records only");
+assert.match(readiness,/owner-workspace-circular-v3\.mjs\?v=20261224c/);
+console.log("V3 circular metrics: confirmed counts, percentages, unknown/zero/stale states passed");
+
+// Mount a synthetic owner brief using the same existing IDs; no remote requests.
+const {attachOwnerV3Rings}=await import("../public/js/owner-workspace-circular-v3.mjs");
+class V3Node{
+  constructor(tag="div"){this.tagName=tag;this.children=[];this.hidden=false;this.isConnected=true;this.attrs={};this.className="";this.textContent="";this.classList={contains:key=>this.className.split(" ").includes(key)}}
+  append(...nodes){this.children.push(...nodes);for(const n of nodes)n.parent=this}
+  replaceChildren(...nodes){this.children=[];this.append(...nodes)}
+  after(node){const siblings=this.parent.children;const i=siblings.indexOf(this);siblings.splice(i+1,0,node);node.parent=this.parent}
+  setAttribute(k,v){this.attrs[k]=v}
+  getClientRects(){return this.hidden?[]:[{}]}
+  contains(n){return n===this||this.children.some(x=>x.contains(n))}
+  querySelector(sel){const cls=sel.slice(1);return this.children.find(x=>x.className===cls)||null}
+}
+const dash=new V3Node("section");dash.className="view active";
+const grid=new V3Node();grid.className="owner-today-grid";dash.append(grid);
+const sources={};for(const [id,value] of Object.entries(sample)){const node=new V3Node("span");node.textContent=value;node.id=id;sources[id]=node;dash.append(node)}
+const fresh=new V3Node();fresh.id="ownerBriefFreshness";fresh.textContent="Updated 10:00";dash.append(fresh);sources[fresh.id]=fresh;
+const handlers={};let mutation=null;
+const docMock={getElementById:id=>id==="dashboard"?dash:sources[id],createElement:tag=>new V3Node(tag),createElementNS:(_ns,tag)=>new V3Node(tag),addEventListener:(n,f)=>handlers[n]=f};
+const winMock={getComputedStyle:()=>({visibility:"visible"}),requestAnimationFrame:f=>f(),addEventListener:(n,f)=>handlers[n]=f,MutationObserver:class{constructor(f){mutation=f}observe(){}disconnect(){}}};
+const mount=attachOwnerV3Rings(docMock,winMock);
+const chart=dash.children.find(x=>x.id==="ownerV3CircularInsights");
+assert.ok(chart&&!chart.hidden,"visible authorized source mounts chart panel");
+assert.equal(chart.children[1].children.length,3);
+const first=chart.children[1];
+mount.render();assert.equal(chart.children[1],first,"unchanged values do not churn rendering");
+handlers.change({target:{id:"companySelect"}});assert.ok(chart.hidden);assert.equal(chart.children.length,0,"company change removes derived metrics");
+sources.homeActionCount.textContent="4";sources.homeHighPriorityCount.textContent="1";mutation([{target:sources.homeActionCount}]);assert.ok(!chart.hidden&&chart.children.length===2);
+dash.className="view";handlers["thebe:workspace-view-change"]();assert.ok(chart.hidden,"leaving Home hides the visual panel");
+console.log("V3 mounting, stable render, company reset and workspace isolation passed");
