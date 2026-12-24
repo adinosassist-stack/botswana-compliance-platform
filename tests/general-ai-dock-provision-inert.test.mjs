@@ -194,3 +194,40 @@ test("D1 error hints redact SQL, email, credentials and synthetic fixture identi
   assert.equal(sqlHint, "UNCLASSIFIED_MESSAGE");
   assert.doesNotMatch(sqlHint, /INSERT INTO|private-id|private-name/);
 });
+
+test("read-only preflight failures report fixed endpoint categories and never raw request or response data",async()=>{
+ const captures=[],old=console.error;
+ console.error=(...args)=>captures.push(args.join(" "));
+ try{
+  const account="/accounts/"+ACCOUNT,secret="do-not-log-sensitive-marker";
+  const cases=[
+   ["/zones?name="+secret,"zone_inventory"],
+   [account+"/access/apps?test="+secret,"account_access_apps"],
+   ["/zones/"+zone+"/access/apps","zone_access_apps"],
+   [account+"/access/apps/"+app+"/policies","access_app_policies"],
+   [account+"/workers/domains","worker_domains"],
+   ["/zones/"+zone+"/workers/routes","zone_worker_routes"],
+   ["/zones/"+zone+"/dns_records","zone_dns_records"],
+   [account+"/d1/database","d1_inventory"],
+   [account+"/workers/scripts/"+DOCK_WORKER+"/settings","workspace_settings"],
+   [account+"/workers/scripts/"+PRIVATE_DOCK_BACKEND+"/deployments","backend_deployments"],
+   [account+"/workers/scripts/"+AI_WORKER+"/subdomain","ai_subdomain"],
+   ["/unknown/"+secret,"unclassified_get"],
+  ];
+  for(const [path,endpointCategory] of cases){
+   const api=client(secret,async()=>new Response(JSON.stringify({success:false,errors:[{code:9109,message:secret},{code:secret,message:secret}]}),{status:403}));
+   await assert.rejects(api("GET",path),error=>{
+    assert.equal(error.message,"cloudflare_request_failed_GET_403");
+    assert.deepEqual(error.dockReadFailure,{endpointCategory,status:403,codes:[9109]});
+    return true;
+   });
+   const log=captures.at(-1);
+   assert.deepEqual(JSON.parse(log),{phase:"dock_read_request_failed",endpointCategory,status:403,codes:[9109]});
+   for(const forbidden of [secret,ACCOUNT,zone,app,DOCK_WORKER,PRIVATE_DOCK_BACKEND])assert.ok(!log.includes(forbidden));
+  }
+  const before=captures.length;
+  const api=client(secret,async()=>new Response(JSON.stringify({success:true,result:[]}),{status:200}));
+  assert.deepEqual(await api("GET","/zones"),{success:true,result:[]});
+  assert.equal(captures.length,before);
+ }finally{console.error=old}
+});
