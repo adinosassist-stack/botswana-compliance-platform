@@ -213,7 +213,7 @@
     const link=document.createElement("link");
     link.id=STYLE_ID;
     link.rel="stylesheet";
-    link.href="/assets/workspace-visual-consistency-v319.css?v=20261015a";
+    link.href="/assets/workspace-visual-consistency-v319.css?v=20261224c";
     link.dataset.workspaceOnly="true";
     (document.head||document.documentElement).appendChild(link);
   }
@@ -222,7 +222,7 @@
 
 (()=>{
   "use strict";
-  const release="20261015-context-starters-v336";
+  const release="20261224-context-starters-v336";
   let requested=false;
   function loadContextStarters(){
     if(requested)return;
@@ -318,4 +318,45 @@
     window.whenThebeWorkspaceReady(bindWorkspacePrefetch);
     window.whenThebeWorkspaceReady(scheduleWorkspaceFragmentWarmup);
   }
+})();
+
+/* Preserve workspace navigation scroll reset with the desktop content lane. */
+(()=>{
+  "use strict";
+  if(typeof window==="undefined"||typeof document==="undefined"||typeof document.getElementById!=="function"||typeof window.addEventListener!=="function")return;
+  let observedTitle=null;
+  function resetWorkspaceScroll(){
+    if(typeof document==="undefined"||typeof window.matchMedia!=="function"||
+       !window.matchMedia("(min-width:1024px)").matches)return;
+    const panel=document.getElementById("mainContent");
+    if(!panel||!panel.getClientRects().length)return;
+    // The style can be deferred, so the original window scroll remains the
+    // fallback when the main pane does not own the scrollbar.
+    if(window.getComputedStyle(panel).overflowY!=="auto")return;
+    panel.scrollTop=0;
+  }
+  function bind(){
+    const title=document.getElementById("pageTitle");
+    if(title&&title!==observedTitle&&typeof MutationObserver==="function"){
+      observedTitle=title;
+      new MutationObserver(resetWorkspaceScroll).observe(title,{childList:true,characterData:true,subtree:true});
+    }
+  }
+  window.addEventListener("thebe:workspace-view-change",resetWorkspaceScroll);
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",bind,{once:true});
+  else bind();
+})();
+
+/* V3 circular visuals use only the already-rendered owner brief. */
+(()=>{
+  "use strict";
+  if(typeof window==="undefined"||typeof document==="undefined"||typeof document.getElementById!=="function"||typeof window.addEventListener!=="function")return;
+  let requested=false;
+  function loadOwnerVisuals(){
+    if(requested||!document.getElementById("dashboard")?.classList?.contains?.("active"))return;
+    requested=true;
+    import("/js/owner-workspace-circular-v3.mjs?v=20261224c").then(module=>module.attachOwnerV3Rings()).catch(()=>{requested=false});
+  }
+  window.addEventListener("thebe:workspace-view-change",loadOwnerVisuals);
+  if(typeof window.whenThebeWorkspaceReady==="function")window.whenThebeWorkspaceReady(loadOwnerVisuals);
 })();

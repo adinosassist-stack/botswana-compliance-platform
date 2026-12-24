@@ -127,7 +127,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const documentType=node('select');documentType.setAttribute('aria-label','Document type');
  for(const [value,label] of [['all','All documents'],['quote','Quotations'],['invoice','Invoices']]){const option=node('option',label);option.value=value;documentType.append(option)}
  const search=node('input');search.type='search';search.placeholder='Search number or customer';search.className='qc-document-search';search.setAttribute('aria-label','Search quotations and invoices');
- const documentCount=node('p');documentCount.className='qc-document-count';let savedDocuments=[];
+ const documentCount=node('p');documentCount.className='qc-document-count';documentCount.setAttribute('aria-live','polite');let savedDocuments=[],listState='loading',listEpoch=0;
  const savedBrowser=node('details'),savedRows=node('ul');
  savedBrowser.className='qc-saved-list';
  savedBrowser.append(node('summary','Browse saved documents'),savedRows);
@@ -174,7 +174,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  async function request(path,method='GET',body){
  const response=await fetchImpl('/api/quotation/'+path,{method,credentials:'same-origin',redirect:'error',cache:'no-store',headers:{'content-type':'application/json','x-csrf-token':csrf},...(body===undefined?{}:{body:JSON.stringify(body)})});
  if(response.status===401)throw Error('Your session has expired. Sign in again. Your saved documents and banking details are unchanged.');
- const data=await response.json();if(!response.ok)throw Object.assign(Error(messages[data.error]||'The action could not be completed. Check your details and retry.'),{code:data.error,invoiceId:data.invoiceId});return data;
+ const data=await response.json();if(disposed)throw Error('Workspace closed.');if(!response.ok)throw Object.assign(Error(messages[data.error]||'The action could not be completed. Check your details and retry.'),{code:data.error,invoiceId:data.invoiceId});return data;
  }
  async function run(fn){if(busy||disposed)return;const returnFocus=document.activeElement;let errorFocus;busy=true;editorHost.inert=true;for(const b of row.querySelectorAll('button'))b.disabled=true;try{await fn()}catch(e){notice(e.message);errorFocus=e.field}finally{busy=false;editorHost.inert=false;if(!disposed){paint();const target=errorFocus||returnFocus;if(target?.isConnected&&!target.disabled)target.focus()}}}
  const newButton=button(documents,'New quotation',()=>run(async()=>{
@@ -188,19 +188,20 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   notice('Saved '+current.kind+' opened.');
  })}
  const openSavedButton=button(documents,'Open saved',()=>openSaved(selected.value));
+ const retryListButton=button(documents,'Retry saved documents',()=>{if(!busy&&!disposed&&listState==='error')void list().catch(()=>{})});retryListButton.hidden=true;
  const reviseButton=button(changes,'Revise quotation',()=>run(async()=>{if(current?.kind!=='quote'||current?.status!=='issued')return;const document=editor.getDraft();document.quoteNumber='DRAFT';current=null;clearPdf();deposit.disabled=instalments.disabled=false;render(document);notice('Revision started as a new draft. The issued quotation remains unchanged.');}));
  async function saveDraft(automatic=false){
   const doc=editor.getDraft();if(current?.status==='issued')throw Error('Issued documents are locked. Start a new quotation.');
   const savingSnapshot=snapshot();
   if(automatic)notice('Saving…');
   const saved=await request('documents/'+(current?.id||crypto.randomUUID()),'PUT',{revision:current?.revision||0,document:doc,schedule:readSchedule()});
-  current=saved;cleanSnapshot=savingSnapshot;clearPdf();await list();notice(hasUnsavedChanges()?'Draft saved. Newer edits remain unsaved; save again.':automatic?'Saved automatically to your business account.':'Draft saved to your business account. You can open it on another device.');
+  current=saved;cleanSnapshot=savingSnapshot;clearPdf();await refreshConfirmedDocumentList(()=>hasUnsavedChanges()?'Draft saved. Newer edits remain unsaved; save again.':automatic?'Saved automatically to your business account.':'Draft saved to your business account. You can open it on another device.');
  }
  const saveButton=button(changes,'Save draft',()=>run(()=>saveDraft()));
  const issueButton=button(changes,'Issue document',()=>run(async()=>{
   if(!current||JSON.stringify(editor.getDraft())!==JSON.stringify(current.document)||JSON.stringify(readSchedule())!==JSON.stringify(current.schedule))throw Error('Save your latest changes before issuing.');
   if(!await confirmAction('Issue this '+current.kind+'? Its number and contents will be permanent.'))return;
-  open(await request('documents/'+current.id+'/issue','POST',{revision:current.revision}));await list();notice('Issued '+current.number+'. The saved copy is locked.');
+  open(await request('documents/'+current.id+'/issue','POST',{revision:current.revision}));await refreshConfirmedDocumentList(()=> 'Issued '+current.number+'. The saved copy is locked.');
  }));
  const customer=node('select');customer.setAttribute('aria-label','Invoice customer');const due=node('input');due.type='date';due.setAttribute('aria-label','Invoice due date');
  const customerLabel=node('label','Invoice customer'),dueLabel=node('label','Invoice due date'),conversionHelp=node('p');
@@ -210,24 +211,30 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   if(openFinanceCustomers()!==true)notice('Open Money and choose Add customer, then return here to reload customers.');
  }):null;
  if(financeButton)financeButton.hidden=true;
- let customersReady=false;
+ let customersReady=false,customersAttempted=false;
+ customer.disabled=true;conversionHelp.textContent='Open conversion to load Finance customers.';
  async function loadCustomers(){
-  customersReady=false;customer.disabled=true;if(financeButton)financeButton.hidden=true;
+  if(disposed||current?.kind!=='quote'||current?.status!=='issued')return;
+  customersAttempted=true;customersReady=false;conversionHelp.textContent='Loading Finance customers…';customer.disabled=true;if(financeButton)financeButton.hidden=true;
   const previous=customer.value;customer.replaceChildren();
   const placeholder=node('option','Choose a Finance customer');placeholder.value='';customer.append(placeholder);
   try{
    const response=await fetchImpl('/api/finance/customers',{credentials:'same-origin',cache:'no-store',redirect:'error'});
+   if(disposed)return;
    if(response.status===401){conversionHelp.textContent='Your session has expired. Sign in again to load customers.';return}
    if(!response.ok)throw Error('customer_list_unavailable');
-   const data=await response.json();if(!Array.isArray(data.items))throw Error('customer_list_unavailable');
+   const data=await response.json();if(disposed)return;if(!Array.isArray(data.items))throw Error('customer_list_unavailable');
    for(const x of data.items){if(x.status&&x.status!=='active')continue;const option=node('option',x.name);option.value=x.id;customer.append(option)}
    customersReady=customer.options.length>1;customer.disabled=!customersReady;
    if(financeButton)financeButton.hidden=customersReady;
    if(Array.from(customer.options).some(option=>option.value===previous))customer.value=previous;
    conversionHelp.textContent=customersReady?'Choose the Finance customer for this quotation and enter an invoice due date.':'No active Finance customers. Add the quotation customer in Finance, then reload customers.';
-  }catch{conversionHelp.textContent='Customer list unavailable. Retry loading customers before converting.'}
+  }catch{if(!disposed)conversionHelp.textContent='Customer list unavailable. Retry loading customers before converting.'}
  }
  button(invoice,'Reload customers',()=>run(loadCustomers));
+ // Finance customers are required only for invoice conversion, not quotation startup.
+ function ensureCustomers(){if(!disposed&&!busy&&conversion.open&&!conversion.hidden&&!customersAttempted)void run(loadCustomers)}
+ conversion.addEventListener('toggle',ensureCustomers);
  const convertButton=button(invoice,'Create invoice draft',()=>run(async()=>{
   if(!current||current.status!=='issued'||current.kind!=='quote')throw Error('Open an issued quotation first.');
   if(!customersReady||!customer.value)throw Object.assign(Error('Choose the Finance customer for this invoice.'),{field:customer});
@@ -235,11 +242,11 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   if(!due.validity.valid)throw Object.assign(Error('Enter a valid invoice due date.'),{field:due});
   if(due.value<current.document.issueDate)throw Object.assign(Error('The invoice due date cannot be before the quotation date.'),{field:due});
   try{
-   open(await request('documents/'+current.id+'/convert','POST',{customerId:customer.value,dueOn:due.value}));await list();notice('Invoice draft created from the issued quotation. Review and issue when ready.');
+   open(await request('documents/'+current.id+'/convert','POST',{customerId:customer.value,dueOn:due.value}));await refreshConfirmedDocumentList(()=> 'Invoice draft created from the issued quotation. Review and issue when ready.');
   }catch(error){
    if(error.code!=='conversion_conflict'||!/^inv_[a-f0-9]{64}$/.test(error.invoiceId||''))throw error;
    if(!await confirmAction('An invoice already exists for this quotation with different customer or due-date details. Open the existing invoice? Its saved details will be preserved.')){notice('Conversion cancelled. The existing invoice is unchanged.');return}
-   open(await request('documents/'+error.invoiceId));await list();notice('Existing invoice opened. No duplicate invoice was created.');
+   open(await request('documents/'+error.invoiceId));await refreshConfirmedDocumentList(()=> 'Existing invoice opened. No duplicate invoice was created.');
   }
  }));
  async function preparePdf(){
@@ -338,6 +345,8 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   share.hidden=active===share;
   changes.hidden=Array.from(changes.querySelectorAll('button')).every(button=>button.hidden);
   moreActions.hidden=changes.hidden&&delivery.hidden;
+  paintListControls();
+  if(conversion.open&&!conversion.hidden&&!customersAttempted)queueMicrotask(ensureCustomers);
  }
  function sendDocument(){
    if(busy||disposed)return;
@@ -356,7 +365,18 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   const d=quotationCustomSample();Object.assign(d,{quoteNumber:'DRAFT',issueDate:new Date().toLocaleDateString('en-CA',{timeZone:'Africa/Gaborone'}),customerName:'',customerPhone:'',location:''});d.items[0].unitPrice='0.00';
   if(bank)Object.assign(d.copy,{bankName:bank.bankName,bankAccount:bank.accountNumber,bankBranch:bank.branch,bankAccountHolder:bank.accountHolder,bankBranchCode:bank.branchCode,bankPaymentReference:bank.paymentReference});render(d);paint();
  }
+ function paintListControls(){
+  selected.disabled=listState!=='ready';
+  openSavedButton.disabled=busy||listState!=='ready'||!selected.value;
+  retryListButton.hidden=listState!=='error';retryListButton.disabled=busy||listState!=='error';
+ }
  function filterDocuments(){
+  if(disposed)return;
+  if(listState!=='ready'){
+   const label=listState==='error'?'Saved document list unavailable.':'Loading saved documents…';
+   const placeholder=node('option',label);placeholder.value='';
+   selected.replaceChildren(placeholder);savedRows.replaceChildren(node('li',label));documentCount.textContent=label;paintListControls();return;
+  }
   const previous=current?.id||selected.value,query=search.value.trim().toLowerCase();
   const matches=savedDocuments.filter(x=>(documentType.value==='all'||x.kind===documentType.value)&&(!query||[x.number,x.customerName,x.kind].some(value=>String(value||'').toLowerCase().includes(query))));
   selected.replaceChildren();savedRows.replaceChildren();
@@ -374,10 +394,29 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   if(!matches.length)savedRows.append(node('li','No matching documents.'));
   if(!matches.length){const option=node('option','No matching documents');option.value='';selected.append(option)}
   if(matches.some(x=>x.id===previous))selected.value=previous;
-  documentCount.textContent=matches.length+' of '+savedDocuments.length+' recent documents';
+  documentCount.textContent=matches.length+' of '+savedDocuments.length+' recent documents';paintListControls();
  }
- search.addEventListener('input',filterDocuments);documentType.addEventListener('change',filterDocuments);
- async function list(){const data=await request('documents');savedDocuments=data.items;filterDocuments()}
+ search.addEventListener('input',filterDocuments);documentType.addEventListener('change',filterDocuments);selected.addEventListener('change',paintListControls);
+ async function list(){
+  if(disposed)return;
+  const epoch=++listEpoch;listState='loading';filterDocuments();
+  try{
+   const data=await request('documents');
+   if(disposed||epoch!==listEpoch)return;
+   if(!Array.isArray(data.items))throw Error('Saved document list unavailable.');
+   savedDocuments=data.items;listState='ready';filterDocuments();
+  }catch(error){
+   if(disposed||epoch!==listEpoch)return;
+   savedDocuments=[];listState='error';filterDocuments();throw error;
+  }
+ }
+ // A confirmed document mutation is not undone by a failed secondary list read.
+ async function refreshConfirmedDocumentList(message){
+  try{await list()}catch{
+   if(!disposed)notice(message()+' Saved document list unavailable. Retry saved documents.');return;
+  }
+  if(!disposed)notice(message());
+ }
  const banking=node('details'),summary=node('summary','Company Settings — banking details');banking.append(summary,node('p','Saved once for new quotations and invoices. Changing defaults never changes saved or issued documents.'));
  const bankForm=node('div');bankForm.className='qc-bank';const fields={};
  for(const [key,title] of Object.entries({bankName:'Bank name',accountHolder:'Account holder',accountNumber:'Account number',branch:'Branch',branchCode:'Branch code (optional)',paymentReference:'Payment reference (optional)'})){
@@ -387,7 +426,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   saveBank.disabled=true;try{const result=await request('banking','PUT',{revision:bankingRevision,banking:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]))});bankingRevision=result.revision;notice('Company banking details saved. They will fill new documents automatically. The open document keeps its current details.')}finally{saveBank.disabled=false}
  }));bankForm.append(show,saveBank);banking.append(bankForm);
  const library=node('details'),libraryFields=node('div');library.className='qc-library';libraryFields.className='qc-library-fields';
- libraryFields.append(documentType,search,selected,openSavedButton,documentCount,savedBrowser);library.append(node('summary','Find saved documents'),libraryFields);documents.replaceChildren(newButton,library);
+ libraryFields.append(documentType,search,selected,openSavedButton,retryListButton,documentCount,savedBrowser);library.append(node('summary','Find saved documents'),libraryFields);documents.replaceChildren(newButton,library);
  panel.append(css,heading,mobileTotal,row,status);summaryPanel.append(summaryTitle,amounts,scheduleSection,banking);layout.append(editorHost,summaryPanel);root.replaceChildren(panel,layout);
  reviewTotal.addEventListener('click',()=>{
   summaryTitle.tabIndex=-1;summaryTitle.focus({preventScroll:true});
@@ -415,8 +454,9 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  deposit.addEventListener('input',queueAutosave);instalments.addEventListener('input',queueAutosave);
  try{
  const me=await fetchImpl('/api/auth/me',{credentials:'same-origin',cache:'no-store',redirect:'error'});if(!me.ok)throw Error('Your session has expired. Sign in again.');const identity=await me.json();csrf=identity.csrfToken;if(!csrf)throw Error('Unable to verify your session. Sign in again.');
- const bank=await request('banking');bankingRevision=bank.revision;for(const [k,v] of Object.entries(bank.banking||{}))if(fields[k])fields[k].value=v;
- await list();await loadCustomers();
+ // Begin independent tenant-authorized reads together. A slow library must not block a new quote.
+ const bankRequest=request('banking');void list().catch(()=>{});
+ const bank=await bankRequest;bankingRevision=bank.revision;for(const [k,v] of Object.entries(bank.banking||{}))if(fields[k])fields[k].value=v;
  busy=false;openNew(bank.banking);notice('Ready. Enter customer details and amounts, then save your quotation.');
  }catch(e){notice(e.message);newButton.disabled=true;saveButton.disabled=true;issueButton.disabled=true;convertButton.disabled=true;prepare.disabled=true;download.disabled=true;share.disabled=true;}
  return {ready:!!editor,destroy(){disposed=true;clearTimeout(autosaveTimer);window.removeEventListener('beforeunload',beforeUnload);pendingConfirmation?.(false);sendDialog?.();editor?.destroy();clearPdf();root.replaceChildren();root.classList.remove('quotation-workspace')}};
