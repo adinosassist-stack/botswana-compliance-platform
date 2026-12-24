@@ -53,6 +53,10 @@ on:
       - 'cloudflare/src/kiki-employee-attachment-review.js'
       - 'tests/kiki-employee-receipt-review.test.mjs'
       - 'tests/kiki-employee-attachment-review.test.mjs'
+      - 'cloudflare/src/kiki-job-readiness.js'
+      - 'tests/kiki-job-readiness.test.mjs'
+      - 'cloudflare/src/owner-installation-intelligence.js'
+      - 'cloudflare/src/delivery-installation-reminders.js'
       - 'cloudflare/src/finance-receivables.js'
       - 'tests/v286-customer-relationship-foundation.mjs'
       - '.github/workflows/customer-relationships-ci.yml'
@@ -132,3 +136,5 @@ jobs:
           node --check cloudflare/src/kiki-employee-receipt-review.js
           node --check cloudflare/src/kiki-employee-attachment-review.js
           node --test tests/kiki-employee-receipt-review.test.mjs tests/kiki-employee-attachment-review.test.mjs
+          node --check cloudflare/src/kiki-job-readiness.js
+          node --test tests/kiki-job-readiness.test.mjs

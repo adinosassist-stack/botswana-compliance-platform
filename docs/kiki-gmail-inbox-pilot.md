@@ -112,3 +112,22 @@ body read, no OCR, no raw object key in output. File content analysis is not
 qualified: independent exact-file scan/safe analysis and explicit processing
 approval are required before any such future work. Attachment presence is not
 evidence of settled funds. Existing schema and file-download path remain unchanged.
+
+## Existing job readiness review
+
+Disabled, unmounted, read-only. The current issued quotation is read using
+the existing commercial document record and canonical model. Owner confirmation
+must bind customer acceptance to that exact quotation revision; issuance alone
+is not acceptance. Reuse existing daily Employee Reporting delivery/installation
+schedule via the ownerScheduledJobs reader: check near-term recorded crew,
+readiness, time conflicts, unknown time windows and travel buffer review.
+Use exact quoted product quantities only with matching units; for BOM/BOQ
+require explicit owner-confirmed source reference, revision and per-line
+quantity. Fixed-point quantity aggregation avoids duplicate material counting,
+and client/company supply remains separate. Owner-confirmed availability is
+bound to the exact job, quote revision, branch and date; it is not live stock.
+Missing requirements, shortages and site/transport checks prevent a ready
+preview. No new job/property/inventory system or persisted schedule, no property
+draft schema, no dispatch, stock reservation, purchase, external message,
+weather refresh, payment, schema application or deployment. Host selection
+adapter and independently approved private live acceptance remain outstanding.
