@@ -30,6 +30,12 @@ on:
       - 'cloudflare/wrangler.dock-research-workspace-offline.toml'
       - 'tests/general-ai-*.test.mjs'
   workflow_dispatch:
+    inputs:
+      release_735_confirmation:
+        description: Optional QUALIFY_RELEASE_735_BROWSER_OFFLINE (no hosted staging activation)
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -136,3 +142,125 @@ jobs:
           path: dock-preflight/
           if-no-files-found: error
           retention-days: 7
+
+  # The sealed candidate predates the current hosted Dock time-window controls.
+  # This is synthetic browser qualification only; never deploy the old staging wrapper.
+  release-735-sealed-browser-qualification:
+    if: >-
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.base_ref == 'main' &&
+       github.head_ref == 'candidate/release-735-private-acceptance-20261224') ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main' &&
+       github.actor == 'adinosassist-stack' &&
+       github.triggering_actor == 'adinosassist-stack' &&
+       github.run_attempt == '1' &&
+       inputs.release_735_confirmation == 'QUALIFY_RELEASE_735_BROWSER_OFFLINE')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    env:
+      RELEASE_735: efff98eaeaff7d517cfe2aac60ae974774663344
+      RELEASE_TREE: 516bb6c7349ed2ade794e5a3a24c43115094e781
+      RELEASE_SOURCE: 0f0d4c2f422739f5839d0609621b9b1f83c2b2ee
+      SEAL_RUN: '51673596120'
+      SEAL_ARTIFACT: '17804197899'
+      SEAL_WORKFLOW_SHA: 43e4cfa6d9fc66d82e6c430fff39bc864fb21d9e
+      SEAL_OUTER_SHA: 545177d081ca1b7351132c6c58fb0fec768ef2293f7e704360d36e3a879cd97b
+      SEAL_INNER_SHA: b1d561ab13a92f42ee988329edd537253b53b9488f8bdf2b5db941f8bfcdb9da
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: efff98eaeaff7d517cfe2aac60ae974774663344
+          persist-credentials: false
+      - name: Verify exact seal artifact and independently reviewed source bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = adinosassist-stack/botswana-compliance-platform
+          test "$(git rev-parse HEAD)" = "$RELEASE_735"
+          test "$(git rev-parse HEAD^{tree})" = "$RELEASE_TREE"
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          base="https://api.github.com/repos/$GITHUB_REPOSITORY/actions"
+          for endpoint in "runs/$SEAL_RUN" "artifacts/$SEAL_ARTIFACT"; do
+            curl --fail --silent --show-error --max-time 60 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$base/$endpoint" > "$temp/${endpoint%%/*}.json"
+          done
+          python3 - "$temp" <<'PY'
+          import json, os, pathlib, sys
+          root=pathlib.Path(sys.argv[1]); env=os.environ
+          r=json.loads((root/'runs.json').read_text())
+          a=json.loads((root/'artifacts.json').read_text())
+          assert r['id']==int(env['SEAL_RUN']) and r['status']=='completed' and r['conclusion']=='success'
+          assert r['head_sha']==env['SEAL_WORKFLOW_SHA'] and r['run_attempt']==1 and r['event']=='workflow_dispatch'
+          assert a['id']==int(env['SEAL_ARTIFACT']) and not a['expired'] and a['workflow_run']['id']==r['id']
+          assert a['digest']=='sha256:'+env['SEAL_OUTER_SHA']
+          assert a['name']=='website-735-seal-'+env['RELEASE_735']+'-1'
+          PY
+          curl --fail --silent --show-error --location --max-time 120 -H "Authorization: Bearer $GH_TOKEN" "$base/artifacts/$SEAL_ARTIFACT/zip" > "$temp/seal.zip"
+          printf '%s  %s\n' "$SEAL_OUTER_SHA" "$temp/seal.zip" | sha256sum -c -
+          python3 - "$temp/seal.zip" <<'PY'
+          import hashlib, io, json, os, pathlib, sys, zipfile
+          sha=lambda b:hashlib.sha256(b).hexdigest()
+          env=os.environ
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert z.testzip() is None and len(z.namelist())==len(set(z.namelist()))
+              e=json.loads(z.read('_temp/website-735-evidence.json'))
+              assert e['releaseCandidate']==env['RELEASE_735'] and e['releaseTree']==env['RELEASE_TREE'] and e['sourceCandidate']==env['RELEASE_SOURCE']
+              assert e['workflow']['GITHUB_RUN_ID']==env['SEAL_RUN'] and e['workflow']['GITHUB_RUN_ATTEMPT']=='1'
+              assert e['archive']['sha256']==env['SEAL_INNER_SHA']
+              n=[n for n in z.namelist() if n.endswith('RELEASE_SEALED.zip')]
+              assert len(n)==1
+              b=z.read(n[0]); assert sha(b)==env['SEAL_INNER_SHA']==z.read(n[0]+'.sha256').decode().split()[0]
+              audit=z.read('_temp/website-735-full-audit.json')
+              assert sha(audit)==e['fullAuditSha256'] and json.loads(audit)['metadata']['vulnerabilities']['total']==0
+              with zipfile.ZipFile(io.BytesIO(b)) as inner:
+                  assert inner.testzip() is None and len(inner.namelist())==len(set(inner.namelist()))
+                  assert json.loads(inner.read('release/production.json'))=={'schema':1,'release':'production','sequence':735,'sourceSha':env['RELEASE_SOURCE']}
+                  assert len(e['files'])==48 and len({f['path'] for f in e['files']})==48
+                  for f in e['files']:
+                      p=pathlib.PurePosixPath(f['path'])
+                      assert not p.is_absolute() and '..' not in p.parts
+                      assert sha(pathlib.Path(p).read_bytes())==f['sha256']==sha(inner.read(str(p))), str(p)
+                  for p in ('package-lock.json','sbom.cdx.json'):
+                      assert sha(pathlib.Path(p).read_bytes())==sha(inner.read(p))
+          print('RELEASE_735_EXACT_ARTIFACT_SOURCE_BINDING_PASS')
+          PY
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install locked dependencies and isolated Chromium test harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/release735-browser" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -x "$chrome"
+          "$chrome" --version
+          printf 'CHROMIUM_EXECUTABLE_PATH=%s\nQUOTATION_CHROMIUM_EXECUTABLE=%s\n' "$chrome" "$chrome" >> "$GITHUB_ENV"
+          printf 'CODEX_PRIMARY_RUNTIME_NODE_MODULES=%s/node_modules\nQUOTATION_BROWSER_ENGINE_ROOT=%s\n' "$RUNNER_TEMP/release735-browser" "$RUNNER_TEMP/release735-browser" >> "$GITHUB_ENV"
+      - name: Workspace and Dock browser fixtures, navigation and simulated mobile
+        run: |
+          set -euo pipefail
+          node tests/workspace-dock-cascade-browser.mjs
+          node tests/workspace-navigation-scheduler-browser.mjs
+          node tests/v314-workspace-mobile-readability-browser.mjs
+          node tests/v317-workspace-control-polish-browser.mjs
+          node --test tests/v251-workspace-visual-consistency-v319-static.mjs tests/v252-thebe-context-starters-v336-static.mjs tests/public-dock-fullscreen-geometry.test.mjs tests/ai-dock-floating-geometry.test.mjs tests/ai-dock-mobile-controls-alignment.test.mjs tests/ai-dock-voice-context-navigation.test.mjs tests/ai-dock-voice-overlay-keyboard.test.mjs tests/ai-dock-voice-start-race.test.mjs
+      - name: Synthetic quotation startup, API ordering, persistence, conversion and mobile browser
+        run: |
+          set -euo pipefail
+          node --test tests/release-735-quotation-startup.test.mjs tests/quotation-commercial-browser.test.mjs tests/quotation-customizable-page-browser.test.mjs
+          git diff --exit-code
+      - name: Report qualification boundary
+        if: always()
+        shell: bash
+        run: |
+          printf '%s\n' 'Exact Release 735 offline synthetic browser qualification only.' 'Hosted authenticated acceptance, physical Android, live AI voice, measured hosted quotation p50/p95, and staging activation remain UNVERIFIED.' 'No Cloudflare credentials, deployment, schema application or live provider requests.' >> "$GITHUB_STEP_SUMMARY"
