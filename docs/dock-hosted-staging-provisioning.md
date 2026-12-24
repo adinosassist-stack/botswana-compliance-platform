@@ -60,3 +60,11 @@ or confirm teardown of an already negotiated upstream WebRTC connection; the
 tester must end voice. If the runner is force-killed or readback fails, use the
 logged synthetic scope and both rollback pins for protected recovery, verify
 cleanup before another run, and do not replay the prior invitation.
+
+## Release 735 exact-seal staging asset compatibility (offline only)
+
+Protected read-only preflight [run 51682023478](https://github.com/adinosassist-stack/botswana-compliance-platform/actions/runs/51682023478) passed at `bfe300a6cbd28696e2773bba7890a251a58e86ac`. It verified the existing isolated Dock resources and rollback pins; no resource write or provider call was performed.
+
+The sealed candidate `efff98eaeaff7d517cfe2aac60ae974774663344` is not protected main. Do not deploy its older staging entrypoint or claim that a main-only hosted run qualifies the sealed release. The existing offline preparation workflow can now verify the retained seal (run 51673596120, artifact 17804197899), extract only its 303 byte-identical public files into a disposable directory and dry-run the current bounded document and voice workspace profiles with that exact asset tree. The current staging entrypoint, Access admission controls, deadline, service binding and database remain unchanged. The console receipts bind the asset tree and wrapper hashes; they are **not hosted acceptance**.
+
+Before a real window, independently review a protected exact-asset deployment/rollback path that revalidates those pins, requires the existing staging environment and current guarded backend, and tears down after expiry. Keep the metadata credential read-only. The separate existing quotation staging database remains the proper location for quotation performance, persistence and conversion evidence; never apply quotation schema to the Dock database. Desktop/physical Android and live voice acceptance, hosted p50/p95 performance, cleanup and final independent approval remain gates. Production Release 734 and the Release 735 seal are unchanged.

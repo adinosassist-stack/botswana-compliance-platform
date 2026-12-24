@@ -12,6 +12,8 @@ on:
       - 'scripts/execute-dock-staging-research.mjs'
       - 'scripts/run-dock-document-browser-window.mjs'
       - 'scripts/qualify-dock-hosted-document-bundles.mjs'
+      - 'scripts/qualify-release-735-staging-assets.py'
+      - 'tests/release-735-sealed-assets.test.py'
       - 'tests/ai-export-hosted-document-window-runner.test.mjs'
       - 'tests/dock-hosted-document-activation.test.mjs'
       - 'cloudflare/src/ai-export-staging-*.js'
@@ -32,7 +34,7 @@ on:
   workflow_dispatch:
     inputs:
       release_735_confirmation:
-        description: Optional QUALIFY_RELEASE_735_BROWSER_OFFLINE (no hosted staging activation)
+        description: Optional QUALIFY_RELEASE_735_BROWSER_OFFLINE or QUALIFY_RELEASE_735_STAGING_ASSETS_OFFLINE (no hosted staging activation)
         required: false
         type: string
         default: ''
@@ -264,3 +266,49 @@ jobs:
         shell: bash
         run: |
           printf '%s\n' 'Exact Release 735 offline synthetic browser qualification only.' 'Hosted authenticated acceptance, physical Android, live AI voice, measured hosted quotation p50/p95, and staging activation remain UNVERIFIED.' 'No Cloudflare credentials, deployment, schema application or live provider requests.' >> "$GITHUB_STEP_SUMMARY"
+
+  # Qualify the sealed public tree with the current guarded staging workspace.
+  # The sealed Worker entrypoint is never executed or deployed by this job.
+  release-735-sealed-staging-assets:
+    if: >-
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.base_ref == 'main' &&
+       github.head_ref == 'candidate/release-735-sealed-staging-compatibility-20261224') ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main' &&
+       github.actor == 'adinosassist-stack' &&
+       github.triggering_actor == 'adinosassist-stack' &&
+       github.run_attempt == '1' &&
+       inputs.release_735_confirmation == 'QUALIFY_RELEASE_735_STAGING_ASSETS_OFFLINE')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Reject malformed archives and unguarded staging profiles
+        run: python3 tests/release-735-sealed-assets.test.py
+      - name: Verify retained seal and dry-run current timed staging profiles
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = adinosassist-stack/botswana-compliance-platform
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51673596120" | jq -e '.id==51673596120 and .head_sha=="43e4cfa6d9fc66d82e6c430fff39bc864fb21d9e" and .status=="completed" and .conclusion=="success" and .run_attempt==1 and .event=="workflow_dispatch"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17804197899" | jq -e '.id==17804197899 and .workflow_run.id==51673596120 and .expired==false and .name=="website-735-seal-efff98eaeaff7d517cfe2aac60ae974774663344-1" and .digest=="sha256:545177d081ca1b7351132c6c58fb0fec768ef2293f7e704360d36e3a879cd97b"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17804197899/zip" > "$temp/seal.zip"
+          env -u GH_TOKEN python3 scripts/qualify-release-735-staging-assets.py "$temp/seal.zip"
+      - name: Retain staging admission, timed voice and cleanup regressions
+        run: node --test tests/general-ai-dock-staging-admission.test.mjs tests/general-ai-dock-staging-voice.test.mjs tests/general-ai-dock-staging-document-window-control.test.mjs tests/dock-hosted-document-activation.test.mjs tests/ai-export-hosted-document-window-runner.test.mjs
