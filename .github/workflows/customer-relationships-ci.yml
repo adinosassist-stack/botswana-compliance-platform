@@ -8,6 +8,8 @@ on:
       - 'cloudflare/src/customer-relationships.js'
       - 'cloudflare/src/kiki-gmail-inbox-reader.js'
       - 'tests/kiki-gmail-inbox-reader.test.mjs'
+      - 'cloudflare/src/kiki-customer-reply-review.js'
+      - 'tests/kiki-customer-reply-review.test.mjs'
       - 'cloudflare/src/finance-receivables.js'
       - 'tests/v286-customer-relationship-foundation.mjs'
       - '.github/workflows/customer-relationships-ci.yml'
@@ -57,4 +59,5 @@ jobs:
           node --check tests/v286-customer-relationship-foundation.mjs
           node tests/v286-customer-relationship-foundation.mjs
           node --check cloudflare/src/kiki-gmail-inbox-reader.js
-          node --test tests/kiki-gmail-inbox-reader.test.mjs
+          node --check cloudflare/src/kiki-customer-reply-review.js
+          node --test tests/kiki-gmail-inbox-reader.test.mjs tests/kiki-customer-reply-review.test.mjs
