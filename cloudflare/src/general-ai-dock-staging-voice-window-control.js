@@ -1,10 +1,15 @@
 // Default-off, exact synthetic voice fixture lifecycle through the isolated Worker binding.
 import {createAccessProtectedGateway} from "../../server/quotation-commercial-staging-gateway.mjs";
+import {VOICE_CONTROL_RESULT_HEADER,VOICE_CONTROL_MUTATION_CODES} from "../../server/dock-voice-control-results.mjs";
 import {createDockFixtureAdapter} from "./general-ai-dock-fixture-adapter.js";
 export const VOICE_WINDOW_CONTROL_PATH="/dock-staging/voice-window-control";
 const origin="https://dock-staging.thebedesk.com",database="c63255cf-c589-4f6b-99c7-2d2e437566b5";
 const hex=v=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
 const deny=()=>new Response(null,{status:404,headers:{"cache-control":"private, no-store"}});
+// Only the verified machine assertion AND exact run-scoped control secret may
+// receive a fixed diagnosis. All unauthenticated responses remain unmarked.
+const diagnosed=(status,code)=>new Response(null,{status,headers:{
+ "cache-control":"private, no-store",[VOICE_CONTROL_RESULT_HEADER]:code}});
 function same(a,b){if(!hex(a)||!hex(b))return false;let x=0;for(let i=0;i<64;i++)x|=a.charCodeAt(i)^b.charCodeAt(i);return x===0}
 function scope(env,now){
  const id=/^(dock-fixture-[a-f0-9]{32})-tenant$/.exec(env?.DOCK_RESEARCH_FIXTURE_TENANT_ID??"");
@@ -41,18 +46,22 @@ async function empty(request){
  catch{return false}finally{void reader.cancel().catch(()=>{});reader.releaseLock()}
 }
 export async function handleVoiceWindowControl(request,env,{fetchImpl=fetch}={}){
- const s=scope(env,Date.now()),action=request.headers.get("x-dock-rehearsal-action");
- if(!s||request.url!==origin+VOICE_WINDOW_CONTROL_PATH||request.method!=="POST"||
+ const action=request.headers.get("x-dock-rehearsal-action");
+ if(env?.APP_ENV!=="staging"||request.url!==origin+VOICE_WINDOW_CONTROL_PATH||request.method!=="POST"||
    request.headers.get("origin")!==origin||!["absent","create","revoke","cleanup"].includes(action)||
-   !same(request.headers.get("x-dock-rehearsal-control"),s.control))return deny();
+   !same(request.headers.get("x-dock-rehearsal-control"),env.DOCK_VOICE_WINDOW_CONTROL))return deny();
  try{
   const gateway=createAccessProtectedGateway({workspaceOrigin:origin,teamOrigin:env.DOCK_STAGING_ACCESS_TEAM_ORIGIN,
    audience:env.DOCK_STAGING_ACCESS_AUD,fetchImpl,
    authorizeIdentity:claims=>typeof claims.common_name==="string"&&claims.common_name.length>0&&!claims.email,
    forward:async verified=>{
-    if(!await empty(verified))return deny();
+    if(!scope(env,Date.now()))return diagnosed(404,"scope_rejected");
+    if(!await empty(verified))return diagnosed(404,"body_rejected");
     try{return Response.json(await mutateVoiceWindow(env,action),{headers:{"cache-control":"private, no-store"}})}
-    catch{return new Response(null,{status:409,headers:{"cache-control":"private, no-store"}})}
+    catch(error){
+     const code=VOICE_CONTROL_MUTATION_CODES.includes(error?.message)?error.message:"mutation_unverified";
+     return diagnosed(409,code);
+    }
    }});
   return await gateway.fetch(request);
  }catch{return deny()}
