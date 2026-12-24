@@ -6,6 +6,8 @@ on:
     paths:
       - 'cloudflare/migrations/067_v286_customer_relationships.sql'
       - 'cloudflare/src/customer-relationships.js'
+      - 'cloudflare/src/kiki-gmail-inbox-reader.js'
+      - 'tests/kiki-gmail-inbox-reader.test.mjs'
       - 'cloudflare/src/finance-receivables.js'
       - 'tests/v286-customer-relationship-foundation.mjs'
       - '.github/workflows/customer-relationships-ci.yml'
@@ -54,3 +56,5 @@ jobs:
           node --check cloudflare/src/finance-receivables.js
           node --check tests/v286-customer-relationship-foundation.mjs
           node tests/v286-customer-relationship-foundation.mjs
+          node --check cloudflare/src/kiki-gmail-inbox-reader.js
+          node --test tests/kiki-gmail-inbox-reader.test.mjs
