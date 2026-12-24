@@ -92,3 +92,75 @@ test('malicious headers remain untrusted bounded display hints and ambiguous ide
  const d=fixture({threads:{a:thread('a',msg('a','a1',NOW-1,undefined,[{name:'From',value:'a@example.invalid'},{name:'From',value:'b@example.invalid'}]))}});
  assert.equal((await d.reader(OWNER)).items.length,0);
 });
+
+const READ_SCOPE='https://www.googleapis.com/auth/gmail.readonly';
+const SELECTION={id:'selection-a',ownerSelected:true,tenantId:OWNER.tenantId,ownerId:OWNER.id,
+ connectionId:connection.id,connectionRevision:2,threadId:'a',messageId:'m-a',expiresAt:NOW+5000};
+const textPart=(value,extra={})=>({mimeType:'text/plain',filename:'',body:{data:Buffer.from(value).toString('base64url')},...extra});
+function bodyFixture({grant={scopes:[READ_SCOPE],bodyReadEnabled:true,revision:2},selection=SELECTION,
+ payload=textPart('Please send the latest quotation.\nThank you.'),staleBefore=false,staleAfter=false,removeDuringBody=false,
+ responseOverride={}}={}){
+ const calls=[],tokenReads=[];let activeSelection=structuredClone(selection),config={...structuredClone(connection),...grant},threadReads=0;
+ const reader=createKikiGmailInboxReader({now:()=>NOW,loadConnection:async()=>structuredClone(config),
+  loadOwnerSelection:async args=>{assert.equal(args.ownerId,OWNER.id);assert.equal(args.tenantId,OWNER.tenantId);return structuredClone(activeSelection)},
+  readAccessToken:async scope=>{tokenReads.push(scope);return 'synthetic-token'},
+  fetchImpl:async (url,options)=>{
+   const u=new URL(url),path=u.pathname.split('/').slice(5).join('/');calls.push({path,query:u.searchParams,method:options.method});
+   assert.equal(options.method,'GET');assert.equal(u.origin,'https://gmail.googleapis.com');
+   if(path==='profile')return Response.json({emailAddress:connection.mailboxAddress});
+   if(path==='labels/Label_123')return Response.json({id:'Label_123',name:'Kiki Pilot',type:'user'});
+   if(path==='threads/a'){
+    threadReads++;const messages=[msg('a','m-a',NOW-1000)];
+    if(staleBefore||(staleAfter&&threadReads===2))messages.push(msg('a','m-sent',NOW-500,['SENT']));
+    return Response.json(thread('a',...messages));
+   }
+   if(path==='messages/m-a'){
+    if(removeDuringBody)activeSelection=null;
+    return Response.json({...msg('a','m-a',NOW-1000),payload,...responseOverride});
+   }
+   throw Error('unexpected path');
+  }
+ });
+ return {reader,calls,tokenReads};
+}
+test('explicit owner-selected plaintext reads one selected message and checks thread twice',async()=>{
+ const f=bodyFixture();const out=await f.reader.readSelected(OWNER,'selection-a');
+ assert.deepEqual(f.calls.map(x=>x.path),['profile','labels/Label_123','threads/a','messages/m-a','threads/a']);
+ assert.equal(f.calls[3].query.get('format'),'full');assert.ok(!f.calls.some(x=>x.path.includes('attachments')));
+ assert.equal(out.bodyText,'Please send the latest quotation.\nThank you.');
+ assert.equal(out.status,'selected_body_review_only');assert.equal(out.sendAuthorized,false);
+ assert.equal(out.recipientVerified,false);assert.equal(out.untrustedExternalText,true);
+});
+test('metadata-only, non-owner, wrong tenant or missing/expired selection cannot fetch body',async()=>{
+ for(const [principal,id,opts] of [
+  [OWNER,'selection-a',{grant:{scopes:[SCOPE],revision:2}}],
+  [OWNER,'selection-a',{grant:{scopes:[READ_SCOPE],revision:2}}],
+  [OWNER,'selection-a',{selection:{...SELECTION,ownerSelected:false}}],
+  [OWNER,'selection-a',{selection:{...SELECTION,tenantId:'other'}}],
+  [OWNER,'selection-a',{selection:{...SELECTION,expiresAt:NOW}}],
+  [OWNER,'selection-a',{selection:{...SELECTION,connectionRevision:1}}],
+  [OWNER,'other-selection',{}],[{...OWNER,role:'manager'},'selection-a',{}]
+ ]){const f=bodyFixture(opts);await assert.rejects(f.reader.readSelected(principal,id));assert.equal(f.calls.length,0);assert.equal(f.tokenReads.length,0)}
+});
+test('a native reply before selection prevents body fetch; reply during read invalidates result',async()=>{
+ const prior=bodyFixture({staleBefore:true});await assert.rejects(prior.reader.readSelected(OWNER,'selection-a'),/stale/);assert.ok(!prior.calls.some(x=>x.path==='messages/m-a'));
+ const during=bodyFixture({staleAfter:true});await assert.rejects(during.reader.readSelected(OWNER,'selection-a'),/stale/);assert.equal(during.calls.filter(x=>x.path==='threads/a').length,2);
+});
+test('selection revocation during message read discards body; mismatched provider identity blocked',async()=>{
+ const f=bodyFixture({removeDuringBody:true});await assert.rejects(f.reader.readSelected(OWNER,'selection-a'),/selection/);
+ for(const responseOverride of [{id:'other'},{threadId:'other'},{labelIds:['INBOX','UNREAD']}]){
+  const x=bodyFixture({responseOverride});await assert.rejects(x.reader.readSelected(OWNER,'selection-a'),/stale/);
+ }
+});
+test('HTML only, attachment-only and ambiguous plaintext are held',async()=>{
+ const html={mimeType:'text/html',body:{data:Buffer.from('<script>alert(1)</script>').toString('base64url')}};
+ for(const payload of [html,textPart('attachment private',{filename:'doc.txt'}),textPart('attachment private',{headers:[{name:'Content-Disposition',value:'attachment; filename=a.txt'}]}),
+  {mimeType:'multipart/mixed',parts:[textPart('one'),textPart('two')]},textPart('x',{body:{attachmentId:'attachment-a'}})]){
+  const f=bodyFixture({payload});await assert.rejects(f.reader.readSelected(OWNER,'selection-a'),/plain_body_unavailable/);
+ }
+});
+test('multipart plain body is bounded and attachment text or HTML never returned',async()=>{
+ const payload={mimeType:'multipart/mixed',parts:[{mimeType:'multipart/alternative',parts:[textPart('x'.repeat(6200)),{mimeType:'text/html',body:{data:'SGVsbG8'}}]},textPart('attachment secret',{filename:'attached.txt'})]};
+ const f=bodyFixture({payload});const result=await f.reader.readSelected(OWNER,'selection-a');
+ assert.equal(result.bodyText.length,6000);assert.equal(result.truncated,true);assert.doesNotMatch(result.bodyText,/attachment secret/);
+});
