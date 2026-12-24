@@ -39,6 +39,16 @@ on:
       - 'tests/kiki-quotation-intake.test.mjs'
       - 'cloudflare/src/kiki-quote-whatsapp-flow.js'
       - 'tests/kiki-quote-whatsapp-flow.test.mjs'
+      - 'cloudflare/src/kiki-business-intelligence.js'
+      - 'cloudflare/src/kiki-readiness.js'
+      - 'cloudflare/src/kiki-road-route.js'
+      - 'cloudflare/src/kiki-delivery-price.js'
+      - 'cloudflare/src/kiki-road-matrix.js'
+      - 'cloudflare/src/kiki-delivery-branch-recommender.js'
+      - 'tests/kiki-business-intelligence.test.mjs'
+      - 'tests/kiki-readiness.test.mjs'
+      - 'tests/kiki-delivery-price.test.mjs'
+      - 'tests/kiki-delivery-branch-recommender.test.mjs'
       - 'cloudflare/src/finance-receivables.js'
       - 'tests/v286-customer-relationship-foundation.mjs'
       - '.github/workflows/customer-relationships-ci.yml'
@@ -108,3 +118,10 @@ jobs:
           node --test tests/kiki-quotation-preparer.test.mjs tests/kiki-quotation-intake.test.mjs
           node --check cloudflare/src/kiki-quote-whatsapp-flow.js
           node --test tests/kiki-quote-whatsapp-flow.test.mjs
+          node --check cloudflare/src/kiki-business-intelligence.js
+          node --check cloudflare/src/kiki-readiness.js
+          node --check cloudflare/src/kiki-road-route.js
+          node --check cloudflare/src/kiki-delivery-price.js
+          node --check cloudflare/src/kiki-road-matrix.js
+          node --check cloudflare/src/kiki-delivery-branch-recommender.js
+          node --test tests/kiki-business-intelligence.test.mjs tests/kiki-readiness.test.mjs tests/kiki-delivery-price.test.mjs tests/kiki-delivery-branch-recommender.test.mjs
