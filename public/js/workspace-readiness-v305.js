@@ -213,7 +213,7 @@
     const link=document.createElement("link");
     link.id=STYLE_ID;
     link.rel="stylesheet";
-    link.href="/assets/workspace-visual-consistency-v319.css?v=20261224a";
+    link.href="/assets/workspace-visual-consistency-v319.css?v=20261224b";
     link.dataset.workspaceOnly="true";
     (document.head||document.documentElement).appendChild(link);
   }
@@ -318,4 +318,30 @@
     window.whenThebeWorkspaceReady(bindWorkspacePrefetch);
     window.whenThebeWorkspaceReady(scheduleWorkspaceFragmentWarmup);
   }
+})();
+
+/* Preserve workspace navigation scroll reset with the desktop content lane. */
+(()=>{
+  "use strict";
+  let observedTitle=null;
+  function resetWorkspaceScroll(){
+    if(typeof document==="undefined"||typeof window.matchMedia!=="function"||
+       !window.matchMedia("(min-width:1024px)").matches)return;
+    const panel=document.getElementById("mainContent");
+    if(!panel||!panel.getClientRects().length)return;
+    // The style can be deferred, so the original window scroll remains the
+    // fallback when the main pane does not own the scrollbar.
+    if(window.getComputedStyle(panel).overflowY!=="auto")return;
+    panel.scrollTop=0;
+  }
+  function bind(){
+    const title=document.getElementById("pageTitle");
+    if(title&&title!==observedTitle&&typeof MutationObserver==="function"){
+      observedTitle=title;
+      new MutationObserver(resetWorkspaceScroll).observe(title,{childList:true,characterData:true,subtree:true});
+    }
+  }
+  window.addEventListener("thebe:workspace-view-change",resetWorkspaceScroll);
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",bind,{once:true});
+  else bind();
 })();

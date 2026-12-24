@@ -327,3 +327,36 @@ html body #thebeAiDock[data-surface="workspace"] .thebe-ai-context-bar{display:n
 #appShell #dashboard .metric-ring-card :is(.metric-progress,.metric-caption,.metric-link){
   grid-column:1/-1!important;width:100%!important;
 }
+
+/* Desktop: the main workspace owns its scrollbar, inside the existing Dock lane.
+   Keep the document's mobile/print scrolling and the Dock's geometry untouched. */
+@media screen and (min-width:1024px){
+  #appShell #mainContent{
+    height:100vh!important;
+    height:100dvh!important;
+    min-height:0!important;
+    width:100%!important;
+    max-width:none!important;
+    margin-inline:0!important;
+    box-sizing:border-box!important;
+    overflow-y:auto!important;
+    scrollbar-gutter:stable;
+    overscroll-behavior-y:contain;
+    scrollbar-width:thin;
+  }
+  #appShell #mainContent>.view:not(#dashboard){
+    max-width:1400px;
+    margin-inline:auto;
+  }
+  #appShell #mainContent>.top,
+  #appShell #mainContent>#dashboard{
+    width:100%!important;
+    max-width:1440px!important;
+    margin-inline:auto!important;
+  }
+  #appShell #mainContent::-webkit-scrollbar{width:9px}
+  #appShell #mainContent::-webkit-scrollbar-track{background:#f5f7f9}
+  #appShell #mainContent::-webkit-scrollbar-thumb{
+    background:#bac6d3;border:2px solid #f5f7f9;border-radius:10px;
+  }
+}
