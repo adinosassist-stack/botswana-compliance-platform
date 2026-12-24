@@ -54,3 +54,30 @@ The morning brief gives a concise source-backed reason and a typed review intent
 The unmounted private host requires existing owner-attention flag, separate pilot flag and authenticated active owner membership, checked before and after reads. Independent private Gmail consent must be confirmed; no background mailbox access or auto-send. Explicit inbox review or recheck is required. This is not a mounted app or live provider test. The actual production host, secure key, route authorization, real D1 and provider acceptance require further independent qualification.
 
 Additional test command: node --test tests/kiki-daily-queue.test.mjs tests/kiki-morning-brief.test.mjs tests/kiki-brief-host.test.mjs
+
+
+## Follow-through and unified communications batch (source only)
+
+The read-only outcome tracker uses exact tenant-scoped invoice references with the existing canonical net allocation projection and exact quotation links, differentiates paid, part-paid, void, reversed payment, draft invoice and issued invoice, and proposes only changed milestones after host acknowledgment. Missing evidence stays unknown. Quiet hours suppress attention, not recorded changes. No runtime persistence, notification or financial mutations.
+
+Private WhatsApp candidate accepts bounded HMAC-SHA256 verified events only for exact isolated WABA and phone account; same-tenant and owner current opted-in customer, accepted claim and recipient hash binding are atomically required for immutable delivery observations. Separate sent/delivered/read/failed/conflicting states; read does not prove PDF opened. No automatic retry. Recent signed inbound metadata stored only for a unique eligible customer and current connection, no body, media, historical import or inference of native staff replies. SQL proposals remain under docs only. The owner-scoped review reader shows latest unambiguous inbound per contact and directs previous claims to reconciliation. Unified queue requires explicit independent Gmail/WhatsApp review; no matching identities based on untrusted Gmail headers. Source coverage is not exhaustive.
+
+Grounded English and code-switched Setswana owner-selected quotation drafts pass through existing exact recipient/current-thread/PDF validation; native-reply evidence required. Payment-only reminders use current canonical net outstanding amount and consent, require explicit review, and do not share quote transport. No generated banking details, promises or automatic sends. Human language acceptance remains required.
+
+No mounted route, live account, provider request, credential, remote schema, public deployment, external message or production change. Private host/authorization writer, key management, realtime native reply suppression, explicit pilot approval, source rechecks, retention/erasure and actual provider delivery remain acceptance gates.
+
+Primary Meta references: https://developers.facebook.com/docs/graph-api/webhooks/getting-started/ and https://www.postman.com/meta/whatsapp-business-platform/request/rgtfq23/message-status-update-notifications and https://www.postman.com/meta/whatsapp-business-platform/request/cy6hnq7/received-text-message
+
+Additional verification: node --test tests/kiki-outcome-tracker.test.mjs tests/kiki-whatsapp-receipts.test.mjs tests/kiki-unified-inbox.test.mjs tests/kiki-grounded-drafts.test.mjs
+
+
+## Private quotation preparation candidate
+
+Typed or existing voice-transcript input produces bounded editable suggestions, never customer identity or price authority. The owner confirms customer/location/quantities, current tenant catalogue price revisions or explicitly approved item pricing, approved tenant company template, tax/discount and terms. Unknown prices trigger questions; no sample brand or banking defaults leak into another tenant. Reuses the exact existing quotation calculation model and, only after a separate explicit owner UI approval binds the exact current proposed draft, the existing revision-zero quotation draft creation route. Deterministic draft ID and current evidence recheck handle retry/uncertain response without duplicate or overwrite. Existing draft remains editable; no issue, conversion, PDF issuance, send or production change. Local tests exercise actual quotation workflow with SQLite fixture. No voice transcription/model call or real catalogue host binding has been implemented. Additional tests: node --test tests/kiki-quotation-preparer.test.mjs tests/kiki-quotation-intake.test.mjs.
+
+
+## End-to-end quotation-to-WhatsApp private source workflow
+
+Prepare the editable quotation from confirmed inputs and save a revision-zero draft. A separate explicit, exact owner review binds the existing draft, selected customer, revision, terms, banking and total before issuing it using the existing quote-only route. Verify the issued receipt, assigned number and unchanged content; uncertainty is reconciled, not blindly reissued. The issued quotation PDF, current inbound thread, exact recipient and caption are then reviewed separately before an owner-approved one-time WhatsApp claim and irreversible dispatch-start CAS. Current provider window, consent, exact PDF bytes and native-reply recheck remain mandatory. API acceptance is not delivery; signed receipt checks confirm delivery. Unknown outcomes cannot automatically retry.
+
+Ten additional end-to-end synthetic tests cover quote intake/save, actual existing issuance source and private PDF route (synthetic renderer), exact review, real SQLite claim, fake Meta media/send transport, signed receipt, separate approvals, stale edit/PDF, staff reply, opt-out, unknown response and duplicate-send prevention. No real provider account, credential, webhook route, remote schema, issue of a real quotation or actual message, and no production changes. All 200 local tests pass together. `node --test tests/kiki-quote-whatsapp-flow.test.mjs`.
