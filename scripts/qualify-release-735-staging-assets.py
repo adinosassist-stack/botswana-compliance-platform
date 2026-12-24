@@ -159,9 +159,12 @@ def qualify(archive):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(body)
         env = {"PATH": os.environ["PATH"], "HOME": temp, "CI": "true", "WRANGLER_SEND_METRICS": "false"}
-        for mode in ("document", "voice"):
+        for lane in ("document", "voice", "native-voice"):
+            mode = "voice" if lane == "native-voice" else lane
             profile = overlay_profile(generated_profile(mode, "workspace", 0x1234), public, mode)
-            config = directory / f"{mode}.json"
+            if lane == "native-voice":
+                profile["vars"]["DOCK_VOICE_WINDOW_NATIVE"] = "true"
+            config = directory / f"{lane}.json"
             config.write_text(json.dumps(profile))
             secrets = {"SESSION_SECRET": "offline-placeholder"}
             if mode == "document":
@@ -170,19 +173,22 @@ def qualify(archive):
                 secrets["DOCK_DOCUMENT_WINDOW_TESTER_EMAIL"] = "offline@example.invalid"
             else:
                 secrets["OPENAI_API_KEY"] = "offline-placeholder"
-            secret_file = directory / f"{mode}-secrets.json"
+            if lane == "native-voice":
+                secrets.update(DOCK_VOICE_WINDOW_CONTROL="a"*64, DOCK_VOICE_WINDOW_SESSION_HASH="b"*64,
+                               DOCK_VOICE_WINDOW_CSRF="c"*64)
+            secret_file = directory / f"{lane}-secrets.json"
             secret_file.write_text(json.dumps(secrets))
-            output = directory / f"{mode}-bundle"
+            output = directory / f"{lane}-bundle"
             completed = subprocess.run(["node", str(ROOT / "node_modules/wrangler/bin/wrangler.js"), "versions",
                  "upload", "--dry-run", "--config", str(config), "--secrets-file", str(secret_file),
                  "--outdir", str(output)], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
             require(completed.returncode == 0 and "--dry-run: exiting now." in completed.stdout
                     and output.is_dir() and any(p.suffix in (".js", ".mjs") for p in output.iterdir()),
-                    f"{mode} offline bundle failed")
+                    f"{lane} offline bundle failed")
             require(tree_digest({p.relative_to(public).as_posix(): p.read_bytes()
                                   for p in public.rglob("*") if p.is_file()}) == PUBLIC_TREE,
                     "public tree changed during bundle")
-            print(json.dumps({"phase": "release_735_sealed_assets_staging_dry_run", "mode": mode,
+            print(json.dumps({"phase": "release_735_sealed_assets_staging_dry_run", "mode": lane,
                               "releaseCandidate": CANDIDATE, "sealRun": RUN, "publicFiles": len(assets),
                               "publicTreeSha256": PUBLIC_TREE, "stagingWrapperSha256": sha(WRAPPER.read_bytes()),
                               "hostedAcceptance": False}))
@@ -191,4 +197,30 @@ def qualify(archive):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("seal", type=Path)
-    qualify(parser.parse_args().seal)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--prepare-assets", type=Path, help="Extract only verified public files into a new directory")
+    group.add_argument("--verify-assets", type=Path, help="Check the prepared public tree before staging upload")
+    args = parser.parse_args()
+    if args.verify_assets is not None:
+        assets = read_seal(args.seal)
+        root = args.verify_assets
+        require(root.is_dir() and not root.is_symlink(), "prepared public directory invalid")
+        paths = list(root.rglob("*"))
+        require(not any(p.is_symlink() or not (p.is_dir() or p.is_file()) for p in paths), "unsafe prepared member")
+        require({p.relative_to(root).as_posix(): p.read_bytes() for p in paths if p.is_file()} == assets,
+                "prepared public tree mismatch")
+    elif args.prepare_assets is None:
+        qualify(args.seal)
+    else:
+        assets = read_seal(args.seal)
+        destination = args.prepare_assets
+        destination.mkdir(mode=0o700)
+        for name, body in assets.items():
+            target = destination / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(body)
+        require(tree_digest({p.relative_to(destination).as_posix(): p.read_bytes()
+                             for p in destination.rglob("*") if p.is_file()}) == PUBLIC_TREE,
+                "prepared public tree mismatch")
+        print(json.dumps({"phase": "release_735_sealed_assets_prepared", "publicFiles": len(assets),
+                          "publicTreeSha256": PUBLIC_TREE, "releaseCandidate": CANDIDATE}))
