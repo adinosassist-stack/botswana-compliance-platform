@@ -323,6 +323,7 @@
 /* Preserve workspace navigation scroll reset with the desktop content lane. */
 (()=>{
   "use strict";
+  if(typeof window==="undefined"||typeof document==="undefined"||typeof document.getElementById!=="function"||typeof window.addEventListener!=="function")return;
   let observedTitle=null;
   function resetWorkspaceScroll(){
     if(typeof document==="undefined"||typeof window.matchMedia!=="function"||
@@ -349,9 +350,10 @@
 /* V3 circular visuals use only the already-rendered owner brief. */
 (()=>{
   "use strict";
+  if(typeof window==="undefined"||typeof document==="undefined"||typeof document.getElementById!=="function"||typeof window.addEventListener!=="function")return;
   let requested=false;
   function loadOwnerVisuals(){
-    if(requested||!document.getElementById("dashboard")?.classList.contains("active"))return;
+    if(requested||!document.getElementById("dashboard")?.classList?.contains?.("active"))return;
     requested=true;
     import("/js/owner-workspace-circular-v3.mjs?v=20261224c").then(module=>module.attachOwnerV3Rings()).catch(()=>{requested=false});
   }
