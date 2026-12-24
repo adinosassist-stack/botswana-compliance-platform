@@ -92,3 +92,23 @@ CEDA services starter subset HS/FRM/24 rev 06 effective 1 April 2026 (https://ww
 Private distance pricing: owner-confirmed branch and destination pin, explicit road lookup or owner-confirmed measured road distance, versioned branch-specific tariff, actual outbound/return road legs, included distance, base/minimum/waiver, rounding and trip count. No default actual rate or crow-flies approximation. Exact owner-reviewed price can be added once or replaced in the selected quotation without duplicate charge. Branch comparison ranks only current owner-confirmed fulfilment-ready eligible branches by selected lowest customer fee, shortest road or earliest ready date. Unavailable routes/branches are disclosed and never presented as absolute closest or cheapest. The selected branch can reuse a fresh exact host-owned comparison proof bound to destination, branch coordinates, tariff digest, quote selection and trip count, avoiding a repeated route lookup; stale or altered proof held. No stock reservation, provider billing or actual route call. Google Routes reference adapters disabled by default, fixed endpoint, scoped credentials and budget reservations, bounded response and no automatic network retry; host key/terms/locations/actual provider acceptance require separate approval. Provider docs: https://developers.google.com/maps/documentation/routes/compute_route_directions and https://developers.google.com/maps/documentation/routes/reference/rest/v2/TopLevel/computeRouteMatrix.
 
 64 additional local synthetic tests (31 business intelligence/readiness, 33 delivery pricing/branch recommendation); real existing Finance calculations, quote model and local SQLite existing migrations exercised. Full current source candidate passed all combined tests. No remote schema, account, credential, live route, production, protected operation or merge.
+
+## Existing Employee Reporting receipt and attachment review
+
+Source-only, disabled by default, unmounted. Reuse existing daily cash report
+receipt/expense/handover lines, not a separate capture flow. Owner-selected exact
+Finance ledger candidates require matching tenant, date, exact reference and signed
+amount, active account and completed import. Duplicate, variance, unapproved,
+prior allocation, personal expense and split cases are explicitly held for review.
+No payment confirmation, allocation, posting, or external message is authorized.
+The daily owner queue is bounded and read-only.
+
+Reuse existing work-report attachment manifests, with explicit owner selection
+of the work and cash report pair, line and attachment. Require matching tenant,
+employee, location, date, current report revisions, active owner and no pending
+tenant deletion; validate bounded manifest metadata and object HEAD existence,
+hash metadata and version before/after. No new uploads or storage, no document
+body read, no OCR, no raw object key in output. File content analysis is not
+qualified: independent exact-file scan/safe analysis and explicit processing
+approval are required before any such future work. Attachment presence is not
+evidence of settled funds. Existing schema and file-download path remain unchanged.
