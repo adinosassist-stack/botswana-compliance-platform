@@ -17,6 +17,12 @@ The existing customer-consent migration is exercised in local SQLite with a cand
 
 No remote D1 schema application, live credentials or provider calls have occurred. A separately reviewed durable authorization writer and revocation strategy, tenant erasure/retention-compatible tombstones, final provider/native reply recheck immediately before submission, and actual private D1 qualification are required before enabling any adapter. A crash after a claim or ambiguous response requires manual reconciliation; no automatic retry.
 
+## Private transport adapters (unmounted, disabled by default)
+
+The source adapter uses server-injected credential, exact approved envelope, claim ledger, media-receipt storage, and network capabilities. No real network default is provided. The second atomic dispatch-start CAS checks current persisted scope, approval and consent immediately before the single attempt. It cannot be reused after a claim enters dispatch_started. The service re-resolves the approved source and credential immediately before submission; an expired approval, changed quote/recipient/PDF or staff reply blocks transport.
+
+Gmail builds a MIME PDF attachment with one verified To address, exact thread ID, safe Subject, In-Reply-To and References, and a separate gmail.send-only grant. WhatsApp uses only the isolated test-account path with a separately scoped messaging credential: private PDF media upload, durable uploaded-media receipt, revalidation of the native reply/window/approval, and a single document message with the exact reviewed caption and filename. No public URL, group sends, template fallback or automatic retry. A successful provider response is only acceptance, never delivery. A timeout, unknown response or failed settlement requires manual reconciliation, never a fresh claim. Media cleanup and retention, real D1 and provider account binding still need independent qualification before any mounting or connection.
+
 ## Next acceptance gates
 1. Separately approve a private OAuth test mailbox, exact label and limited test session. Confirm restricted-scope Google OAuth verification and data-handling requirements before connecting any real mailbox.
 2. Bind the server's authenticated owner, revocable consent record and credential vault to the reader, then run a synthetic inbound message and native-reply suppression rehearsal. No historical import.
@@ -31,6 +37,9 @@ Independent review before any mounted route, OAuth client, secret, schema, provi
 - [Gmail labels.get](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.labels/get)
 - [Gmail threads.list](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads/list)
 - [Gmail threads.get](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads/get)
+- [Gmail send and MIME](https://developers.google.com/workspace/gmail/api/guides/sending)
+- [WhatsApp media upload](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-phone-numbers/media)
+- [WhatsApp message API](https://developers.facebook.com/documentation/business-messaging/whatsapp/reference/whatsapp-business-phone-number/message-api)
 - [WhatsApp Business Platform](https://developers.facebook.com/documentation/business-messaging/whatsapp/overview/)
 
-Run `node --test tests/kiki-gmail-inbox-reader.test.mjs tests/kiki-customer-reply-review.test.mjs tests/kiki-reply-claim-ledger.test.mjs`. 16 Gmail tests, 10 review tests and 9 claim-ledger tests use fake transport and synthetic records, with the real existing consent migration tested locally on SQLite. They do not verify Google sign-in, live provider payloads, a signed-in application, OAuth verification, or delivery.
+Run `node --test tests/kiki-gmail-inbox-reader.test.mjs tests/kiki-customer-reply-review.test.mjs tests/kiki-reply-claim-ledger.test.mjs tests/kiki-private-provider-transport.test.mjs`. 16 Gmail tests, 10 review tests, 11 claim-ledger tests and six transport tests use fake transport and synthetic records, with the real existing consent migration tested locally on SQLite. They do not verify Google sign-in, live provider payloads, a signed-in application, OAuth verification, or delivery.

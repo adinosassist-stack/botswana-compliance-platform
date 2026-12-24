@@ -68,6 +68,8 @@ test('non-owner, another tenant, another owner, missing review and caller-select
 test('provider acceptance is not delivery; improper or duplicate settlement cannot change recorded state',async()=>{
  const f=fixture();try{
   const l=f.ledger(),c=await l.claim(OWNER,request);
+  assert.equal((await l.beginTransport(OWNER,{...request,claimId:c.claimId,reviewDigest:c.reviewDigest})).state,'private_transport_started');
+  assert.equal((await l.beginTransport(OWNER,{...request,claimId:c.claimId,reviewDigest:c.reviewDigest})).state,'held_or_already_started');
   const args={claimId:c.claimId,reviewDigest:c.reviewDigest,result:{kind:'accepted',providerMessageId:'provider-id'}};
   f.trustReceipt(false);await assert.rejects(l.recordOutcome(OWNER,args),/unverified_transport_receipt/);
   f.trustReceipt(true);assert.equal((await l.recordOutcome({...OWNER,tenantId:'other'},args)).state,'held_or_already_settled');
@@ -81,6 +83,7 @@ for(const kind of ['unknown','definitive_rejected'])test(kind+' outcome or crash
   const l=f.ledger(),c=await l.claim(OWNER,request);
   // A crash after claim and before a receipt must not be retried.
   assert.equal((await l.claim(OWNER,request)).state,'held_or_already_claimed');
+  await l.beginTransport(OWNER,{...request,claimId:c.claimId,reviewDigest:c.reviewDigest});
   await l.recordOutcome(OWNER,{claimId:c.claimId,reviewDigest:c.reviewDigest,result:{kind}});
   f.approve('new','new-selection');
   assert.equal((await l.claim(OWNER,{selectionId:'new-selection',approvalId:'new'})).state,'held_or_already_claimed');
@@ -102,4 +105,22 @@ test('verified review binding must match persisted approval claim scope even if 
   const f=fixture();try{f.setBinding(patch);assert.equal((await f.ledger().claim(OWNER,request)).state,'held_or_already_claimed');assert.equal(f.rows().length,0)}finally{f.close()}
  }
  const f=fixture();try{f.setBinding({expiresAt:NOW});await assert.rejects(f.ledger().claim(OWNER,request),/review_expired/);assert.equal(f.rows().length,0)}finally{f.close()}
+});
+test('dispatch start is a second durable CAS across independent connections; settlement cannot precede start',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'kiki-dispatch-test-')),file=join(dir,'ledger.db'),f=fixture({file}),other=new DatabaseSync(file);
+ try{
+  const a=f.ledger(),b=f.ledger(other),c=await a.claim(OWNER,request),args={...request,claimId:c.claimId,reviewDigest:c.reviewDigest};
+  assert.equal((await a.recordOutcome(OWNER,{claimId:c.claimId,reviewDigest:c.reviewDigest,result:{kind:'accepted',providerMessageId:'fake'}})).state,'held_or_already_settled');
+  const starts=await Promise.all([a.beginTransport(OWNER,args),b.beginTransport(OWNER,args)]);
+  assert.equal(starts.filter(x=>x.state==='private_transport_started').length,1);
+  assert.equal(f.rows()[0].state,'dispatch_started');
+  assert.equal((await b.beginTransport(OWNER,args)).state,'held_or_already_started');
+ }finally{other.close();f.close();rmSync(dir,{recursive:true,force:true})}
+});
+test('opt-out between claim and dispatch start is held even if review recheck returns stale fixture',async()=>{
+ const f=fixture();try{
+  const l=f.ledger(),c=await l.claim(OWNER,request);f.db.exec("UPDATE customer_contacts SET consent_status='opted_out'");
+  assert.equal((await l.beginTransport(OWNER,{...request,claimId:c.claimId,reviewDigest:c.reviewDigest})).state,'held_or_already_started');
+  assert.equal(f.rows()[0].state,'claimed');
+ }finally{f.close()}
 });

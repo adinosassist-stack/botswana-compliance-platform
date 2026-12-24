@@ -12,6 +12,8 @@ on:
       - 'tests/kiki-customer-reply-review.test.mjs'
       - 'cloudflare/src/kiki-reply-claim-ledger.js'
       - 'tests/kiki-reply-claim-ledger.test.mjs'
+      - 'cloudflare/src/kiki-private-provider-transport.js'
+      - 'tests/kiki-private-provider-transport.test.mjs'
       - 'docs/kiki-private-send-claims-candidate.sql'
       - 'cloudflare/src/finance-receivables.js'
       - 'tests/v286-customer-relationship-foundation.mjs'
@@ -64,4 +66,5 @@ jobs:
           node --check cloudflare/src/kiki-gmail-inbox-reader.js
           node --check cloudflare/src/kiki-customer-reply-review.js
           node --check cloudflare/src/kiki-reply-claim-ledger.js
-          node --test tests/kiki-gmail-inbox-reader.test.mjs tests/kiki-customer-reply-review.test.mjs tests/kiki-reply-claim-ledger.test.mjs
+          node --check cloudflare/src/kiki-private-provider-transport.js
+          node --test tests/kiki-gmail-inbox-reader.test.mjs tests/kiki-customer-reply-review.test.mjs tests/kiki-reply-claim-ledger.test.mjs tests/kiki-private-provider-transport.test.mjs

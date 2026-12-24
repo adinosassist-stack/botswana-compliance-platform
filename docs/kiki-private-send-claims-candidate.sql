@@ -59,20 +59,22 @@ CREATE TABLE kiki_reply_send_claims (
  id TEXT NOT NULL PRIMARY KEY, tenant_id TEXT NOT NULL, owner_id TEXT NOT NULL, authorization_id TEXT NOT NULL,
  channel TEXT NOT NULL CHECK(channel IN ('gmail','whatsapp')), connection_id TEXT NOT NULL, provider_account_id TEXT NOT NULL,
  thread_id TEXT NOT NULL, inbound_message_id TEXT NOT NULL, review_digest TEXT NOT NULL CHECK(length(review_digest)=64),
- claimed_at INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN ('claimed','provider_accepted','definitive_rejected','unknown')),
- provider_message_id TEXT, outcome_at INTEGER,
+ claimed_at INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN ('claimed','dispatch_started','provider_accepted','definitive_rejected','unknown')),
+ dispatch_started_at INTEGER, provider_message_id TEXT, outcome_at INTEGER,
  UNIQUE(tenant_id,authorization_id),
  UNIQUE(tenant_id,channel,provider_account_id,inbound_message_id),
  FOREIGN KEY(tenant_id,authorization_id) REFERENCES kiki_reply_authorizations(tenant_id,id),
- CHECK((state='claimed' AND provider_message_id IS NULL AND outcome_at IS NULL) OR
-       (state='provider_accepted' AND provider_message_id IS NOT NULL AND outcome_at IS NOT NULL) OR
-       (state IN ('definitive_rejected','unknown') AND provider_message_id IS NULL AND outcome_at IS NOT NULL))
+ CHECK((state='claimed' AND dispatch_started_at IS NULL AND provider_message_id IS NULL AND outcome_at IS NULL) OR
+       (state='dispatch_started' AND dispatch_started_at IS NOT NULL AND dispatch_started_at>=claimed_at AND provider_message_id IS NULL AND outcome_at IS NULL) OR
+       (state='provider_accepted' AND dispatch_started_at IS NOT NULL AND dispatch_started_at>=claimed_at AND provider_message_id IS NOT NULL AND outcome_at IS NOT NULL AND outcome_at>=dispatch_started_at) OR
+       (state IN ('definitive_rejected','unknown') AND dispatch_started_at IS NOT NULL AND dispatch_started_at>=claimed_at AND provider_message_id IS NULL AND outcome_at IS NOT NULL AND outcome_at>=dispatch_started_at))
 );
 CREATE TRIGGER kiki_reply_claim_irreversible BEFORE UPDATE ON kiki_reply_send_claims
 WHEN NEW.id<>OLD.id OR NEW.tenant_id<>OLD.tenant_id OR NEW.owner_id<>OLD.owner_id OR NEW.authorization_id<>OLD.authorization_id OR
  NEW.channel<>OLD.channel OR NEW.connection_id<>OLD.connection_id OR NEW.provider_account_id<>OLD.provider_account_id OR NEW.thread_id<>OLD.thread_id OR
  NEW.inbound_message_id<>OLD.inbound_message_id OR NEW.review_digest<>OLD.review_digest OR NEW.claimed_at<>OLD.claimed_at OR
- NOT (OLD.state='claimed' AND NEW.state IN ('provider_accepted','definitive_rejected','unknown'))
+ NOT ((OLD.state='claimed' AND NEW.state='dispatch_started' AND NEW.dispatch_started_at IS NOT NULL) OR
+ (OLD.state='dispatch_started' AND NEW.state IN ('provider_accepted','definitive_rejected','unknown') AND NEW.dispatch_started_at=OLD.dispatch_started_at))
 BEGIN SELECT RAISE(ABORT,'kiki_reply_claim_irreversible'); END;
 -- Claims remain deduplication tombstones. Retention/tenant erasure policy is a
 -- separate reviewed design requirement, not a runtime DELETE route.
