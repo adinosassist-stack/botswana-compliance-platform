@@ -131,3 +131,47 @@ preview. No new job/property/inventory system or persisted schedule, no property
 draft schema, no dispatch, stock reservation, purchase, external message,
 weather refresh, payment, schema application or deployment. Host selection
 adapter and independently approved private live acceptance remain outstanding.
+
+## Selected enquiry conversion and job funding review (local candidate)
+
+The disabled, unmounted sales conversion reviewer uses an explicitly confirmed
+owner-selected cohort (maximum 50 enquiries, 90 days), exact quote revision and
+customer link, existing invoice lifecycle, net ledger allocations and latest
+owner-mapped completion reports. No inference of acceptance from issuance, no
+company-wide conversion rate, no new CRM, no external reads or sends.
+
+The job funding reviewer uses one accepted quotation linked to an owner-confirmed
+job and existing sales review. An owner must confirm current available job cash
+(excluding commitments elsewhere), dated remaining job costs, and distinct scope.
+A whole related supplier bill is explicitly mapped; its remainder and due date
+are read from canonical payables and net allocations. Paid amounts are not
+counted again. Future unbilled costs must be explicitly confirmed absent from
+payables. Unavailable or contradictory sources require review. The 30-day
+timeline shows overdue costs due now, costs outside the horizon separately, and
+peak shortfall without future receipts. A separate alternative uses only the
+owner-confirmed date and amount of an outstanding linked invoice deposit;
+unknown or stale deposit evidence cannot create projected cash. Same-day
+outflows precede uncertain receipts. Existing invoice allocations are never
+added to owner-confirmed cash. A modeled gap (or absence of one) does not
+establish company-wide liquidity or dispatch readiness. No money movement,
+payment promise, order, messaging, schema or production change. Host selection
+and independent private acceptance remain outstanding.
+
+## Supplier pricing request draft (local candidate)
+
+Disabled, unmounted, read-only. Reuse current job readiness and the canonical
+active Finance supplier identity. Exact job acceptance and materials coverage,
+fresh owner-confirmed availability, exact company-responsible shortages in the
+existing units, and explicit confirmation that pending purchases were accounted
+for are required. Unknown company availability or mismatched quantities cannot
+produce a draft. A specifically owner-confirmed supplier-facing specification,
+delivery locality (if delivery) and required date are used. Preserve fractional
+sqm; do not guess packaging. Any unselected company shortages and client-supplied
+shortages remain separate internal review items. Ask for availability, lead time,
+pack sizes, unit pricing, VAT, total, validity and separately priced delivery.
+Internal job/quote references, customer data, prices, margin, private SKU, staff
+and banking details are omitted from the supplier-facing draft. No supplier
+contact resolution, live supplier price or stock check, purchase order,
+reservation, automatic send, payment, schema change or deployment. A draft is
+not purchase or dispatch readiness; host selection and private live acceptance
+remain outstanding.

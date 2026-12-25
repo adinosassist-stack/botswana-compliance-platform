@@ -55,6 +55,16 @@ on:
       - 'tests/kiki-employee-attachment-review.test.mjs'
       - 'cloudflare/src/kiki-job-readiness.js'
       - 'tests/kiki-job-readiness.test.mjs'
+      - 'cloudflare/src/kiki-sales-conversion.js'
+      - 'tests/kiki-sales-conversion.test.mjs'
+      - 'cloudflare/src/kiki-job-funding-review.js'
+      - 'tests/kiki-job-funding-review.test.mjs'
+      - 'cloudflare/src/kiki-supplier-request.js'
+      - 'tests/kiki-supplier-request.test.mjs'
+      - 'cloudflare/src/finance-payables.js'
+      - 'cloudflare/migrations/058_v161_finance_suppliers_payables.sql'
+      - 'server/essentials-invoice-lifecycle.mjs'
+      - 'server/essentials-payment-schedule.mjs'
       - 'cloudflare/src/owner-installation-intelligence.js'
       - 'cloudflare/src/delivery-installation-reminders.js'
       - 'cloudflare/src/finance-receivables.js'
@@ -138,3 +148,8 @@ jobs:
           node --test tests/kiki-employee-receipt-review.test.mjs tests/kiki-employee-attachment-review.test.mjs
           node --check cloudflare/src/kiki-job-readiness.js
           node --test tests/kiki-job-readiness.test.mjs
+          node --check cloudflare/src/kiki-sales-conversion.js
+          node --check cloudflare/src/kiki-job-funding-review.js
+          node --test tests/kiki-sales-conversion.test.mjs tests/kiki-job-funding-review.test.mjs
+          node --check cloudflare/src/kiki-supplier-request.js
+          node --test tests/kiki-supplier-request.test.mjs
