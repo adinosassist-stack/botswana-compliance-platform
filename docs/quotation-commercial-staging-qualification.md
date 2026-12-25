@@ -52,3 +52,64 @@ The protected test host also needs a browser session handoff. After fresh source
 Behind the unchanged Access gateway, `GET /private/quotation-test-session` presents the test invitation form. A same-origin, bounded form POST exchanges the ticket through one guarded `UPDATE ... RETURNING`: the tenant, active owner membership, generation and original expiry must still match. Rekeying makes concurrent or repeated redemption fail. Pending tickets cannot authenticate as browser cookies, and issued browser cookies cannot be exchanged as pending tickets. The successful response sets a distinct `__Host-bw_session` cookie with Secure, HttpOnly, SameSite=Strict and an unchanged short expiry, then redirects to the customer-ready test page. Missing or unsafe inputs never grant a session. No schema changes or migration replay are needed.
 
 The expanded source correction requires fresh independent review and exact-SHA staging deployment authorization, explicitly including this private admission route and synthetic ticket exchange. The sole-tester Access policy, production authentication and default-off manifests are unchanged. It does not change the currently deployed approved SHA or establish authenticated hosted banking, invoice, PDF or physical-device acceptance.
+
+## Release 735 performance evidence — issue #3327
+
+The current private quotation staging gateway, application and PDF Worker
+versions were read-only verified on 2026-12-25 UTC: respectively
+`6913c902-d4c5-4adf-892b-8b72c6b22010`,
+`3fbf4e20-eedc-477b-b6f6-25bd495f665b`,
+`46e49238-054c-4be2-9b65-c523466134ef`. The supported Access application
+has one explicit tester and fifteen-minute sessions. The deployed app
+annotation points at asset source `3a18dfffa81a8360955b7d9c67e9e4a07574c9fe`,
+not the sealed candidate `efff98eaeaff7d517cfe2aac60ae974774663344`.
+Source comparison is not authenticated HTTP byte readback.
+
+The paired **offline** benchmark loads the four quotation module files from
+those exact Git objects in a loopback-only Chromium fixture. It compares
+the same synthetic GET-only API responses and artificial delays across
+fresh and repeated navigations, both desktop and throttled mobile.
+Alternating A/B order reduces order bias. The shell, populated saved
+selector and editable first row are DOM-ready milestones, and opening a
+synthetic saved quote is measured from click to content plus status.
+Percentiles are nearest rank, group counts are checked, and missing or
+invalid timings fail the report. Five pairs are a CI smoke test, not a
+statistically robust hosted p95. Private assets are no-store; warm means
+a second navigation in the same context, not a claimed cache hit.
+
+The hosted acceptance has a separate protected operational boundary:
+
+1. Independently review the exact existing versions, four served asset
+   hashes, sealed artifact digest, database identity and existing
+   rollback/version readiness. Preserve the sole-tester Access policy;
+   no new service token, Worker, database, route or schema.
+2. Obtain separately authorized one-use invitation for the existing
+   synthetic owner and validate via the existing human Access flow.
+   Never export cookies, passwords, tickets, raw response bodies or
+   HAR files. Baseline measurements must occur before temporary asset
+   activation; verify actual module byte hashes through authorized
+   authenticated readback. No real data or issuance.
+3. Temporarily qualify only the existing commercial app's exact sealed
+   four-module asset overlay against its current reviewed server, using
+   independently approved version upload and rollback in private staging.
+   The existing gateway, PDF Worker, isolated D1 bindings and secret
+   scope remain unchanged. A staged bundle must prove this compatibility
+   before any version activation; stop on unexpected drift.
+4. Record equivalent desktop/4G cold and warm timings using the same
+   synthetic fixture, at least 20 repetitions per comparable metric
+   (split into separately approved short sessions if required).
+   Compare shell, recent list, editor, existing document and navigation
+   switch against issue #3327 thresholds. Report failed or unavailable
+   measurements as such. The older standalone UI does not have the
+   current document-tab affordance; mark non-comparable metrics rather
+   than substituting unrelated timings. Any draft write requires
+   separate approval and exact cleanup; avoid issuance or external shares.
+5. Revoke the invitation/session, confirm synthetic rows unchanged or
+   safely cleaned, restore the pinned app version and verify all three
+   versions and access policy. Record independently reviewed receipts.
+   Do not mark hosted acceptance from the offline fixture or a source
+   hash. No production change, schema application or seal change.
+
+No remote operation or live hosted benchmark is authorized by this source
+preparation. The existing protected quotation environment must be used
+for further work, not the Dock D1 database.
