@@ -5,7 +5,7 @@ const readiness=fs.readFileSync("public/js/workspace-readiness-v305.js","utf8");
 const css=fs.readFileSync("public/assets/workspace-visual-consistency-v319.css","utf8");
 
 assert.match(readiness,/thebe-workspace-visual-consistency-v319/,"workspace readiness must install the v319 visual-consistency stylesheet once");
-assert.match(readiness,/workspace-visual-consistency-v319\.css\?v=20261224c/,"workspace readiness must load the versioned v319 stylesheet");
+assert.match(readiness,/workspace-visual-consistency-v319\.css\?v=20261226a/,"workspace readiness must load the versioned v319 stylesheet");
 assert.match(readiness,/data(?:set)?\.workspaceOnly|dataset\.workspaceOnly/,"workspace visual layer must remain explicitly workspace-scoped");
 
 for(const selector of [
@@ -31,6 +31,8 @@ console.log("v251 workspace visual consistency v319 static checks passed");
 
 assert.match(css,/@media screen and \(min-width:1024px\)\s*\{\s*#appShell #mainContent\{/,"scroll lane must be desktop screen-only");
 assert.match(css,/#appShell #mainContent\{[^}]*overflow-y:auto!important[^}]*scrollbar-gutter:stable/s,"workspace, not document, owns the desktop scrollbar");
+assert.match(css,/#appShell #mainContent>#dashboard\{[^}]*max-width:none!important[^}]*margin-inline:0!important/s,"desktop Home fills the available workspace lane");
+assert.match(css,/#appShell #workspaceSidebar\{[^}]*background:#202a34!important/s,"only workspace navigation receives the charcoal palette");
 const {runInNewContext}=await import("node:vm");
 const selector=readiness.lastIndexOf("/* Preserve workspace navigation scroll reset");
 assert.notEqual(selector,-1);
