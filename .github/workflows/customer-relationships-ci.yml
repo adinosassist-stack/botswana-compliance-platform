@@ -6,6 +6,67 @@ on:
     paths:
       - 'cloudflare/migrations/067_v286_customer_relationships.sql'
       - 'cloudflare/src/customer-relationships.js'
+      - 'cloudflare/src/kiki-gmail-inbox-reader.js'
+      - 'tests/kiki-gmail-inbox-reader.test.mjs'
+      - 'cloudflare/src/kiki-customer-reply-review.js'
+      - 'tests/kiki-customer-reply-review.test.mjs'
+      - 'cloudflare/src/kiki-reply-claim-ledger.js'
+      - 'tests/kiki-reply-claim-ledger.test.mjs'
+      - 'cloudflare/src/kiki-private-provider-transport.js'
+      - 'tests/kiki-private-provider-transport.test.mjs'
+      - 'docs/kiki-private-send-claims-candidate.sql'
+      - 'cloudflare/src/kiki-daily-queue.js'
+      - 'tests/kiki-daily-queue.test.mjs'
+      - 'cloudflare/src/kiki-morning-brief.js'
+      - 'tests/kiki-morning-brief.test.mjs'
+      - 'cloudflare/src/kiki-brief-host.js'
+      - 'tests/kiki-brief-host.test.mjs'
+      - 'cloudflare/src/kiki-outcome-tracker.js'
+      - 'cloudflare/src/kiki-whatsapp-receipts.js'
+      - 'cloudflare/src/kiki-whatsapp-inbound.js'
+      - 'cloudflare/src/kiki-whatsapp-review-reader.js'
+      - 'cloudflare/src/kiki-unified-inbox.js'
+      - 'cloudflare/src/kiki-grounded-drafts.js'
+      - 'tests/kiki-outcome-tracker.test.mjs'
+      - 'tests/kiki-whatsapp-receipts.test.mjs'
+      - 'tests/kiki-unified-inbox.test.mjs'
+      - 'tests/kiki-grounded-drafts.test.mjs'
+      - 'docs/kiki-whatsapp-receipts-candidate.sql'
+      - 'docs/kiki-whatsapp-inbound-candidate.sql'
+      - 'cloudflare/src/kiki-quotation-preparer.js'
+      - 'tests/kiki-quotation-preparer.test.mjs'
+      - 'cloudflare/src/kiki-quotation-intake.js'
+      - 'tests/kiki-quotation-intake.test.mjs'
+      - 'cloudflare/src/kiki-quote-whatsapp-flow.js'
+      - 'tests/kiki-quote-whatsapp-flow.test.mjs'
+      - 'cloudflare/src/kiki-business-intelligence.js'
+      - 'cloudflare/src/kiki-readiness.js'
+      - 'cloudflare/src/kiki-road-route.js'
+      - 'cloudflare/src/kiki-delivery-price.js'
+      - 'cloudflare/src/kiki-road-matrix.js'
+      - 'cloudflare/src/kiki-delivery-branch-recommender.js'
+      - 'tests/kiki-business-intelligence.test.mjs'
+      - 'tests/kiki-readiness.test.mjs'
+      - 'tests/kiki-delivery-price.test.mjs'
+      - 'tests/kiki-delivery-branch-recommender.test.mjs'
+      - 'cloudflare/src/kiki-employee-receipt-review.js'
+      - 'cloudflare/src/kiki-employee-attachment-review.js'
+      - 'tests/kiki-employee-receipt-review.test.mjs'
+      - 'tests/kiki-employee-attachment-review.test.mjs'
+      - 'cloudflare/src/kiki-job-readiness.js'
+      - 'tests/kiki-job-readiness.test.mjs'
+      - 'cloudflare/src/kiki-sales-conversion.js'
+      - 'tests/kiki-sales-conversion.test.mjs'
+      - 'cloudflare/src/kiki-job-funding-review.js'
+      - 'tests/kiki-job-funding-review.test.mjs'
+      - 'cloudflare/src/kiki-supplier-request.js'
+      - 'tests/kiki-supplier-request.test.mjs'
+      - 'cloudflare/src/finance-payables.js'
+      - 'cloudflare/migrations/058_v161_finance_suppliers_payables.sql'
+      - 'server/essentials-invoice-lifecycle.mjs'
+      - 'server/essentials-payment-schedule.mjs'
+      - 'cloudflare/src/owner-installation-intelligence.js'
+      - 'cloudflare/src/delivery-installation-reminders.js'
       - 'cloudflare/src/finance-receivables.js'
       - 'tests/v286-customer-relationship-foundation.mjs'
       - '.github/workflows/customer-relationships-ci.yml'
@@ -54,3 +115,41 @@ jobs:
           node --check cloudflare/src/finance-receivables.js
           node --check tests/v286-customer-relationship-foundation.mjs
           node tests/v286-customer-relationship-foundation.mjs
+          node --check cloudflare/src/kiki-gmail-inbox-reader.js
+          node --check cloudflare/src/kiki-customer-reply-review.js
+          node --check cloudflare/src/kiki-reply-claim-ledger.js
+          node --check cloudflare/src/kiki-private-provider-transport.js
+          node --test tests/kiki-gmail-inbox-reader.test.mjs tests/kiki-customer-reply-review.test.mjs tests/kiki-reply-claim-ledger.test.mjs tests/kiki-private-provider-transport.test.mjs
+          node --check cloudflare/src/kiki-daily-queue.js
+          node --check cloudflare/src/kiki-morning-brief.js
+          node --check cloudflare/src/kiki-brief-host.js
+          node --test tests/kiki-daily-queue.test.mjs tests/kiki-morning-brief.test.mjs tests/kiki-brief-host.test.mjs
+          node --check cloudflare/src/kiki-outcome-tracker.js
+          node --check cloudflare/src/kiki-whatsapp-receipts.js
+          node --check cloudflare/src/kiki-whatsapp-inbound.js
+          node --check cloudflare/src/kiki-whatsapp-review-reader.js
+          node --check cloudflare/src/kiki-unified-inbox.js
+          node --check cloudflare/src/kiki-grounded-drafts.js
+          node --test tests/kiki-outcome-tracker.test.mjs tests/kiki-whatsapp-receipts.test.mjs tests/kiki-unified-inbox.test.mjs tests/kiki-grounded-drafts.test.mjs
+          node --check cloudflare/src/kiki-quotation-preparer.js
+          node --check cloudflare/src/kiki-quotation-intake.js
+          node --test tests/kiki-quotation-preparer.test.mjs tests/kiki-quotation-intake.test.mjs
+          node --check cloudflare/src/kiki-quote-whatsapp-flow.js
+          node --test tests/kiki-quote-whatsapp-flow.test.mjs
+          node --check cloudflare/src/kiki-business-intelligence.js
+          node --check cloudflare/src/kiki-readiness.js
+          node --check cloudflare/src/kiki-road-route.js
+          node --check cloudflare/src/kiki-delivery-price.js
+          node --check cloudflare/src/kiki-road-matrix.js
+          node --check cloudflare/src/kiki-delivery-branch-recommender.js
+          node --test tests/kiki-business-intelligence.test.mjs tests/kiki-readiness.test.mjs tests/kiki-delivery-price.test.mjs tests/kiki-delivery-branch-recommender.test.mjs
+          node --check cloudflare/src/kiki-employee-receipt-review.js
+          node --check cloudflare/src/kiki-employee-attachment-review.js
+          node --test tests/kiki-employee-receipt-review.test.mjs tests/kiki-employee-attachment-review.test.mjs
+          node --check cloudflare/src/kiki-job-readiness.js
+          node --test tests/kiki-job-readiness.test.mjs
+          node --check cloudflare/src/kiki-sales-conversion.js
+          node --check cloudflare/src/kiki-job-funding-review.js
+          node --test tests/kiki-sales-conversion.test.mjs tests/kiki-job-funding-review.test.mjs
+          node --check cloudflare/src/kiki-supplier-request.js
+          node --test tests/kiki-supplier-request.test.mjs
