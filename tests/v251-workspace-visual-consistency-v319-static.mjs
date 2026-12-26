@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import vm from "node:vm";
 
 const readiness=fs.readFileSync("public/js/workspace-readiness-v305.js","utf8");
 const css=fs.readFileSync("public/assets/workspace-visual-consistency-v319.css","utf8");
 
 assert.match(readiness,/thebe-workspace-visual-consistency-v319/,"workspace readiness must install the v319 visual-consistency stylesheet once");
-assert.match(readiness,/workspace-visual-consistency-v319\.css\?v=20261226d/,"workspace readiness must load the versioned v319 stylesheet");
+assert.match(readiness,/workspace-visual-consistency-v319\.css\?v=20261226e/,"workspace readiness must load the versioned v319 stylesheet");
 assert.match(readiness,/data(?:set)?\.workspaceOnly|dataset\.workspaceOnly/,"workspace visual layer must remain explicitly workspace-scoped");
 
 for(const selector of [
@@ -135,3 +136,44 @@ console.log("V3 mounting, stable render, company reset and workspace isolation p
 }
 
 assert.match(css,/#appShell\{grid-template-columns:264px minmax\(0,1fr\)!important\}/,"desktop sidebar width is bounded and the content lane can shrink");
+
+{
+  let stored="1",toggle=null,collapsed=false,focused=false,viewportChange;
+  const sidebar={};
+  const activeLink={};
+  const nav={id:"nav",parentElement:sidebar,before:node=>{toggle=node},contains:node=>node===activeLink};
+  const shell={classList:{toggle:(name,value)=>{assert.equal(name,"workspace-sidebar-collapsed");collapsed=value}}};
+  const desktop={matches:true,addEventListener:(_name,callback)=>{viewportChange=callback}};
+  const doc={
+    readyState:"complete",
+    activeElement:activeLink,
+    getElementById:id=>({appShell:shell,workspaceSidebar:sidebar,nav,workspaceSidebarToggle:toggle})[id],
+    createElement:()=>({
+      attributes:{},handlers:{},
+      setAttribute(name,value){this.attributes[name]=value},
+      addEventListener(name,callback){this.handlers[name]=callback},
+      append(){},
+      focus(){focused=true;doc.activeElement=this}
+    })
+  };
+  const win={matchMedia:()=>desktop,localStorage:{getItem:()=>stored,setItem:(_key,value)=>{stored=value}}};
+  const controller=readiness.slice(readiness.indexOf("/* Desktop sidebar preference."));
+  vm.runInNewContext(controller,{window:win,document:doc});
+  assert.equal(collapsed,true);
+  assert.equal(focused,true,"focus moves out of collapsed navigation");
+  assert.equal(toggle.attributes["aria-expanded"],"false");
+  toggle.handlers.click();
+  assert.equal(collapsed,false);
+  assert.equal(stored,"0");
+  toggle.handlers.click();
+  assert.equal(stored,"1");
+  desktop.matches=false;
+  viewportChange();
+  assert.equal(collapsed,false,"desktop preference never hides mobile navigation");
+  toggle.handlers.click();
+  assert.equal(stored,"1","mobile does not overwrite the desktop preference");
+  desktop.matches=true;
+  viewportChange();
+  assert.equal(collapsed,true);
+  assert.match(css,/#appShell\.workspace-sidebar-collapsed\{grid-template-columns:64px/);
+}
