@@ -495,6 +495,9 @@ html body #thebeAiDock[data-surface="workspace"] .thebe-ai-context-bar{display:n
     border-radius:12px;
     box-sizing:border-box;
   }
+  #appShell #quotations .qcommercial:is(.qc-action-rail,.qc-document-controls){
+    padding-block:4px 8px;
+  }
   #appShell #quotations .qc-heading{
     padding-block-end:10px;
     border-bottom:1px solid #e3e8ee;
