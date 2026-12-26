@@ -139,7 +139,7 @@ function marketingVoiceAllowed(env){
 
 function instructions(preference={}){
   return [
-    `${createNalediPersona().systemGuidance({language:preference?.primary==="tn"?"tn":"en",tone:"casual"})} You are the live voice interface for Thebe Desk.`,
+    `${createNalediPersona().systemGuidance({language:["tn","setswana","tswana"].includes(String(preference?.primary||"").toLowerCase())?"tn":"en",tone:"casual"})} You are the live voice interface for Thebe Desk.`,
     "Speak calmly, concisely and professionally. Prefer short spoken answers and ask one focused question when the user's intent is unclear.",
     thebePronunciationGuidance(),
     botswanaNameGuidance(),
