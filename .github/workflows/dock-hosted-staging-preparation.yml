@@ -315,3 +315,73 @@ jobs:
           env -u GH_TOKEN python3 scripts/qualify-release-735-staging-assets.py "$temp/seal.zip"
       - name: Retain staging admission, timed voice and cleanup regressions
         run: node --test tests/general-ai-dock-staging-admission.test.mjs tests/general-ai-dock-staging-voice.test.mjs tests/general-ai-dock-native-voice-control.test.mjs tests/general-ai-dock-staging-document-window-control.test.mjs tests/dock-hosted-document-activation.test.mjs tests/ai-export-hosted-document-window-runner.test.mjs
+
+  workspace-layout-offline:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.base_ref == 'main' &&
+      github.head_ref == 'candidate/workspace-layout-offline-qualification'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    env:
+      WORKSPACE_CANDIDATE: 9dd825f8daa7d47d3c3d7da7f77e0a12109ba46f
+      WORKSPACE_TREE: 374ac38b57e8462bb5bc36f4793c35199f770926
+      LIVE_BASELINE: efff98eaeaff7d517cfe2aac60ae974774663344
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 9dd825f8daa7d47d3c3d7da7f77e0a12109ba46f
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify scoped workspace candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$WORKSPACE_CANDIDATE"
+          test "$(git rev-parse HEAD^{tree})" = "$WORKSPACE_TREE"
+          test "$(git rev-parse HEAD^)" = "$LIVE_BASELINE"
+          git diff --check "$LIVE_BASELINE" HEAD
+          git diff --name-only "$LIVE_BASELINE" HEAD | diff -u - <(cat <<'EXPECTED'
+          public/assets/workspace-visual-consistency-v319.css
+          public/js/owner-onboarding-journey-v1.js
+          public/js/owner-workspace-circular-v3.mjs
+          public/js/quotation-commercial-workspace.mjs
+          public/js/quotation-workspace-host.mjs
+          public/js/thebe-dock-recovery-geometry-v269.js
+          public/js/workspace-readiness-v305.js
+          scripts/production-mobile-postdeploy-smoke.mjs
+          tests/quotation-commercial-browser.test.mjs
+          tests/v233-workspace-dock-density-adversarial.mjs
+          tests/v251-workspace-visual-consistency-v319-static.mjs
+          EXPECTED
+          )
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install locked dependencies and isolated browser harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/workspace-layout-browser" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -x "$chrome"
+          printf 'CHROMIUM_EXECUTABLE_PATH=%s\nQUOTATION_CHROMIUM_EXECUTABLE=%s\n' "$chrome" "$chrome" >> "$GITHUB_ENV"
+          printf 'CODEX_PRIMARY_RUNTIME_NODE_MODULES=%s/node_modules\nQUOTATION_BROWSER_ENGINE_ROOT=%s\n' "$RUNNER_TEMP/workspace-layout-browser" "$RUNNER_TEMP/workspace-layout-browser" >> "$GITHUB_ENV"
+      - name: Verify workspace, independent Dock and quotation fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/workspace-dock-cascade-browser.mjs
+          node tests/workspace-navigation-scheduler-browser.mjs
+          node tests/v314-workspace-mobile-readability-browser.mjs
+          node tests/v317-workspace-control-polish-browser.mjs
+          node --test tests/v251-workspace-visual-consistency-v319-static.mjs tests/v252-thebe-context-starters-v336-static.mjs tests/v233-workspace-dock-density-adversarial.mjs tests/customer-onboarding-journey-2781.test.mjs tests/public-dock-fullscreen-geometry.test.mjs tests/release-735-quotation-startup.test.mjs tests/quotation-commercial-browser.test.mjs tests/quotation-customizable-page-browser.test.mjs
+          git diff --exit-code
+      - name: Record scope
+        if: always()
+        run: echo 'Synthetic offline workspace qualification only. Signed-in hosted visual acceptance and physical Android remain outstanding.' >> "$GITHUB_STEP_SUMMARY"
