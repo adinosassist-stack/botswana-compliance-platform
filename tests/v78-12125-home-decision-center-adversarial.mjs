@@ -17,7 +17,7 @@ check('service worker cache is 1.21.25 or forward 1.21.x',/bw-business-protectio
 check('Home gate remains in regression chain',pkg.scripts['test:release-regressions'].includes('node tests/v78-12125-home-decision-center-adversarial.mjs'));
 check('dedicated Home test script exposed',pkg.scripts['test:home-v78']==='node tests/v78-12125-home-decision-center-adversarial.mjs');
 
-check('live dashboard metadata names the workspace Home',html.includes('dashboard:["Home","Home","overview"]')&&html.includes('document.getElementById("pageTitle").textContent=meta?.[0]'));
+check('live dashboard metadata names the workspace Today',html.includes('dashboard:["Today","Today","overview"]')&&html.includes('document.getElementById("pageTitle").textContent=meta?.[0]'));
 check('static page-title semantic contract remains Dashboard before view resolution',html.includes('<h2 id="pageTitle">Dashboard</h2>'));
 check('Home remains role landing for owner manager',html.includes('if(role==="owner"||role==="manager")return "dashboard"'));
 check('reviewer still does not receive leadership Home',!html.match(/const REVIEW_ALLOWED=new Set\(\[[^\]]*"dashboard"/s));
