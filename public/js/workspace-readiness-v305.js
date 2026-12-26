@@ -213,7 +213,7 @@
     const link=document.createElement("link");
     link.id=STYLE_ID;
     link.rel="stylesheet";
-    link.href="/assets/workspace-visual-consistency-v319.css?v=20261224c";
+    link.href="/assets/workspace-visual-consistency-v319.css?v=20261226a";
     link.dataset.workspaceOnly="true";
     (document.head||document.documentElement).appendChild(link);
   }
