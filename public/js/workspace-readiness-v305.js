@@ -213,7 +213,7 @@
     const link=document.createElement("link");
     link.id=STYLE_ID;
     link.rel="stylesheet";
-    link.href="/assets/workspace-visual-consistency-v319.css?v=20261226b";
+    link.href="/assets/workspace-visual-consistency-v319.css?v=20261226c";
     link.dataset.workspaceOnly="true";
     (document.head||document.documentElement).appendChild(link);
   }
@@ -355,7 +355,7 @@
   function loadOwnerVisuals(){
     if(requested||!document.getElementById("dashboard")?.classList?.contains?.("active"))return;
     requested=true;
-    import("/js/owner-workspace-circular-v3.mjs?v=20261224c").then(module=>module.attachOwnerV3Rings()).catch(()=>{requested=false});
+    import("/js/owner-workspace-circular-v3.mjs?v=20261226c").then(module=>module.attachOwnerV3Rings()).catch(()=>{requested=false});
   }
   window.addEventListener("thebe:workspace-view-change",loadOwnerVisuals);
   if(typeof window.whenThebeWorkspaceReady==="function")window.whenThebeWorkspaceReady(loadOwnerVisuals);
