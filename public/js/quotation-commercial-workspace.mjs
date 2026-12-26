@@ -22,7 +22,8 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  .qc-heading .qc-primary{margin-left:auto}
  .qc-desktop-total{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
  @media screen{
-  .qcommercial.qc-action-rail{position:sticky;top:var(--qc-shell-header-height,0px);z-index:6;gap:6px}
+  .qcommercial.qc-action-rail{position:sticky;top:var(--qc-shell-header-height,0px);z-index:6;gap:6px;padding-block:4px}
+  .qcommercial.qc-document-controls{padding-block:4px 8px;gap:6px}
   .qc-summary{scroll-margin-block-start:calc(var(--qc-shell-header-height,0px) + var(--qc-action-rail-height,0px) + 8px)}
  }
  .qc-mobile-total{display:none}
@@ -105,7 +106,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  }
  `;
  const nonce=document.querySelector('script[nonce],style[nonce]')?.nonce;if(nonce)css.nonce=nonce;
- const panel=node('section');panel.className='qcommercial';
+ const panel=node('section');panel.className='qcommercial qc-document-controls';
  const status=node('p','Loading your saved quotations and banking details…');status.className='qc-status';status.tabIndex=-1;status.setAttribute('role','status');status.setAttribute('aria-live','polite');
  const heading=node('header');heading.className='qc-heading';
  const title=node('h1','Quotations'),documentStatus=node('p','New draft');
