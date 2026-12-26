@@ -27,10 +27,16 @@ assert.match(recovery,/20261015-workspace-dock-resize-v0518/,
   "workspace dock resize implementation must expose an auditable release marker");
 assert.match(recovery,/thebe:workspace-dock:width:v1/,
   "workspace dock width must persist independently of the public dock width");
-assert.match(recovery,/if\(width>=1200\)\{const market=Math\.min\(736,width\*\.38\+16\);return \{min:430,defaultWidth:Math\.round\(market\),expandedDefault:Math\.round\(Math\.min\(780,Math\.max\(520,width\*\.44\)\)\),max:Math\.round\(Math\.min\(780,width-64\)\)\};\}/,
-  "wide desktop must follow the Market dock width and support bounded resizing");
-assert.match(recovery,/return \{min:288,defaultWidth:336,expandedDefault:440,max:440\}/,
-  "medium desktop must clamp the assistant rail so workspace content retains room");
+const {runInNewContext}=await import("node:vm");
+const runtime={};
+runInNewContext(recovery,{window:runtime});
+const bounds=runtime.ThebeDockRecoveryGeometry.workspaceWidthBounds;
+for(const [width,sidebar] of [[1024,208],[1200,208],[1280,208],[1440,224],[1920,236]]){
+  const row=bounds(width);
+  assert.ok(width-sidebar-32-row.max>=420,`desktop Dock leaves a central lane at ${width}px`);
+  assert.ok(row.defaultWidth>=row.min&&row.defaultWidth<=row.max);
+}
+assert.equal(bounds(390).max,0,"mobile retains the existing dedicated Dock surface");
 assert.match(recovery,/thebe-workspace-dock-resize-handle/,
   "workspace dock must expose a dedicated desktop resize handle");
 assert.match(recovery,/drag\.startWidth-\(event\.clientX-drag\.startX\)/,

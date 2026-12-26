@@ -34,6 +34,10 @@ try{
    await page.addStyleTag({path:'public/assets/market-thebe-gemini-v273.css'});
    await page.addScriptTag({path:'public/js/market-thebe-gemini-narrow-v274.js'});
   }
+  if(workspace){
+   await page.addStyleTag({path:'public/assets/workspace-visual-consistency-v319.css'});
+   await page.addScriptTag({path:'public/js/thebe-context-starters-v336.js'});
+  }
   const dock=page.locator('#thebeAiDock'),input=page.locator('#thebeAiDockInput');
   await dock.waitFor({state:'attached'});
   await page.waitForFunction(()=>[...document.styleSheets].some(s=>s.href?.includes('thebe-ai-immersive-v1.css')));
@@ -49,6 +53,33 @@ try{
    await page.waitForFunction(color=>getComputedStyle(document.querySelector('#thebeAiDock')).backgroundColor===color,expectedCanvas);
    const welcome=dock.locator('.thebe-ai-chat-welcome');
    assert(await welcome.isVisible(),'empty chat has a centred welcome');
+   if(workspace&&width===1440){
+    const promptButtons=welcome.getByRole('group',{name:'Suggested Thebe actions'}).getByRole('button');
+    assert.deepEqual(await promptButtons.allTextContents(),['Plan my day','Draft an invoice follow-up','Upcoming renewals']);
+    const grab=dock.getByRole('separator',{name:'Resize Thebe assistant panel'});
+    const handle=await grab.boundingBox();
+    assert.ok(handle.height>(await dock.boundingBox()).height-30,'the Dock can resize along its edge');
+    const before=(await dock.boundingBox()).width;
+    const startX=handle.x+handle.width*.75,startY=handle.y+handle.height/2;
+    const target=await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.className,{x:startX,y:startY});
+    assert.equal(target,'thebe-workspace-dock-resize-handle');
+    await page.mouse.move(startX,startY);
+    await page.mouse.down();
+    await page.mouse.move(startX-48,startY,{steps:6});
+    assert.equal(await page.evaluate(()=>localStorage.getItem('thebe:workspace-dock:width:v1')),null,
+      'drag samples do not repeatedly write storage');
+    await page.mouse.up();
+    const after=(await dock.boundingBox()).width;
+    assert.ok(after>before+25,`drag should grow the Dock from ${before}px, got ${after}px`);
+    assert.equal(await page.evaluate(()=>Number(localStorage.getItem('thebe:workspace-dock:width:v1'))),after);
+    await page.getByRole('button',{name:'Minimise Thebe dock',exact:true}).click();
+    assert.equal(await dock.isVisible(),false);
+    const pill=page.locator('#thebeAiDockPill');
+    assert.equal(await pill.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(11, 102, 214)');
+    assert.ok(Math.abs((await pill.boundingBox()).x+(await pill.boundingBox()).width-width)<1,'blue launcher docks to the right edge');
+    await pill.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
+    assert.equal((await dock.boundingBox()).width,after,'reopening restores the width');
+   }
    assert.match(await dock.locator('.thebe-ai-chat-greeting').innerText(),/^Happy |^Hello,/);
    assert.equal(await dock.locator('.thebe-ai-chat-question').innerText(),'What’s the plan today?');
    assert(await dock.locator('.thebe-ai-orb-button').isHidden(),'orb is reserved for voice');
