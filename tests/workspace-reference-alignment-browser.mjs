@@ -21,6 +21,7 @@ fixture = fixture.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
   .replace('</body>', '<script src="/js/workspace-readiness-v305.js"></script></body>');
 
 const widths = [
+  {viewport: 320, sidebar: null},
   {viewport: 390, sidebar: null},
   {viewport: 768, sidebar: null},
   {viewport: 1024, sidebar: 66, dock: 380},
@@ -50,7 +51,13 @@ try {
       document.getElementById('marketingGate')?.remove();
       document.getElementById('authGate')?.remove();
       document.getElementById('publicPassportGate')?.remove();
-      if (!width) return;
+      if (!width) {
+        const launcher = document.createElement('div');
+        launcher.id = 'thebeAiDockPill';
+        launcher.dataset.surface = 'workspace';
+        document.body.append(launcher);
+        return;
+      }
       const panel = document.createElement('div');
       panel.id = 'thebeAiDock';
       panel.className = 'thebe-ai-dock';
@@ -111,7 +118,7 @@ try {
           return {
             shell: rect('#appShell'), main: rect('#mainContent'), header: rect('#mainContent > .top'),
             sidebar: rect('#workspaceSidebar'), toggle: rect('#workspaceSidebarToggle'),
-            navList: rect('#nav'), dock: rect('#thebeAiDock'), view: bounds.toJSON(),
+            navList: rect('#nav'), dock: rect('#thebeAiDock'), launcher: rect('#thebeAiDockPill'), view: bounds.toJSON(),
             navColor: getComputedStyle(nav).backgroundColor,
             navWeight: getComputedStyle(nav.querySelector('[data-view="propertyintelligence"]')).fontWeight,
             documentWidth: document.documentElement.scrollWidth,
@@ -144,6 +151,7 @@ try {
             assert.ok(layout.shell.right >= viewport - 1, `${label}: a closed Dock must give back its lane`);
           }
         } else {
+          assert.ok(layout.view.right <= layout.launcher.left, `${label}: mobile edge tab overlays content`);
           assert.equal(layout.toggle.width, 0, `${label}: desktop control must stay out of the mobile drawer`);
         }
       }
@@ -195,7 +203,7 @@ try {
     }
     await page.close();
   }
-  console.log('Workspace reference layout passed at seven widths, with the Dock open and closed.');
+  console.log('Workspace reference layout passed at eight widths, with the Dock open and closed.');
 } finally {
   await browser.close();
 }

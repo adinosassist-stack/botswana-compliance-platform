@@ -20,12 +20,13 @@ const fixture=[
   '<link rel="stylesheet" href="/assets/thebe-ai-dock.css">',
   '<link rel="stylesheet" href="/assets/delivery-reminder-notifications.css">',
   '<link rel="stylesheet" href="/assets/workspace-audit-refinements-20261013.css">',
+  '<link rel="stylesheet" href="/assets/workspace-visual-consistency-v319.css">',
   '<style>*{box-sizing:border-box}body{margin:0;background:#f7f9fc}',
   '#mobileRail{position:fixed;bottom:0;left:0;right:0;height:86px;background:#dce4ee}',
   '</style></head><body>',
   '<section id="marketingGate" hidden style="display:none"></section>',
   '<section id="appShell"><h1 id="pageTitle">Daily Reports</h1>',
-  '<main class="view active" id="dailyreports"></main></section>',
+  '<main id="mainContent"><section id="dailyreports" class="view active"><p id="edgeText" style="text-align:right">Report details</p></section></main></section>',
   '<nav id="mobileRail" class="mobilebar" aria-label="Synthetic bottom navigation"></nav>',
   '<script src="/js/thebe-live-voice.js" defer></script>',
   '<script src="/js/delivery-reminders-manager.js" defer></script>',
@@ -41,6 +42,7 @@ try {
     page.on("pageerror",err=>errors.push(err.message));
     try{
       await page.addInitScript(()=>{
+        localStorage.setItem("thebe-ai-pill-position-v1",JSON.stringify({x:0,y:0.25}));
         window.currentWorkspaceRole=()=>"owner";
         window.currentUser={role:"owner",firstName:"Synthetic"};
         window.apiJson=async()=>({answer:"Synthetic answer only",references:[]});
@@ -99,32 +101,15 @@ try {
       assert(await page.locator("#mobileRail").isVisible(),"Navigation returns after sheet closes "+label);
 
       const pillBox=await pill.boundingBox();
-      assert(pillBox&&pillBox.width<=175,"Workspace launcher stays compact "+label);
-      const pillOpen=pill.locator(".thebe-ai-pill-open");
-      const pillMic=pill.locator(".thebe-ai-pill-mic");
-      const handle=pill.locator(".thebe-ai-pill-handle");
-      for(const button of [pillOpen,pillMic,handle]){
-        const box=await button.boundingBox();
-        assert(box&&box.width>=44&&box.height>=44,
-          "Independent mobile pill control has at least 44px target "+label);
-      }
-      // The voice shortcut invokes the existing orb handler; prevent any actual
-      // microphone start in the synthetic fixture by intercepting the orb event.
-      await page.evaluate(()=>{
-        window.__syntheticVoiceShortcut=0;
-        window.__blockVoiceStart=event=>{
-          window.__syntheticVoiceShortcut++;
-          event.stopImmediatePropagation();
-        };
-        document.querySelector(".thebe-ai-orb-button").addEventListener("click",window.__blockVoiceStart,true);
-      });
-      await pillMic.click();
-      assert.equal(await page.evaluate(()=>window.__syntheticVoiceShortcut),1,
-        "Pill mic routes to governed voice control, without requesting real microphone "+label);
-      await handle.focus();
-      await page.keyboard.press("Alt+ArrowLeft");
-      assert(await page.evaluate(()=>Boolean(localStorage.getItem("thebe-ai-pill-position-v1"))),
-        "Handle keyboard movement stores device-local preference "+label);
+      const pillOpen=pill.getByRole("button",{name:"Open Thebe AI chat",exact:true});
+      const button=await pillOpen.boundingBox();
+      const text=await page.locator("#edgeText").boundingBox();
+      assert(pillBox&&Math.abs(pillBox.x+pillBox.width-width)<1,"Workspace tab sits flush right "+label);
+      assert(button&&button.width>=44&&button.height>=44,"Workspace tab has a usable touch target "+label);
+      assert(text&&text.x+text.width<=pillBox.x,"Content clears the workspace tab "+label);
+      assert.equal(await pill.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(11, 102, 214)");
+      assert.equal(await pill.getByRole("button").count(),1,"Workspace tab exposes a single action "+label);
+      assert.equal(await pill.getAttribute("data-drag-position"),null,"Stored public drag position cannot move workspace tab "+label);
       await pillOpen.click();
       await dock.waitFor({state:"visible"});
       assert.equal(await bell.isVisible(),false,"Bell yields to open mobile AI conversation "+label);
@@ -149,7 +134,6 @@ try {
       assert(await dock.locator(".thebe-aura-turn").count()>0,
         "Fullscreen conversation has visible turns "+label);
       await page.evaluate(()=>{
-        document.querySelector(".thebe-ai-orb-button").removeEventListener("click",window.__blockVoiceStart,true);
         window.ThebeLiveVoice={status:()=>({state:"idle"}),start:async()=>{},stop:()=>{}};
       });
       await dock.getByRole("button",{name:"Open Thebe voice",exact:true}).click();
@@ -166,11 +150,11 @@ try {
       assert(energy>0.7,"Synthetic audio event reaches Aura orb "+label);
       await dock.getByRole("button",{name:"End voice conversation",exact:true}).click();
       await dock.locator(".thebe-ai-minimize").click();
-      assert(await pill.isVisible(),"Minimising Aura returns to independent pill "+label);
+      assert(await pill.isVisible(),"Minimising Aura restores the edge tab "+label);
       await bell.waitFor({state:"visible"});
       assert(await bell.isVisible(),"Minimising Aura returns the bell "+label);
       assert.deepEqual(errors,[],"No combined UI browser errors "+label);
     }finally{await page.close();}
   }
-  console.log("PASS COMBINED MOBILE QA: synthetic notification / AI pill / Aura / bottom navigation coexistence at 320, 390, 768 and landscape. NOT physical Android acceptance.");
+  console.log("PASS COMBINED MOBILE QA: synthetic notification / AI edge tab / Aura / bottom navigation coexistence at 320, 390, 768 and landscape. NOT physical Android acceptance.");
 }finally{await browser.close();}

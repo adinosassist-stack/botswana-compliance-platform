@@ -1122,12 +1122,13 @@
   function clearRoutineWorkspaceInlineGeometry(){
     if(!dock)return;
     const dockProperties=["position","z-index","top","left","right","bottom","width","max-width","max-height","border-radius"];
-    const pillProperties=["position","z-index","left","right","bottom","min-height","padding","border","border-radius","background","color","box-shadow"];
+    const pillProperties=["position","z-index","top","left","right","bottom","min-height","padding","border","border-radius","background","color","box-shadow"];
     const orbButton=dock.querySelector(".thebe-ai-orb-button");
     const voiceCard=dock.querySelector(".thebe-ai-voice-card");
     for(const property of dockProperties)dock.style.removeProperty(property);
+    if(pill?.dataset.surface==="workspace")delete pill.dataset.dragPosition;
     for(const property of pillProperties){
-      if(mobileDockMode()&&pill?.dataset.dragPosition==="true"&&["left","right","bottom"].includes(property))continue;
+      if(mobileDockMode()&&pill?.dataset.dragPosition==="true"&&["top","left","right","bottom"].includes(property))continue;
       pill?.style.removeProperty(property);
     }
     voiceCard?.style.removeProperty("grid-template-columns");
@@ -1199,10 +1200,12 @@
     document.body.classList.toggle("thebe-ai-expanded",visible&&!mobile&&dock.dataset.expanded==="true");
     pill.hidden=!visible||!isCollapsed||yielded;
     pill.style.setProperty("display",visible&&isCollapsed&&!yielded?"inline-flex":"none","important");
-    if(mobile&&visible&&isCollapsed&&!yielded)global.requestAnimationFrame?.(pillSync);
+    if(mobile&&visible&&!workspace&&isCollapsed&&!yielded)global.requestAnimationFrame?.(pillSync);
     document.body.classList.toggle("thebe-ai-mobile-open",mobile&&visible&&!isCollapsed);
     dock.dataset.surface=surface;
     pill.dataset.surface=surface;
+    pill.setAttribute("aria-label",workspace?"Thebe AI edge launcher":"Thebe AI floating controls");
+    if(!workspace)pillOpen?.removeAttribute("aria-description");
     // Prevent in-memory chat, draft, search and live voice from crossing
     // a signed-in identity or selected company boundary in a single SPA tab.
     if(workspace){
@@ -2995,8 +2998,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     shortcuts.append(home,ai,shortcutMore);
     dock.append(head,menuBackdrop,navigation,scroll,latestResponseButton,attachmentTray,dictationStatus,compose,shortcuts,foot);
 
-    // #2813: the compact launcher is a group of independent, accessible controls.
-    // Keep the grab handle separate from both chat and microphone actions.
+    // The public sample retains a launcher with separate chat, voice and drag controls.
     pill=el("div","thebe-ai-pill");
     pill.id="thebeAiDockPill";pill.hidden=true;
     pill.setAttribute("role","group");
@@ -3080,8 +3082,9 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       if(value&&Number.isFinite(value.x)&&Number.isFinite(value.y)&&
          value.x>=0&&value.x<=1&&value.y>=0&&value.y<=1)savedPillPosition=value;
     }catch(_){}
+    const canDragPill=()=>!pill.hidden&&pill.dataset.surface==="public"&&mobileDockMode();
     pillSync=()=>{
-      if(pill.hidden||!mobileDockMode())return;
+      if(!canDragPill())return;
       const b=pillBounds();
       if(savedPillPosition){
         clampPill(b.left+savedPillPosition.x*Math.max(0,b.right-b.left),
@@ -3092,18 +3095,20 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       }
     };
     pillHandle.addEventListener("pointerdown",event=>{
-      if(!mobileDockMode()||event.button!==0||!event.isPrimary)return;
+      if(!canDragPill()||event.button!==0||!event.isPrimary)return;
       const r=pill.getBoundingClientRect();
       pillDrag={id:event.pointerId,x:event.clientX,y:event.clientY,left:r.left,top:r.top,moved:false};
       pillHandle.setPointerCapture?.(event.pointerId);
     });
     pillHandle.addEventListener("pointermove",event=>{
+      if(!canDragPill()){pillDrag=null;return}
       if(!pillDrag||event.pointerId!==pillDrag.id)return;
       const dx=event.clientX-pillDrag.x,dy=event.clientY-pillDrag.y;
       if(Math.hypot(dx,dy)>6)pillDrag.moved=true;
       if(pillDrag.moved){clampPill(pillDrag.left+dx,pillDrag.top+dy);event.preventDefault();}
     });
     const finishPillDrag=event=>{
+      if(!canDragPill()){pillDrag=null;return}
       if(!pillDrag||event.pointerId!==pillDrag.id)return;
       if(pillDrag.moved){
         const b=pillBounds(),r=pill.getBoundingClientRect();
@@ -3115,12 +3120,13 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     };
     pillHandle.addEventListener("pointerup",finishPillDrag);
     pillHandle.addEventListener("pointercancel",event=>{
+      if(!canDragPill()){pillDrag=null;return}
       if(!pillDrag||event.pointerId!==pillDrag.id)return;
       const {left,top}=pillDrag;
       pillDrag=null;clampPill(left,top);
     });
     pillHandle.addEventListener("keydown",event=>{
-      if(!event.altKey||!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(event.key))return;
+      if(!canDragPill()||!event.altKey||!["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(event.key))return;
       event.preventDefault();
       const r=pill.getBoundingClientRect(),step=event.shiftKey?40:16;
       clampPill(r.left+(event.key==="ArrowLeft"?-step:event.key==="ArrowRight"?step:0),
@@ -3332,10 +3338,11 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       available:detail.available!==false
     };
     syncMission();
-    if(pillLabel&&surfaceMode()==="workspace"){
+    if(pillOpen&&surfaceMode()==="workspace"){
       const needs=persistentObjectiveState.needsApproval;
       const working=persistentObjectiveState.working;
-      pillLabel.textContent=needs?`Thebe · ${needs} need${needs===1?"s":""} you`:working?`Thebe · ${working} working`:"Thebe";
+      const description=needs?`${needs} awaiting your approval`:working?`${working} in progress`:"";
+      if(description)pillOpen.setAttribute("aria-description",description);else pillOpen.removeAttribute("aria-description");
     }
   });
 

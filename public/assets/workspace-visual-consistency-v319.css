@@ -714,11 +714,49 @@ html body #appShell #workspaceSidebar #nav :is(button,summary) .nav-primary-icon
   border-color:#d8e2ef!important;
 }
 
+/* The workspace launcher uses a fixed edge tab at every viewport width. */
 html body #thebeAiDockPill[data-surface="workspace"]:not([hidden]){
+  --thebe-edge-width:36px;
+  position:fixed!important;
+  right:env(safe-area-inset-right,0px)!important;
+  left:auto!important;
+  top:50%!important;
+  bottom:auto!important;
+  transform:translateY(-50%)!important;
+  width:var(--thebe-edge-width)!important;
+  min-width:0!important;
+  padding:0!important;
+  gap:0!important;
   background:#0b66d6!important;
+  border:0!important;
+  border-radius:10px 0 0 10px!important;
   color:#fff!important;
 }
-/* A continuous grab lane and a compact edge launcher for the anchored desktop Dock. */
+html body #thebeAiDockPill[data-surface="workspace"] .thebe-ai-pill-open{
+  width:100%;
+  min-width:0!important;
+  min-height:96px;
+  padding:8px 4px!important;
+  justify-content:center;
+  border-radius:inherit;
+  font-weight:500;
+}
+html body #thebeAiDockPill[data-surface="workspace"] .thebe-ai-pill-label{
+  writing-mode:vertical-rl;
+  text-orientation:mixed;
+}
+html body #thebeAiDockPill[data-surface="workspace"] :is(.thebe-ai-pill-dot,.thebe-ai-pill-mic,.thebe-ai-pill-handle),
+html body #thebeAiDockPill[data-surface="workspace"][data-attention]::after{display:none!important}
+
+@media(max-width:1023px){
+  html body #thebeAiDockPill[data-surface="workspace"]:not([hidden]){--thebe-edge-width:44px}
+  html body:has(>#thebeAiDockPill[data-surface="workspace"]:not([hidden])) #appShell #mainContent{
+    padding-right:calc(50px + env(safe-area-inset-right,0px))!important;
+  }
+  html body.mobile-nav-open #thebeAiDockPill[data-surface="workspace"]{visibility:hidden!important}
+}
+
+/* Keep the anchored desktop Dock resizable along its full edge. */
 @media screen and (min-width:1024px){
   html body:not(.thebe-voice-active) #thebeAiDock[data-surface="workspace"][data-workspace-resizable="true"]:not([hidden]):not([data-expanded="true"]):not([data-css-recovery="1"]):not([data-workspace-floating="true"]) .thebe-workspace-dock-resize-handle{
     top:8px;
@@ -731,34 +769,6 @@ html body #thebeAiDockPill[data-surface="workspace"]:not([hidden]){
   html body.thebe-workspace-dock-resizing #thebeAiDock[data-surface="workspace"]{
     transition:none!important;
   }
-  html body #thebeAiDockPill[data-surface="workspace"]:not([hidden]){
-    right:0!important;
-    left:auto!important;
-    top:50%!important;
-    bottom:auto!important;
-    transform:translateY(-50%)!important;
-    width:36px!important;
-    min-width:0!important;
-    padding:0!important;
-    background:#0b66d6!important;
-    border:0!important;
-    border-radius:10px 0 0 10px!important;
-    color:#fff!important;
-  }
-  html body #thebeAiDockPill[data-surface="workspace"] .thebe-ai-pill-open{
-    width:100%;
-    min-width:0!important;
-    min-height:96px;
-    padding:8px 4px!important;
-    justify-content:center;
-    font-weight:500;
-  }
-  html body #thebeAiDockPill[data-surface="workspace"] .thebe-ai-pill-label{
-    writing-mode:vertical-rl;
-    text-orientation:mixed;
-  }
-  html body #thebeAiDockPill[data-surface="workspace"] .thebe-ai-pill-dot,
-  html body #thebeAiDockPill[data-surface="workspace"][data-attention]::after{display:none!important}
 }
 
 #thebeAiDock[data-surface="workspace"] .thebe-workspace-starters:not([hidden]){

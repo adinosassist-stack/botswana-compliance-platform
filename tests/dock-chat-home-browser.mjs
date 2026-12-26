@@ -80,6 +80,16 @@ try{
     await pill.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
     assert.equal((await dock.boundingBox()).width,after,'reopening restores the width');
    }
+   if(workspace&&width<1024){
+    await page.getByRole('button',{name:'Minimise Thebe dock',exact:true}).click();
+    const launcher=page.getByRole('group',{name:'Thebe AI edge launcher',exact:true});
+    const open=launcher.getByRole('button',{name:'Open Thebe AI chat',exact:true});
+    const box=await open.boundingBox();
+    assert.equal(await launcher.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(11, 102, 214)');
+    assert.ok(box.width>=44&&box.height>=44&&Math.abs(box.x+box.width-width)<1,'mobile edge tab clears the workspace and has a touch target');
+    await open.click();
+    assert.ok(await launcher.isHidden(),'launcher yields when the Dock opens');
+   }
    assert.match(await dock.locator('.thebe-ai-chat-greeting').innerText(),/^Happy |^Hello,/);
    assert.equal(await dock.locator('.thebe-ai-chat-question').innerText(),'What’s the plan today?');
    assert(await dock.locator('.thebe-ai-orb-button').isHidden(),'orb is reserved for voice');
