@@ -60,6 +60,8 @@ on:
       - 'cloudflare/src/kiki-job-funding-review.js'
       - 'tests/kiki-job-funding-review.test.mjs'
       - 'cloudflare/src/kiki-supplier-request.js'
+      - 'cloudflare/src/naledi-persona.js'
+      - 'tests/naledi-persona.test.mjs'
       - 'tests/kiki-supplier-request.test.mjs'
       - 'cloudflare/src/finance-payables.js'
       - 'cloudflare/migrations/058_v161_finance_suppliers_payables.sql'
@@ -153,3 +155,5 @@ jobs:
           node --test tests/kiki-sales-conversion.test.mjs tests/kiki-job-funding-review.test.mjs
           node --check cloudflare/src/kiki-supplier-request.js
           node --test tests/kiki-supplier-request.test.mjs
+          node --check cloudflare/src/naledi-persona.js
+          node --test tests/naledi-persona.test.mjs
