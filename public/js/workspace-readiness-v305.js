@@ -213,7 +213,7 @@
     const link=document.createElement("link");
     link.id=STYLE_ID;
     link.rel="stylesheet";
-    link.href="/assets/workspace-visual-consistency-v319.css?v=20261226d";
+    link.href="/assets/workspace-visual-consistency-v319.css?v=20261226e";
     link.dataset.workspaceOnly="true";
     (document.head||document.documentElement).appendChild(link);
   }
@@ -359,4 +359,54 @@
   }
   window.addEventListener("thebe:workspace-view-change",loadOwnerVisuals);
   if(typeof window.whenThebeWorkspaceReady==="function")window.whenThebeWorkspaceReady(loadOwnerVisuals);
+})();
+
+/* Desktop sidebar preference. Mobile keeps its existing navigation controls. */
+(()=>{
+  "use strict";
+  if(typeof window==="undefined"||typeof document==="undefined"||typeof window.matchMedia!=="function")return;
+  const preferenceKey="thebe:workspace-sidebar:collapsed:v1";
+
+  function attachWorkspaceSidebarToggle(){
+    const shell=document.getElementById("appShell");
+    const sidebar=document.getElementById("workspaceSidebar");
+    const nav=document.getElementById("nav");
+    if(!shell||!sidebar||nav?.parentElement!==sidebar||document.getElementById("workspaceSidebarToggle"))return;
+    const desktop=window.matchMedia("(min-width:1024px)");
+    let preferred=false;
+    try{preferred=window.localStorage.getItem(preferenceKey)==="1"}catch{}
+    const button=document.createElement("button");
+    button.type="button";
+    button.id="workspaceSidebarToggle";
+    button.className="workspace-sidebar-toggle";
+    button.setAttribute("aria-controls",nav.id);
+    const icon=document.createElement("span");
+    icon.setAttribute("aria-hidden","true");
+    const label=document.createElement("span");
+    button.append(icon,label);
+    nav.before(button);
+
+    function sync(){
+      const collapsed=desktop.matches&&preferred;
+      if(collapsed&&nav.contains(document.activeElement))button.focus();
+      shell.classList.toggle("workspace-sidebar-collapsed",collapsed);
+      const action=collapsed?"Expand menu":"Collapse menu";
+      button.setAttribute("aria-expanded",String(!collapsed));
+      button.setAttribute("aria-label",action);
+      button.title=action;
+      icon.textContent=collapsed?"›":"‹";
+      label.textContent=action;
+    }
+    button.addEventListener("click",()=>{
+      if(!desktop.matches)return;
+      preferred=!preferred;
+      try{window.localStorage.setItem(preferenceKey,preferred?"1":"0")}catch{}
+      sync();
+    });
+    desktop.addEventListener?.("change",sync);
+    sync();
+  }
+
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",attachWorkspaceSidebarToggle,{once:true});
+  else attachWorkspaceSidebarToggle();
 })();
