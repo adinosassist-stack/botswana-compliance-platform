@@ -68,7 +68,7 @@ assert.doesNotMatch(worker,/includeFinance:roleAllowed\(a,"owner","manager","rev
 assert.match(runtime,/function openThebeFromHome\(question="",run=false\)/);
 assert.match(runtime,/function askThebeFromHome\(question=""\)/);
 assert.match(runtime,/return openThebeFromHome\(prompt,true\)/);
-assert.match(html,/data-bw-onclick="openThebeFromHome\(\)" aria-label="Open Thebe Super Agent"/);
+assert.match(html,/data-bw-onclick="openThebeFromHome\(\)" aria-label="Open Naledi"/);
 assert.doesNotMatch(html,/id="thebeAgentLauncher"[^>]*data-bw-onclick="askThebeFromHome\(/);
 
 assert.ok(events.includes("\'askThebeFromHome\'"));

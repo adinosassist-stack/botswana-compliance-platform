@@ -92,7 +92,7 @@ try{
   assert(Math.round(desktop.sendHeight)>=44,'send control provides a 44px vertical target');
   assert.equal(desktop.sendRadius,'50%','send control remains a simple circular action');
   assert.equal(desktop.orbWidth,0,'chat home reserves the orb for live voice');
-  const voiceTarget=await page.getByRole('button',{name:'Open Thebe voice',exact:true}).boundingBox();
+  const voiceTarget=await page.getByRole('button',{name:/^Open (?:Thebe|Naledi) voice$/,exact:true}).boundingBox();
   assert(voiceTarget.width>=44&&voiceTarget.height>=44,'header voice remains a usable target');
 
   await page.getByRole('button',{name:'Expand Thebe panel',exact:true}).click();

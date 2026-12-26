@@ -165,9 +165,9 @@ export function attachOwnerV3Rings(doc=globalThis.document,win=globalThis.window
     root=candidate;observer?.disconnect();
     const fallback=root.querySelector(".home-thebe-agent");
     if(fallback&&!fallback.firstElementChild&&"safeHTML" in fallback){
-      fallback.safeHTML=`<div><div class="section-eyebrow">Thebe Super Agent</div><h3>Ask the business, not the menus.</h3><p class="muted small">Thebe answers from the tenant-scoped workspace context available to it and keeps consequential actions behind the existing approval controls.</p></div>
+      fallback.safeHTML=`<div><div class="section-eyebrow">Naledi</div><h3>Ask the business, not the menus.</h3><p class="muted small">Thebe answers from the tenant-scoped workspace context available to it and keeps consequential actions behind the existing approval controls.</p></div>
         <div>
-          <div class="home-thebe-agent-compose"><input id="homeThebeQuestion" type="text" maxlength="1000" autocomplete="off" placeholder="Ask: What needs management attention today?" aria-label="Question for Thebe"><button class="btn" type="button" data-bw-onclick="askThebeFromHome()">Ask Thebe</button></div>
+          <div class="home-thebe-agent-compose"><input id="homeThebeQuestion" type="text" maxlength="1000" autocomplete="off" placeholder="Ask: What needs management attention today?" aria-label="Question for Naledi"><button class="btn" type="button" data-bw-onclick="askThebeFromHome()">Ask Naledi</button></div>
           <div class="home-thebe-agent-quick" aria-label="Quick questions"><button class="btn soft" type="button" data-bw-onclick="askThebeFromHome('What needs management attention today?')">Today’s priorities</button><button class="btn soft" type="button" data-bw-onclick="askThebeFromHome('Explain our current cash position and collection risk.')">Cash & collections</button><button class="btn soft" type="button" data-bw-onclick="askThebeFromHome('Which reports or reviews need follow-up?')">Follow-up</button></div>
           <small class="home-thebe-agent-note">A submitted question uses the same governed Thebe AI workspace advisor; AI credits apply when the configured model runs.</small>
         </div>`;

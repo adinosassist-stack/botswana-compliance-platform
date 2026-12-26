@@ -101,7 +101,7 @@ try {
       assert(await page.locator("#mobileRail").isVisible(),"Navigation returns after sheet closes "+label);
 
       const pillBox=await pill.boundingBox();
-      const pillOpen=pill.getByRole("button",{name:"Open Thebe AI chat",exact:true});
+      const pillOpen=pill.getByRole("button",{name:"Open Naledi chat",exact:true});
       const button=await pillOpen.boundingBox();
       const text=await page.locator("#edgeText").boundingBox();
       assert(pillBox&&Math.abs(pillBox.x+pillBox.width-width)<1,"Workspace tab sits flush right "+label);
@@ -136,7 +136,7 @@ try {
       await page.evaluate(()=>{
         window.ThebeLiveVoice={status:()=>({state:"idle"}),start:async()=>{},stop:()=>{}};
       });
-      await dock.getByRole("button",{name:"Open Thebe voice",exact:true}).click();
+      await dock.getByRole("button",{name:"Open Naledi voice",exact:true}).click();
       assert(await dock.locator(".thebe-ai-orb-button").isVisible(),
         "Voice explicitly opens the blue orb "+label);
       await page.evaluate(()=>{

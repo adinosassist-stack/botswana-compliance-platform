@@ -67,6 +67,8 @@ try {
     }, dock);
     assert.match(await page.locator('#appShell').evaluate(el => getComputedStyle(el).fontFamily), /^Inter,/);
     assert.equal(await page.locator('#ownerGreeting').textContent(), 'Today');
+    assert.equal((await page.locator('#nav button[data-view="automationhub"]').textContent()).trim(), 'Naledi');
+    assert.equal((await page.locator('#mobileBar [data-mobile-view="automationhub"]').textContent()).trim(), '✦Naledi');
 
     const tabStyles = await page.evaluate(() => {
       const nav = document.getElementById('nav');
@@ -185,7 +187,7 @@ try {
         Object.defineProperty(Element.prototype, 'safeHTML', {
           set(value) { this.replaceChildren(document.createRange().createContextualFragment(value)); }
         });
-        const {attachOwnerV3Rings, renderOwnerBrief} = await import('/js/owner-workspace-circular-v3.mjs?v=20261226d');
+        const {attachOwnerV3Rings, renderOwnerBrief} = await import('/js/owner-workspace-circular-v3.mjs?v=20261226e');
         attachOwnerV3Rings();
         const today = '2026-12-26';
         const records = {

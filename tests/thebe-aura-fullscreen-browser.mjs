@@ -75,7 +75,7 @@ try {
   assert(await page.getByRole('button',{name:'Restore Thebe panel',exact:true}).isVisible(),'fullscreen retains the restore control');
   assert.equal(await page.locator('.thebe-ai-minimize svg').count(),1,'close is an encoding-independent icon');
   assert.equal(initial.orb,0,'chat home leaves the blue orb to live voice');
-  assert(await page.getByRole('button',{name:'Open Thebe voice',exact:true}).isVisible(),'header offers voice');
+  assert(await page.getByRole('button',{name:/^Open (?:Thebe|Naledi) voice$/,exact:true}).isVisible(),'header offers voice');
   assert.equal(initial.greeting,'Hello Tester');
   assert.equal(initial.ribbons,3,'the blue sphere contains three layered ribbons');
   assert.equal(initial.spheres,1,'one blue sphere is mounted');
@@ -88,7 +88,7 @@ try {
   assert(await navigation.isHidden(),'closing chat navigation restores the fullscreen welcome');
   await page.locator('.thebe-ai-dock-scroll').focus();
   await capture('welcome-390');
-  const voiceButton=page.getByRole('button',{name:'Open Thebe voice',exact:true});
+  const voiceButton=page.getByRole('button',{name:/^Open (?:Thebe|Naledi) voice$/,exact:true});
   await voiceButton.click();
   await page.locator('body.thebe-voice-active').waitFor();
   assert(await page.locator('.thebe-ai-orb-button').evaluate(el=>el.getBoundingClientRect().width>=160),'voice restores the large blue orb');

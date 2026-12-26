@@ -36,7 +36,7 @@ try{
   for(const [width,height] of [[1440,960],[1100,900],[768,900],[390,900],[320,900]]){
    await page.setViewportSize({width,height});
    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-   if(await dock.isHidden())await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
+   if(await dock.isHidden())await page.getByRole('button',{name:/^Open (?:Thebe AI|Naledi) chat$/,exact:true}).click();
    for(const expanded of [false,true]){
     if((await dock.getAttribute('data-expanded')==='true')!==expanded)await dock.locator('.thebe-ai-expand').evaluate(el=>el.click());
     for(const text of ['', 'A draft that remains editable']){

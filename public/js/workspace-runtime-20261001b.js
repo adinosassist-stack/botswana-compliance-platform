@@ -2379,7 +2379,7 @@ function askThebeFromHome(question=""){
 async function renderDailyOperatingBrief(){
   const canRead=()=>roleCanView("dashboard")&&["owner","manager"].includes(currentWorkspaceRole());
   if(!canRead())return;
-  const {renderOwnerBrief}=await import("/js/owner-workspace-circular-v3.mjs?v=20261226d");
+  const {renderOwnerBrief}=await import("/js/owner-workspace-circular-v3.mjs?v=20261226e");
   if(!canRead())return;
   return renderOwnerBrief({
     apiJson,getCompany:()=>store.activeCompanyId,getRole:currentWorkspaceRole,homeActionMeta,homeDueLabel,homeMoneyMinor,

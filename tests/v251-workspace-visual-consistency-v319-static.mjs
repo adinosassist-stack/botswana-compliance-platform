@@ -73,7 +73,7 @@ assert.deepEqual(deriveOwnerRings({...sample,ownerBriefStatus:"Thebe Brief · un
 assert.equal(deriveOwnerRings({...sample,ownerBriefStatus:"Thebe Brief · stale"}).status,"Last confirmed");
 const circularSource=fs.readFileSync("public/js/owner-workspace-circular-v3.mjs","utf8");
 assert.doesNotMatch(circularSource.split("let ownerBriefEpoch")[0],/fetch\s*\(|localStorage|sessionStorage|\.innerHTML|\/api\//,"charts must use visible source records only");
-assert.match(readiness,/owner-workspace-circular-v3\.mjs\?v=20261226d/);
+assert.match(readiness,/owner-workspace-circular-v3\.mjs\?v=20261226e/);
 console.log("V3 circular metrics: confirmed balances, counts, percentages, unknown/zero/stale states passed");
 
 // Mount a synthetic owner brief using the same existing IDs; no remote requests.

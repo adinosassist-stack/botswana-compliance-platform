@@ -619,6 +619,9 @@
     try{return global.matchMedia?.(`(max-width: ${MOBILE_DOCK_MAX}px)`)?.matches??global.innerWidth<=MOBILE_DOCK_MAX}
     catch{return global.innerWidth<=MOBILE_DOCK_MAX}
   }
+  function assistantDisplayName(){
+    return surfaceMode()==="workspace"?"Naledi":"Thebe";
+  }
   function fullMobileDockMode(){
     return mobileDockMode()&&(surfaceMode()!=="workspace"||global.innerWidth<768);
   }
@@ -782,7 +785,7 @@
     return {id,title};
   }
   const modeCopy=Object.freeze({
-    ask:{label:"Ask",placeholder:"Ask Thebe about this screen or your business…",hint:"Direct answer"},
+    ask:{label:"Ask",placeholder:"Ask about this screen or your business…",hint:"Direct answer"},
     management_brief:{label:"Brief",placeholder:"What should the management brief focus on?",hint:"Management brief"},
     next_actions:{label:"Priorities",placeholder:"What should Thebe prioritise next?",hint:"Next actions"},
     goal_plan:{label:"Plan",placeholder:"What business outcome should Thebe plan for?",hint:"Saved goal and next steps"}
@@ -795,7 +798,7 @@
     // Keep the floating voice context aligned with navigation, without restarting voice.
     const voiceContext=voiceScreen?.querySelector(".thebe-voice-context");
     if(voiceContext)voiceContext.textContent=surfaceMode()==="workspace"
-      ?"Same Thebe AI · "+context.title
+      ?"Naledi · "+context.title
       :"Thebe Desk · public voice sample · no workspace data";
   }
   function setAssistantMode(mode,options={}){
@@ -1173,6 +1176,7 @@
       part(document.getElementById("companySelect")?.value)
     ]);
   }
+  let syncAssistantBrand=()=>{};
   function syncVisibility(){
     if(!dock||!pill)return;
     const saved=dock.querySelector(".thebe-ai-saved-threads");
@@ -1207,7 +1211,7 @@
     document.body.classList.toggle("thebe-ai-mobile-open",mobileDockMode()&&(mobile||dock.dataset.expanded==="true")&&visible&&!isCollapsed);
     dock.dataset.surface=surface;
     pill.dataset.surface=surface;
-    pill.setAttribute("aria-label",workspace?"Thebe AI edge launcher":"Thebe AI floating controls");
+    syncAssistantBrand(workspace);
     if(!workspace)pillOpen?.removeAttribute("aria-description");
     // Prevent in-memory chat, draft, search and live voice from crossing
     // a signed-in identity or selected company boundary in a single SPA tab.
@@ -1247,15 +1251,14 @@
       }
     }
     if(voicePhase==="idle"&&dock.dataset.conversation!=="true"){
-      if(workspace)setPhase("idle","Talk to Thebe","What would you like to get done?");
+      if(workspace)setPhase("idle","Talk to Naledi","What would you like to get done?");
       else if(surface==="public")setPhase("idle","Talk to Thebe","Ask about Thebe Desk or tap the particles to sample voice");
     }
     if(input)input.placeholder=(dock?.dataset.expanded==="true"||document.body.classList.contains("thebe-voice-active"))?(mobile?"Ask…":"Ask anything…"):workspace?modeCopy[assistantMode].placeholder:"Ask about Thebe Desk…";
-    if(input&&dock.dataset.chatStyle==="light"&&!document.body.classList.contains("thebe-voice-active"))input.placeholder="Work with Thebe";
+    if(input&&dock.dataset.chatStyle==="light"&&!document.body.classList.contains("thebe-voice-active"))input.placeholder="Work with "+assistantDisplayName();
     const planMode=modeRail?.querySelector('[data-thebe-mode="goal_plan"]');
     if(planMode)planMode.hidden=!workspace||!["owner","manager"].includes(commandCentreRole());
     syncContextBar();
-    if(pillLabel)pillLabel.textContent=workspace?"Thebe":"Ask Thebe";
     renderQuickActions(surface);
     if(foot)foot.textContent=workspace
       ?"Advisory by default · governed actions still require the existing approval controls."
@@ -1351,8 +1354,8 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(!voiceScreen){
       voiceScreen=el("dialog","thebe-voice-screen");voiceScreen.id="thebeVoiceScreen";
       voiceScreen.setAttribute("aria-labelledby","thebeVoiceScreenTitle");
-      const title=el("h2","","Talk to Thebe");title.id="thebeVoiceScreenTitle";
-      const context=el("p","thebe-voice-context",shellVisible()?"Same Thebe AI · current workspace context":"Thebe Desk · public voice sample · no workspace data");
+      const title=el("h2","","Talk to "+assistantDisplayName());title.id="thebeVoiceScreenTitle";
+      const context=el("p","thebe-voice-context",shellVisible()?"Naledi · current workspace context":"Thebe Desk · public voice sample · no workspace data");
       voiceScreenOrb=el("div","thebe-voice-sphere");voiceScreenOrb.setAttribute("aria-hidden","true");
       voiceScreenStatus=el("p","thebe-voice-screen-status","Connecting…");voiceScreenStatus.setAttribute("role","status");voiceScreenTranscript=el("div","thebe-voice-screen-transcript");voiceScreenTranscript.hidden=true;voiceScreenTranscript.setAttribute("aria-live","polite");
       const controls=el("div","thebe-voice-screen-controls");
@@ -1387,7 +1390,8 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       // a collapsed mobile pill, without making a second orb cover the screen.
       if(dock?.hidden&&surfaceMode()!=="hidden")setCollapsed(false);
       voiceReturnFocus=document.activeElement;
-      voiceScreen.querySelector('.thebe-voice-context').textContent=shellVisible()?"Same Thebe AI · current workspace context":"Thebe Desk · public voice sample · no workspace data";
+      voiceScreen.querySelector("#thebeVoiceScreenTitle").textContent="Talk to "+assistantDisplayName();
+      voiceScreen.querySelector('.thebe-voice-context').textContent=shellVisible()?"Naledi · current workspace context":"Thebe Desk · public voice sample · no workspace data";
       const miniControls=voiceScreen.querySelector("#thebeVoiceMiniControls");
       const optionsToggle=voiceScreen.querySelector(".thebe-voice-float-toggle");
       if(miniControls)miniControls.hidden=true;
@@ -1409,7 +1413,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(stopSession)global.ThebeLiveVoice?.stop?.();
     if(voiceScreen?.open)voiceScreen.close();
     document.body.classList.remove("thebe-voice-active");
-    if(input)input.placeholder=dock?.dataset.chatStyle==="light"?"Work with Thebe":dock?.dataset.expanded==="true"?"Ask anything…":shellVisible()?modeCopy[assistantMode].placeholder:"Ask about Thebe Desk…";
+    if(input)input.placeholder=dock?.dataset.chatStyle==="light"?"Work with "+assistantDisplayName():dock?.dataset.expanded==="true"?"Ask anything…":shellVisible()?modeCopy[assistantMode].placeholder:"Ask about Thebe Desk…";
     if(immersiveMute){
       immersiveMute.setAttribute("aria-pressed","false");
       immersiveMute.setAttribute("aria-label","Mute microphone");
@@ -1736,7 +1740,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     host.append(heading);
     const metadata=[documentModel?.recipient&&"To: "+documentModel.recipient,documentModel?.date,documentModel?.subject&&"Subject: "+documentModel.subject].filter(Boolean);
     if(metadata.length)host.append(el("p","thebe-ai-document-metadata",metadata.join(" · ")));
-    if(saved)host.append(el("p","thebe-ai-document-metadata","Saved draft. Ask Thebe in this conversation to revise it."));
+    if(saved)host.append(el("p","thebe-ai-document-metadata","Saved draft. Ask "+assistantDisplayName()+" in this conversation to revise it."));
     const blocks=Array.isArray(documentModel?.blocks)?documentModel.blocks:[];
     blocks.slice(0,300).forEach((block,index)=>{
       const field=el("textarea","thebe-ai-document-block");
@@ -2480,7 +2484,8 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     const title=el("div","thebe-ai-dock-title");
     title.append(el("span","thebe-ai-mark","TD"));
     const titleCopy=el("div","thebe-ai-title-copy");
-    titleCopy.append(el("b","","Thebe"));
+    const assistantHeading=el("b","","Thebe");
+    titleCopy.append(assistantHeading);
     const presence=el("div","thebe-ai-presence");
     presence.append(el("span","thebe-ai-presence-dot"),document.createTextNode("Available across this workspace"));
     titleCopy.append(presence);title.append(titleCopy);
@@ -2968,7 +2973,8 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     const ai=el("button","thebe-ai-shortcut");ai.type="button";ai.dataset.destination="ai";
     ai.setAttribute("aria-label","Thebe AI");
     appendControlIcon(ai,["M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"]);
-    ai.append(el("span","","Thebe AI"));
+    const aiLabel=el("span","","Thebe AI");
+    ai.append(aiLabel);
     shortcutMore=el("button","thebe-ai-shortcut");shortcutMore.type="button";
     shortcutMore.setAttribute("aria-label","More");shortcutMore.setAttribute("aria-controls",navigation.id);
     shortcutMore.setAttribute("aria-expanded","false");
@@ -3017,6 +3023,30 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
         setCollapsed(false,expand);
       }else setCollapsed(false);
     });
+
+    let displayedAssistant="";
+    syncAssistantBrand=workspace=>{
+      const name=workspace?"Naledi":"Thebe";
+      if(displayedAssistant===name)return;
+      displayedAssistant=name;
+      const navLabel=workspace?name:"Thebe AI";
+      assistantHeading.textContent=name;
+      aiLabel.textContent=navLabel;
+      ai.setAttribute("aria-label",navLabel);
+      dock.setAttribute("aria-label",name+" AI assistant");
+      shortcuts.setAttribute("aria-label",name+" navigation");
+      pill.setAttribute("aria-label",workspace?"Naledi edge launcher":"Thebe AI floating controls");
+      pillOpen.setAttribute("aria-label",workspace?"Open Naledi chat":"Open Thebe AI chat");
+      pillLabel.textContent=workspace?name:"Ask Thebe";
+      input.setAttribute("aria-label","Ask "+name+" anything");
+      headerVoice.setAttribute("aria-label","Open "+name+" voice");
+      headerVoice.title="Talk to "+name;
+      sendButton.setAttribute("aria-label","Send to "+name);
+      sendButton.title="Send to "+name;
+      conversationVoiceButton.setAttribute("aria-label","Start voice conversation with "+name);
+      conversationVoiceButton.title="Voice conversation with "+name;
+      composeHint.textContent="Enter to send · Shift+Enter for a new line · Alt+T opens "+name;
+    };
 
     const pillMic=el("button","thebe-ai-pill-mic");
     pillMic.type="button";pillMic.title="Talk to Thebe";

@@ -355,7 +355,7 @@
   function loadOwnerVisuals(){
     if(requested||!document.getElementById("dashboard")?.classList?.contains?.("active"))return;
     requested=true;
-    import("/js/owner-workspace-circular-v3.mjs?v=20261226d").then(module=>module.attachOwnerV3Rings()).catch(()=>{requested=false});
+    import("/js/owner-workspace-circular-v3.mjs?v=20261226e").then(module=>module.attachOwnerV3Rings()).catch(()=>{requested=false});
   }
   window.addEventListener("thebe:workspace-view-change",loadOwnerVisuals);
   if(typeof window.whenThebeWorkspaceReady==="function")window.whenThebeWorkspaceReady(loadOwnerVisuals);
