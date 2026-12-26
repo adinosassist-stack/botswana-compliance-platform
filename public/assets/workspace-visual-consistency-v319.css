@@ -756,8 +756,8 @@ html body #thebeAiDockPill[data-surface="workspace"][data-attention]::after{disp
   html body.mobile-nav-open #thebeAiDockPill[data-surface="workspace"]{visibility:hidden!important}
 }
 
-/* Keep the anchored desktop Dock resizable along its full edge. */
-@media screen and (min-width:1024px){
+/* Resize the side Dock along its full vertical edge. */
+@media screen and (min-width:768px){
   html body:not(.thebe-voice-active) #thebeAiDock[data-surface="workspace"][data-workspace-resizable="true"]:not([hidden]):not([data-expanded="true"]):not([data-css-recovery="1"]):not([data-workspace-floating="true"]) .thebe-workspace-dock-resize-handle{
     top:8px;
     bottom:8px;
@@ -769,6 +769,34 @@ html body #thebeAiDockPill[data-surface="workspace"][data-attention]::after{disp
   html body.thebe-workspace-dock-resizing #thebeAiDock[data-surface="workspace"]{
     transition:none!important;
   }
+}
+
+/* Open a compact side panel beside the workspace on tablet-sized screens. */
+@media screen and (min-width:768px) and (max-width:1023px){
+  html body.thebe-ai-dock-open #appShell{
+    box-sizing:border-box;
+    padding-right:calc(var(--thebe-spatial-width,300px) + 28px)!important;
+  }
+  html body.thebe-ai-dock-open #appShell #mainContent{visibility:visible!important}
+  html body:not(.thebe-voice-active) #thebeAiDock[data-surface="workspace"]:not([hidden]):not([data-expanded="true"]):not([data-css-recovery="1"]){
+    left:auto!important;
+    right:12px!important;
+    top:12px!important;
+    bottom:calc(88px + env(safe-area-inset-bottom))!important;
+    width:var(--thebe-spatial-width,300px)!important;
+    max-width:var(--thebe-spatial-width,300px)!important;
+    height:auto!important;
+    max-height:none!important;
+  }
+  html body:not(.thebe-voice-active) #thebeAiDock[data-surface="workspace"][data-keyboard="true"]:not([hidden]):not([data-expanded="true"]):not([data-css-recovery="1"]){
+    bottom:var(--thebe-keyboard-inset,0px)!important;
+    max-height:var(--thebe-visible-height,100dvh)!important;
+  }
+  html body:not(.thebe-voice-active) #thebeAiDock[data-surface="workspace"][data-workspace-resizable="true"]:not([hidden]):not([data-expanded="true"]):not([data-css-recovery="1"]) .thebe-workspace-dock-resize-handle{
+    left:0;
+    width:18px;
+  }
+  html body #thebeAiDock[data-surface="workspace"]:not([data-css-recovery="1"]) .thebe-ai-expand{display:inline-flex!important}
 }
 
 #thebeAiDock[data-surface="workspace"] .thebe-workspace-starters:not([hidden]){

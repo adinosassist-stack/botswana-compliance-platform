@@ -156,6 +156,28 @@ try {
         }
       }
     }
+    if (viewport === 768) {
+      const tablet = await page.evaluate(ids => {
+        document.getElementById('thebeAiDockPill').hidden=true;
+        const dock=document.createElement('div');
+        dock.id='thebeAiDock';
+        dock.className='thebe-ai-dock';
+        dock.dataset.surface='workspace';
+        document.body.append(dock);
+        document.body.style.setProperty('--thebe-spatial-width','310px');
+        document.body.classList.add('thebe-ai-dock-open');
+        const main=document.getElementById('mainContent');
+        const dockLeft=dock.getBoundingClientRect().left;
+        const views=ids.map(id=>{
+          const active=document.getElementById(id);
+          for(const view of main.querySelectorAll(':scope > .view')) view.classList.toggle('active',view===active);
+          return {id,right:active.getBoundingClientRect().right};
+        });
+        return {dockLeft,visible: getComputedStyle(main).visibility==='visible', views};
+      },views);
+      assert.equal(tablet.visible,true,'the workspace stays visible beside the tablet Dock');
+      for(const {id,right} of tablet.views) assert.ok(right<=tablet.dockLeft,`${id} clears the tablet Dock (${right} <= ${tablet.dockLeft})`);
+    }
     if (viewport === 1440) {
       await page.evaluate(async () => {
         const main = document.getElementById('mainContent');

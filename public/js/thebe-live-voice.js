@@ -619,6 +619,9 @@
     try{return global.matchMedia?.(`(max-width: ${MOBILE_DOCK_MAX}px)`)?.matches??global.innerWidth<=MOBILE_DOCK_MAX}
     catch{return global.innerWidth<=MOBILE_DOCK_MAX}
   }
+  function fullMobileDockMode(){
+    return mobileDockMode()&&(surfaceMode()!=="workspace"||global.innerWidth<768);
+  }
   function dockShouldYield(){
     if(surfaceMode()!=="workspace")return false;
     const quickbar=document.getElementById("workspaceQuickbar");
@@ -1176,7 +1179,7 @@
     if(saved)saved.hidden=!savedThreadsAvailable();
     const research=dock.querySelector(".thebe-ai-web-search");
     if(research){research.hidden=!webResearchAvailable();research.disabled=textBusy||pendingFiles.length>0||savedThreadBusy;}
-    const mobile=mobileDockMode();
+    const mobile=fullMobileDockMode();
     // A desktop rail must become a mobile launcher instead of covering the workspace.
     // Explicitly opened mobile conversations stay open when the mobile viewport changes.
     if(mobile&&lastDockMobileMode===false&&!document.body.classList.contains("thebe-voice-active")){
@@ -1201,7 +1204,7 @@
     pill.hidden=!visible||!isCollapsed||yielded;
     pill.style.setProperty("display",visible&&isCollapsed&&!yielded?"inline-flex":"none","important");
     if(mobile&&visible&&!workspace&&isCollapsed&&!yielded)global.requestAnimationFrame?.(pillSync);
-    document.body.classList.toggle("thebe-ai-mobile-open",mobile&&visible&&!isCollapsed);
+    document.body.classList.toggle("thebe-ai-mobile-open",mobileDockMode()&&(mobile||dock.dataset.expanded==="true")&&visible&&!isCollapsed);
     dock.dataset.surface=surface;
     pill.dataset.surface=surface;
     pill.setAttribute("aria-label",workspace?"Thebe AI edge launcher":"Thebe AI floating controls");
@@ -3009,7 +3012,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     pillLabel=el("span","thebe-ai-pill-label","Thebe");
     pillOpen.append(el("span","thebe-ai-pill-dot"),pillLabel);
     pillOpen.addEventListener("click",()=>{
-      if(mobileDockMode()){
+      if(fullMobileDockMode()){
         setExpanded(true);
         setCollapsed(false,expand);
       }else setCollapsed(false);

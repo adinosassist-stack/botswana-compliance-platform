@@ -112,9 +112,9 @@ try {
       assert.equal(await pill.getAttribute("data-drag-position"),null,"Stored public drag position cannot move workspace tab "+label);
       await pillOpen.click();
       await dock.waitFor({state:"visible"});
-      assert.equal(await bell.isVisible(),false,"Bell yields to open mobile AI conversation "+label);
-      assert.equal(await dock.getAttribute("data-expanded"),"true",
-        "Mobile launcher opens Aura directly "+label);
+      assert.equal(await bell.isVisible(),width>=768,"The bell yields to fullscreen chat "+label);
+      assert.equal((await dock.getAttribute("data-expanded"))==="true",width<768,
+        "Launcher opens fullscreen on phones and a side panel on tablets "+label);
       assert(await dock.locator(".thebe-ai-header-voice").isVisible(),
         "Chat exposes the header voice control "+label);
       assert(await dock.locator(".thebe-ai-orb-button").isHidden(),

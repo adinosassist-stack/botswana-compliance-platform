@@ -45,7 +45,7 @@ try{
    window.voiceStarts=[];
    window.ThebeLiveVoice={status:()=>({state:'idle'}),start:async options=>{window.voiceStarts.push(options)},stop(){}};
   });
-  for(const [width,height] of [[1440,960],[1100,900],[768,900],[390,844],[320,640],[390,430]]){
+  for(const [width,height] of [[1440,960],[1100,900],[834,600],[768,900],[390,844],[320,640],[390,430]]){
    await page.setViewportSize({width,height});
    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
    if(await dock.isHidden())await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
@@ -89,6 +89,39 @@ try{
     assert.ok(box.width>=44&&box.height>=44&&Math.abs(box.x+box.width-width)<1,'mobile edge tab clears the workspace and has a touch target');
     await open.click();
     assert.ok(await launcher.isHidden(),'launcher yields when the Dock opens');
+   }
+   if(workspace&&width>=768&&width<1200){
+    const grab=dock.getByRole('separator',{name:'Resize Thebe assistant panel'});
+    await grab.waitFor();
+    const panel=await dock.boundingBox(),handle=await grab.boundingBox();
+    assert.equal(await dock.getAttribute('data-expanded'),'false','tablet starts in a side panel');
+    assert.equal(panel.width,width<1024?300:320,'tablet starts at its compact width');
+    assert.ok(handle.height>panel.height-30&&Math.abs(handle.x-panel.x)<=8,'resize target spans the vertical left edge');
+    assert.ok(panel.x+panel.width<=width&&panel.x>width/2,'tablet panel stays on the right and clears most of the workspace');
+    const x=handle.x+handle.width*.75,y=handle.y+handle.height/2;
+    if(width===834){
+     const session=await page.context().newCDPSession(page);
+     await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+     await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-22,y}]});
+     await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+     await session.detach();
+    }else{
+     await page.mouse.move(x,y);
+     await page.mouse.down();
+     await page.mouse.move(x-22,y,{steps:4});
+     await page.mouse.up();
+    }
+    const widened=await dock.boundingBox();
+    assert.ok(widened.width>panel.width&&Math.abs(widened.x+widened.width-panel.x-panel.width)<1,'drag changes width while keeping the right edge anchored');
+    await grab.press('Home');
+    assert.equal((await dock.boundingBox()).width,panel.width,'keyboard reset restores tablet width');
+    if(width<1024){
+     await page.getByRole('button',{name:'Maximize Thebe panel',exact:true}).click();
+     assert.equal(await dock.getAttribute('data-expanded'),'true');
+     assert.ok(await grab.isHidden());
+     await page.getByRole('button',{name:'Restore Thebe panel',exact:true}).click();
+     assert.equal((await dock.boundingBox()).width,panel.width);
+    }
    }
    assert.match(await dock.locator('.thebe-ai-chat-greeting').innerText(),/^Happy |^Hello,/);
    assert.equal(await dock.locator('.thebe-ai-chat-question').innerText(),'What’s the plan today?');
@@ -147,5 +180,5 @@ try{
   }
   await page.close();
  }
- console.log('Reference chat home passed: surface-specific canvas, greeting, menu/search/new chat, dictation, header voice, Send and workspace-only attachments across six viewports.');
+ console.log('Reference chat home passed: surface-specific canvas, greeting, menu/search/new chat, dictation, header voice, Send and workspace-only attachments across seven viewports.');
 }finally{await browser.close()}
