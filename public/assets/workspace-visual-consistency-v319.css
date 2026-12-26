@@ -348,11 +348,42 @@ html body #thebeAiDock[data-surface="workspace"] .thebe-ai-context-bar{display:n
     max-width:1400px;
     margin-inline:auto;
   }
+  /* Fill the workspace lane without affecting the separate Thebe Dock. */
   #appShell #mainContent>.top,
   #appShell #mainContent>#dashboard{
     width:100%!important;
-    max-width:1440px!important;
-    margin-inline:auto!important;
+    max-width:none!important;
+    margin-inline:0!important;
+    box-sizing:border-box!important;
+  }
+  #appShell #workspaceSidebar{
+    background:#202a34!important;
+    border-color:#36424e!important;
+    color:#f4f7fa!important;
+    color-scheme:dark;
+  }
+  #appShell #workspaceSidebar :is(.brand,.nav-primary,.nav-secondary,.nav-more-tools,.nav-specialist-item,summary){
+    color:#e9eff6!important;
+  }
+  #appShell #workspaceSidebar :is(.navgroup,.sidebarfoot,.nav-access-count,.nav-specialist-count){
+    color:#bac7d4!important;
+  }
+  #appShell #workspaceSidebar :is(.nav-primary-icon,.kbd,.sidebar-website-link){
+    background:#2d3b49!important;
+    border-color:#46586a!important;
+    color:#edf4ff!important;
+  }
+  #appShell #workspaceSidebar :is(.nav-primary,.nav-secondary,.nav-more-tools,.nav-specialist-item,summary):hover{
+    background:#2d3b49!important;
+  }
+  #appShell #workspaceSidebar :is(.nav-primary,.nav-secondary).active{
+    background:#30465d!important;
+    color:#fff!important;
+    box-shadow:inset 3px 0 #73b7ff!important;
+  }
+  #appShell #workspaceSidebar :is(button,summary):focus-visible{
+    outline:2px solid #a8d3ff!important;
+    outline-offset:2px!important;
   }
   #appShell #mainContent::-webkit-scrollbar{width:9px}
   #appShell #mainContent::-webkit-scrollbar-track{background:#f5f7f9}
