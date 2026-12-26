@@ -122,6 +122,14 @@
     control.hidden=!visible;
     control.style.display=visible?"inline-flex":"none";
   }
+  // Keep incomplete or unverified setup above the brief; put completed setup
+  // below today's work without hiding the existing guide or recovery controls.
+  function placeSetupPanel(complete){
+    const brief=el("homeDecisionCenter");
+    if(!anchor?.parentNode||brief?.parentNode!==anchor.parentNode||panel.parentNode!==anchor.parentNode)return;
+    const next=complete?brief.nextSibling:anchor;
+    if(next!==panel&&panel.nextSibling!==next)anchor.parentNode.insertBefore(panel,next);
+  }
   function unknown(){
     guide.hidden=true;
     guideSteps.replaceChildren();
@@ -141,6 +149,7 @@
     button("ownerJourneyWorkspaceAction",!model.workspace);
     button("ownerJourneyFirstAction",model.workspace&&model.business&&model.onboardingComplete&&!model.first);
     const done=[model.account,model.business,model.workspace,model.first].filter(Boolean).length;
+    placeSetupPanel(done===4);
     const summary=el("ownerJourneySummary");
     if(summary)summary.textContent=done+" of 4 setup milestones confirmed. Email verification is not inferred from the sign-in session.";
   }
@@ -164,6 +173,7 @@
       last=null;
       if(error?.status===401||error?.status===403){showPanel(false);return}
       if(!panel.hidden){
+        placeSetupPanel(false);
         unknown();
         const summary=el("ownerJourneySummary");
         if(summary)summary.textContent="Progress could not be verified. Refresh to try again; no step is marked complete.";
