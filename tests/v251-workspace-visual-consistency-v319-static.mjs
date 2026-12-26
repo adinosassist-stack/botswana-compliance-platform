@@ -5,7 +5,7 @@ const readiness=fs.readFileSync("public/js/workspace-readiness-v305.js","utf8");
 const css=fs.readFileSync("public/assets/workspace-visual-consistency-v319.css","utf8");
 
 assert.match(readiness,/thebe-workspace-visual-consistency-v319/,"workspace readiness must install the v319 visual-consistency stylesheet once");
-assert.match(readiness,/workspace-visual-consistency-v319\.css\?v=20261226b/,"workspace readiness must load the versioned v319 stylesheet");
+assert.match(readiness,/workspace-visual-consistency-v319\.css\?v=20261226c/,"workspace readiness must load the versioned v319 stylesheet");
 assert.match(readiness,/data(?:set)?\.workspaceOnly|dataset\.workspaceOnly/,"workspace visual layer must remain explicitly workspace-scoped");
 
 for(const selector of [
@@ -69,7 +69,7 @@ assert.deepEqual(deriveOwnerRings({...sample,ownerBriefStatus:"Thebe Brief · un
 assert.equal(deriveOwnerRings({...sample,ownerBriefStatus:"Thebe Brief · stale"}).status,"Last confirmed");
 const circularSource=fs.readFileSync("public/js/owner-workspace-circular-v3.mjs","utf8");
 assert.doesNotMatch(circularSource,/fetch\s*\(|localStorage|sessionStorage|\.innerHTML|\/api\//,"charts must use visible source records only");
-assert.match(readiness,/owner-workspace-circular-v3\.mjs\?v=20261224c/);
+assert.match(readiness,/owner-workspace-circular-v3\.mjs\?v=20261226c/);
 console.log("V3 circular metrics: confirmed counts, percentages, unknown/zero/stale states passed");
 
 // Mount a synthetic owner brief using the same existing IDs; no remote requests.
@@ -103,3 +103,33 @@ sources.ownerBriefStatus.textContent="Thebe Brief · stale";mutation([{target:so
 sources.ownerBriefStatus.textContent="Thebe Brief · live";mutation([{target:sources.ownerBriefStatus}]);assert.ok(!chart.hidden&&chart.children.length===2);
 dash.className="view";handlers["thebe:workspace-view-change"]();assert.ok(chart.hidden,"leaving Home hides the visual panel");
 console.log("V3 mounting, stable render, company reset and workspace isolation passed");
+
+// Layout reuses the original finance elements and the existing work action.
+{
+  const {arrangeOwnerToday}=await import("../public/js/owner-workspace-circular-v3.mjs");
+  let inserted=null;
+  const grid={before:node=>{inserted=node}};
+  const label={textContent:"Money owed"};
+  const cash={parentElement:grid};
+  const outstanding={parentElement:grid,querySelector:()=>label};
+  const inbox={textContent:"Three actions today"};
+  const viewAll={textContent:"Open all work",handler:()=>true};
+  const fields=new Map([
+    [".owner-today-grid",grid],
+    ["#homeCashPosition",{closest:()=>cash}],
+    ["#homeMoneyOwed",{closest:()=>outstanding}],
+    [".home-queue-head h3",inbox],
+    [".home-queue-head button",viewAll]
+  ]);
+  const brief={querySelector:selector=>selector==="#ownerTodayMoney"?inserted:fields.get(selector)};
+  const root={querySelector:()=>brief};
+  arrangeOwnerToday(docMock,root);
+  assert.equal(inserted.id,"ownerTodayMoney");
+  assert.deepEqual(inserted.children[1].children,[cash,outstanding],"existing finance controls are retained");
+  assert.equal(label.textContent,"Outstanding");
+  assert.equal(inbox.textContent,"Priority inbox");
+  assert.equal(viewAll.handler(),true);
+  const money=inserted;
+  arrangeOwnerToday(docMock,root);
+  assert.equal(inserted,money,"workspace readiness can safely run again");
+}
