@@ -219,8 +219,10 @@ test('mobile item editing stays compact under workspace styles without floating 
    await page.addStyleTag({content:'#thebeAiDockPill{position:fixed;bottom:104px;right:12px;width:160px;height:48px;background:#111!important;display:flex!important}'});
    const description=field(page,'Description 1');await description.scrollIntoViewIfNeeded();
    const box=await description.boundingBox();assert.ok(box.height<=64,'description should fit two short lines at '+width);
-   const total=await page.locator('.qc-mobile-total').boundingBox(),layout=await page.locator('.qc-layout').boundingBox();
-   assert.ok(total.y+total.height<=layout.y,'total actions must stay above the editor');
+   const rail=page.locator('.qc-action-rail');
+   assert.equal(await rail.evaluate(node=>getComputedStyle(node).position),'sticky');
+   assert.equal(await rail.evaluate(node=>Boolean(node.compareDocumentPosition(node.parentElement.querySelector('.qc-layout'))&Node.DOCUMENT_POSITION_FOLLOWING)),true,'action rail precedes the editor');
+   assert.match(await rail.locator('.qc-mobile-total').innerText(),/Total/);
    const review=page.getByRole('button',{name:'View total',exact:true});
    assert.equal(await review.evaluate(n=>{const s=getComputedStyle(n);return s.color===s.backgroundColor}),false);
    const remove=await page.getByRole('button',{name:'Remove line 1',exact:true}).boundingBox();
@@ -246,6 +248,7 @@ test('desktop quotation rows stay compact and aligned under workspace styles',as
    await field(page,'Price 1').fill('887700');
    assert.equal(await field(page,'Line amount 1').innerText(),'P887,700.00');
    assert.equal(await page.locator('.qc-mobile-total').isVisible(),false);
+   assert.match(await page.locator('.qc-desktop-total').innerText(),/P887,700\.00/);
    for(const expanded of [false,true]){
     if(expanded)await page.getByRole('button',{name:'Show item options',exact:true}).click();
     const geometry=await page.locator('.qcp-line-row').first().evaluate(row=>{
