@@ -24,10 +24,10 @@ const widths = [
   {viewport: 390, sidebar: null},
   {viewport: 768, sidebar: null},
   {viewport: 1024, sidebar: 66, dock: 380},
-  {viewport: 1280, sidebar: 168, dock: 430},
-  {viewport: 1440, sidebar: 192, dock: 620},
-  {viewport: 1920, sidebar: 198, dock: 780},
-  {viewport: 2327, sidebar: 198, dock: 430},
+  {viewport: 1280, sidebar: 208, dock: 430},
+  {viewport: 1440, sidebar: 224, dock: 620},
+  {viewport: 1920, sidebar: 236, dock: 780},
+  {viewport: 2327, sidebar: 236, dock: 430},
 ];
 const views = ['dashboard', 'moneyhub', 'workhub', 'peopleops', 'protecthub', 'propertyintelligence', 'accounthub'];
 const browser = await chromium.launch({headless: true, executablePath, args: ['--no-sandbox', '--disable-dev-shm-usage']});
@@ -80,6 +80,7 @@ try {
             sidebar: rect('#workspaceSidebar'), toggle: rect('#workspaceSidebarToggle'),
             navList: rect('#nav'), dock: rect('#thebeAiDock'), view: bounds.toJSON(),
             navColor: getComputedStyle(nav).backgroundColor,
+            navWeight: getComputedStyle(nav.querySelector('[data-view="propertyintelligence"]')).fontWeight,
             documentWidth: document.documentElement.scrollWidth,
             mainScroll: main.scrollWidth - main.clientWidth,
             todayGrid: id === 'dashboard' ? getComputedStyle(active.querySelector('.owner-today-grid')).display : null,
@@ -96,7 +97,8 @@ try {
         assert.ok(layout.trustCards.every(card => card.right <= layout.view.right + 1), `${label}: trust card escapes dashboard`);
         if (sidebar) {
           assert.equal(layout.sidebar.width, sidebar, `${label}: reference sidebar width`);
-          assert.equal(layout.navColor, 'rgb(32, 39, 49)', `${label}: reference charcoal`);
+          assert.equal(layout.navWeight, '400', `${label}: navigation uses regular weight`);
+          assert.equal(layout.navColor, 'rgb(244, 247, 251)', `${label}: light workspace navigation`);
           assert.ok(Math.abs(layout.sidebar.right - layout.main.left) <= 1, `${label}: sidebar and content lanes overlap`);
           assert.ok(layout.toggle.top >= layout.navList.bottom && layout.toggle.bottom <= layout.sidebar.bottom,
             `${label}: collapse control must sit below the scrollable menu`);
