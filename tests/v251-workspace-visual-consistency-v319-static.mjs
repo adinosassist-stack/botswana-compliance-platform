@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import vm from "node:vm";
 
 const readiness=fs.readFileSync("public/js/workspace-readiness-v305.js","utf8");
 const css=fs.readFileSync("public/assets/workspace-visual-consistency-v319.css","utf8");
 
 assert.match(readiness,/thebe-workspace-visual-consistency-v319/,"workspace readiness must install the v319 visual-consistency stylesheet once");
-assert.match(readiness,/workspace-visual-consistency-v319\.css\?v=20261224c/,"workspace readiness must load the versioned v319 stylesheet");
+assert.match(readiness,/workspace-visual-consistency-v319\.css\?v=20261226f/,"workspace readiness must load the versioned v319 stylesheet");
 assert.match(readiness,/data(?:set)?\.workspaceOnly|dataset\.workspaceOnly/,"workspace visual layer must remain explicitly workspace-scoped");
 
 for(const selector of [
@@ -31,6 +32,8 @@ console.log("v251 workspace visual consistency v319 static checks passed");
 
 assert.match(css,/@media screen and \(min-width:1024px\)\s*\{\s*#appShell #mainContent\{/,"scroll lane must be desktop screen-only");
 assert.match(css,/#appShell #mainContent\{[^}]*overflow-y:auto!important[^}]*scrollbar-gutter:stable/s,"workspace, not document, owns the desktop scrollbar");
+assert.match(css,/#appShell #mainContent>#dashboard\{[^}]*max-width:none!important[^}]*margin-inline:0!important/s,"desktop Home fills the available workspace lane");
+assert.match(css,/#appShell #workspaceSidebar\{[^}]*background:#202a34!important/s,"only workspace navigation receives the charcoal palette");
 const {runInNewContext}=await import("node:vm");
 const selector=readiness.lastIndexOf("/* Preserve workspace navigation scroll reset");
 assert.notEqual(selector,-1);
@@ -67,7 +70,7 @@ assert.deepEqual(deriveOwnerRings({...sample,ownerBriefStatus:"Thebe Brief · un
 assert.equal(deriveOwnerRings({...sample,ownerBriefStatus:"Thebe Brief · stale"}).status,"Last confirmed");
 const circularSource=fs.readFileSync("public/js/owner-workspace-circular-v3.mjs","utf8");
 assert.doesNotMatch(circularSource,/fetch\s*\(|localStorage|sessionStorage|\.innerHTML|\/api\//,"charts must use visible source records only");
-assert.match(readiness,/owner-workspace-circular-v3\.mjs\?v=20261224c/);
+assert.match(readiness,/owner-workspace-circular-v3\.mjs\?v=20261226c/);
 console.log("V3 circular metrics: confirmed counts, percentages, unknown/zero/stale states passed");
 
 // Mount a synthetic owner brief using the same existing IDs; no remote requests.
@@ -101,3 +104,76 @@ sources.ownerBriefStatus.textContent="Thebe Brief · stale";mutation([{target:so
 sources.ownerBriefStatus.textContent="Thebe Brief · live";mutation([{target:sources.ownerBriefStatus}]);assert.ok(!chart.hidden&&chart.children.length===2);
 dash.className="view";handlers["thebe:workspace-view-change"]();assert.ok(chart.hidden,"leaving Home hides the visual panel");
 console.log("V3 mounting, stable render, company reset and workspace isolation passed");
+
+// Layout reuses the original finance elements and the existing work action.
+{
+  const {arrangeOwnerToday}=await import("../public/js/owner-workspace-circular-v3.mjs");
+  let inserted=null;
+  const grid={before:node=>{inserted=node}};
+  const label={textContent:"Money owed"};
+  const cash={parentElement:grid};
+  const outstanding={parentElement:grid,querySelector:()=>label};
+  const inbox={textContent:"Three actions today"};
+  const viewAll={textContent:"Open all work",handler:()=>true};
+  const fields=new Map([
+    [".owner-today-grid",grid],
+    ["#homeCashPosition",{closest:()=>cash}],
+    ["#homeMoneyOwed",{closest:()=>outstanding}],
+    [".home-queue-head h3",inbox],
+    [".home-queue-head button",viewAll]
+  ]);
+  const brief={querySelector:selector=>selector==="#ownerTodayMoney"?inserted:fields.get(selector)};
+  const root={querySelector:()=>brief};
+  arrangeOwnerToday(docMock,root);
+  assert.equal(inserted.id,"ownerTodayMoney");
+  assert.deepEqual(inserted.children[1].children,[cash,outstanding],"existing finance controls are retained");
+  assert.equal(label.textContent,"Outstanding");
+  assert.equal(inbox.textContent,"Priority inbox");
+  assert.equal(viewAll.handler(),true);
+  const money=inserted;
+  arrangeOwnerToday(docMock,root);
+  assert.equal(inserted,money,"workspace readiness can safely run again");
+}
+
+assert.match(css,/#appShell\{grid-template-columns:264px minmax\(0,1fr\)!important\}/,"desktop sidebar width is bounded and the content lane can shrink");
+
+{
+  let stored="1",toggle=null,collapsed=false,focused=false,viewportChange;
+  const sidebar={};
+  const activeLink={};
+  const nav={id:"nav",parentElement:sidebar,before:node=>{toggle=node},contains:node=>node===activeLink};
+  const shell={classList:{toggle:(name,value)=>{assert.equal(name,"workspace-sidebar-collapsed");collapsed=value}}};
+  const desktop={matches:true,addEventListener:(_name,callback)=>{viewportChange=callback}};
+  const doc={
+    readyState:"complete",
+    activeElement:activeLink,
+    getElementById:id=>({appShell:shell,workspaceSidebar:sidebar,nav,workspaceSidebarToggle:toggle})[id],
+    createElement:()=>({
+      attributes:{},handlers:{},
+      setAttribute(name,value){this.attributes[name]=value},
+      addEventListener(name,callback){this.handlers[name]=callback},
+      append(){},
+      focus(){focused=true;doc.activeElement=this}
+    })
+  };
+  const win={matchMedia:()=>desktop,localStorage:{getItem:()=>stored,setItem:(_key,value)=>{stored=value}}};
+  const controller=readiness.slice(readiness.indexOf("/* Desktop sidebar preference."));
+  vm.runInNewContext(controller,{window:win,document:doc});
+  assert.equal(collapsed,true);
+  assert.equal(focused,true,"focus moves out of collapsed navigation");
+  assert.equal(toggle.attributes["aria-expanded"],"false");
+  toggle.handlers.click();
+  assert.equal(collapsed,false);
+  assert.equal(stored,"0");
+  toggle.handlers.click();
+  assert.equal(stored,"1");
+  desktop.matches=false;
+  viewportChange();
+  assert.equal(collapsed,false,"desktop preference never hides mobile navigation");
+  toggle.handlers.click();
+  assert.equal(stored,"1","mobile does not overwrite the desktop preference");
+  desktop.matches=true;
+  viewportChange();
+  assert.equal(collapsed,true);
+  assert.match(css,/#appShell\.workspace-sidebar-collapsed\{grid-template-columns:64px/);
+}

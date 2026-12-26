@@ -20,10 +20,16 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  .qc-heading h1{margin:0;font-size:clamp(21px,3vw,30px);line-height:1.15}
  .qc-heading p{margin:4px 0 0;color:#50575d;font-size:13px;overflow-wrap:anywhere}
  .qc-heading .qc-primary{margin-left:auto}
+ .qc-desktop-total{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+ @media screen{
+  .qcommercial.qc-action-rail{position:sticky;top:var(--qc-shell-header-height,0px);z-index:6;gap:6px;padding-block:4px}
+  .qcommercial.qc-document-controls{padding-block:4px 8px;gap:6px}
+  .qc-summary{scroll-margin-block-start:calc(var(--qc-shell-header-height,0px) + var(--qc-action-rail-height,0px) + 8px)}
+ }
  .qc-mobile-total{display:none}
  @media(max-width:780px){
   .qc-mobile-total{display:flex;justify-content:space-between;align-items:center;gap:8px;position:static;padding:8px 12px;background:#282d32;color:#fff;font:14px/1.4 system-ui,sans-serif}
-  .qc-heading .qc-primary{display:none}
+  .qc-heading :is(.qc-primary,.qc-desktop-total){display:none}
   .qc-mobile-total button{min-height:44px;font:inherit;border:0;border-radius:4px;padding:6px 10px}
   .qc-mobile-total .qc-primary{background:#2563eb;color:#fff;font-weight:650}
   .qc-mobile-total .qc-primary:disabled{opacity:.6}
@@ -100,13 +106,17 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  }
  `;
  const nonce=document.querySelector('script[nonce],style[nonce]')?.nonce;if(nonce)css.nonce=nonce;
- const panel=node('section');panel.className='qcommercial';
+ const panel=node('section');panel.className='qcommercial qc-document-controls';
  const status=node('p','Loading your saved quotations and banking details…');status.className='qc-status';status.tabIndex=-1;status.setAttribute('role','status');status.setAttribute('aria-live','polite');
  const heading=node('header');heading.className='qc-heading';
  const title=node('h1','Quotations'),documentStatus=node('p','New draft');
  const primary=node('button','Save draft');primary.type='button';primary.className='qc-primary';
  const headingCopy=node('div');headingCopy.className='qc-heading-copy';headingCopy.append(title,documentStatus);
- primary.disabled=true;heading.append(headingCopy,primary);
+ const actionRail=node('section');actionRail.className='qcommercial qc-action-rail';
+ actionRail.setAttribute('aria-label','Quotation total and primary action');
+ const desktopLabel=node('span','Total '),desktopAmount=node('strong','—');
+ desktopLabel.className='qc-desktop-total';desktopLabel.append(desktopAmount);
+ primary.disabled=true;heading.append(headingCopy,desktopLabel,primary);
  const mobileTotal=node('div');mobileTotal.className='qc-mobile-total';
  const mobileAmount=node('strong','—'),reviewTotal=node('button','View total');reviewTotal.type='button';
  const mobileLabel=node('span','Total ');mobileLabel.className='qc-mobile-amount';mobileLabel.append(mobileAmount);
@@ -155,7 +165,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
    const value=values[key];
    element.textContent=typeof value==='number'?'P'+(value/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):value??'—';
   }
-  mobileAmount.textContent=totals.total.textContent;
+  desktopAmount.textContent=mobileAmount.textContent=totals.total.textContent;
  }
  const notice=text=>{if(!disposed)status.textContent=text};
  let pendingConfirmation=null;
@@ -432,7 +442,20 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  }));bankForm.append(show,saveBank);banking.append(bankForm);
  const library=node('details'),libraryFields=node('div');library.className='qc-library';libraryFields.className='qc-library-fields';
  libraryFields.append(documentType,search,selected,openSavedButton,retryListButton,documentCount,savedBrowser);library.append(node('summary','Find saved documents'),libraryFields);documents.replaceChildren(newButton,library);
- panel.append(css,heading,mobileTotal,row,status);summaryPanel.append(summaryTitle,amounts,scheduleSection,banking);layout.append(editorHost,summaryPanel);root.replaceChildren(panel,layout);
+ actionRail.append(heading,mobileTotal);
+ panel.append(css,row,status);summaryPanel.append(summaryTitle,amounts,scheduleSection,banking);layout.append(editorHost,summaryPanel);root.replaceChildren(actionRail,panel,layout);
+ // The signed-in workspace can have its own sticky header above this editor.
+ const shellHeader=root.closest('#mainContent')?.querySelector(':scope > .top');
+ function measureActionRail(){
+  const stickyHeader=shellHeader&&window.getComputedStyle(shellHeader).position==='sticky';
+  const headerHeight=stickyHeader?Math.ceil(shellHeader.getBoundingClientRect().height):0;
+  root.style.setProperty('--qc-shell-header-height',headerHeight+'px');
+  root.style.setProperty('--qc-action-rail-height',Math.ceil(actionRail.getBoundingClientRect().height)+'px');
+ }
+ const railObserver=typeof ResizeObserver==='function'?new ResizeObserver(measureActionRail):null;
+ if(shellHeader)railObserver?.observe(shellHeader);
+ railObserver?.observe(actionRail);
+ measureActionRail();
  reviewTotal.addEventListener('click',()=>{
   summaryTitle.tabIndex=-1;summaryTitle.focus({preventScroll:true});
   summaryPanel.scrollIntoView({block:'start'});
@@ -464,5 +487,5 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const bank=await bankRequest;bankingRevision=bank.revision;for(const [k,v] of Object.entries(bank.banking||{}))if(fields[k])fields[k].value=v;
  busy=false;openNew(bank.banking);notice('Ready. Enter customer details and amounts, then save your quotation.');
  }catch(e){notice(e.message);newButton.disabled=true;saveButton.disabled=true;issueButton.disabled=true;convertButton.disabled=true;prepare.disabled=true;download.disabled=true;share.disabled=true;}
- return {ready:!!editor,openSaved,destroy(){disposed=true;clearTimeout(autosaveTimer);window.removeEventListener('beforeunload',beforeUnload);pendingConfirmation?.(false);sendDialog?.();editor?.destroy();clearPdf();root.replaceChildren();root.classList.remove('quotation-workspace')}};
+ return {ready:!!editor,openSaved,destroy(){disposed=true;railObserver?.disconnect();root.style.removeProperty('--qc-shell-header-height');root.style.removeProperty('--qc-action-rail-height');clearTimeout(autosaveTimer);window.removeEventListener('beforeunload',beforeUnload);pendingConfirmation?.(false);sendDialog?.();editor?.destroy();clearPdf();root.replaceChildren();root.classList.remove('quotation-workspace')}};
 }
