@@ -120,6 +120,31 @@ const css=[
  ".qcp-commercial-editor .qcp-preview-empty{margin:0;padding:24px;color:#50575d;background:#fff}",
  "@media screen{.qcp-commercial-editor .qcp-stage{padding:16px;background:#f3f4f6;gap:16px}.qcp-commercial-editor .qcp-page{width:794px;min-height:1123px;padding:35px 35px 66px;zoom:var(--qcp-preview-scale,1);font:13px/1.45 Arial,sans-serif}.qcp-commercial-editor .qcp-page table{font-size:11px}.qcp-commercial-editor .qcp-brand{font-size:26px}.qcp-commercial-editor .qcp-heading{font-size:23px}}",
  ".qcp-commercial-editor .qcp-masthead{border-color:#2563eb}.qcp-commercial-editor .qcp-heading{background:transparent;color:#20262c;padding:0}.qcp-commercial-editor .qcp-meta section{background:#f7f8fa}.qcp-commercial-editor .qcp-meta h3{color:#475569}.qcp-commercial-editor .qcp-page th{background:#f1f4f8;color:#20262c;border-bottom:1px solid #d9dfe6}.qcp-commercial-editor .qcp-grand{background:#edf3ff;color:#174c9d;border-top:1px solid #b9c9e5}.qcp-commercial-editor .qcp-page-footer{border-color:#2563eb}",
+ ".qcp-preview-value-label{display:none}",
+ `@media screen{
+   @container (max-width:760px){
+     .qcp-commercial-editor .qcp-stage{padding:8px;gap:12px}
+     .qcp-commercial-editor .qcp-page{width:100%;min-height:0;padding:20px 12px;gap:14px;zoom:1;font-size:15px}
+     .qcp-commercial-editor .qcp-watermark{position:static;font-size:11px}
+     .qcp-commercial-editor .qcp-masthead{min-height:0;align-items:start;gap:8px;flex-wrap:wrap}
+     .qcp-commercial-editor .qcp-brand{font-size:21px;max-width:100%}
+     .qcp-commercial-editor .qcp-heading{font-size:19px;max-width:100%;text-align:left}
+     .qcp-commercial-editor .qcp-meta{grid-template-columns:1fr}
+     .qcp-commercial-editor .qcp-page :is(table,tbody){display:block}
+     .qcp-commercial-editor .qcp-page thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+     .qcp-commercial-editor .qcp-page tbody tr{
+       display:grid;grid-template-columns:minmax(0,.7fr) repeat(2,minmax(0,1.15fr));
+       gap:6px;padding:9px 0;border-bottom:1px solid #d9dde1
+     }
+     .qcp-commercial-editor .qcp-page td{min-width:0;padding:0;border:0;font-size:14px;text-align:start}
+     .qcp-commercial-editor .qcp-page td:first-child{grid-column:1/-1;font-size:15px}
+     .qcp-commercial-editor .qcp-preview-value-label{display:block;font-size:12px;font-weight:650;color:#475569}
+     .qcp-commercial-editor .qcp-totals{width:100%;font-size:15px}
+     .qcp-commercial-editor .qcp-totals strong{text-align:right}
+     .qcp-commercial-editor .qcp-page :is(.qcp-pay,.qcp-note,.qcp-terms,.qcp-signature){font-size:14px}
+     .qcp-commercial-editor .qcp-page :is(.qcp-issuer,.qcp-page-footer){font-size:13px}
+   }
+ }`,
  "@media print{.qcp-commercial-editor .qcp-preview-caption,.qcp-commercial-editor .qcp-preview-empty{display:none!important}.qc-layout .qcp-commercial-editor>.qcp-sidebar{display:none!important}.qc-layout .qcp-commercial-editor>.qcp-stage{max-height:none!important;overflow:visible!important;padding:0!important}.qcp-commercial-editor .qcp-page{zoom:1!important}}"
 ].join("\n");
 
@@ -543,17 +568,28 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
    [c.locationLabel,checked.location]]);
   info(meta,c.heading,[[c.quoteNumberLabel,checked.quoteNumber],[c.dateLabel,checked.issueDate]]);
   first.append(meta);
-  const table=elt("table");const thead=elt("thead"),header=elt("tr");
-  for(const name of [c.descriptionLabel,c.quantityLabel,c.unitPriceLabel,c.lineTotalLabel]){
-   header.append(elt("th","",name));
+  const table=elt("table"),thead=elt("thead"),header=elt("tr");
+  table.setAttribute("role","table");
+  thead.setAttribute("role","rowgroup");header.setAttribute("role","row");
+  const headings=[c.descriptionLabel,c.quantityLabel,c.unitPriceLabel,c.lineTotalLabel];
+  for(const name of headings){
+   const th=elt("th","",name);th.scope="col";th.setAttribute("role","columnheader");
+   header.append(th);
   }
   thead.append(header);table.append(thead);
-  const tbody=elt("tbody");
+  const tbody=elt("tbody");tbody.setAttribute("role","rowgroup");
   for(const row of quotationCustomerRows(checked.items)){
-   const tr=elt("tr");
-   tr.append(elt("td","",row.description),elt("td","qcp-number",row.quantity),
-    elt("td","qcp-number",quotationCustomFormatMoney(row.unitPriceCents)),
-    elt("td","qcp-number",quotationCustomFormatMoney(row.totalCents)));
+   const tr=elt("tr");tr.setAttribute("role","row");
+   const description=elt("td","",row.description);
+   description.setAttribute("role","cell");tr.append(description);
+   const values=[row.quantity,quotationCustomFormatMoney(row.unitPriceCents),quotationCustomFormatMoney(row.totalCents)];
+   for(const [index,value] of values.entries()){
+    const td=elt("td","qcp-number");
+    td.setAttribute("role","cell");
+    const label=elt("span","qcp-preview-value-label",headings[index+1]);
+    label.setAttribute("aria-hidden","true");
+    td.append(label,document.createTextNode(String(value)));tr.append(td);
+   }
    tbody.append(tr);
   }
   table.append(tbody);first.append(table);
