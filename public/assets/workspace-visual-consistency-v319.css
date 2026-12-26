@@ -446,3 +446,68 @@ html body #thebeAiDock[data-surface="workspace"] .thebe-ai-context-bar{display:n
 #appShell #dashboard .owner-today-money-grid{
   grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))!important;
 }
+
+/* Shared workspace surfaces. Separate from the Dock and quotation print output. */
+@media screen{
+  #appShell #mainContent>.view:is(#moneyhub,#workhub,#peopleops,#protecthub,#propertyintelligence,#accounthub,#quotations){
+    box-sizing:border-box;
+    min-width:0;
+    width:100%;
+    max-width:none;
+    margin-inline:0;
+  }
+  #appShell .view:is(#moneyhub,#workhub,#peopleops,#protecthub,#propertyintelligence,#accounthub) .hub-hero{
+    background:#fff!important;
+    border:1px solid #e3e8ee!important;
+    border-radius:12px!important;
+    box-shadow:none!important;
+    padding:clamp(14px,2vw,20px)!important;
+    margin-block-end:12px!important;
+  }
+  #appShell .view:is(#moneyhub,#workhub,#peopleops,#protecthub,#propertyintelligence,#accounthub) .hub-hero h2{
+    font-size:clamp(20px,2vw,27px)!important;
+    line-height:1.2;
+    letter-spacing:-.025em;
+  }
+  #appShell .view:is(#moneyhub,#workhub,#peopleops,#protecthub,#propertyintelligence,#accounthub) :is(.outcome-grid,.outcome-status-strip){
+    gap:10px!important;
+  }
+  #appShell .view:is(#moneyhub,#workhub,#peopleops,#protecthub,#propertyintelligence,#accounthub) :is(.outcome-card,.outcome-status-chip){
+    background:#fff!important;
+    border:1px solid #e3e8ee!important;
+    border-radius:10px!important;
+    box-shadow:none!important;
+    min-width:0;
+  }
+  #appShell .view:is(#moneyhub,#workhub,#peopleops,#protecthub,#propertyintelligence,#accounthub) button.outcome-card:hover{
+    background:#f1f7ff!important;
+  }
+  #appShell .view:is(#moneyhub,#workhub,#peopleops,#protecthub,#propertyintelligence,#accounthub) button.outcome-card:focus-visible{
+    outline:2px solid #0b66d6;
+    outline-offset:2px;
+  }
+  #appShell #quotations .qcommercial{
+    width:100%;
+    max-width:none;
+    margin-inline:0;
+    padding:clamp(12px,2vw,20px);
+    border:1px solid #e3e8ee;
+    border-radius:12px;
+    box-sizing:border-box;
+  }
+  #appShell #quotations .qc-heading{
+    padding-block-end:10px;
+    border-bottom:1px solid #e3e8ee;
+  }
+  #appShell #quotations .qcommercial .qc-primary{
+    background:#0b66d6;
+    border-color:#0b66d6;
+  }
+}
+@media screen and (min-width:1024px){
+  #appShell{grid-template-columns:264px minmax(0,1fr)!important}
+  #appShell #workspaceSidebar .sidebarfoot{
+    background:#202a34!important;
+    border-color:#36424e!important;
+  }
+}
