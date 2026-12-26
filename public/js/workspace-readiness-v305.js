@@ -213,7 +213,7 @@
     const link=document.createElement("link");
     link.id=STYLE_ID;
     link.rel="stylesheet";
-    link.href="/assets/workspace-visual-consistency-v319.css?v=20261226f";
+    link.href="/assets/workspace-visual-consistency-v319.css?v=20261226g";
     link.dataset.workspaceOnly="true";
     (document.head||document.documentElement).appendChild(link);
   }
@@ -373,8 +373,12 @@
     const nav=document.getElementById("nav");
     if(!shell||!sidebar||nav?.parentElement!==sidebar||document.getElementById("workspaceSidebarToggle"))return;
     const desktop=window.matchMedia("(min-width:1024px)");
-    let preferred=false;
-    try{preferred=window.localStorage.getItem(preferenceKey)==="1"}catch{}
+    const compact=window.matchMedia("(max-width:1100px)");
+    let preferred=null;
+    try{
+      const saved=window.localStorage.getItem(preferenceKey);
+      if(saved==="0"||saved==="1")preferred=saved==="1";
+    }catch{}
     const button=document.createElement("button");
     button.type="button";
     button.id="workspaceSidebarToggle";
@@ -384,26 +388,28 @@
     icon.setAttribute("aria-hidden","true");
     const label=document.createElement("span");
     button.append(icon,label);
-    nav.before(button);
+    nav.after(button);
 
     function sync(){
-      const collapsed=desktop.matches&&preferred;
-      if(collapsed&&nav.contains(document.activeElement))button.focus();
+      const collapsed=desktop.matches&&(preferred??compact.matches);
+      const focusedControl=document.activeElement?.closest?.("button");
+      if(collapsed&&nav.contains(document.activeElement)&&focusedControl?.parentElement!==nav)button.focus();
       shell.classList.toggle("workspace-sidebar-collapsed",collapsed);
       const action=collapsed?"Expand menu":"Collapse menu";
       button.setAttribute("aria-expanded",String(!collapsed));
       button.setAttribute("aria-label",action);
       button.title=action;
-      icon.textContent=collapsed?"›":"‹";
+      icon.textContent=collapsed?"›":"⋯";
       label.textContent=action;
     }
     button.addEventListener("click",()=>{
       if(!desktop.matches)return;
-      preferred=!preferred;
+      preferred=button.getAttribute("aria-expanded")==="true";
       try{window.localStorage.setItem(preferenceKey,preferred?"1":"0")}catch{}
       sync();
     });
     desktop.addEventListener?.("change",sync);
+    compact.addEventListener?.("change",sync);
     sync();
   }
 

@@ -499,6 +499,11 @@ test('quotation navigation retains the workspace sidebar and draft, adapts to co
    await page.setViewportSize({width,height:1000});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'workspace overflow at '+width+' '+JSON.stringify(await page.evaluate(()=>Array.from(document.querySelectorAll('#quotations *')).map(n=>({tag:n.tagName,cls:n.className,x:n.getBoundingClientRect().x,right:n.getBoundingClientRect().right})).filter(n=>n.right>innerWidth+1).slice(0,8))));
   }
   await page.setViewportSize({width:1440,height:1000});
+  assert.equal(await page.locator('.qc-mobile-total').isVisible(),false);
+  await page.locator('#mainContent').evaluate(el=>{el.style.width='740px'});
+  assert.equal(await page.locator('.qc-mobile-total').isVisible(),true,'desktop with a narrow workspace lane uses the compact total');
+  assert.equal(await page.locator('.qc-heading .qc-desktop-total').isVisible(),false,'totals do not compete for the same narrow header space');
+  await page.locator('#mainContent').evaluate(el=>el.style.removeProperty('width'));
   await page.getByText('Find saved documents',{exact:true}).click();await page.locator('.qc-document-count').filter({hasText:/recent documents/}).waitFor();await field(page,'Document type').selectOption('quote');await field(page,'Search quotations and invoices').fill('Workspace QA');
   assert.equal(await field(page,'Saved quotations and invoices').locator('option').count(),1);
   assert.match(await field(page,'Saved quotations and invoices').innerText(),/Workspace QA.*P14000.00.*Issued/);
