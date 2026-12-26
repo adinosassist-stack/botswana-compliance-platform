@@ -1,10 +1,10 @@
-name: Thebe scoped BF-07 seals (735 and 737)
+name: Thebe scoped BF-07 seals (735 and 738)
 
 on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type SEAL_THEBE_WORKSPACE_737_NO_DEPLOY for the workspace alignment release or SEAL_THEBE_735_CONSOLIDATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY
+        description: Type SEAL_THEBE_WORKSPACE_738_NO_DEPLOY for the workspace and Dock polish release or SEAL_THEBE_735_CONSOLIDATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY
         required: true
         type: string
 
@@ -1045,28 +1045,28 @@ jobs:
           retention-days: 7
           path: ${{ runner.temp }}/website-735-fresh-lock/
 
-  seal-workspace-737:
+  seal-workspace-738:
     if: >-
       github.ref == 'refs/heads/main' &&
       github.actor == 'adinosassist-stack' &&
       github.triggering_actor == 'adinosassist-stack' &&
       github.run_attempt == '1' &&
-      inputs.confirmation == 'SEAL_THEBE_WORKSPACE_737_NO_DEPLOY'
+      inputs.confirmation == 'SEAL_THEBE_WORKSPACE_738_NO_DEPLOY'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
       PUBLIC_ORIGIN: https://thebedesk.com
-      BASELINE: 3fb56b14079e768c8fddbf67a73614b1e30e3570
-      BASELINE_SOURCE: 9dd825f8daa7d47d3c3d7da7f77e0a12109ba46f
-      SOURCE_CANDIDATE: 992dfaa5ea9db9bda830117f621a021dc2a16912
-      MANIFEST_HEAD: 96934d30b8d7660d85565937b8b2909a9aea2538
-      RELEASE_TREE: f625833102ede0f9210dc55f96f5ae1225d2502e
+      BASELINE: 184524de602c3d630dda8784d0775ab457d10783
+      BASELINE_SOURCE: 992dfaa5ea9db9bda830117f621a021dc2a16912
+      SOURCE_CANDIDATE: dedb768d9f38716d4ea6fc0177d6c1d032519509
+      MANIFEST_HEAD: f19efe8d1e8a382bd1b2cf271aabd13383e61788
+      RELEASE_TREE: 3cbea1f094c0b84a2116e3bb6752dedb3cbef1e7
       QUALIFIED_LOCK_SHA: 9fe61453e858063ed2f5d98e8c4acd4304c4c45971151cc255eca270fb7c7c13
       QUALIFIED_SBOM_SHA: 8d5c89b7e3275834c00231bf27c9d59866f6d2b844f2f5a603b2f77c7ea50b87
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: candidate/workspace-alignment-on-release-736
+          ref: candidate/workspace-dock-polish-on-release-737
           fetch-depth: 0
           persist-credentials: false
       - name: Verify exact reviewed release scope and live rollback baseline
@@ -1085,36 +1085,31 @@ jobs:
           diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE_CANDIDATE" HEAD)
           git diff --no-renames --name-status "$BASELINE" "$SOURCE_CANDIDATE" | diff -u - <(tr '|' '\t' <<'EXPECTED'
           M|public/assets/workspace-visual-consistency-v319.css
-          M|public/index.html
-          M|public/js/components.js
-          M|public/js/quotation-commercial-workspace.mjs
-          M|public/js/quotation-workspace-host.mjs
+          M|public/js/thebe-context-starters-v336.js
+          M|public/js/thebe-dock-recovery-geometry-v269.js
           M|public/js/workspace-readiness-v305.js
-          M|public/js/workspace-runtime-20261001b.js
-          M|tests/quotation-commercial-browser.test.mjs
-          M|tests/secure-apple-merge-static.mjs
-          M|tests/v228-thebe-owner-command-handoff.mjs
+          M|tests/dock-chat-home-browser.mjs
+          M|tests/v233-workspace-dock-density-adversarial.mjs
           M|tests/v251-workspace-visual-consistency-v319-static.mjs
-          M|tests/v78-12125-home-decision-center-adversarial.mjs
-          M|tests/v78-home-navigation-adversarial.mjs
-          A|tests/workspace-reference-alignment-browser.mjs
+          M|tests/v252-thebe-context-starters-v336-static.mjs
+          M|tests/workspace-reference-alignment-browser.mjs
           EXPECTED
           )
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/candidate%2Fworkspace-alignment-on-release-736" --jq .commit.sha)" = "$CANDIDATE"
-          gh api "repos/$GITHUB_REPOSITORY/pulls/3349" | jq -e --arg sha "$CANDIDATE" --arg head "$MANIFEST_HEAD" '.merged and .merge_commit_sha==$sha and .head.sha==$head' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/pulls/3349/reviews" | jq -e --arg head "$MANIFEST_HEAD" '([.[]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/pulls/3348" | jq -e '.merged and .merge_commit_sha=="1c9c21852b3126396ae78286a49a9e861146a4f3" and .head.sha=="c6763dcd6ce8f7aac64bdc5340ad2364d1c19e1e"' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/pulls/3348/reviews" | jq -e '([.[]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id=="c6763dcd6ce8f7aac64bdc5340ad2364d1c19e1e")]|last|.state)=="APPROVED"' >/dev/null
-          for run in 52007637210 52007637208 52007637310; do
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.head_sha=="c6763dcd6ce8f7aac64bdc5340ad2364d1c19e1e" and .status=="completed" and .conclusion=="success"' >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/candidate%2Fworkspace-dock-polish-on-release-737" --jq .commit.sha)" = "$CANDIDATE"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3353" | jq -e --arg sha "$CANDIDATE" --arg head "$MANIFEST_HEAD" '.merged and .merge_commit_sha==$sha and .head.sha==$head' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3353/reviews" | jq -e --arg head "$MANIFEST_HEAD" '([.[]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3352" | jq -e '.merged and .merge_commit_sha=="af3c7b37746f315791d6ae21db82a19f5e833925" and .head.sha=="38cbb181e5afd2783539e61f1bb9b3df843d6add"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3352/reviews" | jq -e '([.[]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id=="38cbb181e5afd2783539e61f1bb9b3df843d6add")]|last|.state)=="APPROVED"' >/dev/null
+          for run in 52015169297 52015169205 52015169169; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.head_sha=="38cbb181e5afd2783539e61f1bb9b3df843d6add" and .status=="completed" and .conclusion=="success"' >/dev/null
           done
           printf 'CANDIDATE=%s\n' "$CANDIDATE" >> "$GITHUB_ENV"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17932422593" | jq -e '.expired==false and .workflow_run.id==52001373973 and .digest=="sha256:055d730df6bb940e264a314b69c75e9152fe0e0cb2206744f28fc863cc6ca5da"' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17932422593/zip" > "$RUNNER_TEMP/workspace-737-rollback.zip"
-          printf '%s  %s\n' '055d730df6bb940e264a314b69c75e9152fe0e0cb2206744f28fc863cc6ca5da' "$RUNNER_TEMP/workspace-737-rollback.zip" | sha256sum --check
-          curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version             | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==736 and .sourceSha==$source' >/dev/null
-          jq -e --arg source "$SOURCE_CANDIDATE" '.=={schema:1,release:"production",sequence:737,sourceSha:$source}' release/production.json >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17936023877" | jq -e '.expired==false and .workflow_run.id==52011610257 and .digest=="sha256:5cd4657aac6e663824edb67a48fa46849f064096048773e961138d67119a422a"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17936023877/zip" > "$RUNNER_TEMP/workspace-738-rollback.zip"
+          printf '%s  %s\n' '5cd4657aac6e663824edb67a48fa46849f064096048773e961138d67119a422a' "$RUNNER_TEMP/workspace-738-rollback.zip" | sha256sum --check
+          curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version             | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==737 and .sourceSha==$source' >/dev/null
+          jq -e --arg source "$SOURCE_CANDIDATE" '.=={schema:1,release:"production",sequence:738,sourceSha:$source}' release/production.json >/dev/null
           printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
@@ -1129,19 +1124,17 @@ jobs:
           npm install --prefix "$browser_harness" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
           export CODEX_PRIMARY_RUNTIME_NODE_MODULES="$browser_harness/node_modules"
           export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
-          export QUOTATION_CHROMIUM_EXECUTABLE="$CHROMIUM_EXECUTABLE_PATH"
-          export QUOTATION_BROWSER_ENGINE_ROOT="$CODEX_PRIMARY_RUNTIME_NODE_MODULES"
           node tests/workspace-reference-alignment-browser.mjs
-          node tests/v313-workspace-container-alignment-browser.mjs
+          node tests/dock-chat-home-browser.mjs
           node tests/v314-workspace-mobile-readability-browser.mjs
-          node --test tests/quotation-commercial-browser.test.mjs tests/v251-workspace-visual-consistency-v319-static.mjs tests/v233-workspace-dock-density-adversarial.mjs tests/release-735-quotation-startup.test.mjs
+          node --test tests/v251-workspace-visual-consistency-v319-static.mjs tests/v252-thebe-context-starters-v336-static.mjs tests/v233-workspace-dock-density-adversarial.mjs tests/public-dock-fullscreen-geometry.test.mjs tests/ai-dock-floating-geometry.test.mjs tests/ai-dock-mobile-controls-alignment.test.mjs
           git diff --exit-code
       - name: Resolve and seal with the existing BF-07 toolchain
         shell: bash
         run: |
           set -euo pipefail
           npm run check:bf07-toolchain
-          probe="$(mktemp -d "$RUNNER_TEMP/workspace-737-lock.XXXXXX")"
+          probe="$(mktemp -d "$RUNNER_TEMP/workspace-738-lock.XXXXXX")"
           cp package.json .npmrc "$probe/"
           (
             cd "$probe"
@@ -1152,7 +1145,7 @@ jobs:
           bash scripts/resolve-bf07.sh
           printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
           mkdir -p _temp
-          npm audit --package-lock-only --ignore-scripts --include=dev --audit-level=info --no-fund --json --registry=https://registry.npmjs.org/ > _temp/workspace-737-full-audit.json
+          npm audit --package-lock-only --ignore-scripts --include=dev --audit-level=info --no-fund --json --registry=https://registry.npmjs.org/ > _temp/workspace-738-full-audit.json
       - name: Verify exact archive delta and record scoped seal evidence
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1160,7 +1153,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
-          curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version             | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==736 and .sourceSha==$source' >/dev/null
+          curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version             | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==737 and .sourceSha==$source' >/dev/null
           python3 - <<'PY'
           import hashlib, io, json, os, subprocess, zipfile
           from pathlib import Path
@@ -1171,26 +1164,25 @@ jobs:
               names = [i.filename for i in archive.infolist() if not i.is_dir()]
               assert len(names) == len(set(names)) and archive.testzip() is None
               return {name: archive.read(name) for name in names}
-          base_file = Path(env["RUNNER_TEMP"]) / "workspace-737-rollback.zip"
+          base_file = Path(env["RUNNER_TEMP"]) / "workspace-738-rollback.zip"
           with zipfile.ZipFile(base_file) as outer:
               name, = [n for n in outer.namelist() if n.endswith("_RELEASE_SEALED.zip")]
               baseline = outer.read(name)
-              assert sha(baseline) == "8f118f6b4aa9840de5425ecc53abe4c0c1c45f700cc77bd29497bd1a8a502bb9"
+              assert sha(baseline) == "e2bb120fd875f7b6d0017285442ee483f0148b36897031664c0f51ca4dd5dcef"
               with zipfile.ZipFile(io.BytesIO(baseline)) as prior:
                   old = files(prior)
           archive, = Path("dist").glob("*_RELEASE_SEALED.zip")
           with zipfile.ZipFile(archive) as sealed:
               new = files(sealed)
           scope = set(subprocess.check_output(["git", "diff", "--name-only", env["BASELINE"], "HEAD"], text=True).splitlines())
-          assert not (old.keys() - new.keys())
-          assert new.keys() - old.keys() == {"tests/workspace-reference-alignment-browser.mjs"}
+          assert old.keys() == new.keys()
           changed = {p for p in old.keys() | new.keys() if old.get(p) != new.get(p)}
-          assert len(scope) == 15 and scope <= changed <= scope | {"audit-report.json","bf07-evidence.json","bf07-provenance.json"}
+          assert len(scope) == 10 and scope <= changed <= scope | {"audit-report.json","bf07-evidence.json","bf07-provenance.json"}
           for name in scope:
               assert new[name] == subprocess.check_output(["git","show",f"HEAD:{name}"]), name
           for name, key in [("package-lock.json", "QUALIFIED_LOCK_SHA"), ("sbom.cdx.json", "QUALIFIED_SBOM_SHA")]:
               assert sha(new[name]) == env[key]
-          full = Path("_temp/workspace-737-full-audit.json").read_bytes()
+          full = Path("_temp/workspace-738-full-audit.json").read_bytes()
           for raw in (new["audit-report.json"], full):
               audit = json.loads(raw)
               assert audit["auditReportVersion"] == 2 and audit["vulnerabilities"] == {}
@@ -1201,15 +1193,15 @@ jobs:
           provenance = Path("dist/bf07-verification/release-provenance.json").read_bytes()
           proof = json.loads(provenance)
           assert proof["sealedArchiveSha256"] == archive_hash and proof["sealedSidecarSha256"] == sidecar_hash
-          Path("_temp/workspace-737-evidence.json").write_text(json.dumps({
-              "schema": 1, "kind": "workspace-737-seal",
+          Path("_temp/workspace-738-evidence.json").write_text(json.dumps({
+              "schema": 1, "kind": "workspace-738-seal",
               "baseline": env["BASELINE"], "baselineSource": env["BASELINE_SOURCE"],
               "sourceCandidate": env["SOURCE_CANDIDATE"], "releaseCandidate": env["CANDIDATE"],
               "releaseTree": env["RELEASE_TREE"], "approvedSourceScope": sorted(scope),
               "files": [{"path": name, "sha256": sha(new[name])} for name in sorted(scope)],
-              "baselineSealRun": 52001373973, "baselineSealArtifact": 17932422593,
-              "sourceQualificationRun": 52007637210, "qualificationRun": int(env["GITHUB_RUN_ID"]),
-              "reviewPullRequests": [3348, 3349],
+              "baselineSealRun": 52011610257, "baselineSealArtifact": 17936023877,
+              "sourceQualificationRun": 52015169297, "qualificationRun": int(env["GITHUB_RUN_ID"]),
+              "reviewPullRequests": [3352, 3353],
               "signedInPrivateVisualAcceptance": "not_run",
               "fullAuditSha256": sha(full), "bf07ReleaseProvenanceSha256": sha(provenance),
               "archive": {"sha256": archive_hash, "sidecarSha256": sidecar_hash, "name": archive.name},
@@ -1218,11 +1210,11 @@ jobs:
           PY
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: workspace-737-seal-${{ env.CANDIDATE }}-${{ github.run_attempt }}
+          name: workspace-738-seal-${{ env.CANDIDATE }}-${{ github.run_attempt }}
           path: |
             dist/*_RELEASE_SEALED.zip
             dist/*_RELEASE_SEALED.zip.sha256
             dist/bf07-verification/release-provenance.json
-            _temp/workspace-737-evidence.json
-            _temp/workspace-737-full-audit.json
+            _temp/workspace-738-evidence.json
+            _temp/workspace-738-full-audit.json
           if-no-files-found: error
