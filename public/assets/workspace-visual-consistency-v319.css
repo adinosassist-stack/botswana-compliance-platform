@@ -429,3 +429,14 @@ html body #thebeAiDock[data-surface="workspace"] .thebe-ai-context-bar{display:n
 #appShell #dashboard #homeDecisionCenter .home-action-row .btn{background:#f0f5fa!important;color:#0b5dbd!important;border:0!important;font-size:11px!important}
 #appShell #dashboard .home-thebe-agent{background:#f8fafc!important}
 @media(max-width:760px){#appShell #dashboard .owner-v3-rings{grid-template-columns:1fr}#appShell #dashboard .owner-v3-ring-body{grid-template-columns:110px minmax(0,1fr)}#appShell #dashboard #homeDecisionCenter .home-decision-head{padding:10px!important}}
+
+/* Use the full-height desktop lane for the existing open, docked assistant.
+   Leave mobile, fullscreen, floating, voice and recovery geometry alone. */
+@media screen and (min-width:1024px){
+  body.thebe-ai-dock-open:not(.thebe-voice-active) #thebeAiDock[data-surface="workspace"][data-workspace-resizable="true"]:not([hidden]):not([data-expanded="true"]):not([data-css-recovery="1"]):not([data-workspace-floating="true"]){
+    top:12px!important;
+    bottom:12px!important;
+    height:auto!important;
+    max-height:calc(100dvh - 24px)!important;
+  }
+}
