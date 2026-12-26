@@ -6,7 +6,7 @@ const readiness=fs.readFileSync("public/js/workspace-readiness-v305.js","utf8");
 const css=fs.readFileSync("public/assets/workspace-visual-consistency-v319.css","utf8");
 
 assert.match(readiness,/thebe-workspace-visual-consistency-v319/,"workspace readiness must install the v319 visual-consistency stylesheet once");
-assert.match(readiness,/workspace-visual-consistency-v319\.css\?v=20261226e/,"workspace readiness must load the versioned v319 stylesheet");
+assert.match(readiness,/workspace-visual-consistency-v319\.css\?v=20261226f/,"workspace readiness must load the versioned v319 stylesheet");
 assert.match(readiness,/data(?:set)?\.workspaceOnly|dataset\.workspaceOnly/,"workspace visual layer must remain explicitly workspace-scoped");
 
 for(const selector of [
