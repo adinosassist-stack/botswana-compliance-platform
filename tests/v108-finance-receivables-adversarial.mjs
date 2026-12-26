@@ -5,6 +5,7 @@ import {execFileSync} from "node:child_process";
 import {AGENT_ACTION_CATALOG,AGENT_ACTION_LEVELS} from "../cloudflare/src/agent-policy.js";
 import {
   financeDailyCollections,
+  handleFinanceReceivablesRequest,
   financeReceivablesSummary,
   __financeReceivablesTest
 } from "../cloudflare/src/finance-receivables.js";
@@ -155,3 +156,24 @@ assert.ok(calls.length>=4);
 assert.ok(calls.every(call=>call.bindings.includes("tenant-a")),"all receivables reads must remain tenant scoped");
 
 console.log("v108 finance receivables: schema, authority, migration and read-model adversarial checks PASS");
+const collectionUrl=new URL("https://example.test/api/finance/collections/today?window=4");
+const collectionsRequest=new Request(collectionUrl);
+let collectionQueryCount=0;
+const windowed=await handleFinanceReceivablesRequest({
+  url:collectionUrl,request:collectionsRequest,auth:{tenant_id:"active-tenant"},
+  json:value=>value,
+  env:{DB:{prepare(sql){
+    ++collectionQueryCount;
+    assert.match(sql,/finance_invoice_allocations WHERE tenant_id=\?/);
+    assert.match(sql,/t.tenant_id=\? AND t.posted_on BETWEEN \? AND \?/);
+    return {bind(allocationTenant,transactionTenant,start,end){
+      assert.equal(allocationTenant,"active-tenant");
+      assert.equal(transactionTenant,"active-tenant");
+      assert.equal(Date.parse(end)-Date.parse(start),3*86400000);
+      return {all:async()=>({results:[{business_date:end,customer_collection_minor:37500}]})};
+    }};
+  }}}
+});
+assert.equal(collectionQueryCount,1);
+assert.equal(windowed.days.length,4);
+assert.deepEqual(windowed.days.map(day=>day.amountMinor),[0,0,0,37500]);

@@ -148,6 +148,10 @@ export async function handleEmployeeDailyCash({request,url,env,staff,auth,json,r
   if(request.method==='GET'&&url.pathname===ownerBase){
    const date=reportDate(url.searchParams.get('date')||reportingToday()),after=url.searchParams.get('after')||'';
    if(!date||(after&&!UUID.test(after)))return reply(json,{error:'invalid_report_filter'},400);
+   if(url.searchParams.get('summary')==='latest'){
+    const report=await first(db,'SELECT counted_minor,status FROM employee_daily_cash_reports WHERE tenant_id=? AND report_date=? ORDER BY updated_at DESC,id DESC LIMIT 1',tenant,date);
+    return reply(json,{date,report:report?{countedMinor:report.counted_minor,status:report.status}:null});
+   }
    const roster=await rows(db,"SELECT r.*,e.id employee_id,e.full_name employee_name,l.name location_name,(SELECT GROUP_CONCAT(x.name,char(10)) FROM employee_reporting_access a JOIN operating_locations x ON x.id=a.location_id AND x.tenant_id=a.tenant_id WHERE a.tenant_id=e.tenant_id AND a.employee_id=e.id AND a.status='active' AND a.expires_at>CURRENT_TIMESTAMP AND x.active=1) assigned_branches FROM employees e LEFT JOIN employee_daily_cash_reports r ON r.tenant_id=e.tenant_id AND r.employee_id=e.id AND r.report_date=? LEFT JOIN operating_locations l ON l.id=r.location_id AND l.tenant_id=r.tenant_id WHERE e.tenant_id=? AND e.id>? AND (lower(trim(e.status))='active' OR r.id IS NOT NULL) ORDER BY e.id LIMIT 26",date,tenant,after);
    const page=roster.slice(0,25);return reply(json,{date,items:page.map(r=>({...(r.id?decode(r):{employee_id:r.employee_id,employee_name:r.employee_name,status:'missing',report_date:date}),assignedBranches:r.assigned_branches?.split('\n')||[]})),next:roster.length>25?page.at(-1).employee_id:null,postedToFinance:false});
   }

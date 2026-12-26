@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:9fe61453-e858-563e-92f5-d98e8c4acd43",
+  "serialNumber": "urn:uuid:75089646-b110-55af-92a3-22eb134bf7da",
   "version": 1,
   "metadata": {
     "component": {
@@ -14,7 +14,7 @@
     "properties": [
       {
         "name": "bw.release.lock.sha256",
-        "value": "9fe61453e858063ed2f5d98e8c4acd4304c4c45971151cc255eca270fb7c7c13"
+        "value": "75089646b110f5af12a322eb134bf7da537acd55e3432c86e1b75e4a1ee4aa76"
       },
       {
         "name": "bw.release.package-manager",
@@ -1697,6 +1697,26 @@
         {
           "alg": "SHA-512",
           "content": "5e53a511b41c13d7e6b97c6b5535c24e51b69e54576bd463debaf951effeb57fa79a481b5fbdb4607874551de1045f710efc276fc0f6b215463b0371fae940af"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "@pdf-lib/fontkit",
+      "version": "1.1.1",
+      "bom-ref": "pkg:npm/%40pdf-lib/fontkit@1.1.1",
+      "purl": "pkg:npm/%40pdf-lib/fontkit@1.1.1",
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "2a331dee0acd6a92164bf0e6d20bdf1c48a54b202678bbeb10655ca8b1a2d1561e6eeaaacd36e0176f5e7c2c7bb6fc7e2046c6df341c8914969771a4512be366"
         }
       ],
       "licenses": [
