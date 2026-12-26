@@ -63,6 +63,34 @@ function specs(data){
     {heading:"Reporting",center:coverage===null?"—":coverage+"%",caption:coverage===null?"Unavailable":"coverage",percent:coverage,primary:coverage===null?"Coverage unavailable":coverage+"% reported",secondary:coverage===null?"See Daily reports":(100-coverage)+"% remaining"}
   ];
 }
+// Reuse the live fields and their existing handlers instead of copying values
+// from the design preview. The same nodes receive every refresh and reset.
+export function arrangeOwnerToday(doc, root) {
+  const brief=root.querySelector("#homeDecisionCenter");
+  const grid=brief?.querySelector(".owner-today-grid");
+  if(!grid||brief.querySelector("#ownerTodayMoney"))return;
+  const cash=brief.querySelector("#homeCashPosition")?.closest(".owner-today-card");
+  const outstanding=brief.querySelector("#homeMoneyOwed")?.closest(".owner-today-card");
+  if(!cash||!outstanding||cash.parentElement!==grid||outstanding.parentElement!==grid)return;
+
+  const money=element(doc,"section","owner-today-money");
+  money.id="ownerTodayMoney";
+  money.setAttribute("aria-labelledby","ownerTodayMoneyTitle");
+  const title=element(doc,"h3","owner-today-section-title","Money");
+  title.id="ownerTodayMoneyTitle";
+  const cards=element(doc,"div","owner-today-grid owner-today-money-grid");
+  cards.setAttribute("aria-label","Confirmed finance overview");
+  money.append(title,cards);
+  grid.before(money);
+  cards.append(cash,outstanding);
+  const outstandingLabel=outstanding.querySelector(".owner-today-label");
+  if(outstandingLabel)outstandingLabel.textContent="Outstanding";
+
+  const inbox=brief.querySelector(".home-queue-head h3");
+  if(inbox)inbox.textContent="Priority inbox";
+  const viewAll=brief.querySelector(".home-queue-head button");
+  if(viewAll)viewAll.textContent="View all work";
+}
 export function attachOwnerV3Rings(doc=globalThis.document,win=globalThis.window){
   if(!doc||!win)return null;
   let observer=null,root=null,node=null,queued=false,previous="",waiting=false;
@@ -93,6 +121,7 @@ export function attachOwnerV3Rings(doc=globalThis.document,win=globalThis.window
     const candidate=doc.getElementById("dashboard");
     if(!candidate||!candidate.classList.contains("active")){clear();observer?.disconnect();return}
     root=candidate;observer?.disconnect();
+    arrangeOwnerToday(doc,root);
     if(typeof win.MutationObserver==="function"){
       observer=new win.MutationObserver(entries=>{
         // Newly rendered source fields, not the generated chart, unlock an
