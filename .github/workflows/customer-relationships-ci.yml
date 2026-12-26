@@ -63,6 +63,9 @@ on:
       - 'cloudflare/src/naledi-persona.js'
       - 'cloudflare/src/general-ai-model-provider.js'
       - 'tests/general-ai-model-provider.test.mjs'
+      - 'cloudflare/src/agentic-live-voice.js'
+      - 'cloudflare/src/agentic-live-preview.js'
+      - 'tests/v159-multilingual-voice.mjs'
       - 'tests/naledi-persona.test.mjs'
       - 'tests/kiki-supplier-request.test.mjs'
       - 'cloudflare/src/finance-payables.js'
@@ -161,3 +164,6 @@ jobs:
           node --test tests/naledi-persona.test.mjs
           node --check cloudflare/src/general-ai-model-provider.js
           node --test tests/general-ai-model-provider.test.mjs
+          node --check cloudflare/src/agentic-live-voice.js
+          node --check cloudflare/src/agentic-live-preview.js
+          node tests/v159-multilingual-voice.mjs
