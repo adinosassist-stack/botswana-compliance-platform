@@ -38,6 +38,8 @@ assert.match(instructions,/Never approve or execute an internal task from voice/
 assert.match(instructions,/You are Naledi/i);
 assert.match(instructions,/warm, capable, confident/i);
 assert.match(instructions,/respectfully/i);
+const voiceSource=fs.readFileSync("cloudflare/src/agentic-live-voice.js","utf8");
+assert.match(voiceSource,/\["tn","setswana","tswana"\]\.includes/,"Naledi persona maps stored Setswana preference correctly");
 assert.match(instructions,/Never approve, authorize or execute payments/i);
 
 const config=live.realtimeSessionConfig(pref);
