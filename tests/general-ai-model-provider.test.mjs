@@ -26,8 +26,11 @@ test("sends grounded evidence server-side without exposing tools",async()=>{
   const payload=JSON.parse(request.options.body);
   assert.equal(payload.messages[1].role,"user");
   assert.equal(payload.tools,undefined);
-  assert.match(payload.messages[0].content,/Kiki, Thebe Desk/);
+  assert.match(payload.messages[0].content,/Naledi, the single Thebe Desk assistant/);
   assert.match(payload.messages[0].content,/Never claim a task was completed/);
+  assert.match(payload.messages[0].content,/respectfully/);
+  assert.match(payload.messages[0].content,/tenant-scoped/);
+  assert.doesNotMatch(payload.messages[0].content,/You are Kiki/);
   assert.match(payload.messages[1].content,/example.com\/report/);
 });
 test("provider failure raises a generic error",async()=>{
