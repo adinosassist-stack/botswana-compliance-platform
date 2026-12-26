@@ -15,6 +15,7 @@ on:
       - 'server/dock-voice-control-results.mjs'
       - 'scripts/qualify-dock-hosted-document-bundles.mjs'
       - 'scripts/qualify-release-735-staging-assets.py'
+      - 'scripts/prepare-workspace-layout-staging-assets.py'
       - 'tests/release-735-sealed-assets.test.py'
       - 'tests/ai-export-hosted-document-window-runner.test.mjs'
       - 'tests/dock-hosted-document-activation.test.mjs'
@@ -321,11 +322,13 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.base_ref == 'main' &&
-      github.head_ref == 'candidate/workspace-layout-offline-qualification'
+      (github.head_ref == 'candidate/workspace-layout-offline-qualification' ||
+       github.head_ref == 'candidate/workspace-layout-staging-assets')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
       contents: read
+      actions: read
     env:
       WORKSPACE_CANDIDATE: 9dd825f8daa7d47d3c3d7da7f77e0a12109ba46f
       WORKSPACE_TREE: 374ac38b57e8462bb5bc36f4793c35199f770926
@@ -362,6 +365,22 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
+      - name: Checkout asset preparation at this reviewed workflow revision
+        if: github.head_ref == 'candidate/workspace-layout-staging-assets'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: workspace-qualification-source
+          persist-credentials: false
+      - name: Verify the public-only staging asset pack
+        if: github.head_ref == 'candidate/workspace-layout-staging-assets'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17804197899/zip" > "$RUNNER_TEMP/workspace-live-735.zip"
+          env -u GH_TOKEN PYTHONDONTWRITEBYTECODE=1 python3 workspace-qualification-source/scripts/prepare-workspace-layout-staging-assets.py             "$RUNNER_TEMP/workspace-live-735.zip" "$RUNNER_TEMP/workspace-layout-public"             | tee "$RUNNER_TEMP/workspace-layout-assets.json"
+          jq -e '.publicFiles == 303 and (.modifiedAssets | length == 7) and .publicTreeSha256 == "60c06b91bbecc29baef01d4cee8b777af8f81eac83d3ce9b576cfb9c57ff43e3"' "$RUNNER_TEMP/workspace-layout-assets.json" >/dev/null
       - name: Install locked dependencies and isolated browser harness
         shell: bash
         run: |
