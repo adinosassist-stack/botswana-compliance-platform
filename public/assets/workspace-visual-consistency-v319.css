@@ -440,3 +440,9 @@ html body #thebeAiDock[data-surface="workspace"] .thebe-ai-context-bar{display:n
     max-height:calc(100dvh - 24px)!important;
   }
 }
+
+#appShell #dashboard .owner-today-money{display:grid;gap:8px;min-width:0}
+#appShell #dashboard .owner-today-section-title{margin:0;font-size:15px;line-height:1.35}
+#appShell #dashboard .owner-today-money-grid{
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))!important;
+}
