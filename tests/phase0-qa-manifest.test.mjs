@@ -18,6 +18,10 @@ test('timed Dock voice approval binds both pins and discloses scope before appro
  const i={...source,mode:'deploy-private-dock',authorization:'DEPLOY_DOCK_PRIVATE_STAGING',
    workspacePin:workspace,backendPin:backend,enablePrivateVoice:true};
  const m=buildDockQaManifest(i);
+ const native=buildDockQaManifest({...i,release735Voice:true});
+ assert.equal(native.nativeFixtureControl,true);
+ assert.equal(native.sealedCandidate,"efff98eaeaff7d517cfe2aac60ae974774663344");
+ assert.throws(()=>buildDockQaManifest({...i,release735Voice:true,enablePrivateVoice:false}),/release_735_voice_requires_private_voice/);
  assert.equal(m.privateVoiceEnabled,true);
  assert.equal(m.maximumWindowMinutes,5);
  assert.equal(m.physicalAndroidConfirmationRequired,true);

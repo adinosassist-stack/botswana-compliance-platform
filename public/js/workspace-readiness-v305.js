@@ -213,7 +213,7 @@
     const link=document.createElement("link");
     link.id=STYLE_ID;
     link.rel="stylesheet";
-    link.href="/assets/workspace-visual-consistency-v319.css?v=20261015a";
+    link.href="/assets/workspace-visual-consistency-v319.css?v=20261226f";
     link.dataset.workspaceOnly="true";
     (document.head||document.documentElement).appendChild(link);
   }
@@ -222,7 +222,7 @@
 
 (()=>{
   "use strict";
-  const release="20261015-context-starters-v336";
+  const release="20261224-context-starters-v336";
   let requested=false;
   function loadContextStarters(){
     if(requested)return;
@@ -318,4 +318,95 @@
     window.whenThebeWorkspaceReady(bindWorkspacePrefetch);
     window.whenThebeWorkspaceReady(scheduleWorkspaceFragmentWarmup);
   }
+})();
+
+/* Preserve workspace navigation scroll reset with the desktop content lane. */
+(()=>{
+  "use strict";
+  if(typeof window==="undefined"||typeof document==="undefined"||typeof document.getElementById!=="function"||typeof window.addEventListener!=="function")return;
+  let observedTitle=null;
+  function resetWorkspaceScroll(){
+    if(typeof document==="undefined"||typeof window.matchMedia!=="function"||
+       !window.matchMedia("(min-width:1024px)").matches)return;
+    const panel=document.getElementById("mainContent");
+    if(!panel||!panel.getClientRects().length)return;
+    // The style can be deferred, so the original window scroll remains the
+    // fallback when the main pane does not own the scrollbar.
+    if(window.getComputedStyle(panel).overflowY!=="auto")return;
+    panel.scrollTop=0;
+  }
+  function bind(){
+    const title=document.getElementById("pageTitle");
+    if(title&&title!==observedTitle&&typeof MutationObserver==="function"){
+      observedTitle=title;
+      new MutationObserver(resetWorkspaceScroll).observe(title,{childList:true,characterData:true,subtree:true});
+    }
+  }
+  window.addEventListener("thebe:workspace-view-change",resetWorkspaceScroll);
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",bind,{once:true});
+  else bind();
+})();
+
+/* V3 circular visuals use only the already-rendered owner brief. */
+(()=>{
+  "use strict";
+  if(typeof window==="undefined"||typeof document==="undefined"||typeof document.getElementById!=="function"||typeof window.addEventListener!=="function")return;
+  let requested=false;
+  function loadOwnerVisuals(){
+    if(requested||!document.getElementById("dashboard")?.classList?.contains?.("active"))return;
+    requested=true;
+    import("/js/owner-workspace-circular-v3.mjs?v=20261226c").then(module=>module.attachOwnerV3Rings()).catch(()=>{requested=false});
+  }
+  window.addEventListener("thebe:workspace-view-change",loadOwnerVisuals);
+  if(typeof window.whenThebeWorkspaceReady==="function")window.whenThebeWorkspaceReady(loadOwnerVisuals);
+})();
+
+/* Desktop sidebar preference. Mobile keeps its existing navigation controls. */
+(()=>{
+  "use strict";
+  if(typeof window==="undefined"||typeof document==="undefined"||typeof window.matchMedia!=="function")return;
+  const preferenceKey="thebe:workspace-sidebar:collapsed:v1";
+
+  function attachWorkspaceSidebarToggle(){
+    const shell=document.getElementById("appShell");
+    const sidebar=document.getElementById("workspaceSidebar");
+    const nav=document.getElementById("nav");
+    if(!shell||!sidebar||nav?.parentElement!==sidebar||document.getElementById("workspaceSidebarToggle"))return;
+    const desktop=window.matchMedia("(min-width:1024px)");
+    let preferred=false;
+    try{preferred=window.localStorage.getItem(preferenceKey)==="1"}catch{}
+    const button=document.createElement("button");
+    button.type="button";
+    button.id="workspaceSidebarToggle";
+    button.className="workspace-sidebar-toggle";
+    button.setAttribute("aria-controls",nav.id);
+    const icon=document.createElement("span");
+    icon.setAttribute("aria-hidden","true");
+    const label=document.createElement("span");
+    button.append(icon,label);
+    nav.before(button);
+
+    function sync(){
+      const collapsed=desktop.matches&&preferred;
+      if(collapsed&&nav.contains(document.activeElement))button.focus();
+      shell.classList.toggle("workspace-sidebar-collapsed",collapsed);
+      const action=collapsed?"Expand menu":"Collapse menu";
+      button.setAttribute("aria-expanded",String(!collapsed));
+      button.setAttribute("aria-label",action);
+      button.title=action;
+      icon.textContent=collapsed?"›":"‹";
+      label.textContent=action;
+    }
+    button.addEventListener("click",()=>{
+      if(!desktop.matches)return;
+      preferred=!preferred;
+      try{window.localStorage.setItem(preferenceKey,preferred?"1":"0")}catch{}
+      sync();
+    });
+    desktop.addEventListener?.("change",sync);
+    sync();
+  }
+
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",attachWorkspaceSidebarToggle,{once:true});
+  else attachWorkspaceSidebarToggle();
 })();

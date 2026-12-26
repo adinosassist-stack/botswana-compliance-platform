@@ -63,6 +63,24 @@ export function verifyInitialInventory({apps,domains,routes,dns,databases,worksp
  need(!databases.some(d=>d.name===DATABASE),"database_already_exists");
  return true;
 }
+// Fixed categories only: never echo raw API paths, IDs, query strings or messages.
+function dockReadEndpointCategory(path){
+ const p=String(path).split("?")[0], a="/accounts/"+ACCOUNT;
+ if(p==="/zones")return "zone_inventory";
+ if(p===a+"/access/apps")return "account_access_apps";
+ if(new RegExp("^"+a+"/access/apps/[a-f0-9-]{36}/policies$").test(p))return "access_app_policies";
+ if(p===a+"/workers/domains")return "worker_domains";
+ if(p===a+"/d1/database")return "d1_inventory";
+ if(/^\/zones\/[a-f0-9]{32}\/access\/apps$/.test(p))return "zone_access_apps";
+ if(/^\/zones\/[a-f0-9]{32}\/workers\/routes$/.test(p))return "zone_worker_routes";
+ if(/^\/zones\/[a-f0-9]{32}\/dns_records$/.test(p))return "zone_dns_records";
+ for(const [role,name] of [["workspace",DOCK_WORKER],["backend",PRIVATE_DOCK_BACKEND],["ai",AI_WORKER]]){
+   for(const field of ["settings","subdomain","deployments"]){
+     if(p===a+"/workers/scripts/"+name+"/"+field)return role+"_"+field;
+   }
+ }
+ return "unclassified_get";
+}
 export function client(token,fetchImpl=fetch){
  return async(method,path,body)=>{
    const response=await fetchImpl("https://api.cloudflare.com/client/v4"+path,{method,headers:{Authorization:"Bearer "+token,...(body?{"Content-Type":"application/json"}:{})},body:body?JSON.stringify(body):undefined,redirect:"error",signal:AbortSignal.timeout(30000)});
@@ -70,6 +88,11 @@ export function client(token,fetchImpl=fetch){
    // Cloudflare responses can contain request data. Derive only fixed labels and error codes.
    if(!response.ok||data?.success!==true){
      const error=Error("cloudflare_request_failed_"+method+"_"+response.status);
+     if(method==="GET"){
+       const codes=(Array.isArray(data?.errors)?data.errors.slice(0,5):[]).map(item=>item?.code).filter(code=>Number.isInteger(code)&&code>0&&code<=9999999);
+       error.dockReadFailure={endpointCategory:dockReadEndpointCategory(path),status:response.status,codes};
+       console.error(JSON.stringify({phase:"dock_read_request_failed",...error.dockReadFailure}));
+     }
      if(method==="POST"&&path==="/accounts/"+ACCOUNT+"/d1/database/"+DATABASE_ID+"/query"){
        const entries=Array.isArray(data?.errors)?data.errors.slice(0,5):[];
        const codes=entries.map(item=>item?.code).filter(code=>Number.isInteger(code)&&code>0&&code<=9999999);

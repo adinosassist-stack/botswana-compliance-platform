@@ -28,6 +28,10 @@ on:
         description: Open one timed private Dock voice test with the pre-provisioned one-use invitation
         type: boolean
         default: false
+      release_735_voice:
+        description: Use exact sealed Release 735 assets and native read-only-token voice fixture path
+        type: boolean
+        default: false
       document_tester_slot:
         description: Hosted document browser only - one approved tester by lexicographically sorted email (1-based); no email is logged
         type: choice
@@ -84,6 +88,7 @@ jobs:
           WORKSPACE_PIN: ${{ inputs.rollback_workspace_version }}
           BACKEND_PIN: ${{ inputs.rollback_backend_version }}
           ENABLE_PRIVATE_VOICE: ${{ inputs.enable_private_voice }}
+          RELEASE_735_VOICE: ${{ inputs.release_735_voice }}
           CHAT_ONLY: ${{ inputs.chat_only }}
           DOCK_DOCUMENT_TESTER_SLOT: ${{ inputs.document_tester_slot }}
         run: node scripts/phase0-qa-manifest.mjs dock
@@ -290,6 +295,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.enable_private_voice && 25 || 15 }}
     environment: general-ai-private-staging
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -298,6 +306,19 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --ignore-scripts
+      - name: Download exact retained Release 735 seal without staging credentials
+        if: inputs.release_735_voice
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = adinosassist-stack/botswana-compliance-platform
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51673596120" | jq -e '.id==51673596120 and .head_sha=="43e4cfa6d9fc66d82e6c430fff39bc864fb21d9e" and .status=="completed" and .conclusion=="success" and .run_attempt==1 and .event=="workflow_dispatch"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17804197899" | jq -e '.id==17804197899 and .workflow_run.id==51673596120 and .expired==false and .name=="website-735-seal-efff98eaeaff7d517cfe2aac60ae974774663344-1" and .digest=="sha256:545177d081ca1b7351132c6c58fb0fec768ef2293f7e704360d36e3a879cd97b"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17804197899/zip" > "$RUNNER_TEMP/release735-seal.zip"
+          printf '%s  %s\n' '545177d081ca1b7351132c6c58fb0fec768ef2293f7e704360d36e3a879cd97b' "$RUNNER_TEMP/release735-seal.zip" | sha256sum -c -
       - name: Deploy private Dock staging or run the authenticated rehearsal
         env:
           GH_TOKEN: ${{ github.token }}
@@ -312,6 +333,8 @@ jobs:
           DOCK_ROLLBACK_BACKEND_VERSION: ${{ inputs.rollback_backend_version }}
           DOCK_CHAT_ONLY: ${{ inputs.chat_only }}
           DOCK_ENABLE_PRIVATE_VOICE: ${{ inputs.enable_private_voice }}
+          DOCK_RELEASE_735_VOICE: ${{ inputs.release_735_voice }}
+          DOCK_RELEASE_735_SEAL_PATH: ${{ runner.temp }}/release735-seal.zip
           DOCK_VOICE_INVITATION: ${{ secrets.DOCK_STAGING_VOICE_INVITATION }}
           DOCK_ACCESS_TEAM_ORIGIN: ${{ vars.DOCK_STAGING_ACCESS_TEAM_ORIGIN }}
           DOCK_VOICE_OPENAI_KEY: ${{ secrets.DOCK_STAGING_VOICE_OPENAI_KEY }}

@@ -20,7 +20,8 @@ export function buildDockQaManifest(i={}){
  const sourceSha=source(i),mode=String(i.mode||""),authorization=String(i.authorization||"");
  if(DOCK_AUTH[mode]!==authorization)throw new Error("dock_mode_authorization_mismatch");
  if(mode==="rehearse-hosted-document-browser"&&(bool(i.enablePrivateVoice)||bool(i.chatOnly)))throw new Error("document_browser_mode_flags_invalid");
- const privateVoiceEnabled=bool(i.enablePrivateVoice);
+ const privateVoiceEnabled=bool(i.enablePrivateVoice),release735Voice=bool(i.release735Voice);
+ if(release735Voice&&!privateVoiceEnabled)throw new Error("release_735_voice_requires_private_voice");
  if(privateVoiceEnabled&&(mode!=="deploy-private-dock"||bool(i.chatOnly)))throw new Error("dock_voice_mode_flags_invalid");
  const documentTesterSlot=mode==="rehearse-hosted-document-browser"?match(i.documentTesterSlot,/^[1-5]$/,"document_browser_tester_slot_invalid"):null;
  let workerPins=null;
@@ -28,7 +29,7 @@ export function buildDockQaManifest(i={}){
  else if(i.workspacePin||i.backendPin)workerPins={workspace:i.workspacePin?match(i.workspacePin,UUID,"workspace_rollback_pin_invalid"):null,backend:i.backendPin?match(i.backendPin,UUID,"backend_rollback_pin_invalid"):null};
  const providerCallsExpected=new Set(["rehearse-research","rehearse-workers-ai","rehearse-workers-ai-reuse","deploy-private-dock","rehearse-hosted-document-browser"]).has(mode);
  const fixtureCleanupRequired=new Set(["qualify-d1-fixture","rehearse-research","rehearse-workers-ai","rehearse-workers-ai-reuse","deploy-private-dock","rehearse-hosted-document-browser"]).has(mode);
- return Object.freeze({schemaVersion:1,workflow:"dock-protected-staging-bootstrap",sourceSha,mode,authorization,protectedEnvironment:"general-ai-private-staging",preflightRiskClass:"A",operationRiskClass:mode==="preflight"?"none":"B",independentApprovalRequired:mode!=="preflight",workerPins,providerCallsExpected,privateVoiceEnabled,...(privateVoiceEnabled?{maximumWindowMinutes:VOICE_WINDOW_MS/60000,physicalAndroidConfirmationRequired:true}:{}),...(mode==="rehearse-hosted-document-browser"?{documentTesterSlot,maximumWindowMinutes:10,maxProviderRequests:2,budgetReservationMicroUsd:200000}:{}),syntheticDataOnly:true,fixtureCleanupRequired,productionChanges:false,customerDataWrites:false,externalMessages:false,credentialValuesIncluded:false});
+ return Object.freeze({schemaVersion:1,workflow:"dock-protected-staging-bootstrap",sourceSha,mode,authorization,protectedEnvironment:"general-ai-private-staging",preflightRiskClass:"A",operationRiskClass:mode==="preflight"?"none":"B",independentApprovalRequired:mode!=="preflight",workerPins,providerCallsExpected,privateVoiceEnabled,...(privateVoiceEnabled?{maximumWindowMinutes:VOICE_WINDOW_MS/60000,physicalAndroidConfirmationRequired:true}:{}),...(release735Voice?{sealedCandidate:"efff98eaeaff7d517cfe2aac60ae974774663344",nativeFixtureControl:true}:{}),...(mode==="rehearse-hosted-document-browser"?{documentTesterSlot,maximumWindowMinutes:10,maxProviderRequests:2,budgetReservationMicroUsd:200000}:{}),syntheticDataOnly:true,fixtureCleanupRequired,productionChanges:false,customerDataWrites:false,externalMessages:false,credentialValuesIncluded:false});
 }
 export function buildEmployeeQaManifest(i={}){
  const sourceSha=source(i),authorization=String(i.authorization||"");
@@ -48,7 +49,7 @@ export function buildEmployeeQaManifest(i={}){
 }
 export function manifestFromEnvironment(kind,env=process.env){
  const common={repository:env.GITHUB_REPOSITORY,githubSha:env.GITHUB_SHA,githubRef:env.GITHUB_REF,expectedMainSha:env.EXPECTED_SHA||env.EXPECTED_MAIN_SHA};
- if(kind==="dock")return buildDockQaManifest({...common,mode:env.MODE,authorization:env.AUTHORIZATION,workspacePin:env.WORKSPACE_PIN,backendPin:env.BACKEND_PIN,enablePrivateVoice:env.ENABLE_PRIVATE_VOICE,chatOnly:env.CHAT_ONLY,documentTesterSlot:env.DOCK_DOCUMENT_TESTER_SLOT});
+ if(kind==="dock")return buildDockQaManifest({...common,mode:env.MODE,authorization:env.AUTHORIZATION,workspacePin:env.WORKSPACE_PIN,backendPin:env.BACKEND_PIN,enablePrivateVoice:env.ENABLE_PRIVATE_VOICE,release735Voice:env.RELEASE_735_VOICE,chatOnly:env.CHAT_ONLY,documentTesterSlot:env.DOCK_DOCUMENT_TESTER_SLOT});
  if(kind==="employee")return buildEmployeeQaManifest({...common,authorization:env.RELEASE_MODE,includeReporting:env.INCLUDE_REPORTING,includeOwnerDaily:env.INCLUDE_OWNER_DAILY,expectedDailySchemaSha256:env.EXPECTED_DAILY_SCHEMA_SHA256,expectedOwnerAuthSchemaSha256:env.EXPECTED_OWNER_AUTH_SCHEMA_SHA256,reviewedBrowserApplicationVersion:env.REVIEWED_BROWSER_APPLICATION_VERSION,reviewedBrowserRunnerVersion:env.REVIEWED_BROWSER_RUNNER_VERSION});
  throw new Error("qa_manifest_kind_invalid");
 }

@@ -5,6 +5,7 @@ import {readDockResearchFixture} from "./general-ai-staging-entry.js";
 import {handleStagingDockResearch} from "./general-ai-dock-staging-entry.js";
 import {hostedDocumentWindowOpen, stagingDockCapabilities} from "./general-ai-dock-staging-relay.js";
 import {handleDocumentWindowControl,DOCUMENT_WINDOW_CONTROL_PATH} from "./general-ai-dock-staging-document-window-control.js";
+import {handleVoiceWindowControl, VOICE_WINDOW_CONTROL_PATH} from "./general-ai-dock-staging-voice-window-control.js";
 import {handleNativeDockReuse, NATIVE_REUSE_PATH} from "./general-ai-dock-native-reuse.js";
 
 // This entrypoint is for the protected staging workspace build only.
@@ -14,6 +15,8 @@ export default {
     if (env?.APP_ENV !== "staging" || url.origin !== env.DOCK_STAGING_WORKSPACE_ORIGIN) {
       return new Response(null, {status: 404, headers: {"cache-control": "no-store"}});
     }
+    // Native fixture cleanup is machine-only and bounded, including after human expiry.
+    if (url.pathname === VOICE_WINDOW_CONTROL_PATH) return handleVoiceWindowControl(request, env);
     // An interrupted runner cannot leave this specific voice profile reachable.
     const voiceDeadline = env.DOCK_STAGING_VOICE_WINDOW_DEADLINE;
     if (voiceDeadline !== undefined &&
