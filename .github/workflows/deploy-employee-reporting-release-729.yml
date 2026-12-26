@@ -1,16 +1,23 @@
 name: Thebe Desk Landing and Voice Release 734 Deploy
-run-name: Thebe Landing and Voice Release 734 deploy ${{ inputs.expected_sha }}
+run-name: Thebe protected release ${{ inputs.mode }} ${{ inputs.expected_sha }}
 
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: 'Deploy Release 734 or verify the sealed Release 735 package'
+        type: choice
+        options:
+          - deploy-734
+          - preflight-735
+        default: deploy-734
       expected_sha:
-        description: 'Exact sealed Thebe Landing and Voice Release 734 candidate commit'
+        description: 'Exact sealed candidate SHA for the selected mode'
         required: true
         type: string
       deployment_confirmation:
-        description: 'Exact owner confirmation: AUTHORIZE_THEBE_LANDING_VOICE_RELEASE_734'
-        required: true
+        description: 'For deploy-734 only: AUTHORIZE_THEBE_LANDING_VOICE_RELEASE_734'
+        required: false
         type: string
 
 permissions:
@@ -23,10 +30,44 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  preflight-735:
+    name: Verify Release 735 seal and rollback archive
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.mode == 'preflight-735' &&
+      github.actor == 'adinosassist-stack' &&
+      github.triggering_actor == 'adinosassist-stack' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Verify exact archived candidate and rollback
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          candidate=efff98eaeaff7d517cfe2aac60ae974774663344
+          baseline=8c84db5ce99f2e6cd6b72b85eb8bc1dfe2839819
+          [[ "$EXPECTED_SHA" == "$candidate" ]]
+          git fetch --no-tags origin "$candidate" "$baseline"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17417637429/zip" > "$RUNNER_TEMP/release-734-rollback.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17804197899/zip" > "$RUNNER_TEMP/release-735-seal.zip"
+          python3 scripts/verify-release-735-promotion.py "$RUNNER_TEMP/release-734-rollback.zip" "$RUNNER_TEMP/release-735-seal.zip"
+
   deploy:
     name: Deploy exact qualified SHA to Cloudflare
     if: >-
       github.event_name == 'workflow_dispatch' &&
+      inputs.mode == 'deploy-734' &&
+      inputs.deployment_confirmation == 'AUTHORIZE_THEBE_LANDING_VOICE_RELEASE_734' &&
       github.actor == 'adinosassist-stack' &&
       github.triggering_actor == 'adinosassist-stack' &&
       github.run_attempt == 1 &&
