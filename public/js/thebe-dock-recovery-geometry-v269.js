@@ -7,6 +7,7 @@
   const WORKSPACE_RESIZE_STYLE_ID="thebe-workspace-dock-resize-v0518-style";
   const WORKSPACE_WIDTH_KEY="thebe:workspace-dock:width:v1";
   const managed=new Map();
+  const activeDragWidths=new WeakMap();
   let queued=false;
 
   function viewportWidth(){
@@ -35,8 +36,16 @@
   function workspaceWidthBounds(viewport=viewportWidth()){
     const width=Math.max(0,Number(viewport)||0);
     if(width<1024)return {min:0,defaultWidth:0,expandedDefault:0,max:0};
-    if(width>=1200){const market=Math.min(736,width*.38+16);return {min:430,defaultWidth:Math.round(market),expandedDefault:Math.round(Math.min(780,Math.max(520,width*.44))),max:Math.round(Math.min(780,width-64))};}
-    return {min:288,defaultWidth:336,expandedDefault:440,max:440};
+    // Leave a workable central lane even with the widest applicable navigation.
+    const minContentWidth=420, dockGap=32;
+    if(width>=1200){
+      const sidebarAllowance=width>=1600?236:width>1280?224:208;
+      const max=Math.round(Math.min(780,width-sidebarAllowance-dockGap-minContentWidth));
+      const market=Math.min(max,736,width*.38+16);
+      return {min:430,defaultWidth:Math.round(market),expandedDefault:Math.round(Math.min(max,Math.max(520,width*.44))),max};
+    }
+    const max=Math.min(440,width-208-dockGap-minContentWidth);
+    return {min:288,defaultWidth:336,expandedDefault:max,max};
   }
 
   function clampWorkspaceWidth(value,bounds=workspaceWidthBounds()){
@@ -109,10 +118,14 @@
       applyWorkspaceWidth(dock,{preferred:value,stored:persist});
       return value;
     };
-    const stopDrag=()=>{
+    const stopDrag=event=>{
       if(!drag)return;
-      const pointerId=drag.pointerId;
+      const {pointerId,startWidth}=drag;
       drag=null;
+      const current=activeDragWidths.get(dock);
+      activeDragWidths.delete(dock);
+      if(event?.type==="pointerup"&&Number.isFinite(current)&&current!==startWidth)writeStoredWorkspaceWidth(current);
+      else if(event?.type!=="pointerup"&&canResize())applyPreferred(startWidth,{persist:false});
       if(handle.hasPointerCapture?.(pointerId))handle.releasePointerCapture?.(pointerId);
       global.document?.body?.classList?.remove("thebe-workspace-dock-resizing");
     };
@@ -122,6 +135,7 @@
       if(!bounds.defaultWidth)return;
       const current=Number(dock.dataset.workspaceWidth)||dock.getBoundingClientRect?.().width||bounds.defaultWidth;
       drag={pointerId:event.pointerId,startX:event.clientX,startWidth:current};
+      activeDragWidths.set(dock,current);
       handle.setPointerCapture?.(event.pointerId);
       global.document?.body?.classList?.add("thebe-workspace-dock-resizing");
       event.preventDefault?.();
@@ -130,7 +144,9 @@
       if(!drag||event.pointerId!==drag.pointerId)return;
       if(!canResize()){stopDrag();return}
       // The dock is anchored to the right edge, so dragging left increases width.
-      applyPreferred(drag.startWidth-(event.clientX-drag.startX));
+      const width=clampWorkspaceWidth(drag.startWidth-(event.clientX-drag.startX));
+      activeDragWidths.set(dock,width);
+      applyPreferred(width,{persist:false});
       event.preventDefault?.();
     });
     handle.addEventListener("pointerup",stopDrag);
@@ -181,7 +197,7 @@
     ensureWorkspaceResizeHandle(dock);
     const storedRaw=stored===undefined?readStoredWorkspaceWidth():(stored?preferred:null);
     const hasStored=storedRaw!==null&&storedRaw!==undefined&&Number.isFinite(Number(storedRaw));
-    const base=clampWorkspaceWidth(preferred??storedRaw??bounds.defaultWidth,bounds);
+    const base=clampWorkspaceWidth(preferred??activeDragWidths.get(dock)??storedRaw??bounds.defaultWidth,bounds);
     // Before the user chooses a size, preserve the roomy expanded state. Once a
     // manual width is saved, that width becomes authoritative in both states.
     const active=hasStored?base:(body.classList.contains("thebe-ai-expanded")?Math.max(base,bounds.expandedDefault):base);

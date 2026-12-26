@@ -213,7 +213,7 @@
     const link=document.createElement("link");
     link.id=STYLE_ID;
     link.rel="stylesheet";
-    link.href="/assets/workspace-visual-consistency-v319.css?v=20261226g";
+    link.href="/assets/workspace-visual-consistency-v319.css?v=20261226h";
     link.dataset.workspaceOnly="true";
     (document.head||document.documentElement).appendChild(link);
   }
@@ -222,7 +222,7 @@
 
 (()=>{
   "use strict";
-  const release="20261224-context-starters-v336";
+  const release="20261226-workspace-shortcuts-v336";
   let requested=false;
   function loadContextStarters(){
     if(requested)return;
