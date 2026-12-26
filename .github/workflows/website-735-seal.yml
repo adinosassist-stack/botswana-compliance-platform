@@ -1,10 +1,10 @@
-name: Thebe Website Release 735 scoped BF-07 seal
+name: Thebe scoped BF-07 seals (735 and 736)
 
 on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type SEAL_THEBE_735_CONSOLIDATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY
+        description: Type SEAL_THEBE_WORKSPACE_736_NO_DEPLOY for the workspace release or SEAL_THEBE_735_CONSOLIDATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY
         required: true
         type: string
 
@@ -1044,3 +1044,164 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           path: ${{ runner.temp }}/website-735-fresh-lock/
+
+  seal-workspace-736:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'adinosassist-stack' &&
+      github.triggering_actor == 'adinosassist-stack' &&
+      github.run_attempt == '1' &&
+      inputs.confirmation == 'SEAL_THEBE_WORKSPACE_736_NO_DEPLOY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      BASELINE: efff98eaeaff7d517cfe2aac60ae974774663344
+      BASELINE_SOURCE: 0f0d4c2f422739f5839d0609621b9b1f83c2b2ee
+      SOURCE_CANDIDATE: 9dd825f8daa7d47d3c3d7da7f77e0a12109ba46f
+      CANDIDATE: 3fb56b14079e768c8fddbf67a73614b1e30e3570
+      MANIFEST_HEAD: ec775f9bcf191537cb9a14dd9e53d75d2c58a446
+      RELEASE_TREE: c526ea252648ee6cb440ae6f06ba09d02e957602
+      QUALIFIED_LOCK_SHA: 9fe61453e858063ed2f5d98e8c4acd4304c4c45971151cc255eca270fb7c7c13
+      QUALIFIED_SBOM_SHA: 8d5c89b7e3275834c00231bf27c9d59866f6d2b844f2f5a603b2f77c7ea50b87
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact reviewed release scope and live rollback baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = adinosassist-stack/botswana-compliance-platform
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse HEAD^{tree})" = "$RELEASE_TREE"
+          test "$(git rev-parse HEAD^1)" = "$SOURCE_CANDIDATE"
+          test "$(git rev-parse HEAD^2)" = "$MANIFEST_HEAD"
+          test "$(git rev-parse "$SOURCE_CANDIDATE^")" = "$BASELINE"
+          test "$(git rev-parse "$MANIFEST_HEAD^{tree}")" = "$RELEASE_TREE"
+          diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE_CANDIDATE" HEAD)
+          git diff --no-renames --name-status "$BASELINE" "$SOURCE_CANDIDATE" | diff -u - <(sed 's/^/M\t/' <<'EXPECTED'
+          public/assets/workspace-visual-consistency-v319.css
+          public/js/owner-onboarding-journey-v1.js
+          public/js/owner-workspace-circular-v3.mjs
+          public/js/quotation-commercial-workspace.mjs
+          public/js/quotation-workspace-host.mjs
+          public/js/thebe-dock-recovery-geometry-v269.js
+          public/js/workspace-readiness-v305.js
+          scripts/production-mobile-postdeploy-smoke.mjs
+          tests/quotation-commercial-browser.test.mjs
+          tests/v233-workspace-dock-density-adversarial.mjs
+          tests/v251-workspace-visual-consistency-v319-static.mjs
+          EXPECTED
+          )
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/candidate%2Fworkspace-layout-on-release-735" --jq .commit.sha)" = "$CANDIDATE"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3344" | jq -e --arg sha "$CANDIDATE" --arg head "$MANIFEST_HEAD" '.merged and .merge_commit_sha==$sha and .head.sha==$head' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3344/reviews" | jq -e --arg head "$MANIFEST_HEAD" '([.[]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3341" | jq -e '.merged and .merge_commit_sha=="bbf9cdf6fe589553ad4a6f74a868bf2188114696"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3341/reviews" | jq -e '([.[]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id=="b8f4076f28b4568e917cd4c0f4233d6c44840569")]|last|.state)=="APPROVED"' >/dev/null
+          for run in 51969409079 51969409088 51969409126 51969409081 51969409077 51969409078 51969409046 51969409054; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg head "$MANIFEST_HEAD" '.head_sha==$head and .status=="completed" and .conclusion=="success"' >/dev/null
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51961973239/jobs"             | jq -e 'any(.jobs[]; .name=="workspace-layout-offline" and .conclusion=="success" and any(.steps[]; .name=="Verify workspace, independent Dock and quotation fixtures" and .conclusion=="success"))' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17804197899" | jq -e '.expired==false and .workflow_run.id==51673596120 and .digest=="sha256:545177d081ca1b7351132c6c58fb0fec768ef2293f7e704360d36e3a879cd97b"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17804197899/zip" > "$RUNNER_TEMP/workspace-736-rollback.zip"
+          printf '%s  %s\n' '545177d081ca1b7351132c6c58fb0fec768ef2293f7e704360d36e3a879cd97b' "$RUNNER_TEMP/workspace-736-rollback.zip" | sha256sum --check
+          curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version             | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==735 and .sourceSha==$source' >/dev/null
+          jq -e --arg source "$SOURCE_CANDIDATE" '.=={schema:1,release:"production",sequence:736,sourceSha:$source}' release/production.json >/dev/null
+          printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Resolve and seal with the existing BF-07 toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          probe="$(mktemp -d "$RUNNER_TEMP/workspace-736-lock.XXXXXX")"
+          cp package.json .npmrc "$probe/"
+          (
+            cd "$probe"
+            export NPM_CONFIG_CACHE="$probe/cache" NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true NPM_CONFIG_FUND=false
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-online --registry=https://registry.npmjs.org/
+            printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json | sha256sum --check
+          )
+          bash scripts/resolve-bf07.sh
+          printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
+          mkdir -p _temp
+          npm audit --package-lock-only --ignore-scripts --include=dev --audit-level=info --no-fund --json --registry=https://registry.npmjs.org/ > _temp/workspace-736-full-audit.json
+      - name: Verify exact archive delta and record scoped seal evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version             | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==735 and .sourceSha==$source' >/dev/null
+          python3 - <<'PY'
+          import hashlib, io, json, os, subprocess, zipfile
+          from pathlib import Path
+          env = os.environ
+          def sha(b):
+              return hashlib.sha256(b).hexdigest()
+          def files(archive):
+              names = [i.filename for i in archive.infolist() if not i.is_dir()]
+              assert len(names) == len(set(names)) and archive.testzip() is None
+              return {name: archive.read(name) for name in names}
+          base_file = Path(env["RUNNER_TEMP"]) / "workspace-736-rollback.zip"
+          with zipfile.ZipFile(base_file) as outer:
+              name, = [n for n in outer.namelist() if n.endswith("_RELEASE_SEALED.zip")]
+              baseline = outer.read(name)
+              assert sha(baseline) == "b1d561ab13a92f42ee988329edd537253b53b9488f8bdf2b5db941f8bfcdb9da"
+              with zipfile.ZipFile(io.BytesIO(baseline)) as prior:
+                  old = files(prior)
+          archive, = Path("dist").glob("*_RELEASE_SEALED.zip")
+          with zipfile.ZipFile(archive) as sealed:
+              new = files(sealed)
+          scope = set(subprocess.check_output(["git", "diff", "--name-only", env["BASELINE"], "HEAD"], text=True).splitlines())
+          changed = {p for p in old.keys() & new.keys() if old[p] != new[p]}
+          assert old.keys() == new.keys()
+          assert len(scope) == 12 and scope <= changed <= scope | {"audit-report.json","bf07-evidence.json","bf07-provenance.json"}
+          for name in scope:
+              assert new[name] == subprocess.check_output(["git","show",f"HEAD:{name}"]), name
+          for name, key in [("package-lock.json", "QUALIFIED_LOCK_SHA"), ("sbom.cdx.json", "QUALIFIED_SBOM_SHA")]:
+              assert sha(new[name]) == env[key]
+          full = Path("_temp/workspace-736-full-audit.json").read_bytes()
+          for raw in (new["audit-report.json"], full):
+              audit = json.loads(raw)
+              assert audit["auditReportVersion"] == 2 and audit["vulnerabilities"] == {}
+              assert audit["metadata"]["vulnerabilities"]["total"] == 0
+          sidecar = archive.with_name(archive.name + ".sha256")
+          archive_hash, sidecar_hash = sha(archive.read_bytes()), sha(sidecar.read_bytes())
+          assert sidecar.read_text().split() == [archive_hash, archive.name]
+          provenance = Path("dist/bf07-verification/release-provenance.json").read_bytes()
+          proof = json.loads(provenance)
+          assert proof["sealedArchiveSha256"] == archive_hash and proof["sealedSidecarSha256"] == sidecar_hash
+          Path("_temp/workspace-736-evidence.json").write_text(json.dumps({
+              "schema": 1, "kind": "workspace-736-seal",
+              "baseline": env["BASELINE"], "baselineSource": env["BASELINE_SOURCE"],
+              "sourceCandidate": env["SOURCE_CANDIDATE"], "releaseCandidate": env["CANDIDATE"],
+              "releaseTree": env["RELEASE_TREE"], "approvedSourceScope": sorted(scope),
+              "files": [{"path": name, "sha256": sha(new[name])} for name in sorted(scope)],
+              "baselineSealRun": 51673596120, "baselineSealArtifact": 17804197899,
+              "qualificationRun": 51961973239, "reviewPullRequests": [3341, 3344],
+              "signedInPrivateVisualAcceptance": "not_run_owner_deferred",
+              "fullAuditSha256": sha(full), "bf07ReleaseProvenanceSha256": sha(provenance),
+              "archive": {"sha256": archive_hash, "sidecarSha256": sidecar_hash, "name": archive.name},
+              "workflow": {k: env[k] for k in ("GITHUB_REPOSITORY","GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT")},
+          }, indent=2) + "\n")
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: workspace-736-seal-${{ env.CANDIDATE }}-${{ github.run_attempt }}
+          path: |
+            dist/*_RELEASE_SEALED.zip
+            dist/*_RELEASE_SEALED.zip.sha256
+            dist/bf07-verification/release-provenance.json
+            _temp/workspace-736-evidence.json
+            _temp/workspace-736-full-audit.json
+          if-no-files-found: error
