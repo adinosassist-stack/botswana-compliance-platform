@@ -61,6 +61,8 @@ on:
       - 'tests/kiki-job-funding-review.test.mjs'
       - 'cloudflare/src/kiki-supplier-request.js'
       - 'cloudflare/src/naledi-persona.js'
+      - 'cloudflare/src/general-ai-model-provider.js'
+      - 'tests/general-ai-model-provider.test.mjs'
       - 'tests/naledi-persona.test.mjs'
       - 'tests/kiki-supplier-request.test.mjs'
       - 'cloudflare/src/finance-payables.js'
@@ -157,3 +159,5 @@ jobs:
           node --test tests/kiki-supplier-request.test.mjs
           node --check cloudflare/src/naledi-persona.js
           node --test tests/naledi-persona.test.mjs
+          node --check cloudflare/src/general-ai-model-provider.js
+          node --test tests/general-ai-model-provider.test.mjs
