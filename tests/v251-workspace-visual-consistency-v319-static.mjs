@@ -6,7 +6,7 @@ const readiness=fs.readFileSync("public/js/workspace-readiness-v305.js","utf8");
 const css=fs.readFileSync("public/assets/workspace-visual-consistency-v319.css","utf8");
 
 assert.match(readiness,/thebe-workspace-visual-consistency-v319/,"workspace readiness must install the v319 visual-consistency stylesheet once");
-assert.match(readiness,/workspace-visual-consistency-v319\.css\?v=20261226f/,"workspace readiness must load the versioned v319 stylesheet");
+assert.match(readiness,/workspace-visual-consistency-v319\.css\?v=20261226g/,"workspace readiness must load the versioned v319 stylesheet");
 assert.match(readiness,/data(?:set)?\.workspaceOnly|dataset\.workspaceOnly/,"workspace visual layer must remain explicitly workspace-scoped");
 
 for(const selector of [
@@ -32,8 +32,8 @@ console.log("v251 workspace visual consistency v319 static checks passed");
 
 assert.match(css,/@media screen and \(min-width:1024px\)\s*\{\s*#appShell #mainContent\{/,"scroll lane must be desktop screen-only");
 assert.match(css,/#appShell #mainContent\{[^}]*overflow-y:auto!important[^}]*scrollbar-gutter:stable/s,"workspace, not document, owns the desktop scrollbar");
-assert.match(css,/#appShell #mainContent>#dashboard\{[^}]*max-width:none!important[^}]*margin-inline:0!important/s,"desktop Home fills the available workspace lane");
-assert.match(css,/#appShell #workspaceSidebar\{[^}]*background:#202a34!important/s,"only workspace navigation receives the charcoal palette");
+assert.match(css,/#appShell #mainContent>:is\(\.top,\.view\)\{[^}]*max-width:1510px!important[^}]*margin-inline:auto!important/s,"the workspace header and views use the same centered rail");
+assert.match(css,/#appShell #workspaceSidebar\{[^}]*background:#202731!important/s,"only workspace navigation receives the charcoal palette");
 const {runInNewContext}=await import("node:vm");
 const selector=readiness.lastIndexOf("/* Preserve workspace navigation scroll reset");
 assert.notEqual(selector,-1);
@@ -135,13 +135,13 @@ console.log("V3 mounting, stable render, company reset and workspace isolation p
   assert.equal(inserted,money,"workspace readiness can safely run again");
 }
 
-assert.match(css,/#appShell\{grid-template-columns:264px minmax\(0,1fr\)!important\}/,"desktop sidebar width is bounded and the content lane can shrink");
+assert.match(css,/#appShell\{grid-template-columns:var\(--workspace-sidebar-width\) minmax\(0,1fr\)!important\}/,"desktop sidebar width is bounded and the content lane can shrink");
 
 {
   let stored="1",toggle=null,collapsed=false,focused=false,viewportChange;
   const sidebar={};
   const activeLink={};
-  const nav={id:"nav",parentElement:sidebar,before:node=>{toggle=node},contains:node=>node===activeLink};
+  const nav={id:"nav",parentElement:sidebar,after:node=>{toggle=node},contains:node=>node===activeLink};
   const shell={classList:{toggle:(name,value)=>{assert.equal(name,"workspace-sidebar-collapsed");collapsed=value}}};
   const desktop={matches:true,addEventListener:(_name,callback)=>{viewportChange=callback}};
   const doc={
@@ -151,12 +151,14 @@ assert.match(css,/#appShell\{grid-template-columns:264px minmax\(0,1fr\)!importa
     createElement:()=>({
       attributes:{},handlers:{},
       setAttribute(name,value){this.attributes[name]=value},
+      getAttribute(name){return this.attributes[name]},
       addEventListener(name,callback){this.handlers[name]=callback},
       append(){},
       focus(){focused=true;doc.activeElement=this}
     })
   };
-  const win={matchMedia:()=>desktop,localStorage:{getItem:()=>stored,setItem:(_key,value)=>{stored=value}}};
+  const compact={matches:false,addEventListener(){}};
+  const win={matchMedia:query=>query.includes("1100")?compact:desktop,localStorage:{getItem:()=>stored,setItem:(_key,value)=>{stored=value}}};
   const controller=readiness.slice(readiness.indexOf("/* Desktop sidebar preference."));
   vm.runInNewContext(controller,{window:win,document:doc});
   assert.equal(collapsed,true);
@@ -175,5 +177,5 @@ assert.match(css,/#appShell\{grid-template-columns:264px minmax\(0,1fr\)!importa
   desktop.matches=true;
   viewportChange();
   assert.equal(collapsed,true);
-  assert.match(css,/#appShell\.workspace-sidebar-collapsed\{grid-template-columns:64px/);
+  assert.match(css,/#appShell\.workspace-sidebar-collapsed\{--workspace-sidebar-width:66px/);
 }

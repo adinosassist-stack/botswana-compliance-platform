@@ -27,7 +27,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   .qc-summary{scroll-margin-block-start:calc(var(--qc-shell-header-height,0px) + var(--qc-action-rail-height,0px) + 8px)}
  }
  .qc-mobile-total{display:none}
- @media(max-width:780px){
+ @container quotation (max-width:780px){
   .qc-mobile-total{display:flex;justify-content:space-between;align-items:center;gap:8px;position:static;padding:8px 12px;background:#282d32;color:#fff;font:14px/1.4 system-ui,sans-serif}
   .qc-heading :is(.qc-primary,.qc-desktop-total){display:none}
   .qc-mobile-total button{min-height:44px;font:inherit;border:0;border-radius:4px;padding:6px 10px}

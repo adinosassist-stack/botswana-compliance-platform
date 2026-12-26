@@ -1,5 +1,29 @@
 /* Thebe Desk workspace visual consistency v319.
-   Presentation-only: unify visual rhythm across major workspace modules without changing data, actions or status semantics. */
+   Reference styling is scoped to the workspace. */
+#appShell{
+  --workspace-font:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  --workspace-sidebar-width:192px;
+  --workspace-gutter:24px;
+  --workspace-section-gap:22px;
+  font-family:var(--workspace-font)!important;
+  font-size:14px;
+  line-height:1.5;
+}
+#appShell :is(#mainContent,#workspaceSidebar) :is(h1,h2,h3,button,input,select,textarea){
+  font-family:var(--workspace-font)!important;
+}
+#appShell #mainContent{
+  container:workspace / inline-size;
+}
+@media(min-width:1600px){
+  #appShell{--workspace-sidebar-width:198px;--workspace-gutter:30px;--workspace-section-gap:24px}
+}
+@media(max-width:1280px){
+  #appShell{--workspace-sidebar-width:168px;--workspace-gutter:18px;--workspace-section-gap:18px}
+}
+@media(max-width:760px){
+  #appShell{--workspace-gutter:13px}
+}
 
 #appShell :where(.people-outcome-grid,.business-outcome-grid,.hub-grid,.hub-grid-3){
   gap:14px!important;
@@ -138,11 +162,11 @@ body.thebe-ai-dock-open #appShell :where(
 }
 #appShell #dashboard>.owner-command-hero{
   min-height:0!important;
-  padding:16px 20px!important;
-  margin:0 0 12px!important;
-  background:#fff!important;
+  padding:0!important;
+  margin:0 0 var(--workspace-section-gap)!important;
+  background:transparent!important;
   background-image:none!important;
-  border:1px solid #e3e8ee!important;
+  border:0!important;
   border-radius:12px!important;
   box-shadow:none!important;
 }
@@ -176,6 +200,7 @@ body.thebe-ai-dock-open #appShell :where(
   letter-spacing:-.025em!important;
 }
 #appShell #dashboard .owner-today-grid{
+  display:grid!important;
   grid-template-columns:repeat(auto-fit,minmax(min(100%,138px),1fr))!important;
   gap:1px!important;
   border:1px solid #e3e8ee!important;
@@ -188,6 +213,8 @@ body.thebe-ai-dock-open #appShell :where(
   display:flex!important;
   flex-direction:column!important;
   align-items:flex-start!important;
+  justify-self:stretch;
+  width:100%!important;
   gap:5px!important;
   min-width:0!important;
   min-height:104px!important;
@@ -294,7 +321,6 @@ body.thebe-ai-dock-open #appShell #dashboard #homeDecisionCenter .daily-brief-gr
   grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr))!important;
 }
 @media(max-width:760px){
-  #appShell #dashboard>.owner-command-hero{padding:12px 14px!important}
   #appShell #dashboard #homeDecisionCenter{padding:10px!important;gap:10px!important}
   #appShell #dashboard .owner-today-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
   #appShell #dashboard .owner-today-card{min-height:98px!important;padding:10px!important}
@@ -344,20 +370,36 @@ html body #thebeAiDock[data-surface="workspace"] .thebe-ai-context-bar{display:n
     overscroll-behavior-y:contain;
     scrollbar-width:thin;
   }
-  #appShell #mainContent>.view:not(#dashboard){
-    max-width:1400px;
-    margin-inline:auto;
+  #appShell #mainContent{
+    padding-inline:var(--workspace-gutter)!important;
   }
-  /* Fill the workspace lane without affecting the separate Thebe Dock. */
-  #appShell #mainContent>.top,
-  #appShell #mainContent>#dashboard{
+  #appShell #mainContent>:is(.top,.view){
     width:100%!important;
-    max-width:none!important;
-    margin-inline:0!important;
+    max-width:1510px!important;
+    margin-inline:auto!important;
     box-sizing:border-box!important;
   }
+  #appShell #mainContent>.top{
+    display:flex!important;
+    flex-wrap:wrap;
+    align-items:center;
+    height:auto!important;
+    min-height:62px!important;
+    padding:8px clamp(14px,2cqi,23px)!important;
+  }
+  #appShell #mainContent>.top>.actions{
+    flex:1 1 420px;
+    min-width:0!important;
+  }
   #appShell #workspaceSidebar{
-    background:#202a34!important;
+    box-sizing:border-box!important;
+    width:100%!important;
+    max-width:100%!important;
+    min-width:0!important;
+    display:flex!important;
+    flex-direction:column;
+    gap:0;
+    background:#202731!important;
     border-color:#36424e!important;
     color:#f4f7fa!important;
     color-scheme:dark;
@@ -367,6 +409,19 @@ html body #thebeAiDock[data-surface="workspace"] .thebe-ai-context-bar{display:n
   }
   #appShell #workspaceSidebar :is(.navgroup,.sidebarfoot,.nav-access-count,.nav-specialist-count){
     color:#bac7d4!important;
+  }
+  #appShell #workspaceSidebar .nav-more-tools{
+    background:transparent!important;
+    border:0!important;
+  }
+  #appShell #workspaceSidebar :is(.kbd,.alertcount){
+    flex:none;
+    white-space:nowrap;
+    font-size:10px!important;
+  }
+  #appShell #workspaceSidebar .alertcount{
+    background:#40556b!important;
+    color:#d8ebff!important;
   }
   #appShell #workspaceSidebar :is(.nav-primary-icon,.kbd,.sidebar-website-link){
     background:#2d3b49!important;
@@ -452,9 +507,6 @@ html body #thebeAiDock[data-surface="workspace"] .thebe-ai-context-bar{display:n
   #appShell #mainContent>.view:is(#moneyhub,#workhub,#peopleops,#protecthub,#propertyintelligence,#accounthub,#quotations){
     box-sizing:border-box;
     min-width:0;
-    width:100%;
-    max-width:none;
-    margin-inline:0;
   }
   #appShell .view:is(#moneyhub,#workhub,#peopleops,#protecthub,#propertyintelligence,#accounthub) .hub-hero{
     background:#fff!important;
@@ -508,10 +560,22 @@ html body #thebeAiDock[data-surface="workspace"] .thebe-ai-context-bar{display:n
   }
 }
 @media screen and (min-width:1024px){
-  #appShell{grid-template-columns:264px minmax(0,1fr)!important}
-  #appShell #workspaceSidebar .sidebarfoot{
-    background:#202a34!important;
-    border-color:#36424e!important;
+  #appShell{grid-template-columns:var(--workspace-sidebar-width) minmax(0,1fr)!important}
+  #appShell.workspace-sidebar-collapsed{--workspace-sidebar-width:66px}
+  #appShell #workspaceSidebar>#nav{
+    flex:1 1 auto!important;
+    min-height:0!important;
+    overflow-y:auto!important;
+  }
+  #appShell #workspaceSidebar>.sidebarfoot{
+    flex:0 0 auto!important;
+    margin-top:0!important;
+    background:#202731!important;
+    border-color:#3d4854!important;
+    padding:8px 0 0!important;
+  }
+  #appShell #workspaceSidebar>.sidebarfoot>:is(b,span){
+    display:none!important;
   }
 }
 
@@ -523,25 +587,88 @@ html body #thebeAiDock[data-surface="workspace"] .thebe-ai-context-bar{display:n
     gap:9px;
     width:100%;
     min-height:44px;
-    margin-block:0 8px;
-    padding:6px 10px;
-    border:1px solid #46586a;
-    border-radius:8px;
-    background:#2d3b49;
-    color:#edf4ff;
+    flex:0 0 auto;
+    margin-block:8px 0;
+    padding:10px;
+    border:0;
+    border-radius:7px;
+    background:transparent;
+    color:#c5d0de;
     text-align:start;
-    font:inherit;
+    font-size:13px;
+    font-weight:550;
     cursor:pointer;
   }
-  #appShell #workspaceSidebar .workspace-sidebar-toggle:hover{background:#30465d}
-  #appShell #workspaceSidebar .workspace-sidebar-toggle>span:first-child{font-size:22px;line-height:1}
-  #appShell.workspace-sidebar-collapsed{grid-template-columns:64px minmax(0,1fr)!important}
+  #appShell #workspaceSidebar .workspace-sidebar-toggle:hover{background:#303b49}
+  #appShell #workspaceSidebar .workspace-sidebar-toggle>span:first-child{font-size:18px;line-height:1}
   #appShell.workspace-sidebar-collapsed #workspaceSidebar{padding-inline:8px!important}
-  #appShell.workspace-sidebar-collapsed #workspaceSidebar :is(#nav,.sidebarfoot,.workspace-brand-link>span,.workspace-sidebar-toggle>span:nth-child(2)){
+  #appShell.workspace-sidebar-collapsed #workspaceSidebar :is(.sidebarfoot,.workspace-brand-link>span,.workspace-sidebar-toggle>span:nth-child(2)),
+  #appShell.workspace-sidebar-collapsed #nav>:not(.nav-primary){
     display:none!important;
+  }
+  #appShell.workspace-sidebar-collapsed #nav>.nav-primary:not([hidden]){
+    width:100%!important;
+    justify-content:center;
+    margin-inline:0!important;
+    padding-inline:0!important;
+  }
+  #appShell.workspace-sidebar-collapsed #nav>.nav-primary>:not(.nav-primary-icon){
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip-path:inset(50%);
+    white-space:nowrap;
   }
   #appShell.workspace-sidebar-collapsed #workspaceSidebar :is(.workspace-brand-link,.workspace-sidebar-toggle){
     justify-content:center;
+    padding-inline:0;
+  }
+}
+
+/* Use the available central pane, including when the Dock is widened. */
+@container workspace (max-width:850px){
+  #appShell #mainContent>.top>.actions{
+    justify-content:flex-start!important;
+    width:100%;
+  }
+  #appShell #mainContent>.top .global-search{
+    flex:1 1 min(100%,220px)!important;
+    width:auto!important;
+    min-width:0!important;
+  }
+  #appShell #mainContent>.top .companyswitch{
+    min-width:0!important;
+    max-width:100%;
+  }
+  #appShell #mainContent>.top .companyswitch select{
+    min-width:0!important;
+    max-width:100%;
+  }
+  #appShell #mainContent .view :is(.hub-hero,.home-decision-head,.home-queue-head){
+    flex-wrap:wrap!important;
+  }
+  #appShell #mainContent .view :is(.outcome-grid,.people-outcome-grid,.business-outcome-grid,.money-v307-status-grid,.protect-v308-status-grid,.cockpit-trust-strip){
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))!important;
+  }
+  #appShell #dashboard #homeDecisionCenter .daily-brief-grid{
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))!important;
+  }
+}
+@container workspace (max-width:460px){
+  #appShell #dashboard #homeDecisionCenter .home-action-row{
+    flex-wrap:wrap!important;
+  }
+  #appShell #dashboard .owner-v3-ring-body{
+    grid-template-columns:minmax(0,1fr);
+  }
+}
+@media screen{
+  #appShell #quotations :is(.qcommercial,.qc-layout){
+    font-family:var(--workspace-font);
+  }
+  #appShell #quotations .qc-layout{
+    max-width:100%;
     padding-inline:0;
   }
 }

@@ -92,6 +92,7 @@ jobs:
           node tests/v315-mobile-header-touch-targets-browser.mjs
           node tests/v314-workspace-mobile-readability-browser.mjs
           node tests/v313-workspace-container-alignment-browser.mjs
+          node tests/workspace-reference-alignment-browser.mjs
           node tests/v311-workspace-shell-alignment-browser.mjs
           node tests/v310-money-inputs-browser.mjs
           node tests/v309-workspace-infographics-browser.mjs
