@@ -494,9 +494,10 @@
     else if(portfolio)portfolio.insertAdjacentElement("afterend",section);
     else view.append(section);
 
-    section.addEventListener("input",()=>renderEstimate(section));
-    section.addEventListener("change",()=>renderEstimate(section));
+    section.addEventListener("input",()=>{renderEstimate(section);renderCommercial()});
+    section.addEventListener("change",()=>{renderEstimate(section);renderCommercial()});
     restore(section);
+    renderCommercial();
     return true;
   }
 
