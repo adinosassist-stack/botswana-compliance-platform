@@ -14,9 +14,9 @@ CREATE TABLE vendor_retail_events (
  tenant_id TEXT NOT NULL, location_id TEXT NOT NULL, request_key TEXT NOT NULL,
  event_id TEXT NOT NULL, actor_id TEXT NOT NULL,
  kind TEXT NOT NULL CHECK(kind IN ('product','receive','sale','spoilage','expense')),
- business_date TEXT NOT NULL, request_json TEXT NOT NULL CHECK(json_valid(request_json)),
+ business_date TEXT NOT NULL, invoice_id TEXT, request_json TEXT NOT NULL CHECK(json_valid(request_json)),
  snapshot_json TEXT NOT NULL CHECK(json_valid(snapshot_json)),
- PRIMARY KEY(tenant_id,request_key), UNIQUE(tenant_id,event_id)
+ PRIMARY KEY(tenant_id,request_key), UNIQUE(tenant_id,event_id), UNIQUE(tenant_id,invoice_id)
 );
 CREATE INDEX vendor_retail_day_idx ON vendor_retail_events(tenant_id,location_id,business_date);
 CREATE TABLE vendor_retail_lines (
@@ -33,6 +33,12 @@ BEGIN
  SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM operating_locations WHERE tenant_id=NEW.tenant_id AND id=NEW.location_id AND active=1)
  OR NOT EXISTS(SELECT 1 FROM memberships WHERE tenant_id=NEW.tenant_id AND user_id=NEW.actor_id AND status='active' AND role='owner')
  THEN RAISE(ABORT,'vendor_scope_changed') END;
+ SELECT CASE WHEN NEW.invoice_id IS NOT NULL AND (NEW.kind<>'sale' OR NOT EXISTS(
+ SELECT 1 FROM finance_invoices i JOIN finance_customers c ON c.tenant_id=i.tenant_id AND c.id=i.customer_id
+ WHERE i.tenant_id=NEW.tenant_id AND i.id=NEW.invoice_id AND i.status='issued' AND i.currency='BWP'
+ AND c.status='active' AND i.customer_id=json_extract(NEW.snapshot_json,'$.customerId')
+ AND i.total_minor=json_extract(NEW.snapshot_json,'$.totals.creditMinor')))
+ THEN RAISE(ABORT,'vendor_invoice_changed') END;
 END;
 CREATE TRIGGER vendor_retail_line_guard BEFORE INSERT ON vendor_retail_lines
 BEGIN
