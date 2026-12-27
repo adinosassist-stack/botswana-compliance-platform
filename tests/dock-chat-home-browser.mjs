@@ -129,7 +129,7 @@ try{
    await page.getByRole('button',{name:'End voice conversation',exact:true}).click();
    assert.equal(await dock.evaluate(el=>getComputedStyle(el).backgroundColor),expectedCanvas,'ending voice restores the surface-specific chat theme');
    await page.evaluate(()=>window.ThebeAiDock.clear());
-   assert.equal(await input.getAttribute('placeholder'),'Work with Thebe','ending voice restores the chat composer wording');
+   assert.equal(await input.getAttribute('placeholder'),'Work with Naledi','ending voice restores the chat composer wording');
    if(process.env.THEBE_AURA_SCREENSHOT_DIR){
     fs.mkdirSync(process.env.THEBE_AURA_SCREENSHOT_DIR,{recursive:true});
     await page.screenshot({path:path.join(process.env.THEBE_AURA_SCREENSHOT_DIR,`chat-home-${workspace?'workspace':'market'}-${width}x${height}.png`)});
