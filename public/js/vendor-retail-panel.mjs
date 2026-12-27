@@ -18,6 +18,7 @@ export async function mountVendorRetailPanel(root,{api,scope,isCurrent=()=>true}
  const locationResult=await api('/api/vendor/locations');
  if(!active)return ()=>{};
  const locationSelect=select(locations,'Location',locationResult.items.map(i=>({value:i.id,label:i.name})));
+ locationSelect.setAttribute('aria-label','Location');
  const base=()=>'/api/vendor/locations/'+encodeURIComponent(location)+'/';
  const showError=e=>{status.textContent=e?.message||'Could not complete this action.'};
  async function refresh(){const version=++epoch;const data=await api(base()+'day');if(!current()||version!==epoch)return;
