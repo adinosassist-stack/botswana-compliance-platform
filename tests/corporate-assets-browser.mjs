@@ -14,8 +14,8 @@ try{
  await page.addInitScript(()=>{
   window.currentUser={id:'owner-a',tenantId:'tenant-a',role:'owner'};window.calls=[];
   window.whenThebeWorkspaceReady=fn=>document.addEventListener('DOMContentLoaded',fn);
-  window.showView=id=>{window.dispatchEvent(new CustomEvent('thebe:workspace-view-change',{detail:{id}}));document.querySelectorAll('.view').forEach(el=>el.classList.toggle('active',el.id===id));document.getElementById('pageTitle').textContent=id==='corporateassets'?'Assets':id};
-  document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>window.showView(button.dataset.view)));
+  window.showView=id=>{document.querySelectorAll('.view').forEach(el=>el.classList.toggle('active',el.id===id));document.getElementById('pageTitle').textContent=id==='corporateassets'?'Assets':id;window.dispatchEvent(new CustomEvent('thebe:workspace-view-change',{detail:{id}}));return true};
+  document.addEventListener('DOMContentLoaded',()=>document.querySelectorAll('nav [data-view]').forEach(button=>button.addEventListener('click',()=>window.showView(button.dataset.view))));
   let item={id:'11111111-1111-4111-8111-111111111111',name:'Delivery truck',category:'fleet',branch:'Gaborone',serial:'TR-001',custodian:'Dispatch',acquisition_date:'2026-01-01',acquisition_cost_minor:20000000,book_value_minor:19000000,status:'active',revision:1};
   let serviceSaved=null,offPageAsset=null;
   window.apiJson=async(path,opts={})=>{
