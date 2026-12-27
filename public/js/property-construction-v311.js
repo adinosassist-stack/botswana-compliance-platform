@@ -209,7 +209,17 @@
     const tbody=section.querySelector("#constructionEstimateLinesV311 tbody");
     if(tbody&&Array.isArray(state.lineItems)&&state.lineItems.length){
       tbody.replaceChildren();
-      for(const item of state.lineItems)appendEstimateRow(item);
+      for(const item of state.lineItems){
+        const row=document.createElement("tr");
+        const addCell=control=>{const td=document.createElement("td");td.append(control);row.append(td)};
+        const desc=document.createElement("input");desc.type="text";desc.value=String(item.description||"");desc.dataset.estimateDescription="true";desc.setAttribute("aria-label","Estimate item description");
+        const qty=document.createElement("input");qty.type="number";qty.min="0";qty.step="0.01";qty.value=String(item.quantity??1);qty.dataset.estimateQuantity="true";
+        const unit=document.createElement("select");for(const value of ["unit","m²","m³","m","kg","bag","hour","day","lot"]){const option=document.createElement("option");option.value=value;option.textContent=value;unit.append(option)}unit.value=item.unit||"unit";unit.dataset.estimateUnit="true";
+        const rate=document.createElement("input");rate.type="number";rate.min="0";rate.step="0.01";rate.value=String(item.rate??0);rate.dataset.estimateRate="true";
+        const total=document.createElement("strong");total.className="construction-line-total-v311";total.textContent="P0";
+        const remove=document.createElement("button");remove.type="button";remove.className="construction-button-v311 ghost";remove.textContent="Remove";remove.addEventListener("click",()=>{row.remove();renderEstimate(section)});
+        addCell(desc);addCell(qty);addCell(unit);addCell(rate);addCell(total);addCell(remove);tbody.append(row);
+      }
     }
     renderEstimate(section);
   }
