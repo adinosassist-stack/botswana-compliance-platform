@@ -2990,9 +2990,9 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     appendControlIcon(home,["M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"]);
     home.append(el("span","","Home"));
     const ai=el("button","thebe-ai-shortcut");ai.type="button";ai.dataset.destination="ai";
-    ai.setAttribute("aria-label","Naledi");
+    ai.setAttribute("aria-label","Thebe AI");
     appendControlIcon(ai,["M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"]);
-    ai.append(el("span","","Naledi"));
+    ai.append(el("span","","Thebe AI"));
     shortcutMore=el("button","thebe-ai-shortcut");shortcutMore.type="button";
     shortcutMore.setAttribute("aria-label","More");shortcutMore.setAttribute("aria-controls",navigation.id);
     shortcutMore.setAttribute("aria-expanded","false");
