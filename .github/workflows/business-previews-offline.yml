@@ -5,9 +5,11 @@ on:
       - 'server/crm-pipeline-preview.js'
       - 'server/project-job-costing-preview.js'
       - 'server/inventory-valuation-preview.js'
+      - 'server/vendor-sale-preparation.mjs'
       - 'tests/crm-pipeline-preview.test.mjs'
       - 'tests/project-job-costing-preview.test.mjs'
       - 'tests/inventory-valuation-preview.test.mjs'
+      - 'tests/vendor-sale-preparation.test.mjs'
       - '.github/workflows/business-previews-offline.yml'
 permissions:
   contents: read
@@ -28,6 +30,7 @@ jobs:
           node --check server/crm-pipeline-preview.js
           node --check server/project-job-costing-preview.js
           node --check server/inventory-valuation-preview.js
+          node --check server/vendor-sale-preparation.mjs
       - name: Run tenant isolation and arithmetic regressions
         run: |
-          node --test tests/crm-pipeline-preview.test.mjs tests/project-job-costing-preview.test.mjs tests/inventory-valuation-preview.test.mjs
+          node --test tests/crm-pipeline-preview.test.mjs tests/project-job-costing-preview.test.mjs tests/inventory-valuation-preview.test.mjs tests/vendor-sale-preparation.test.mjs
