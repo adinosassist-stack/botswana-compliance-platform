@@ -73,7 +73,7 @@ const checkEmpty=async(request,read,check=direct)=>{
 };
 // Every operation here is GET-only; any unavailable read permission, mismatched
 // active version, new binding, non-private bucket or incomplete list blocks DDL.
-export async function verifyCompatibleIsolation(request,check=direct){
+export async function verifyCompatibleIsolation(request,check=direct,{readOnlyDiagnostic=false}={}){
  await check("r2_bucket_identity",async()=>assert.equal((await request(R2)).name,BUCKET));
  await check("r2_managed_domain_private",async()=>assert.equal((await request(R2+"/domains/managed")).enabled,false));
  await check("r2_no_custom_domains",async()=>assert.deepEqual((await request(R2+"/domains/custom")).domains,[]));
@@ -106,9 +106,15 @@ export async function verifyCompatibleIsolation(request,check=direct){
    }else{
     binding("DB","d1","id",AUTH_DATABASE);
     if(worker==="bw-dock-private-ai-staging"){
-     binding("AI_BUDGET_DB","d1","id",AUTH_DATABASE);
-     binding("AI_EXPORT_DB","d1","id",LEGACY_DATABASE);
-     binding("EXPORTS","r2_bucket","bucket_name","bw-ai-exports-staging");
+     if(readOnlyDiagnostic){
+      const storage=settings.bindings.filter(x=>x.type==="d1"||x.type==="r2_bucket");
+      assert.deepEqual(storage.map(({name,type,id})=>({name,type,id})),[{name:"DB",type:"d1",id:AUTH_DATABASE}]);
+      assert.ok(!settings.bindings.some(x=>["AI_BUDGET_DB","AI_EXPORT_DB","EXPORTS"].includes(x.name)));
+     }else{
+      binding("AI_BUDGET_DB","d1","id",AUTH_DATABASE);
+      binding("AI_EXPORT_DB","d1","id",LEGACY_DATABASE);
+      binding("EXPORTS","r2_bucket","bucket_name","bw-ai-exports-staging");
+     }
     }
    }
   });
@@ -246,7 +252,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
      const r2MetadataPath=path===R2||path===R2+"/domains/managed"||path===R2+"/domains/custom";
      const token=mode==="diagnose"&&r2MetadataPath?env.AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN:env.DOCK_STAGING_METADATA_TOKEN;
      return cf(path,token,{query,envelope:path===R2+"/objects"});
-    },check)};
+    },check,{readOnlyDiagnostic:mode==="diagnose"})};
   if(mode==="diagnose"){
    const result=await diagnoseCompatibleSchema(options);
    console.log(JSON.stringify(result));
