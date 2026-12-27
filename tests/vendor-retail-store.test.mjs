@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {recordVendorEvent,readVendorDay} from '../server/vendor-retail-store.mjs';
 function fixture(){
  const sql=new DatabaseSync(':memory:');sql.exec('PRAGMA foreign_keys=ON; CREATE TABLE memberships(tenant_id TEXT,user_id TEXT,role TEXT,status TEXT); CREATE TABLE operating_locations(tenant_id TEXT,id TEXT,active INTEGER,name TEXT); INSERT INTO memberships VALUES (\'t\',\'u\',\'owner\',\'active\'),(\'other\',\'v\',\'owner\',\'active\'); INSERT INTO operating_locations VALUES (\'t\',\'market\',1,\'Market\'),(\'other\',\'market\',1,\'Other\');');
+ sql.exec("CREATE TABLE finance_customers(tenant_id TEXT,id TEXT,status TEXT); CREATE TABLE finance_invoices(tenant_id TEXT,id TEXT,customer_id TEXT,total_minor INTEGER,currency TEXT,status TEXT); INSERT INTO finance_customers VALUES ('t','debtor','active'),('other','debtor','active'); INSERT INTO finance_invoices VALUES ('t','invoice-1','debtor',1000,'BWP','issued'),('other','invoice-2','debtor',1000,'BWP','issued');");
  sql.exec(readFileSync(new URL('../db/drafts/vendor-retail-phase0.sql',import.meta.url),'utf8'));
  let beforeBatch=null;
  const db={prepare(query){return {bind(...args){return {first:async()=>sql.prepare(query).get(...args),all:async()=>({results:sql.prepare(query).all(...args)}),run:()=>sql.prepare(query).run(...args)}}}},async batch(stmts){if(beforeBatch){const f=beforeBatch;beforeBatch=null;await f();}sql.exec('BEGIN');try{const results=stmts.map(s=>{s.run();return {success:true}});sql.exec('COMMIT');return results;}catch(e){sql.exec('ROLLBACK');throw e;}}};
@@ -22,7 +23,7 @@ test('product, purchase, cash checkout, expense, spoilage and financial summary 
  await f.event({kind:'expense',requestKey:'expense-market-00001',amountMinor:100,method:'cash',reason:'Market fee'});
  await f.event({kind:'spoilage',requestKey:'spoilage-stock-00001',sku:'tomato',quantityMilli:1000,reason:'Damaged'});
  const d=await f.day();assert.equal(d.products[0].availableMilli,94000);assert.equal(d.products[0].carryingCostMinor,14100);
- assert.deepEqual(d.totals,{salesMinor:1000,costOfGoodsMinor:750,grossProfitMinor:250,purchaseMinor:15000,expenseMinor:100,spoilageMinor:150,cashInMinor:1000,cashOutMinor:15100,externalPendingInMinor:0,externalPendingOutMinor:0,netCashMovementMinor:-14100,estimatedOperatingProfitMinor:0});assert.equal(d.financeReconciled,false);
+ assert.deepEqual(d.totals,{salesMinor:1000,costOfGoodsMinor:750,grossProfitMinor:250,purchaseMinor:15000,expenseMinor:100,spoilageMinor:150,cashInMinor:1000,cashOutMinor:15100,creditSalesMinor:0,externalPendingInMinor:0,externalPendingOutMinor:0,netCashMovementMinor:-14100,estimatedOperatingProfitMinor:0});assert.equal(d.financeReconciled,false);
 });
 test('lost response retry exactly once; changed body rejected',async()=>{const f=fixture();await f.p();await f.receive();const a=await f.sale();const b=await f.sale();assert.equal(a.eventId,b.eventId);assert.equal(b.replayed,true);await assert.rejects(f.sale('sell-tomatoes-00001',6000),/vendor_request_conflict/);assert.equal((await f.day()).products[0].availableMilli,95000)});
 test('stock race aborts whole multi-line sale; no partial first line',async()=>{
@@ -41,7 +42,7 @@ test('tenant/branch isolation and owner-only access; no fake credit invoice',asy
  await assert.rejects(f.event({kind:'expense',requestKey:'expense-forged-00001',method:'cash',amountMinor:100,reason:'x'},{...f.scope,tenantId:'other'}),/vendor_forbidden/);
  await assert.rejects(f.event({kind:'expense',requestKey:'expense-forged-00001',method:'cash',amountMinor:100,reason:'x'},{...f.scope,locationId:'foreign'}),/vendor_forbidden/);
  await assert.rejects(f.event({kind:'expense',requestKey:'expense-forged-00001',method:'cash',amountMinor:100,reason:'x'},{...f.scope,role:'manager'}),/vendor_forbidden/);
- await assert.rejects(f.sale('sell-credit-test-0001',5000,'credit'),/canonical_credit_invoice_required/);
+ await assert.rejects(f.sale('sell-credit-test-0001',5000,'credit'),/canonical_credit_invoice_required|credit_requires_customer/);
  assert.equal((await f.day()).products[0].availableMilli,100000);
 });
 test('mobile-money sale is pending; date uses Gaborone and no claimed settlement',async()=>{
@@ -64,4 +65,20 @@ test('HTTP adapter default off, unauthorized, rejects missing CSRF, posts and re
  assert.equal((await call(path,{method:'POST',body})).status,200);
  assert.equal((await call('/api/vendor/locations/foreign/day')).status,403);
  assert.equal((await (await call('/api/vendor/locations/market/day')).json()).products.length,1);
+});
+
+test('credit uses exactly one canonical issued invoice and never creates a competing debtor record',async()=>{
+ const f=fixture();await f.p();await f.receive();
+ const req={kind:'sale',requestKey:'sale-credit-linked-01',lines:[{sku:'tomato',quantityMilli:5000}],tenders:[{method:'credit',amountMinor:1000}],customerId:'debtor',invoiceId:'invoice-1'};
+ await assert.rejects(f.event({...req,invoiceId:'invoice-2'}),/canonical_credit_invoice_required/);
+ const r=await f.event(req);assert.equal(r.snapshot.linkedInvoiceId,'invoice-1');assert.equal(r.snapshot.invoiceIssued,false);
+ await assert.rejects(f.event({...req,requestKey:'sale-credit-linked-02'}),/vendor_conflict_refresh/);
+ assert.equal(f.sql.prepare('SELECT COUNT(*) n FROM finance_invoices').get().n,2);
+ assert.equal((await f.day()).products[0].availableMilli,95000);assert.equal((await f.day()).totals.creditSalesMinor,1000);
+});
+test('invoice void between preparation and commit rolls back stock and sale',async()=>{
+ const f=fixture();await f.p();await f.receive();
+ f.before(()=>f.sql.exec("UPDATE finance_invoices SET status='void' WHERE tenant_id='t' AND id='invoice-1'"));
+ await assert.rejects(f.event({kind:'sale',requestKey:'sale-credit-void-001',lines:[{sku:'tomato',quantityMilli:5000}],tenders:[{method:'credit',amountMinor:1000}],customerId:'debtor',invoiceId:'invoice-1'}),/vendor_conflict_refresh/);
+ assert.equal((await f.day()).products[0].availableMilli,100000);assert.equal((await f.day()).totals.salesMinor,0);
 });
