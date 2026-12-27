@@ -16,7 +16,8 @@ export const SCHEMA_PATH=new URL("../docs/ai-export-production-schema-candidate.
 export const SCHEMA_QUERY="SELECT type,name,tbl_name,sql FROM sqlite_master WHERE substr(name,1,7)<>'sqlite_' AND NOT (type='table' AND name IN ('_cf_METADATA','_cf_KV')) ORDER BY type,name";
 export const TABLES=Object.freeze(["ai_document_drafts","ai_document_export_jobs","ai_document_export_quota","ai_document_erasure_fences"]);
 export const BASELINES=Object.freeze({
- "bw-compliance-os":"b5b5a3e0-c7b1-4355-b8a7-10817866122c",
+ // Release 738 promotion, run 52018615676.
+ "bw-compliance-os":"1716908e-6426-450f-8adf-9117a5d932cd",
  "bw-dock-private-ai-staging":"ddb3ecaa-6eeb-408c-8a6d-2f3d0fa36a9c",
  "bw-dock-research-workspace-staging":"505956c3-5bb1-4094-9031-b8f716774601",
 });

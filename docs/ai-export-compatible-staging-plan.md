@@ -13,7 +13,7 @@
 | Workspace Worker / origin | bw-dock-research-workspace-staging / https://dock-staging.thebedesk.com |
 | Backend future binding contract | DB = isolated auth/budget D1; AI_EXPORT_DB = new dedicated D1; EXPORTS = new private R2 |
 | Workspace future binding contract | DB = isolated auth D1; STAGING_AI = existing backend |
-| Baseline pins | The three Worker versions in the source profile below must still be at 100% |
+| Baseline pins | Core production Worker version `1716908e-6426-450f-8adf-9117a5d932cd` from [Release 738](https://github.com/adinosassist-stack/botswana-compliance-platform/actions/runs/52018615676) and both private staging versions in the source profile, each at 100% |
 
 The new storage pair is distinct from the older private export staging schema and from the core production DB/evidence bucket. The earlier staging D1/R2 must not be migrated or rebound by this action. No new Worker, binding, public URL, custom domain, cron or credential is created. The proposed contract in `scripts/ai-export-compatible-staging-profile.mjs` is deliberately **not a deployable Wrangler configuration**. It is fixed at APP_ENV=staging, exact staging origins, all AI document/retention/access flags off, no new route, and no runtime mounting. Production guard explicitly rejects the new staging D1 UUID, just as it rejects the earlier staging and core UUIDs; actual production origin, bucket, flags and behavior otherwise remain unchanged.
 
