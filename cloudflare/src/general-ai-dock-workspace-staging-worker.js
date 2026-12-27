@@ -1,4 +1,4 @@
-import {isVendorDockPath, relayVendorDockRequest} from "./vendor-dock-staging-relay.js";
+import {isVendorDockPath, relayVendorDockRequest, vendorDockWindowOpen} from "./vendor-dock-staging-relay.js";
 import {handleDockStagingAdmission} from "./general-ai-dock-staging-admission.js";
 import {handleAgenticLiveVoiceRequest} from "./agentic-live-voice.js";
 import workspace from "./release-governance-entry.js";
@@ -67,14 +67,18 @@ export default {
     const response = await workspace.fetch(request, env, ctx);
     if (request.method !== "GET" || url.pathname !== "/app/" || !response.ok ||
         !response.headers.get("content-type")?.toLowerCase().startsWith("text/html") ||
-        env.DOCK_STAGING_RESEARCH_ENABLED !== "true" || typeof env.STAGING_AI?.fetch !== "function") {
+        typeof env.STAGING_AI?.fetch !== "function") {
       return response;
     }
 
+    const capabilities = env.DOCK_STAGING_RESEARCH_ENABLED === "true" ? stagingDockCapabilities(env) : null;
+    const vendorWindow = url.origin === "https://dock-staging.thebedesk.com" &&
+      env.DOCK_STAGING_ADMISSION_ENABLED === "true" && vendorDockWindowOpen(env);
+    if (!capabilities && !vendorWindow) return response;
     const fixture = await readDockResearchFixture(request, env).catch(() => null);
     if (!fixture) return response;
-    const capabilities=stagingDockCapabilities(env);
-    if(!capabilities)return response;
+    const vendor = vendorWindow && fixture.role === "owner" && vendorDockWindowOpen(env);
+    if (!capabilities && !vendor) return response;
 
     const headers = new Headers(response.headers);
     headers.set("cache-control", "private, no-store");
@@ -83,10 +87,11 @@ export default {
     const html = new Response(response.body, {status: response.status, headers});
     return new HTMLRewriter().on("head", {
       element(head) {
-        const document=capabilities.documents?'<meta name="thebe-general-ai-documents-enabled" content="true">':"";
-        const research=capabilities.research?'<meta name="thebe-general-ai-research-enabled" content="true">':"";
-        const pdf=capabilities.pdf?'<meta name="thebe-ai-staging-pdf-download-enabled" content="true">':"";
-        head.prepend('<meta name="thebe-general-ai-enabled" content="true">'+document+research+pdf,{html:true});
+        const document=capabilities?.documents?'<meta name="thebe-general-ai-documents-enabled" content="true">':"";
+        const research=capabilities?.research?'<meta name="thebe-general-ai-research-enabled" content="true">':"";
+        const pdf=capabilities?.pdf?'<meta name="thebe-ai-staging-pdf-download-enabled" content="true">':"";
+        if (capabilities) head.prepend('<meta name="thebe-general-ai-enabled" content="true">'+document+research+pdf,{html:true});
+        if (vendor) head.append('<meta name="thebe-vendor-dock-rehearsal" content="true"><link rel="stylesheet" href="/assets/vendor-retail-panel.css"><script type="module" src="/js/vendor-retail-bootstrap.mjs"></script>', {html:true});
       }
     }).transform(html);
   }

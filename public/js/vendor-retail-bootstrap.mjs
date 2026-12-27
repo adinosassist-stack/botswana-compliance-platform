@@ -3,6 +3,7 @@ const identity=()=>{try{return typeof currentUser==='object'&&currentUser?curren
 const key=u=>u&&u.role==='owner'&&u.id&&u.tenantId?u.tenantId+':'+u.id:'';
 function install(){
  const user=identity(),who=key(user);
+ const dockRehearsal=document.querySelector('meta[name="thebe-vendor-dock-rehearsal"][content="true"]')!==null;
  if(!who||document.getElementById('vendorretail')||typeof globalThis.apiJson!=='function')return;
  const nav=document.querySelector('.nav [data-view="dashboard"]');
  const home=document.getElementById('dashboard');
@@ -17,7 +18,7 @@ function install(){
   if(dispose){if(voiceDraft){dispose.reviewVoiceSale(voiceDraft);voiceDraft=null}link.textContent='Vendor';return}
   if(opening)return;opening=true;
   try{
-   const stop=await mountVendorRetailPanel(view,{scope:{tenantId:user.tenantId,actorId:user.id},isCurrent:()=>key(identity())===who,api:async(path,opts={})=>{
+   const stop=await mountVendorRetailPanel(view,{allowInvoiceLink:!dockRehearsal,scope:{tenantId:user.tenantId,actorId:user.id},isCurrent:()=>key(identity())===who,api:async(path,opts={})=>{
     if(key(identity())!==who)throw Error('Session changed. Reopen Vendor.');
     const headers=new Headers(opts.headers||{});headers.set('x-vendor-tenant',user.tenantId);headers.set('x-vendor-actor',user.id);
     const value=await globalThis.apiJson(path,{...opts,headers});

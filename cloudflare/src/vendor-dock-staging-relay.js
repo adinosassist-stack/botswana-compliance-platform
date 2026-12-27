@@ -20,7 +20,7 @@ function deny(status, error) {
   return new Response(JSON.stringify({error}), {status, headers: jsonHeaders});
 }
 
-function windowOpen(env) {
+export function vendorDockWindowOpen(env) {
   const deadline = env.DOCK_VENDOR_REHEARSAL_DEADLINE;
   if (env.APP_ENV !== "staging" || env.DOCK_VENDOR_REHEARSAL_ENABLED !== "true" ||
       !/^[0-9]{13}$/.test(deadline)) return false;
@@ -30,7 +30,7 @@ function windowOpen(env) {
 
 async function authorize(request, env, readFixture, origin) {
   const url = new URL(request.url);
-  if (!windowOpen(env) || url.origin !== origin || url.search || url.hash) {
+  if (!vendorDockWindowOpen(env) || url.origin !== origin || url.search || url.hash) {
     return {error: deny(404, "vendor_unavailable")};
   }
   const route = /^\/api\/vendor\/locations\/[A-Za-z0-9_-]{1,120}\/(day|events)$/.exec(url.pathname);
@@ -82,7 +82,7 @@ export async function relayVendorDockRequest(request, env, readFixture) {
     headers.set("x-csrf-token", csrf);
     headers.set("content-type", "application/json");
   }
-  if (!windowOpen(env)) return deny(404, "vendor_unavailable");
+  if (!vendorDockWindowOpen(env)) return deny(404, "vendor_unavailable");
   try {
     const upstream = await env.STAGING_AI.fetch(new Request(backendOrigin + url.pathname, {
       method: request.method, redirect: "manual", headers, body
@@ -103,13 +103,13 @@ export async function handleVendorDockBackend(request, env, readFixture) {
   }
   const {error, fixture, url, read} = await authorize(request, env, readFixture, backendOrigin);
   if (error) return error;
-  if (!windowOpen(env)) return deny(404, "vendor_unavailable");
+  if (!vendorDockWindowOpen(env)) return deny(404, "vendor_unavailable");
   return handleVendorRetailRequest({
     request, url, env: {DB: env.VENDOR_DB, THEBE_VENDOR_MODE_ENABLED: "true"}, auth: fixture,
-    mutationAllowed: () => !read && windowOpen(env),
+    mutationAllowed: () => !read && vendorDockWindowOpen(env),
     async readJson(input) {
       const parsed = await readGeneralAiJsonBody(input, maxBytes);
-      if (!parsed.ok || !windowOpen(env)) throw new Error("invalid_request_body");
+      if (!parsed.ok || !vendorDockWindowOpen(env)) throw new Error("invalid_request_body");
       return parsed.value;
     }
   });
