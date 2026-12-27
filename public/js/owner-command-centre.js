@@ -1602,7 +1602,7 @@
     agenticHead.className="owner-agentic-head";
     const agenticCopy=document.createElement("div");
     agenticCopy.append(
-      text("div","Thebe AI · Super Agent","section-eyebrow"),
+      text("div","Naledi · Business Assistant","section-eyebrow"),
       text("h4","Ask anything · Observe → reason → recommend → approve → bounded execute"),
       text("p","Ask Naledi company-specific or general questions in one place. Company answers use tenant-scoped records when relevant; recommendations remain read-only until an existing approval and Runtime Guard path explicitly allows a bounded action.","muted")
     );
