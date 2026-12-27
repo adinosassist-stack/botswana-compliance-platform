@@ -24,10 +24,23 @@ test("accepts only persisted, final assistant output following explicit current 
  assert.equal(response.authorized,true);
  assert.equal(response.actorRole,"assistant");
  assert.match(response.contentHash,/^[a-f0-9]{64}$/);
- assert.deepEqual(response.document,document);
+ assert.deepEqual(response.document,{documentType:"report",...document,recipient:"",date:"",subject:"",language:"en"});
  assert.deepEqual(calls.map(x=>x[0]),["conversation","membership","message","document"]);
  assert.equal(calls[1][1].actorId,"actor1");
  assert.equal((await load(ids)).contentHash,response.contentHash);
+});
+test("canonical document metadata is preserved and bound to the export hash",async()=>{
+ const legacy=await setup().load(ids);
+ const explicit={...document,documentType:"report",recipient:"",date:"",subject:"",language:"en"};
+ assert.equal((await setup({documentRow:explicit}).load(ids)).contentHash,legacy.contentHash);
+ const revised={...explicit,documentType:"letter",recipient:"Owner",date:"2026-12-27",subject:"Review",language:"tn"};
+ const response=await setup({documentRow:revised}).load(ids);
+ assert.deepEqual(response.document,revised);
+ assert.notEqual(response.contentHash,legacy.contentHash);
+ for(const key of ["documentType","recipient","date","subject","language"]){
+  const changed={...explicit,[key]:revised[key]};
+  assert.notEqual((await setup({documentRow:changed}).load(ids)).contentHash,legacy.contentHash,key);
+ }
 });
 test("rejects foreign, deleted or inconsistent conversation before reading message",async()=>{
  for(const conversationRow of [null,{...conversation,tenantId:"other"},{...conversation,id:"other"},{...conversation,deleted:true},{...conversation,deletedAt:42}]){
