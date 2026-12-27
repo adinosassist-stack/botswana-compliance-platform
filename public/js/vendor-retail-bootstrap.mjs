@@ -16,7 +16,7 @@ function install(){
   globalThis.showView?.('vendorretail');globalThis.closeMobileWorkspaceMenu?.();
   if(dispose||opening)return;opening=true;
   try{
-   const stop=await mountVendorRetailPanel(view,{api:async(path,opts={})=>{
+   const stop=await mountVendorRetailPanel(view,{scope:{tenantId:user.tenantId,actorId:user.id},isCurrent:()=>key(identity())===who,api:async(path,opts={})=>{
     if(key(identity())!==who)throw Error('Session changed. Reopen Vendor.');
     const headers=new Headers(opts.headers||{});headers.set('x-vendor-tenant',user.tenantId);headers.set('x-vendor-actor',user.id);
     const value=await globalThis.apiJson(path,{...opts,headers});
