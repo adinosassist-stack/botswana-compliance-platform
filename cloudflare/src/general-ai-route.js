@@ -56,8 +56,9 @@ export async function handleGeneralAiRoute({request,path,env,auth,readCurrentAut
   let conversationHistory=[];
   let previousDocument=null, draftSource=null, previousDraft=null;
   if(boundedPdfDocument){
-    const prepare=productionDocument?prepareProductionDocumentAuthoring:prepareCompatibleStagingDocumentAuthoring;
-    const prepared=await prepare({env,auth,readCurrentAuth,body});
+    const prepared=productionDocument
+      ?await prepareProductionDocumentAuthoring({env,auth,readCurrentAuth,body})
+      :await prepareCompatibleStagingDocumentAuthoring({env,auth,readCurrentAuth,body});
     if(!prepared.ok)return reply({error:prepared.error},prepared.status);
     draftSource=prepared.source;previousDraft=prepared.previous;previousDocument=prepared.previousDocument;
   }else if(documentMode&&stagingDraftsEnabled(env)){
