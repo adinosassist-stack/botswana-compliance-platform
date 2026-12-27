@@ -1,0 +1,58 @@
+// Host must mount only for a verified Owner session with Vendor Mode enabled.
+// api is the existing authenticated, CSRF-protected client adapter.
+const node=(tag,text)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el};
+const money=n=>n===null?'Not available':new Intl.NumberFormat('en-BW',{style:'currency',currency:'BWP'}).format(n/100);
+const minor=s=>{if(!/^\d{1,8}(\.\d{1,2})?$/.test(s))throw Error('Enter a valid amount.');return Math.round(Number(s)*100)};
+const units=s=>{if(!/^\d{1,7}(\.\d{1,3})?$/.test(s))throw Error('Enter a valid quantity.');return Math.round(Number(s)*1000)};
+const add=(parent,...children)=>{parent.append(...children);return parent};
+function field(form,label,type='text'){const wrap=node('label',label);const input=node('input');input.type=type;input.required=true;add(form,add(wrap,input));return input}
+function select(form,label,items){const wrap=node('label',label),s=node('select');for(const value of items){const o=node('option',typeof value==='string'?value.replaceAll('_',' '):value.label);o.value=typeof value==='string'?value:value.value;s.append(o)}add(form,add(wrap,s));return s}
+function button(text,fn){const b=node('button',text);b.type='button';b.addEventListener('click',fn);return b}
+export async function mountVendorRetailPanel(root,{api}={}){
+ if(!root||typeof api!=='function')throw Error('Vendor client unavailable');
+ root.replaceChildren();root.classList.add('vendor-retail-panel');const title=node('h2','Vendor');const status=node('p');status.setAttribute('role','status');const locations=node('div'),content=node('div');root.append(title,locations,status,content);
+ let location='',day=null,active=true,busy=false,pending=null,epoch=0;
+ const locationResult=await api('/api/vendor/locations');
+ if(!active)return ()=>{};
+ const locationSelect=select(locations,'Location',locationResult.items.map(i=>({value:i.id,label:i.name})));
+ const base=()=>'/api/vendor/locations/'+encodeURIComponent(location)+'/';
+ const showError=e=>{status.textContent=e?.message||'Could not complete this action.'};
+ async function refresh(){const version=++epoch;const data=await api(base()+'day');if(!active||version!==epoch)return;day=data;render()}
+ async function commit(request){
+  if(busy||pending)return;
+  pending={location,request:{...request,requestKey:crypto.randomUUID()}};await send();
+ }
+ async function send(){
+  if(!pending||busy||!active)return;
+  busy=true;render();const draft=pending;
+  try{const result=await api('/api/vendor/locations/'+encodeURIComponent(draft.location)+'/events',{method:'POST',body:JSON.stringify(draft.request)});
+   if(!active)return;if(!result?.recorded)throw Error('No confirmed record. Retry with the same request.');
+   pending=null;status.textContent=result.snapshot.kind==='sale'?'Sale recorded. Reference '+result.eventId:'Record saved.';await refresh();
+  }catch(e){if(active)status.textContent=(e?.message||'Unable to confirm record')+(pending?' — retry the same request.':' — refresh to see the saved record.');}
+  finally{busy=false;if(active)render()}
+ }
+ const tender=['cash','mobile_money','bank_transfer'];
+ function form(title,onSubmit){const f=node('form');const h=node('h3',title);const submit=node('button','Save');submit.type='submit';f.append(h);f.addEventListener('submit',event=>{event.preventDefault();try{onSubmit()}catch(e){showError(e)}});return {f,finish(){f.append(submit);content.append(f)}}}
+ function render(){
+  if(!active||!day)return;
+  content.replaceChildren();locationSelect.disabled=!!pending||busy;
+  const figures=node('section');figures.className='vendor-retail-figures';for(const [label,key] of [['Sales','salesMinor'],['Gross profit','grossProfitMinor'],['Estimated operating profit','estimatedOperatingProfitMinor'],['Cash in','cashInMinor'],['Cash out','cashOutMinor'],['Pending external receipts','externalPendingInMinor']])figures.append(add(node('p'),node('strong',label+': '),node('span',money(day.totals[key]))));
+  content.append(figures);
+  if(pending){content.append(node('p','Pending confirmation. Do not create the same transaction again.'),button(busy?'Saving…':'Retry same transaction',send));return}
+  if(busy)return;
+  {let sku,name,unit,price;const x=form('Add stock product',()=>commit({kind:'product',sku:sku.value.trim(),name:name.value.trim(),unit:unit.value,unitPriceMinor:minor(price.value)}));sku=field(x.f,'SKU');name=field(x.f,'Product');unit=select(x.f,'Unit',['each','pack','kg','litre','metre']);price=field(x.f,'Selling price (BWP)');x.finish()}
+  const picks=day.products.map(p=>({value:p.sku,label:p.name+' — '+p.availableMilli/1000+' '+p.unit+' available'}));
+  if(picks.length){
+   const stock=node('ul');for(const p of day.products)stock.append(node('li',p.name+' · '+p.availableMilli/1000+' '+p.unit+' · '+money(p.unitPriceMinor)));content.append(stock);
+   {let product,qty,cost,method;const x=form('Receive stock',()=>commit({kind:'receive',sku:product.value,quantityMilli:units(qty.value),costMinor:minor(cost.value),method:method.value}));product=select(x.f,'Product',picks);qty=field(x.f,'Quantity');cost=field(x.f,'Total purchase cost (BWP)');method=select(x.f,'Payment',tender);x.finish()}
+   {let product,qty,method;const x=form('Quick sale',()=>{const p=day.products.find(i=>i.sku===product.value),q=units(qty.value);const amount=Number((BigInt(p.unitPriceMinor)*BigInt(q)+500n)/1000n);commit({kind:'sale',lines:[{sku:product.value,quantityMilli:q}],tenders:[{method:method.value,amountMinor:amount}]})});product=select(x.f,'Product',picks);qty=field(x.f,'Quantity');qty.value='1';method=select(x.f,'Payment',tender);const price=node('output');const calc=()=>{try{const p=day.products.find(i=>i.sku===product.value);price.textContent=money(Number((BigInt(p.unitPriceMinor)*BigInt(units(qty.value))+500n)/1000n))}catch{price.textContent=''}};product.addEventListener('change',calc);qty.addEventListener('input',calc);calc();x.f.append(price);x.finish()}
+   {let product,qty,reason;const x=form('Damaged or spoiled stock',()=>commit({kind:'spoilage',sku:product.value,quantityMilli:units(qty.value),reason:reason.value.trim()}));product=select(x.f,'Product',picks);qty=field(x.f,'Quantity');reason=field(x.f,'Reason');x.finish()}
+  }
+  {let amount,method,reason;const x=form('Record expense',()=>commit({kind:'expense',amountMinor:minor(amount.value),method:method.value,reason:reason.value.trim()}));amount=field(x.f,'Amount (BWP)');method=select(x.f,'Payment',tender);reason=field(x.f,'Reason');x.finish()}
+  const history=node('section');history.append(node('h3','Recent records'));for(const e of day.events){let line=e.snapshot.kind+' · '+e.eventId;if(e.snapshot.kind==='sale'){line+=' · '+money(e.snapshot.totals.revenueMinor);const receipt=node('div');receipt.append(node('p',line));receipt.append(button('View receipt',()=>{const dialog=node('dialog');const receiptText=['Sale receipt', 'Reference: '+e.eventId,'Date: '+day.businessDate,...e.snapshot.lines.map(l=>l.name+' × '+l.quantityMilli/1000+' — '+money(l.revenueMinor)), 'Total: '+money(e.snapshot.totals.revenueMinor), 'Cash recorded: '+money(e.snapshot.totals.cashRecordedMinor), 'External payment pending: '+money(e.snapshot.totals.externalPendingMinor), 'Sale record; not a tax invoice.'].join('\n');const pre=node('pre',receiptText);dialog.append(node('h3','Receipt'),pre,button('Close',()=>dialog.close()));if(typeof navigator.share==='function')dialog.append(button('Share receipt',()=>navigator.share({title:'Sale receipt',text:receiptText}).catch(showError)));dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal()}));history.append(receipt);}else history.append(node('p',line))}content.append(history);
+  content.append(node('p','Mobile money and bank transfers are pending until reconciled. Use the existing Finance invoice workflow for credit; no invoice is issued here.'));
+ }
+ locationSelect.addEventListener('change',()=>{if(pending||busy)return;location=locationSelect.value;day=null;content.replaceChildren();refresh().catch(showError)});
+ if(locationResult.items.length){location=locationSelect.value;await refresh()}else status.textContent='Create an operating location first.';
+ return ()=>{active=false;epoch++;pending=null;root.classList.remove('vendor-retail-panel');root.replaceChildren()};
+}
