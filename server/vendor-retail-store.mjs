@@ -12,7 +12,7 @@ const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Obje
 const first=async(db,sql,...args)=>db.prepare(sql).bind(...args).first();
 const all=async(db,sql,...args)=>(await db.prepare(sql).bind(...args).all()).results||[];
 const dateNow=(now)=>new Date(now.getTime()+2*3600000).toISOString().slice(0,10);
-const projection='tenant_id tenantId,location_id locationId,sku,name,unit,unit_price_minor unitPriceMinor,available_milli availableMilli,carrying_cost_minor carryingCostMinor,revision';
+const projection='tenant_id tenantId,location_id locationId,sku,name,unit,unit_price_minor unitPriceMinor,available_milli availableMilli,carrying_cost_minor carryingCostMinor,reorder_milli reorderMilli,revision';
 async function authority(db,s){
  check(s?.role==='owner'&&str(s.tenantId)&&str(s.actorId)&&str(s.locationId),'vendor_forbidden');
  check(await first(db,"SELECT 1 ok FROM memberships m JOIN operating_locations l ON l.tenant_id=m.tenant_id WHERE m.tenant_id=? AND m.user_id=? AND m.role='owner' AND m.status='active' AND l.id=? AND l.active=1",s.tenantId,s.actorId,s.locationId),'vendor_forbidden');
@@ -38,12 +38,12 @@ function costPart(row,q){
  * All mutations are one transactional D1 batch. No Finance posting is implied. */
 export async function recordVendorEvent({db,scope,request,now=new Date(),newId=()=>crypto.randomUUID()}){
  await authority(db,scope);
- check(exact(request,['kind','requestKey','sku','name','unit','unitPriceMinor','quantityMilli','costMinor','method','amountMinor','reason','lines','tenders','customerId','invoiceId'])&&keyOk(request.requestKey),'invalid_event');
+ check(exact(request,['kind','requestKey','sku','name','unit','unitPriceMinor','quantityMilli','costMinor','method','amountMinor','reason','lines','tenders','customerId','invoiceId','originalEventId','reorderMilli','openingMinor','countedMinor'])&&keyOk(request.requestKey),'invalid_event');
  const encoded=JSON.stringify(canonical(request));check(encoded.length<=24000,'invalid_event');
  const prior=await existing(db,scope,request.requestKey);if(prior)return replay(prior,scope,encoded);
  const s=scope,kind=request.kind,k=request.requestKey;
  const products=await getProducts(db,s);check(products.length<=1000,'catalogue_limit');
- const row=products.find(x=>x.sku===request.sku);let snapshot,lines=[],create=null,invoiceId=null;
+ const row=products.find(x=>x.sku===request.sku);let snapshot,lines=[],create=null,invoiceId=null,reversalOf=null;
  switch(kind){
  case 'product':
   check(exact(request,['kind','requestKey','sku','name','unit','unitPriceMinor'])&&str(request.sku)&&str(request.name)&&UNITS.has(request.unit)&&int(request.unitPriceMinor,1,100000000)&&!row&&products.length<1000,'invalid_product');
@@ -57,6 +57,29 @@ export async function recordVendorEvent({db,scope,request,now=new Date(),newId=(
   check(exact(request,['kind','requestKey','sku','quantityMilli','reason'])&&row&&str(request.reason,300),'invalid_spoilage');
   quantity(row,request.quantityMilli);check(row.availableMilli>=request.quantityMilli,'stock_unavailable');
   {const cost=costPart(row,request.quantityMilli);lines=[buildMovement(row,row.availableMilli-request.quantityMilli,cost===null?null:row.carryingCostMinor-cost)];snapshot={kind,sku:row.sku,quantityMilli:request.quantityMilli,costMinor:cost,reason:request.reason};}break;
+ case 'price':
+  check(exact(request,['kind','requestKey','sku','unitPriceMinor','reorderMilli','reason'])&&row&&int(request.unitPriceMinor,1,100000000)&&int(request.reorderMilli,0,1000000000)&&str(request.reason,300),'invalid_price');
+  if(request.reorderMilli>0)quantity(row,request.reorderMilli);
+  snapshot={kind,sku:row.sku,expectedRevision:row.revision,previousPriceMinor:row.unitPriceMinor,unitPriceMinor:request.unitPriceMinor,reorderMilli:request.reorderMilli,reason:request.reason};break;
+ case 'adjustment':
+  check(exact(request,['kind','requestKey','sku','quantityMilli','costMinor','reason'])&&row&&(request.costMinor===null||int(request.costMinor))&&str(request.reason,300),'invalid_adjustment');
+  quantity(row,request.quantityMilli);check(row.availableMilli+request.quantityMilli<=1000000000,'invalid_quantity');
+  lines=[buildMovement(row,row.availableMilli+request.quantityMilli,request.costMinor===null||(row.carryingCostMinor===null&&row.availableMilli>0)?null:sum(row.carryingCostMinor??0,request.costMinor))];
+  snapshot={kind,sku:row.sku,quantityMilli:request.quantityMilli,costMinor:request.costMinor,reason:request.reason};break;
+ case 'return': {
+  check(exact(request,['kind','requestKey','originalEventId','reason'])&&str(request.originalEventId)&&str(request.reason,300),'invalid_return');
+  const source=await first(db,"SELECT snapshot_json FROM vendor_retail_events WHERE tenant_id=? AND location_id=? AND event_id=? AND kind='sale'",s.tenantId,s.locationId,request.originalEventId);
+  check(source,'invalid_return');const sale=JSON.parse(source.snapshot_json),t=sale.totals;
+  check(t.cashRecordedMinor===t.revenueMinor&&t.creditMinor===0&&t.externalPendingMinor===0,'cash_return_only');
+  reversalOf=request.originalEventId;
+  lines=sale.lines.map(l=>{const product=products.find(p=>p.sku===l.sku);check(product&&product.unit===l.unit&&product.availableMilli+l.quantityMilli<=1000000000,'invalid_return');
+    return buildMovement(product,product.availableMilli+l.quantityMilli,l.costOfGoodsMinor===null||(product.carryingCostMinor===null&&product.availableMilli>0)?null:sum(product.carryingCostMinor??0,l.costOfGoodsMinor))});
+  snapshot={kind,originalEventId:reversalOf,reason:request.reason,refundMinor:t.revenueMinor,costOfGoodsMinor:t.costOfGoodsMinor,cashOutMinor:t.revenueMinor,lines:sale.lines.map(l=>({sku:l.sku,quantityMilli:l.quantityMilli,costOfGoodsMinor:l.costOfGoodsMinor}))};break;}
+ case 'cash_close': {
+  check(exact(request,['kind','requestKey','openingMinor','countedMinor','reason'])&&int(request.openingMinor)&&int(request.countedMinor),'invalid_cash_close');
+  const day=await readVendorDay({db,scope:s,now}),expectedMinor=sum(request.openingMinor,day.totals.netCashMovementMinor),varianceMinor=sum(request.countedMinor,-expectedMinor);
+  check((request.reason===undefined&&varianceMinor===0)||str(request.reason,300),'cash_variance_reason_required');
+  snapshot={kind,openingMinor:request.openingMinor,countedMinor:request.countedMinor,expectedMinor,varianceMinor,reason:request.reason??null,observedEvents:day.eventCount};break;}
  case 'expense':
   check(exact(request,['kind','requestKey','amountMinor','method','reason'])&&int(request.amountMinor,1)&&str(request.reason,300),'invalid_expense');requireMethod(request.method);
   snapshot={kind,amountMinor:request.amountMinor,method:request.method,reason:request.reason,cashOutMinor:request.method==='cash'?request.amountMinor:0,externalPendingMinor:request.method==='cash'?0:request.amountMinor};break;
@@ -75,12 +98,12 @@ export async function recordVendorEvent({db,scope,request,now=new Date(),newId=(
  default:throw Object.assign(new Error('invalid_event_kind'),{code:'invalid_event_kind'});
  }
  const eventId=newId(),businessDate=dateNow(now);
- const statements=[db.prepare('INSERT INTO vendor_retail_events(tenant_id,location_id,request_key,event_id,actor_id,kind,business_date,invoice_id,request_json,snapshot_json) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(s.tenantId,s.locationId,k,eventId,s.actorId,kind,businessDate,invoiceId,encoded,JSON.stringify(snapshot))];
+ const statements=[db.prepare('INSERT INTO vendor_retail_events(tenant_id,location_id,request_key,event_id,actor_id,kind,business_date,invoice_id,reversal_of,request_json,snapshot_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(s.tenantId,s.locationId,k,eventId,s.actorId,kind,businessDate,invoiceId,reversalOf,encoded,JSON.stringify(snapshot))];
  if(create)statements.push(db.prepare('INSERT INTO vendor_retail_products(tenant_id,location_id,sku,name,unit,unit_price_minor,carrying_cost_minor) VALUES(?,?,?,?,?,?,0)').bind(s.tenantId,s.locationId,create.sku,create.name,create.unit,create.unitPriceMinor));
  for(const m of lines)statements.push(db.prepare('INSERT INTO vendor_retail_lines(tenant_id,location_id,request_key,sku,expected_revision,quantity_after_milli,carrying_cost_after_minor) VALUES(?,?,?,?,?,?,?)').bind(s.tenantId,s.locationId,k,m.sku,m.expectedRevision,m.quantityAfterMilli,m.carryingCostAfterMinor));
  try{const out=await db.batch(statements);check(out.every(x=>x.success===true),'vendor_commit_failed');}
  catch(error){const again=await existing(db,s,k);if(again)return replay(again,s,encoded);
-  if(/vendor_stock_conflict|vendor_invoice_changed|unique|constraint/i.test(String(error)))throw Object.assign(new Error('vendor_conflict_refresh'),{code:'vendor_conflict_refresh'});throw error;}
+  if(/vendor_stock_conflict|vendor_invoice_changed|vendor_return_changed|vendor_cash_changed|unique|constraint/i.test(String(error)))throw Object.assign(new Error('vendor_conflict_refresh'),{code:'vendor_conflict_refresh'});throw error;}
  return {eventId,replayed:false,recorded:true,businessDate,snapshot};
 }
 export async function readVendorDay({db,scope,now=new Date()}){
@@ -92,6 +115,7 @@ export async function readVendorDay({db,scope,now=new Date()}){
  const add=(key,n)=>{totals[key]=totals[key]===null||n===null?null:sum(totals[key],n);};
  for(const row of rows){const e=JSON.parse(row.snapshot_json);
   if(e.kind==='sale'){add('salesMinor',e.totals.revenueMinor);add('costOfGoodsMinor',e.totals.costOfGoodsMinor);add('cashInMinor',e.totals.cashRecordedMinor);add('creditSalesMinor',e.totals.creditMinor);add('externalPendingInMinor',e.totals.externalPendingMinor);}
+  if(e.kind==='return'){add('salesMinor',-e.refundMinor);add('costOfGoodsMinor',e.costOfGoodsMinor===null?null:-e.costOfGoodsMinor);add('cashOutMinor',e.refundMinor);}
   if(e.kind==='receive'){add('purchaseMinor',e.costMinor);add('cashOutMinor',e.cashOutMinor);add('externalPendingOutMinor',e.externalPendingMinor);}
   if(e.kind==='expense'){add('expenseMinor',e.amountMinor);add('cashOutMinor',e.cashOutMinor);add('externalPendingOutMinor',e.externalPendingMinor);}
   if(e.kind==='spoilage')add('spoilageMinor',e.costMinor);
@@ -99,5 +123,7 @@ export async function readVendorDay({db,scope,now=new Date()}){
  totals.grossProfitMinor=totals.costOfGoodsMinor===null?null:sum(totals.salesMinor,-totals.costOfGoodsMinor);
  totals.netCashMovementMinor=sum(totals.cashInMinor,-totals.cashOutMinor);
  totals.estimatedOperatingProfitMinor=totals.grossProfitMinor===null||totals.spoilageMinor===null?null:sum(sum(totals.grossProfitMinor,-totals.expenseMinor),-totals.spoilageMinor);
- return {businessDate,products,totals,events:rows.slice(-30).reverse().map(r=>({eventId:r.eventId,snapshot:JSON.parse(r.snapshot_json)})),financeReconciled:false};
+ const lastClose=rows.findLastIndex(r=>JSON.parse(r.snapshot_json).kind==='cash_close');
+ const cashClose=lastClose<0?null:{...JSON.parse(rows[lastClose].snapshot_json),stale:lastClose!==rows.length-1};
+ return {businessDate,eventCount:rows.length,cashClose,products:products.map(p=>({...p,lowStock:p.availableMilli<=p.reorderMilli})),totals,events:rows.slice(-30).reverse().map(r=>({eventId:r.eventId,snapshot:JSON.parse(r.snapshot_json)})),financeReconciled:false};
 }
