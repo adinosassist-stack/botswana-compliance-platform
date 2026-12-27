@@ -115,9 +115,12 @@
   }
 
   function estimate(input){
-    if(!input.area||!input.rate)return null;
-    const calc=rate=>{
-      const works=input.lineItems?.length ? input.lineItems.reduce((sum,item)=>sum+item.quantity*item.rate,0) : input.area*rate;
+    const hasItems=Array.isArray(input.lineItems)&&input.lineItems.length>0;
+    if(!hasItems&&(!input.area||!input.rate))return null;
+    const calc=(rate,multiplier=1)=>{
+      const works=hasItems
+        ? input.lineItems.reduce((sum,item)=>sum+item.quantity*item.rate*multiplier,0)
+        : input.area*rate;
       const prelim=works*input.prelim;
       const fees=works*input.fees;
       const beforeContingency=works+prelim+fees;
@@ -129,7 +132,7 @@
       return {works,prelim,fees,contingency,tax,projectTotal,allIn};
     };
     const base=calc(input.rate);
-    const stress=calc(input.rate*1.10);
+    const stress=calc(input.rate*1.10,1.10);
     return {
       ...base,
       stressAllIn:stress.allIn,
@@ -154,7 +157,7 @@
       const total=row.querySelector(".construction-line-total-v311");
       if(total)total.textContent=money(qty*rate);
     });
-    const readiness=(input.area?50:0)+(input.rate?50:0);
+    const readiness=result?100:0;
     const ready=section.querySelector(".construction-readiness-value-v311");
     const ring=section.querySelector(".construction-readiness-ring-v311");
     if(ready)ready.textContent=`${readiness}%`;
@@ -163,7 +166,7 @@
       ring.setAttribute("aria-label",`Estimate readiness ${readiness} percent`);
     }
     const status=section.querySelector(".construction-status-v311");
-    if(status)status.textContent=result?"Estimate ready":"Add area and a confirmed rate per m²";
+    if(status)status.textContent=result?(input.lineItems?.length?"Itemised estimate ready":"Area-rate estimate ready"):"Add floor area and confirmed rate, or complete itemised estimate lines";
 
     if(!result){
       for(const selector of [".construction-works-v311",".construction-prelim-v311",".construction-fees-v311",".construction-contingency-v311",".construction-tax-v311",".construction-total-v311",".construction-allin-v311",".construction-psm-v311",".construction-stress-v311",".construction-headroom-v311"]){
@@ -229,7 +232,7 @@
     const result=estimate(input);
     if(!result){
       const status=section.querySelector(".construction-status-v311");
-      if(status)status.textContent="Add floor area and a confirmed construction rate first.";
+      if(status)status.textContent="Add floor area and a confirmed construction rate, or complete an itemised estimate.";
       section.querySelector("#constructionAreaV311")?.focus();
       return;
     }
