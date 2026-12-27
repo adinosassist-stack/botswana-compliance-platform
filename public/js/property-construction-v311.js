@@ -209,17 +209,7 @@
     const tbody=section.querySelector("#constructionEstimateLinesV311 tbody");
     if(tbody&&Array.isArray(state.lineItems)&&state.lineItems.length){
       tbody.replaceChildren();
-      for(const item of state.lineItems){
-        const row=document.createElement("tr");
-        const addCell=control=>{const td=document.createElement("td");td.append(control);row.append(td)};
-        const desc=document.createElement("input");desc.type="text";desc.value=String(item.description||"");desc.dataset.estimateDescription="true";desc.setAttribute("aria-label","Estimate item description");
-        const qty=document.createElement("input");qty.type="number";qty.min="0";qty.step="0.01";qty.value=String(item.quantity??1);qty.dataset.estimateQuantity="true";
-        const unit=document.createElement("select");for(const value of ["unit","m²","m³","m","kg","bag","hour","day","lot"]){const option=document.createElement("option");option.value=value;option.textContent=value;unit.append(option)}unit.value=item.unit||"unit";unit.dataset.estimateUnit="true";
-        const rate=document.createElement("input");rate.type="number";rate.min="0";rate.step="0.01";rate.value=String(item.rate??0);rate.dataset.estimateRate="true";
-        const total=document.createElement("strong");total.className="construction-line-total-v311";total.textContent="P0";
-        const remove=document.createElement("button");remove.type="button";remove.className="construction-button-v311 ghost";remove.textContent="Remove";remove.addEventListener("click",()=>{row.remove();renderEstimate(section)});
-        addCell(desc);addCell(qty);addCell(unit);addCell(rate);addCell(total);addCell(remove);tbody.append(row);
-      }
+      for(const item of state.lineItems)appendEstimateRow(item);
     }
     renderEstimate(section);
   }
@@ -310,11 +300,35 @@
     const scheduleHead=document.createElement("div");scheduleHead.className="construction-schedule-head-v311";
     const scheduleTitle=document.createElement("b");scheduleTitle.textContent="Itemised estimate / bill of quantities";
     const scheduleNote=document.createElement("p");scheduleNote.textContent="Enter measured quantities and verified unit rates. If itemised lines are added, their subtotal replaces the area × rate base to avoid double-counting.";
+    const template=document.createElement("select");template.className="construction-template-v311";template.setAttribute("aria-label","Load estimate template");
+    for(const [value,label] of [["","Choose estimate template"],["renovation","Renovation starter"],["maintenance","Maintenance starter"],["fitout","Commercial fit-out starter"]]){const option=document.createElement("option");option.value=value;option.textContent=label;template.append(option)}
+    template.addEventListener("change",()=>{
+      const presets={
+        renovation:[["Site protection and preparation",1,"lot",0],["Strip-out and disposal",1,"lot",0],["Surface repairs",1,"lot",0],["Floor and wall finishes",1,"lot",0],["Painting",1,"lot",0],["Electrical and plumbing adjustments",1,"lot",0],["Final cleaning and handover",1,"lot",0]],
+        maintenance:[["Inspection and diagnosis",1,"lot",0],["Materials and replacement parts",1,"lot",0],["Repair labour",1,"day",0],["Testing and sign-off",1,"lot",0]],
+        fitout:[["Partitions and doors",1,"lot",0],["Floor finishes",1,"m²",0],["Ceiling and lighting",1,"lot",0],["Electrical and data",1,"lot",0],["Painting and finishes",1,"lot",0],["Testing and handover",1,"lot",0]]
+      };
+      const rows=presets[template.value];if(!rows)return;
+      tbody.replaceChildren();
+      for(const [description,quantity,unit,rate] of rows)appendEstimateRow({description,quantity,unit,rate});
+      renderEstimate(section);
+    });
     const addLine=document.createElement("button");addLine.type="button";addLine.className="construction-button-v311 alt";addLine.textContent="＋ Add estimate line";
     const table=document.createElement("table");table.id="constructionEstimateLinesV311";
     const thead=document.createElement("thead"),header=document.createElement("tr");
     for(const label of ["Description","Qty","Unit","Unit rate (P)","Line total",""]){const th=document.createElement("th");th.textContent=label;header.append(th)}thead.append(header);
     const tbody=document.createElement("tbody");table.append(thead,tbody);
+    const appendEstimateRow=(item={})=>{
+      const row=document.createElement("tr");
+      const addCell=control=>{const td=document.createElement("td");td.append(control);row.append(td)};
+      const desc=document.createElement("input");desc.type="text";desc.placeholder="Work item";desc.value=String(item.description||"");desc.dataset.estimateDescription="true";desc.setAttribute("aria-label","Estimate item description");
+      const qty=document.createElement("input");qty.type="number";qty.min="0";qty.step="0.01";qty.value=String(item.quantity??1);qty.dataset.estimateQuantity="true";
+      const unit=document.createElement("select");for(const value of ["unit","m²","m³","m","kg","bag","hour","day","lot"]){const option=document.createElement("option");option.value=value;option.textContent=value;unit.append(option)}unit.value=item.unit||"unit";unit.dataset.estimateUnit="true";
+      const rate=document.createElement("input");rate.type="number";rate.min="0";rate.step="0.01";rate.value=String(item.rate??0);rate.dataset.estimateRate="true";
+      const total=document.createElement("strong");total.className="construction-line-total-v311";total.textContent="P0";
+      const remove=document.createElement("button");remove.type="button";remove.className="construction-button-v311 ghost";remove.textContent="Remove";remove.addEventListener("click",()=>{row.remove();renderEstimate(section)});
+      addCell(desc);addCell(qty);addCell(unit);addCell(rate);addCell(total);addCell(remove);tbody.append(row);
+    };
     const appendLine=(item={})=>{
       const row=document.createElement("tr");
       const addCell=control=>{const td=document.createElement("td");td.append(control);row.append(td)};
@@ -328,7 +342,7 @@
     };
     appendLine();
     addLine.addEventListener("click",()=>{appendLine();renderEstimate(section)});
-    scheduleHead.append(scheduleTitle,addLine);schedule.append(scheduleHead,scheduleNote,table);
+    scheduleHead.append(scheduleTitle,template,addLine);schedule.append(scheduleHead,scheduleNote,table);
     const results=document.createElement("div");results.className="construction-results-v311";
     const resultHead=document.createElement("div");resultHead.className="construction-result-head-v311";
     const ring=document.createElement("div");ring.className="construction-readiness-ring-v311";ring.setAttribute("role","img");
