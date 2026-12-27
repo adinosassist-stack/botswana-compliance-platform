@@ -7,7 +7,8 @@ import {reserveAiBudget} from "./ai-budget-reservation.js";
 import {requiresGeneralAiSharedBudget,generalAiBudgetProfileReady,reserveGeneralAiSharedBudget,settleGeneralAiSharedBudget} from "./general-ai-shared-budget.js";
 import {recordAiUsage} from "./ai-usage-journal.js";
 import {validateAiDocumentModel} from "../../shared/ai-document-model.js";
-import {prepareProductionDocumentAuthoring} from "./ai-export-production-draft-source.js";
+import {prepareProductionDocumentAuthoring,prepareCompatibleStagingDocumentAuthoring} from "./ai-export-production-draft-source.js";
+import {compatibleStagingPdfRequested} from "./ai-export-compatible-staging-context.js";
 import {createStagingDocumentSource,stagingDraftsEnabled} from "./ai-export-staging-draft-source.js";
 
 export const generalAiResultStatus=result=>result?.ok?200:result?.error==="authorization_required"||result?.error==="action_request_not_supported"?403:result?.error==="research_sources_unavailable"||result?.error==="model_unavailable"||result?.error==="document_generation_failed"?503:400;
@@ -49,11 +50,14 @@ export async function handleGeneralAiRoute({request,path,env,auth,readCurrentAut
   // Production documents are bounded to exactly one model invocation: live
   // research can invoke an additional paid provider and requires a new budget policy.
   const productionDocument=documentMode&&(env?.APP_ENV==="production"||allowedOrigin==="https://thebedesk.com");
-  if(productionDocument&&planned.researchRequested)return reply({error:"document_live_research_disabled"},403);
+  const compatibleStagingDocument=documentMode&&compatibleStagingPdfRequested(env);
+  const boundedPdfDocument=productionDocument||compatibleStagingDocument;
+  if(boundedPdfDocument&&planned.researchRequested)return reply({error:"document_live_research_disabled"},403);
   let conversationHistory=[];
   let previousDocument=null, draftSource=null, previousDraft=null;
-  if(productionDocument){
-    const prepared=await prepareProductionDocumentAuthoring({env,auth,readCurrentAuth,body});
+  if(boundedPdfDocument){
+    const prepare=productionDocument?prepareProductionDocumentAuthoring:prepareCompatibleStagingDocumentAuthoring;
+    const prepared=await prepare({env,auth,readCurrentAuth,body});
     if(!prepared.ok)return reply({error:prepared.error},prepared.status);
     draftSource=prepared.source;previousDraft=prepared.previous;previousDocument=prepared.previousDocument;
   }else if(documentMode&&stagingDraftsEnabled(env)){
@@ -149,7 +153,7 @@ export async function handleGeneralAiRoute({request,path,env,auth,readCurrentAut
         const draftRef=await draftSource.save(result.document,previousDraft);
         return reply({...result,draftRef},200);
       }catch(error){
-        if(productionDocument){
+        if(boundedPdfDocument){
           if(error?.message==="document_access_revoked")return reply({error:"document_access_revoked"},403);
           if(error?.message==="pdf_unicode_font_required")return reply({error:"pdf_unicode_font_required",notice:"The current PDF font cannot render part of this document. No draft was saved."},422);
           if(["pdf_text_limit","pdf_page_limit","pdf_size_limit"].includes(error?.message))return reply({error:"pdf_document_limit",notice:"The document exceeds the PDF rendering limit. No draft was saved."},422);

@@ -2,6 +2,8 @@
  * Never select this entry in production or the ordinary staging profile.
  */
 import general, {readDockResearchFixture} from "./general-ai-staging-entry.js";
+import {compatibleStagingPdfRequested} from "./ai-export-compatible-staging-context.js";
+import {handleCompatibleStagingDraftPdf} from "../../server/ai-export-production-draft-download.js";
 import {handleStagingDraftPdf} from "../../server/ai-export-staging-draft-download.js";
 import {hostedDocumentWindowOpen} from "./general-ai-dock-staging-relay.js";
 const reply=status=>new Response(null,{status,headers:{"cache-control":"no-store"}});
@@ -22,8 +24,9 @@ export default {
        request.headers.get("x-csrf-token")!==fixture.csrf_token)return reply(403);
     if(!hostedDocumentWindowOpen(env))return reply(404);
   }
+  const download=compatibleStagingPdfRequested(env)?handleCompatibleStagingDraftPdf:handleStagingDraftPdf;
   const response=path==="/api/ai/exports/staging-pdf"
-    ?await handleStagingDraftPdf({request,env,authenticate:readDockResearchFixture})
+    ?await download({request,env,authenticate:readDockResearchFixture})
     :await general.fetch(request,env);
   if(hosted&&!hostedDocumentWindowOpen(env)){
     await response.body?.cancel().catch(()=>{});

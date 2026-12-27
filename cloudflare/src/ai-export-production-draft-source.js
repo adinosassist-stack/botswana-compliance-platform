@@ -5,6 +5,7 @@
 import {validateAiDocumentModel} from "../../shared/ai-document-model.js";
 import {generalAiBudgetProfileReady} from "./general-ai-shared-budget.js";
 import {generalAiModelReady} from "./general-ai-model-provider.js";
+import {compatibleStagingPdfReady,compatibleStagingOwner} from "./ai-export-compatible-staging-context.js";
 export const PRODUCTION_PDF_ORIGIN="https://thebedesk.com";
 export const PRODUCTION_PDF_PATH="/api/ai/exports/pdf";
 export const PRODUCTION_EXPORT_BUCKET="bw-ai-exports-production";
@@ -48,16 +49,25 @@ export function productionDraftReference(ref){
  * existing active membership + live session-generation checks, not request JSON.
  * Initial cohort is owners only. Each draft is private to its creator.
  */
-export function createProductionDocumentSource({env,auth,readCurrentAuth,clock=()=>Date.now(),makeId=()=>crypto.randomUUID()}={}){
- if(!productionDocumentProfileReady(env,clock())||!productionOwner(auth)||typeof readCurrentAuth!=="function")
+export function createProductionDocumentSource(options){
+ return createDocumentSource(options,productionDocumentProfileReady,productionOwnerForProfile);
+}
+const productionOwnerForProfile=(_env,auth)=>productionOwner(auth);
+const stagingOwnerForProfile=(env,auth)=>productionOwner(auth)&&compatibleStagingOwner(env,auth);
+export function createCompatibleStagingDocumentSource(options){
+ return createDocumentSource(options,compatibleStagingPdfReady,stagingOwnerForProfile);
+}
+function createDocumentSource({env,auth,readCurrentAuth,clock=()=>Date.now(),makeId=()=>crypto.randomUUID()}={},ready,owner){
+ if(!ready(env,clock())||!owner(env,auth)||typeof readCurrentAuth!=="function")
   throw Error("production_document_source_unavailable");
  const db=env.AI_EXPORT_DB;
  const initial={tenant_id:auth.tenant_id,user_id:auth.user_id,role:auth.role,csrf_token:auth.csrf_token};
  const tenant=initial.tenant_id,actor=initial.user_id;
  async function active(){
-  if(!productionDocumentProfileReady(env,clock()))return false;
+  if(!ready(env,clock()))return false;
   try{
-   if(!sameOwner(initial,await readCurrentAuth()))return false;
+   const current=await readCurrentAuth();
+   if(!owner(env,current)||!sameOwner(initial,current))return false;
    return !await db.prepare("SELECT tenant_id FROM ai_document_erasure_fences WHERE tenant_id=? LIMIT 1").bind(tenant).first();
   }catch{return false}
  }
@@ -106,14 +116,20 @@ export function createProductionDocumentSource({env,auth,readCurrentAuth,clock=(
  * Never accept a browser-supplied prior document. The caller must preserve the
  * existing provider admission and accounting gates before invoking the model.
  */
-export async function prepareProductionDocumentAuthoring({env,auth,readCurrentAuth,body,clock}={}){
- if(!productionDocumentProfileReady(env,clock?clock():Date.now()))return {ok:false,status:404,error:"documents_disabled"};
- if(!productionOwner(auth))return {ok:false,status:403,error:"owner_required"};
+export function prepareProductionDocumentAuthoring(options){
+ return prepareDocumentAuthoring(options,productionDocumentProfileReady,productionOwnerForProfile,createProductionDocumentSource);
+}
+export function prepareCompatibleStagingDocumentAuthoring(options){
+ return prepareDocumentAuthoring(options,compatibleStagingPdfReady,stagingOwnerForProfile,createCompatibleStagingDocumentSource);
+}
+async function prepareDocumentAuthoring({env,auth,readCurrentAuth,body,clock}={},ready,owner,createSource){
+ if(!ready(env,clock?clock():Date.now()))return {ok:false,status:404,error:"documents_disabled"};
+ if(!owner(env,auth))return {ok:false,status:403,error:"owner_required"};
  if(!body||body.documentMode!==true||body.previousDocument!=null||
     (body.previousDraft!=null&&!productionDraftReference(body.previousDraft)))
   return {ok:false,status:400,error:"persisted_draft_required"};
  try{
-  const source=createProductionDocumentSource({env,auth,readCurrentAuth,clock});
+  const source=createSource({env,auth,readCurrentAuth,clock});
   if(!await source.isActive())return {ok:false,status:403,error:"document_access_revoked"};
   const previous=body.previousDraft??null;
   const previousDocument=previous?await source.read(previous.conversationId,previous.messageId):null;

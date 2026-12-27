@@ -1,3 +1,4 @@
+import {compatibleStagingPdfRequested} from "./ai-export-compatible-staging-context.js";
 import {handleGeneralAiRoute} from "./general-ai-route.js";
 
 const reply=(status,error)=>new Response(JSON.stringify({error}),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
@@ -52,7 +53,8 @@ export default {
     let response;
     try{
       const auth=await authenticate(request,env);
-      response=await handleGeneralAiRoute({request,path,env,auth});
+      const readCurrentAuth=compatibleStagingPdfRequested(env)?()=>readDockResearchFixture(request,env):undefined;
+      response=await handleGeneralAiRoute({request,path,env,auth,readCurrentAuth});
     }catch{
       response=reply(503,"staging_auth_unavailable");
     }
