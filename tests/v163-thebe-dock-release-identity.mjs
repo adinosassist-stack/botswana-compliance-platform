@@ -142,7 +142,7 @@ assert(fullUser.includes("/^[0-9]{8}[A-Za-z0-9._-]{1,48}$/"),'full-user syntheti
 assert(!fullUser.includes("/^\\d{8}[a-z]$/"),'full-user synthetic must not regress to the obsolete date-plus-letter dock token parser');
 assert(fullUser.includes("const audio=document.querySelector('#thebeAiDock .thebe-ai-conversation-voice')"),'production lifecycle must inspect the current unified composer voice button');
 assert(fullUser.includes("publicDock.audioCount===1&&publicDock.legacyAudioCount===0"),'production lifecycle must reject duplicate voice controls');
-assert(fullUser.includes("publicDock.audioLabel==='Start voice conversation with Thebe'"),'production lifecycle must require the current accessible voice label');
+assert(fullUser.includes("publicDock.audioLabel==='Start voice conversation with Naledi'"),'production lifecycle must require the current accessible voice label');
 assert(fullUser.includes("publicVoice.isHidden()&&await publicSend.isVisible()")&&fullUser.includes("publicIdleMic.isVisible()&&await publicSend.isHidden()"),'production lifecycle must verify typing and clearing switch between voice and Send');
 assert(fullUser.includes("!publicDock.lightComposer||publicDock.headerVoiceVisible"),'production lifecycle must verify that the light Dock exposes its header voice action');
 assert(fullUser.includes("const publicIdleMic=usesDictation?page.locator('#thebeAiDock .thebe-ai-dictate'):publicVoice"),'production lifecycle must check the composer control appropriate to the browser');
