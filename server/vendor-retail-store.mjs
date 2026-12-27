@@ -38,12 +38,12 @@ function costPart(row,q){
  * All mutations are one transactional D1 batch. No Finance posting is implied. */
 export async function recordVendorEvent({db,scope,request,now=new Date(),newId=()=>crypto.randomUUID()}){
  await authority(db,scope);
- check(exact(request,['kind','requestKey','sku','name','unit','unitPriceMinor','quantityMilli','costMinor','method','amountMinor','reason','lines','tenders','customerId'])&&keyOk(request.requestKey),'invalid_event');
+ check(exact(request,['kind','requestKey','sku','name','unit','unitPriceMinor','quantityMilli','costMinor','method','amountMinor','reason','lines','tenders','customerId','invoiceId'])&&keyOk(request.requestKey),'invalid_event');
  const encoded=JSON.stringify(canonical(request));check(encoded.length<=24000,'invalid_event');
  const prior=await existing(db,scope,request.requestKey);if(prior)return replay(prior,scope,encoded);
  const s=scope,kind=request.kind,k=request.requestKey;
  const products=await getProducts(db,s);check(products.length<=1000,'catalogue_limit');
- const row=products.find(x=>x.sku===request.sku);let snapshot,lines=[],create=null;
+ const row=products.find(x=>x.sku===request.sku);let snapshot,lines=[],create=null,invoiceId=null;
  switch(kind){
  case 'product':
   check(exact(request,['kind','requestKey','sku','name','unit','unitPriceMinor'])&&str(request.sku)&&str(request.name)&&UNITS.has(request.unit)&&int(request.unitPriceMinor,1,100000000)&&!row&&products.length<1000,'invalid_product');
@@ -61,22 +61,26 @@ export async function recordVendorEvent({db,scope,request,now=new Date(),newId=(
   check(exact(request,['kind','requestKey','amountMinor','method','reason'])&&int(request.amountMinor,1)&&str(request.reason,300),'invalid_expense');requireMethod(request.method);
   snapshot={kind,amountMinor:request.amountMinor,method:request.method,reason:request.reason,cashOutMinor:request.method==='cash'?request.amountMinor:0,externalPendingMinor:request.method==='cash'?0:request.amountMinor};break;
  case 'sale':
-  check(exact(request,['kind','requestKey','lines','tenders','customerId']),'invalid_sale');
-  // Credit must use the canonical Finance invoice workflow. Do not record
-  // a competing debtor balance or falsely claim an invoice was issued.
-  check(!request.customerId&&!request.tenders?.some?.(t=>t?.method==='credit'),'canonical_credit_invoice_required');
-  {const {kind:_,...input}=request;const result=prepareVendorSale({scope:s,catalogue:products,request:input});
+  check(exact(request,['kind','requestKey','lines','tenders','customerId','invoiceId']),'invalid_sale');
+  {const {kind:_,invoiceId:requestedInvoice,...input}=request;
+   const customer=input.customerId?await first(db,"SELECT id,tenant_id tenantId,status FROM finance_customers WHERE tenant_id=? AND id=?",s.tenantId,input.customerId):null;
+   const result=prepareVendorSale({scope:s,catalogue:products,request:input,customer});
+   if(result.totals.creditMinor>0){
+    check(str(requestedInvoice)&&result.customerId,'canonical_credit_invoice_required');
+    const inv=await first(db,"SELECT id FROM finance_invoices WHERE tenant_id=? AND id=? AND customer_id=? AND total_minor=? AND currency='BWP' AND status='issued'",s.tenantId,requestedInvoice,result.customerId,result.totals.creditMinor);
+    check(inv,'canonical_credit_invoice_required');invoiceId=inv.id;
+   }else check(requestedInvoice===undefined||requestedInvoice===null,'invalid_sale');
    lines=result.lines;
-   snapshot={kind,currency:'BWP',lines:result.lines,tenders:result.tenders,totals:result.totals,financePostingAuthorized:false,invoiceIssued:false};}break;
+   snapshot={kind,currency:'BWP',customerId:result.customerId,lines:result.lines,tenders:result.tenders,totals:result.totals,financePostingAuthorized:false,invoiceIssued:false,linkedInvoiceId:invoiceId};}break;
  default:throw Object.assign(new Error('invalid_event_kind'),{code:'invalid_event_kind'});
  }
  const eventId=newId(),businessDate=dateNow(now);
- const statements=[db.prepare('INSERT INTO vendor_retail_events(tenant_id,location_id,request_key,event_id,actor_id,kind,business_date,request_json,snapshot_json) VALUES(?,?,?,?,?,?,?,?,?)').bind(s.tenantId,s.locationId,k,eventId,s.actorId,kind,businessDate,encoded,JSON.stringify(snapshot))];
+ const statements=[db.prepare('INSERT INTO vendor_retail_events(tenant_id,location_id,request_key,event_id,actor_id,kind,business_date,invoice_id,request_json,snapshot_json) VALUES(?,?,?,?,?,?,?,?,?,?)').bind(s.tenantId,s.locationId,k,eventId,s.actorId,kind,businessDate,invoiceId,encoded,JSON.stringify(snapshot))];
  if(create)statements.push(db.prepare('INSERT INTO vendor_retail_products(tenant_id,location_id,sku,name,unit,unit_price_minor,carrying_cost_minor) VALUES(?,?,?,?,?,?,0)').bind(s.tenantId,s.locationId,create.sku,create.name,create.unit,create.unitPriceMinor));
  for(const m of lines)statements.push(db.prepare('INSERT INTO vendor_retail_lines(tenant_id,location_id,request_key,sku,expected_revision,quantity_after_milli,carrying_cost_after_minor) VALUES(?,?,?,?,?,?,?)').bind(s.tenantId,s.locationId,k,m.sku,m.expectedRevision,m.quantityAfterMilli,m.carryingCostAfterMinor));
  try{const out=await db.batch(statements);check(out.every(x=>x.success===true),'vendor_commit_failed');}
  catch(error){const again=await existing(db,s,k);if(again)return replay(again,s,encoded);
-  if(/vendor_stock_conflict|unique|constraint/i.test(String(error)))throw Object.assign(new Error('vendor_conflict_refresh'),{code:'vendor_conflict_refresh'});throw error;}
+  if(/vendor_stock_conflict|vendor_invoice_changed|unique|constraint/i.test(String(error)))throw Object.assign(new Error('vendor_conflict_refresh'),{code:'vendor_conflict_refresh'});throw error;}
  return {eventId,replayed:false,recorded:true,businessDate,snapshot};
 }
 export async function readVendorDay({db,scope,now=new Date()}){
@@ -84,10 +88,10 @@ export async function readVendorDay({db,scope,now=new Date()}){
  const products=await getProducts(db,s);check(products.length<=1000,'catalogue_limit');
  const rows=await all(db,'SELECT event_id eventId,snapshot_json FROM vendor_retail_events WHERE tenant_id=? AND location_id=? AND business_date=? ORDER BY rowid LIMIT 5001',s.tenantId,s.locationId,businessDate);
  check(rows.length<=5000,'day_limit');
- const totals={salesMinor:0,costOfGoodsMinor:0,grossProfitMinor:0,purchaseMinor:0,expenseMinor:0,spoilageMinor:0,cashInMinor:0,cashOutMinor:0,externalPendingInMinor:0,externalPendingOutMinor:0,netCashMovementMinor:0,estimatedOperatingProfitMinor:0};
+ const totals={salesMinor:0,costOfGoodsMinor:0,grossProfitMinor:0,purchaseMinor:0,expenseMinor:0,spoilageMinor:0,cashInMinor:0,cashOutMinor:0,creditSalesMinor:0,externalPendingInMinor:0,externalPendingOutMinor:0,netCashMovementMinor:0,estimatedOperatingProfitMinor:0};
  const add=(key,n)=>{totals[key]=totals[key]===null||n===null?null:sum(totals[key],n);};
  for(const row of rows){const e=JSON.parse(row.snapshot_json);
-  if(e.kind==='sale'){add('salesMinor',e.totals.revenueMinor);add('costOfGoodsMinor',e.totals.costOfGoodsMinor);add('cashInMinor',e.totals.cashRecordedMinor);add('externalPendingInMinor',e.totals.externalPendingMinor);}
+  if(e.kind==='sale'){add('salesMinor',e.totals.revenueMinor);add('costOfGoodsMinor',e.totals.costOfGoodsMinor);add('cashInMinor',e.totals.cashRecordedMinor);add('creditSalesMinor',e.totals.creditMinor);add('externalPendingInMinor',e.totals.externalPendingMinor);}
   if(e.kind==='receive'){add('purchaseMinor',e.costMinor);add('cashOutMinor',e.cashOutMinor);add('externalPendingOutMinor',e.externalPendingMinor);}
   if(e.kind==='expense'){add('expenseMinor',e.amountMinor);add('cashOutMinor',e.cashOutMinor);add('externalPendingOutMinor',e.externalPendingMinor);}
   if(e.kind==='spoilage')add('spoilageMinor',e.costMinor);
