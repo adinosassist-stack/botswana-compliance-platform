@@ -158,7 +158,8 @@
   if(!registerReady){status('Export is unavailable until the asset register loads. Use Refresh to retry.');return}
   const escape=v=>'"'+(/^[\s]*[=+@-]/.test(String(v??''))?"'":'')+String(v??'').replaceAll('"','""')+'"';
   const fields=['name','category','branch','serial','custodian','acquisition_date','acquisition_cost_minor','book_value_minor','status'];
-  const content=[fields.join(','),...visibleRows().map(a=>fields.map(k=>escape(a[k])).join(','))].join('\r\n');
+  const content=[fields.join(','),...visibleRows().map(a=>fields.map(k=>escape(a[k])).join(','))].join('\r
+');
   const url=URL.createObjectURL(new Blob([content],{type:'text/csv;charset=utf-8'})),a=make('a');a.href=url;a.download='thebe-assets-current-page-minor-units.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
  function install(){
@@ -169,7 +170,11 @@
   const hero=make('div','hub-hero'),copy=make('div');copy.append(make('div','section-eyebrow','Assets'),make('h2','','Keep every company asset accounted for.'),make('p','muted','Equipment, vehicles and furniture — with clear ownership and upkeep.'));
   const add=button('Register asset',()=>assetForm(),'btn');add.dataset.assetWrite='';hero.append(copy,add);root.append(hero,make('div','asset-metrics'));
   const tools=make('div','card asset-tools'),input=make('input');input.type='search';input.placeholder='Search this page';input.setAttribute('aria-label','Search assets on current page');input.addEventListener('input',()=>{search=input.value.trim().toLowerCase();renderRows()});
-  const select=make('select');select.setAttribute('aria-label','Asset category');for(const [k,v] of Object.entries({'':'All categories',...categories})){const o=make('option','',v);o.value=k;select.append(o)}select.addEventListener('change',()=>{filter=select.value;renderRows()});\n  const sorter=make('select');sorter.setAttribute('aria-label','Sort assets');\n  for(const [value,label] of [['name-asc','Name A–Z'],['name-desc','Name Z–A'],['acquisition_date-desc','Newest acquired'],['acquisition_date-asc','Oldest acquired'],['book_value_minor-desc','Highest book value'],['book_value_minor-asc','Lowest book value'],['status-asc','Status']]){const o=make('option','',label);o.value=value;sorter.append(o)}\n  sorter.value=sort;sorter.addEventListener('change',()=>{sort=sorter.value;renderRows()});\n  tools.append(input,select,sorter,button('Clear filters',()=>{search='';filter='';sort='name-asc';input.value='';select.value='';sorter.value=sort;renderRows()}),button('Refresh',()=>load({reset:true})),button('Export view',exportView));root.append(tools);
+  const select=make('select');select.setAttribute('aria-label','Asset category');for(const [k,v] of Object.entries({'':'All categories',...categories})){const o=make('option','',v);o.value=k;select.append(o)}select.addEventListener('change',()=>{filter=select.value;renderRows()});
+  const sorter=make('select');sorter.setAttribute('aria-label','Sort assets');
+  for(const [value,label] of [['name-asc','Name A–Z'],['name-desc','Name Z–A'],['acquisition_date-desc','Newest acquired'],['acquisition_date-asc','Oldest acquired'],['book_value_minor-desc','Highest book value'],['book_value_minor-asc','Lowest book value'],['status-asc','Status']]){const o=make('option','',label);o.value=value;sorter.append(o)}
+  sorter.value=sort;sorter.addEventListener('change',()=>{sort=sorter.value;renderRows()});
+  tools.append(input,select,sorter,button('Clear filters',()=>{search='';filter='';sort='name-asc';input.value='';select.value='';sorter.value=sort;renderRows()}),button('Refresh',()=>load({reset:true})),button('Export view',exportView));root.append(tools);
   const state=make('p','muted small');state.dataset.assetsStatus='';state.setAttribute('role','status');state.setAttribute('aria-live','polite');root.append(state);
   const columns=make('div','asset-columns'),register=make('div','card');const heading=make('div','between row'),counter=make('span','muted small');counter.dataset.resultCount='';heading.append(make('h3','','Asset register'),counter);register.append(heading,make('div','asset-list'));
   const pager=make('div','asset-actions'),back=button('Previous',()=>{page--;void load()}),next=button('Next',()=>{cursors[++page]=cursor;void load()});back.dataset.back='';next.dataset.next='';back.disabled=next.disabled=true;pager.append(back,next);register.append(pager);
