@@ -337,8 +337,8 @@
     const renderTakeoff=()=>{
       takeoffBody.querySelectorAll("tr").forEach(row=>{
         const inputs=row.querySelectorAll("input");
-        const area=numberValue(inputs[0]?.value)*numberValue(inputs[1]?.value)*numberValue(inputs[2]?.value);
-        const waste=Math.min(100,numberValue(inputs[3]?.value))/100;
+        const area=numberValue(inputs[1]?.value)*numberValue(inputs[2]?.value)*numberValue(inputs[3]?.value);
+        const waste=Math.min(100,numberValue(inputs[4]?.value))/100;
         const total=row.querySelector(".construction-takeoff-total-v311");
         if(total)total.textContent=(area*(1+waste)).toFixed(2);
       });
@@ -347,8 +347,8 @@
     transferTakeoff.addEventListener("click",()=>{
       const lines=[...takeoffBody.querySelectorAll("tr")].map(row=>{
         const inputs=row.querySelectorAll("input");
-        const area=numberValue(inputs[0]?.value)*numberValue(inputs[1]?.value)*numberValue(inputs[2]?.value);
-        const waste=Math.min(100,numberValue(inputs[3]?.value))/100;
+        const area=numberValue(inputs[1]?.value)*numberValue(inputs[2]?.value)*numberValue(inputs[3]?.value);
+        const waste=Math.min(100,numberValue(inputs[4]?.value))/100;
         return {description:String(inputs[0]?.value||"Measured area").trim(),quantity:area*(1+waste),unit:"m²",rate:0};
       }).filter(line=>line.description&&line.quantity>0);
       lines.forEach(line=>appendLine(line));
