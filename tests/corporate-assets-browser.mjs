@@ -45,9 +45,11 @@ try{
    return {items:[item],summary:{total:1,bookValueMinor:19000000,maintenance:0,due:1,byCategory:[{category:'fleet',count:1}]},nextCursor:null};
   };
  });
- await page.goto('http://localhost/');await page.getByRole('button',{name:'Corporate assets',exact:true}).waitFor();
+ await page.goto('http://localhost/');
+ const assetsNav=page.locator('button.nav-primary[data-view="corporateassets"]');
+ await assetsNav.waitFor();
  assert.equal(await page.evaluate(()=>calls.length),0,'unrelated pages must not load asset records');
- await page.getByRole('button',{name:'Corporate assets',exact:true}).click();await page.getByText('TR-001',{exact:true}).waitFor();
+ await assetsNav.click();await page.getByText('TR-001',{exact:true}).waitFor();
  assert.equal(await page.locator('#corporateassets').evaluate(el=>el.classList.contains('active')),true);
  await page.locator('#corporateassets .asset-distribution .asset-bar').waitFor();
  mkdirSync('test-results',{recursive:true});await page.screenshot({path:'test-results/corporate-assets-desktop.png',fullPage:true,animations:'disabled'});
