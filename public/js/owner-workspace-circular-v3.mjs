@@ -96,7 +96,12 @@ export function arrangeOwnerToday(doc, root) {
     followUps.addEventListener("click",()=>{
       const dock=doc.defaultView?.ThebeAiDock;
       if(dock?.state?.()?.workspaceVisible!==true)return;
-      dock.openCommandCentre?.();
+      const suggestions=doc.getElementById("ownerProactiveAttention");
+      if(suggestions&&!suggestions.hidden&&suggestions.childElementCount){
+        suggestions.tabIndex=-1;
+        suggestions.scrollIntoView({block:"start"});
+        suggestions.focus({preventScroll:true});
+      }else dock.openCommandCentre?.();
     });
     viewAll.after(followUps);
   }
