@@ -4616,6 +4616,11 @@
       if(!proactive.dataset.loading){
         proactive.dataset.loading="true";
         void import("./owner-proactive-attention.mjs").then(({mountOwnerProactiveAttention})=>mountOwnerProactiveAttention(proactive,{request,askThebe,getScope:()=>JSON.stringify([global.currentUser?.id||null,global.currentUser?.tenantId||global.currentUser?.tenant_id||null,role()]),navigate:(route,record)=>{
+          if(route==="vendorretail"){
+            const link=document.querySelector('.nav [data-view="vendorretail"]');
+            if(role()==="owner"&&link&&!link.hidden&&!link.disabled)link.click();
+            return;
+          }
           if(!["people","moneyhub","quotations","dailyreports"].includes(route)||typeof global.showView!=="function")return;
           if(route==="dailyreports"&&record){
             global.dispatchEvent(new CustomEvent("thebe:open-scheduled-job",{detail:{...record,sourceReportId:record.id}}));
