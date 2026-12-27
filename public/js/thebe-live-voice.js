@@ -2618,7 +2618,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     const core=el("span","thebe-particle-core");
     // V181: keep the Talk to Thebe voice field character-free. The public mascot now belongs only to the marketing hero.
     mascot=null;
-    // Thebe's layered blue glass sphere. Real audio meter events drive its scale, tilt and glow;
+    // Naledi's approved layered blue-glass sphere. Real audio meter events drive its scale, tilt and glow;
     // the inner ribbons flow at distinct rates for each voice phase.
     const ribbon=document.createElementNS(svgNS,"svg");
     ribbon.classList.add("thebe-aura-ribbon","thebe-aura-sphere");
