@@ -78,9 +78,10 @@ function isolationFixture(change={}){
    const d1=(name,id)=>({name,type:"d1",id});
    const r2=(name,bucket_name)=>({name,type:"r2_bucket",bucket_name});
    const bindings=name==="bw-compliance-os"?[d1("DB",CORE_DATABASE),r2("EVIDENCE","bw-compliance-evidence")]:
-    name==="bw-dock-private-ai-staging"?[d1("DB",AUTH_DATABASE),d1("AI_BUDGET_DB",AUTH_DATABASE),
+    name==="bw-dock-private-ai-staging"&&!change.dockAuthOnly?[d1("DB",AUTH_DATABASE),d1("AI_BUDGET_DB",AUTH_DATABASE),
      d1("AI_EXPORT_DB",LEGACY_DATABASE),r2("EXPORTS","bw-ai-exports-staging")]:[d1("DB",AUTH_DATABASE)];
    if(change.binding)bindings.push(change.binding);
+   if(change.dockBinding&&name==="bw-dock-private-ai-staging")bindings.push(change.dockBinding);
    if(change.wrongCore&&name==="bw-compliance-os")bindings[0].id=LEGACY_DATABASE;
    return {bindings};
   }
@@ -95,6 +96,22 @@ test("private metadata and all three original active version pins must match",as
  for(const change of [{public:true},{custom:[{}]},{objects:[{}]},{truncated:true},{cursor:"next"},{version:"different"},{bucket:"other"},
   {wrongCore:true},{binding:{type:"d1",id:DATABASE}},{binding:{type:"r2_bucket",bucket_name:BUCKET}}])
   await assert.rejects(()=>verifyCompatibleIsolation(isolationFixture(change).request));
+});
+test("read-only diagnostic requires the pinned Dock version's DB-only storage bindings",async()=>{
+ const options={readOnlyDiagnostic:true};
+ const verified=isolationFixture({dockAuthOnly:true});
+ assert.equal(await verifyCompatibleIsolation(verified.request,undefined,options),true);
+ await assert.rejects(()=>verifyCompatibleIsolation(verified.request));
+ await assert.rejects(()=>verifyCompatibleIsolation(isolationFixture().request,undefined,options));
+ for(const dockBinding of [
+  {name:"UNEXPECTED_D1",type:"d1",id:AUTH_DATABASE},
+  {name:"UNEXPECTED_R2",type:"r2_bucket",bucket_name:"other-private-bucket"},
+  {name:"EXPORTS",type:"plain_text"},
+  {name:"DB",type:"d1",id:AUTH_DATABASE}
+ ]){
+  const f=isolationFixture({dockAuthOnly:true,dockBinding});
+  await assert.rejects(()=>verifyCompatibleIsolation(f.request,undefined,options));
+ }
 });
 function fixture(t,{occupied=false,badId=false,missingBookmark=false,writeError=false,afterDrift=false}={}){
  const db=new DatabaseSync(":memory:");
