@@ -1,6 +1,6 @@
 const mounts=new WeakMap();
 const BASE='/api/ai/operator/attention';
-const topicNames={cash_variance:'Cash variance',missing_report:'Missing employee reports',overdue_invoice:'Overdue customer balances',quote_followup:'Quotation follow-ups',closing_reminder:'Closing reminder',daily_briefing:'Daily business briefing',installation_weather:'Installation weather',job_readiness:'Job readiness',schedule_conflict:'Scheduling conflicts'};
+const topicNames={cash_variance:'Cash variance',missing_report:'Missing employee reports',overdue_invoice:'Overdue customer balances',low_stock:'Low stock',quote_followup:'Quotation follow-ups',closing_reminder:'Closing reminder',daily_briefing:'Daily business briefing',installation_weather:'Installation weather',job_readiness:'Job readiness',schedule_conflict:'Scheduling conflicts'};
 const dayNames=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const stateName={open:'Needs attention',snoozed:'Snoozed',dismissed:'Dismissed',resolved:'Resolved',done:'Completed by owner',expired:'Reminder period ended'};
 export async function mountOwnerProactiveAttention(host,{request,askThebe,navigate,getScope=()=>''}={}){
