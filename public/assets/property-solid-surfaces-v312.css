@@ -359,3 +359,71 @@
   #propertyintelligence.property-compact-v260 .property-ops-item-v262 { gap: 8px; }
   #propertyintelligence.property-compact-v260 .property-ops-metric-v262 strong { font-size: 17px; }
 }
+
+
+/* V313 — Property workspace visual refinement: consistent hierarchy, spacing and responsive surfaces. */
+#propertyintelligence.property-compact-v260{
+  width:100%;max-width:100%;box-sizing:border-box;
+  padding:clamp(10px,1.5vw,18px)!important;
+  background:var(--property-bg)!important;
+}
+#propertyintelligence.property-compact-v260 .property-hero-compact,
+#propertyintelligence.property-compact-v260 .property-home-hero-v230,
+#propertyintelligence.property-compact-v260 .property-overview-v261,
+#propertyintelligence.property-compact-v260 .property-operations-v262,
+#propertyintelligence.property-compact-v260 .property-optimise-v263,
+#propertyintelligence.property-compact-v260 .property-compare-v264,
+#propertyintelligence.property-compact-v260 #propertyPortfolioWorkspace,
+#propertyintelligence.property-compact-v260 #propertyValuationServicePanel{
+  width:100%;max-width:100%;box-sizing:border-box;
+  border-radius:14px!important;
+}
+#propertyintelligence.property-compact-v260 .property-overview-v261,
+#propertyintelligence.property-compact-v260 .property-operations-v262,
+#propertyintelligence.property-compact-v260 .property-optimise-v263,
+#propertyintelligence.property-compact-v260 .property-compare-v264{
+  margin:10px auto!important;padding:clamp(11px,1.4vw,16px)!important;
+}
+#propertyintelligence.property-compact-v260 .property-overview-metrics-v261{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;
+}
+#propertyintelligence.property-compact-v260 .property-overview-metric-v261{
+  min-width:0;padding:12px;border-radius:11px;box-sizing:border-box;
+}
+#propertyintelligence.property-compact-v260 .property-overview-metric-v261 strong{
+  display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}
+#propertyintelligence.property-compact-v260 .property-primary-v260{
+  position:sticky;top:0;z-index:4;display:flex;gap:5px;flex-wrap:wrap;
+  padding:5px!important;border-radius:12px!important;
+}
+#propertyintelligence.property-compact-v260 .property-primary-v260 button{
+  min-height:38px;padding:8px 12px!important;border-radius:9px!important;
+}
+#propertyintelligence.property-compact-v260 button{
+  min-height:36px;
+}
+#propertyintelligence.property-compact-v260 :focus-visible{
+  outline:2px solid var(--property-accent)!important;outline-offset:2px;
+}
+@media(max-width:760px){
+  #propertyintelligence.property-compact-v260{padding:8px!important}
+  #propertyintelligence.property-compact-v260 .property-overview-metrics-v261{
+    grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;
+  }
+  #propertyintelligence.property-compact-v260 .property-overview-metric-v261{padding:9px}
+  #propertyintelligence.property-compact-v260 .property-primary-v260{
+    position:relative;top:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  }
+  #propertyintelligence.property-compact-v260 .property-primary-v260 button{
+    min-width:0;padding:8px 5px!important;font-size:11px!important;
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  #propertyintelligence.property-compact-v260 *,
+  #propertyintelligence.property-compact-v260 *::before,
+  #propertyintelligence.property-compact-v260 *::after{
+    scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important;
+  }
+}
