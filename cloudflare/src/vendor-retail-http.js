@@ -9,6 +9,7 @@ export async function handleVendorRetailRequest({request,url=new URL(request.url
  if(env?.THEBE_VENDOR_MODE_ENABLED!=='true')return response({error:'vendor_unavailable'},404);
  if(!auth?.tenant_id||!auth?.user_id)return response({error:'unauthenticated'},401);
  if(auth.role!=='owner')return response({error:'vendor_forbidden'},403);
+ if(request.headers.get('x-vendor-tenant')!==auth.tenant_id||request.headers.get('x-vendor-actor')!==auth.user_id)return response({error:'vendor_session_changed'},409);
  try{
  if(url.pathname===ROOT+'/locations'&&request.method==='GET'){
   const result=await env.DB.prepare("SELECT id,name FROM operating_locations WHERE tenant_id=? AND active=1 ORDER BY name LIMIT 101").bind(auth.tenant_id).all();
