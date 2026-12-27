@@ -13,3 +13,6 @@
 .construction-estimate-schedule-v311 .construction-button-v311{min-height:34px;padding:6px 9px;font-size:.7rem}
 .construction-estimate-schedule-v311 button:focus-visible,.construction-estimate-schedule-v311 input:focus-visible,.construction-estimate-schedule-v311 select:focus-visible{outline:2px solid #3377bd;outline-offset:2px}
 @media(max-width:760px){.construction-schedule-head-v311{align-items:flex-start;flex-direction:column}.construction-estimate-schedule-v311{padding:10px}.construction-estimate-schedule-v311 table{min-width:600px}}
+
+.construction-template-v311{min-height:36px;max-width:220px;padding:7px 9px;border:1px solid #dce7f5;border-radius:9px;background:#fff;color:#18375a;font:inherit;font-size:.72rem}
+@media(max-width:760px){.construction-template-v311{width:100%;max-width:none}}
