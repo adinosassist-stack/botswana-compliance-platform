@@ -38,7 +38,7 @@ function costPart(row,q){
  * All mutations are one transactional D1 batch. No Finance posting is implied. */
 export async function recordVendorEvent({db,scope,request,now=new Date(),newId=()=>crypto.randomUUID()}){
  await authority(db,scope);
- check(exact(request,['kind','requestKey','sku','name','unit','unitPriceMinor','quantityMilli','costMinor','method','amountMinor','reason','lines','tenders','customerId','invoiceId','originalEventId','reorderMilli','openingMinor','countedMinor'])&&keyOk(request.requestKey),'invalid_event');
+ check(exact(request,['kind','requestKey','sku','name','unit','unitPriceMinor','quantityMilli','costMinor','method','amountMinor','reason','lines','tenders','customerId','invoiceId','originalEventId','reorderMilli','openingMinor','countedMinor','offlineCapturedAt'])&&keyOk(request.requestKey),'invalid_event');
  const encoded=JSON.stringify(canonical(request));check(encoded.length<=24000,'invalid_event');
  const prior=await existing(db,scope,request.requestKey);if(prior)return replay(prior,scope,encoded);
  const s=scope,kind=request.kind,k=request.requestKey;
@@ -84,8 +84,9 @@ export async function recordVendorEvent({db,scope,request,now=new Date(),newId=(
   check(exact(request,['kind','requestKey','amountMinor','method','reason'])&&int(request.amountMinor,1)&&str(request.reason,300),'invalid_expense');requireMethod(request.method);
   snapshot={kind,amountMinor:request.amountMinor,method:request.method,reason:request.reason,cashOutMinor:request.method==='cash'?request.amountMinor:0,externalPendingMinor:request.method==='cash'?0:request.amountMinor};break;
  case 'sale':
-  check(exact(request,['kind','requestKey','lines','tenders','customerId','invoiceId']),'invalid_sale');
-  {const {kind:_,invoiceId:requestedInvoice,...input}=request;
+  check(exact(request,['kind','requestKey','lines','tenders','customerId','invoiceId','offlineCapturedAt']),'invalid_sale');
+  {const {kind:_,invoiceId:requestedInvoice,offlineCapturedAt,...input}=request;
+   if(offlineCapturedAt!==undefined){check(typeof offlineCapturedAt==='string'&&offlineCapturedAt.length===24&&Number.isFinite(Date.parse(offlineCapturedAt))&&new Date(offlineCapturedAt).toISOString()===offlineCapturedAt,'invalid_offline_capture');check(!input.customerId&&!requestedInvoice&&Array.isArray(input.tenders)&&input.tenders.length===1&&input.tenders[0]?.method==='cash','offline_cash_sale_only');}
    const customer=input.customerId?await first(db,"SELECT id,tenant_id tenantId,status FROM finance_customers WHERE tenant_id=? AND id=?",s.tenantId,input.customerId):null;
    const result=prepareVendorSale({scope:s,catalogue:products,request:input,customer});
    if(result.totals.creditMinor>0){
@@ -94,7 +95,7 @@ export async function recordVendorEvent({db,scope,request,now=new Date(),newId=(
     check(inv,'canonical_credit_invoice_required');invoiceId=inv.id;
    }else check(requestedInvoice===undefined||requestedInvoice===null,'invalid_sale');
    lines=result.lines;
-   snapshot={kind,currency:'BWP',customerId:result.customerId,lines:result.lines,tenders:result.tenders,totals:result.totals,financePostingAuthorized:false,invoiceIssued:false,linkedInvoiceId:invoiceId};}break;
+   snapshot={kind,currency:'BWP',customerId:result.customerId,lines:result.lines,tenders:result.tenders,totals:result.totals,financePostingAuthorized:false,invoiceIssued:false,linkedInvoiceId:invoiceId,...(offlineCapturedAt===undefined?{}:{offlineCapturedAt,offlineCaptureIsAdvisory:true})};}break;
  default:throw Object.assign(new Error('invalid_event_kind'),{code:'invalid_event_kind'});
  }
  const eventId=newId(),businessDate=dateNow(now);
