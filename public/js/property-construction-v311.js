@@ -104,14 +104,20 @@
       contingency:numberValue(get("constructionContingencyV311")?.value)/100,
       tax:numberValue(get("constructionTaxV311")?.value)/100,
       land:numberValue(get("constructionLandV311")?.value),
-      budget:numberValue(get("constructionBudgetV311")?.value)
+      budget:numberValue(get("constructionBudgetV311")?.value),
+      lineItems:[...document.querySelectorAll("#constructionEstimateLinesV311 tbody tr")].map(row=>({
+        description:String(row.querySelector("[data-estimate-description]")?.value||"").trim(),
+        quantity:numberValue(row.querySelector("[data-estimate-quantity]")?.value),
+        unit:String(row.querySelector("[data-estimate-unit]")?.value||"unit"),
+        rate:numberValue(row.querySelector("[data-estimate-rate]")?.value)
+      })).filter(item=>item.description&&item.quantity>0&&item.rate>0)
     };
   }
 
   function estimate(input){
     if(!input.area||!input.rate)return null;
     const calc=rate=>{
-      const works=input.area*rate;
+      const works=input.lineItems?.length ? input.lineItems.reduce((sum,item)=>sum+item.quantity*item.rate,0) : input.area*rate;
       const prelim=works*input.prelim;
       const fees=works*input.fees;
       const beforeContingency=works+prelim+fees;
@@ -127,6 +133,8 @@
     return {
       ...base,
       stressAllIn:stress.allIn,
+      estimateBasis:input.lineItems?.length?"itemised":"area-rate",
+      itemCount:input.lineItems?.length||0,
       costPerSqm:input.area>0?base.projectTotal/input.area:0,
       headroom:input.budget>0?input.budget-base.allIn:null
     };
@@ -140,6 +148,12 @@
   function renderEstimate(section){
     const input=values();
     const result=estimate(input);
+    section.querySelectorAll("#constructionEstimateLinesV311 tbody tr").forEach(row=>{
+      const qty=numberValue(row.querySelector("[data-estimate-quantity]")?.value);
+      const rate=numberValue(row.querySelector("[data-estimate-rate]")?.value);
+      const total=row.querySelector(".construction-line-total-v311");
+      if(total)total.textContent=money(qty*rate);
+    });
     const readiness=(input.area?50:0)+(input.rate?50:0);
     const ready=section.querySelector(".construction-readiness-value-v311");
     const ring=section.querySelector(".construction-readiness-ring-v311");
@@ -191,6 +205,21 @@
     for(const [id,value] of Object.entries(map)){
       const input=section.querySelector(`#${id}`);
       if(input&&value!=null&&value!=="")input.value=String(value);
+    }
+    const tbody=section.querySelector("#constructionEstimateLinesV311 tbody");
+    if(tbody&&Array.isArray(state.lineItems)&&state.lineItems.length){
+      tbody.replaceChildren();
+      for(const item of state.lineItems){
+        const row=document.createElement("tr");
+        const addCell=control=>{const td=document.createElement("td");td.append(control);row.append(td)};
+        const desc=document.createElement("input");desc.type="text";desc.value=String(item.description||"");desc.dataset.estimateDescription="true";desc.setAttribute("aria-label","Estimate item description");
+        const qty=document.createElement("input");qty.type="number";qty.min="0";qty.step="0.01";qty.value=String(item.quantity??1);qty.dataset.estimateQuantity="true";
+        const unit=document.createElement("select");for(const value of ["unit","m²","m³","m","kg","bag","hour","day","lot"]){const option=document.createElement("option");option.value=value;option.textContent=value;unit.append(option)}unit.value=item.unit||"unit";unit.dataset.estimateUnit="true";
+        const rate=document.createElement("input");rate.type="number";rate.min="0";rate.step="0.01";rate.value=String(item.rate??0);rate.dataset.estimateRate="true";
+        const total=document.createElement("strong");total.className="construction-line-total-v311";total.textContent="P0";
+        const remove=document.createElement("button");remove.type="button";remove.className="construction-button-v311 ghost";remove.textContent="Remove";remove.addEventListener("click",()=>{row.remove();renderEstimate(section)});
+        addCell(desc);addCell(qty);addCell(unit);addCell(rate);addCell(total);addCell(remove);tbody.append(row);
+      }
     }
     renderEstimate(section);
   }
@@ -277,6 +306,29 @@
     actions.append(pull,clear);
     form.append(fields,actions);
 
+    const schedule=document.createElement("div");schedule.className="construction-estimate-schedule-v311";
+    const scheduleHead=document.createElement("div");scheduleHead.className="construction-schedule-head-v311";
+    const scheduleTitle=document.createElement("b");scheduleTitle.textContent="Itemised estimate / bill of quantities";
+    const scheduleNote=document.createElement("p");scheduleNote.textContent="Enter measured quantities and verified unit rates. If itemised lines are added, their subtotal replaces the area × rate base to avoid double-counting.";
+    const addLine=document.createElement("button");addLine.type="button";addLine.className="construction-button-v311 alt";addLine.textContent="＋ Add estimate line";
+    const table=document.createElement("table");table.id="constructionEstimateLinesV311";
+    const thead=document.createElement("thead"),header=document.createElement("tr");
+    for(const label of ["Description","Qty","Unit","Unit rate (P)","Line total",""]){const th=document.createElement("th");th.textContent=label;header.append(th)}thead.append(header);
+    const tbody=document.createElement("tbody");table.append(thead,tbody);
+    const appendLine=(item={})=>{
+      const row=document.createElement("tr");
+      const addCell=control=>{const td=document.createElement("td");td.append(control);row.append(td)};
+      const desc=document.createElement("input");desc.type="text";desc.placeholder="e.g. Roofing sheets";desc.value=String(item.description||"");desc.dataset.estimateDescription="true";desc.setAttribute("aria-label","Estimate item description");
+      const qty=document.createElement("input");qty.type="number";qty.min="0";qty.step="0.01";qty.value=String(item.quantity??1);qty.dataset.estimateQuantity="true";qty.setAttribute("aria-label","Estimate item quantity");
+      const unit=document.createElement("select");for(const value of ["unit","m²","m³","m","kg","bag","hour","day","lot"]){const option=document.createElement("option");option.value=value;option.textContent=value;unit.append(option)}unit.value=item.unit||"unit";unit.dataset.estimateUnit="true";
+      const rate=document.createElement("input");rate.type="number";rate.min="0";rate.step="0.01";rate.value=String(item.rate??0);rate.dataset.estimateRate="true";rate.setAttribute("aria-label","Estimate item unit rate");
+      const total=document.createElement("strong");total.className="construction-line-total-v311";total.textContent="P0";
+      const remove=document.createElement("button");remove.type="button";remove.className="construction-button-v311 ghost";remove.textContent="Remove";remove.addEventListener("click",()=>{row.remove();renderEstimate(section)});
+      addCell(desc);addCell(qty);addCell(unit);addCell(rate);addCell(total);addCell(remove);tbody.append(row);
+    };
+    appendLine();
+    addLine.addEventListener("click",()=>{appendLine();renderEstimate(section)});
+    scheduleHead.append(scheduleTitle,addLine);schedule.append(scheduleHead,scheduleNote,table);
     const results=document.createElement("div");results.className="construction-results-v311";
     const resultHead=document.createElement("div");resultHead.className="construction-result-head-v311";
     const ring=document.createElement("div");ring.className="construction-readiness-ring-v311";ring.setAttribute("role","img");
@@ -300,7 +352,7 @@
     const caution=document.createElement("p");caution.className="construction-caution-v311";caution.textContent="Planning estimate only. Quantities, rates, taxes, fees and professional scopes remain subject to confirmed quotations and professional review.";
     results.append(resultHead,primary,breakdown,ai,caution);
     layout.append(form,results);
-    section.append(head,layout);
+    section.append(head,schedule,layout);
 
     const valuation=view.querySelector("#propertyValuationServicePanel");
     const portfolio=view.querySelector("#propertyPortfolioWorkspace");
