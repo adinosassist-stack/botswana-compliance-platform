@@ -120,3 +120,12 @@ test('concurrent duplicate return is atomic and reverse credit is prohibited',as
  f.before(()=>f.event({...req,requestKey:'return-race-00000002'}));
  await assert.rejects(f.event(req),/vendor_conflict_refresh/);assert.equal((await f.day()).products[0].availableMilli,100000);
 });
+
+test('offline cash sale preserves advisory capture time but posts on server business date',async()=>{
+ const f=fixture();await f.p();await f.receive();
+ const req={kind:'sale',requestKey:'offline-capture-0001',lines:[{sku:'tomato',quantityMilli:1000}],tenders:[{method:'cash',amountMinor:200}],offlineCapturedAt:'2026-12-26T08:00:00.000Z'};
+ const r=await f.event(req);assert.equal(r.businessDate,'2026-12-27');assert.equal(r.snapshot.offlineCapturedAt,req.offlineCapturedAt);assert.equal(r.snapshot.offlineCaptureIsAdvisory,true);
+ assert.equal((await f.event(req)).replayed,true);
+ await assert.rejects(f.event({...req,requestKey:'offline-capture-0002',offlineCapturedAt:'yesterday'}),/invalid_offline_capture/);
+ await assert.rejects(f.event({...req,requestKey:'offline-capture-0003',tenders:[{method:'mobile_money',amountMinor:200}]}),/offline_cash_sale_only/);
+});
