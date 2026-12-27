@@ -29,6 +29,8 @@ assert.match(runtime,/thebeAuraImmersiveStyle/,"Immersive styling loads only whe
 assert.match(runtime,/compactStylesReady/,"Immersive layout requires healthy compact stylesheet");
 assert.doesNotMatch(css,/--thebe-spatial-dock\s*:\s*1/,"Immersive CSS must not fake a healthy spatial dock");
 assert.match(css,/thebe-aura-light-flow/,"Orb has its own motion");
+assert.match(css,/#thebeAiDock \.thebe-aura-ribbon\{display:block!important/,"The approved Naledi glass orb is visible in the compact Dock as well as fullscreen");
+assert.match(css,/#thebeAiDock \.thebe-particle-wave,#thebeAiDock \.thebe-particle-core/,"Legacy particle and center glyph are hidden behind the approved glass orb");
 assert.match(css,/\[data-phase="listening"\]/,"Listening has a motion state");
 assert.match(css,/\[data-phase="speaking"\]/,"Speaking has a motion state");
 assert.match(css,/prefers-reduced-motion:reduce/,"Reduced-motion alternatives are available");
