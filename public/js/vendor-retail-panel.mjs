@@ -11,8 +11,8 @@ function select(form,label,items){const wrap=node('label',label),s=node('select'
 function button(text,fn){const b=node('button',text);b.type='button';b.addEventListener('click',fn);return b}
 export async function mountVendorRetailPanel(root,{api,scope,isCurrent=()=>true}={}){
  if(!root||typeof api!=='function')throw Error('Vendor client unavailable');
- root.replaceChildren();root.classList.add('vendor-retail-panel');const title=node('h2','Vendor');const status=node('p');status.setAttribute('role','status');const locations=node('div'),offlineHost=node('section'),content=node('div');root.append(title,locations,status,offlineHost,content);
- let location='',day=null,active=true,busy=false,pending=null,epoch=0,offlineStore=null,offlineQueue=null,passphrase=null,queueBusy=false;
+ root.replaceChildren();root.classList.add('vendor-retail-panel');const title=node('h2','Vendor');const status=node('p');status.setAttribute('role','status');const locations=node('div'),offlineHost=node('section'),voiceHost=node('section'),content=node('div');root.append(title,locations,status,voiceHost,offlineHost,content);
+ let location='',day=null,active=true,busy=false,pending=null,epoch=0,offlineStore=null,offlineQueue=null,passphrase=null,queueBusy=false,voicePreview=null;
  const locationResult=await api('/api/vendor/locations');
  if(!active)return ()=>{};
  const locationSelect=select(locations,'Location',locationResult.items.map(i=>({value:i.id,label:i.name})));
@@ -45,6 +45,25 @@ export async function mountVendorRetailPanel(root,{api,scope,isCurrent=()=>true}
   try{await offlineQueue.enqueue({passphrase:phrase,locationId:location,request:{...request,requestKey:crypto.randomUUID()}});if(current()){status.textContent='Cash sale saved as an encrypted draft. Stock and cash are not posted until synchronised.';render()}}catch(e){queueError(e)}
   finally{queueBusy=false;if(current()){await drawOffline().catch(queueError);render()}}
  }
+ function drawVoice(){
+  voiceHost.replaceChildren();
+  if(!voicePreview||!current())return;
+  const draft=voicePreview;
+  if(Date.now()>=draft.expiresAt){voicePreview=null;voiceHost.append(node('p','Naledi sale preview expired. Ask again.'));return}
+  voiceHost.append(node('h3','Review Naledi cash sale'),node('p',draft.locationName+' · '+draft.productName+' × '+draft.quantityMilli/1000+' '+draft.unit+' · '+money(draft.amountMinor)),node('p','Nothing has been saved. Confirm only after receiving this exact cash amount.'));
+  const confirm=button('Confirm cash received and record sale',async()=>{
+   if(!current()||busy||queueBusy||pending||voicePreview!==draft)return;
+   if(Date.now()>=draft.expiresAt){drawVoice();return}
+   pending={location:draft.locationId,request:draft.request};voicePreview=null;drawVoice();await send();
+  });
+  confirm.disabled=busy||queueBusy||!!pending;
+  voiceHost.append(confirm,button('Discard preview',()=>{voicePreview=null;drawVoice()}));
+ }
+ function reviewVoiceSale(draft){
+  if(!current()||!scope||draft?.tenantId!==scope.tenantId||draft?.actorId!==scope.actorId||draft.expiresAt<=Date.now())return false;
+  if(!locationResult.items.some(i=>i.id===draft.locationId)||draft.request?.kind!=='sale'||draft.request?.tenders?.length!==1||draft.request.tenders[0].method!=='cash'||draft.request.tenders[0].amountMinor!==draft.amountMinor)return false;
+  voicePreview=draft;drawVoice();return true;
+ }
  async function commit(request){
   if(busy||pending||queueBusy||!current())return;
   pending={location,request:{...request,requestKey:crypto.randomUUID()}};await send();
@@ -61,6 +80,7 @@ export async function mountVendorRetailPanel(root,{api,scope,isCurrent=()=>true}
  const tender=['cash','mobile_money','bank_transfer'];
  function form(title,onSubmit){const f=node('form');const h=node('h3',title);const submit=node('button','Save');submit.type='submit';f.append(h);f.addEventListener('submit',event=>{event.preventDefault();try{onSubmit()}catch(e){showError(e)}});return {f,finish(){f.append(submit);content.append(f)}}}
  function render(){
+  drawVoice();
   if(!active||!day)return;
   content.replaceChildren();locationSelect.disabled=!!pending||busy||queueBusy;
   const figures=node('section');figures.className='vendor-retail-figures';for(const [label,key] of [['Sales','salesMinor'],['Gross profit','grossProfitMinor'],['Estimated operating profit','estimatedOperatingProfitMinor'],['Cash in','cashInMinor'],['Cash out','cashOutMinor'],['Pending external receipts','externalPendingInMinor'],['Credit sales linked to invoices','creditSalesMinor']])figures.append(add(node('p'),node('strong',label+': '),node('span',money(day.totals[key]))));
@@ -111,5 +131,6 @@ export async function mountVendorRetailPanel(root,{api,scope,isCurrent=()=>true}
  }
  locationSelect.addEventListener('change',()=>{if(pending||busy||queueBusy)return;location=locationSelect.value;day=null;content.replaceChildren();refresh().catch(showError)});
  await drawOffline().catch(queueError);if(locationResult.items.length){location=locationSelect.value;await refresh()}else status.textContent='Create an operating location first.';
- return ()=>{active=false;epoch++;pending=null;passphrase=null;offlineStore?.close();root.classList.remove('vendor-retail-panel');root.replaceChildren()};
+ const dispose=()=>{active=false;epoch++;pending=null;voicePreview=null;passphrase=null;offlineStore?.close();root.classList.remove('vendor-retail-panel');root.replaceChildren()};
+ dispose.reviewVoiceSale=reviewVoiceSale;return dispose;
 }
