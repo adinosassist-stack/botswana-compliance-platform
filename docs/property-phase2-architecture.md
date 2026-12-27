@@ -186,3 +186,77 @@ No migration is included or authorized by this design note.
 No production change, no D1/Worker creation, no schema application, no flag activation, no live customer messages, no payment execution, no external client portal, no electronic signature claim, no 3D planning and no supplier marketplace.
 
 **Review outcome requested:** confirm source-domain reuse, identify any overlooked project/work-order aggregate, approve or amend the role/tenant controls, and return a migration dependency review.
+
+## 12. Houzz Pro benchmark — functional completion scope
+
+The goal is comparable day-to-day workflow coverage for small property, renovation and construction businesses, not a visual clone. Deliver in the following order, reusing existing Thebe services.
+
+### A. Project hub and schedule — launch-critical
+- Project overview with client, property/site, scope, owner, status, start/target dates and approved budget.
+- Task list and calendar/Gantt-style schedule with dependencies, assigned employee/contractor, due date, progress and blocker.
+- Change-order workflow: client-requested scope change → revised estimate/proposal → approval of exact revision → updated project baseline. Preserve prior approved baseline and show variance.
+- Project activity feed assembled from existing audit and source events; no duplicate event store.
+- Project close-out checklist, practical completion, defects/snags, handover evidence and warranty/maintenance handoff.
+
+### B. Client collaboration — launch-critical
+- Client-facing project summary and document delivery using existing authenticated identity and approved notification paths.
+- Proposal, change-order and selection approvals tied to immutable document revisions.
+- Conversation history and decision trail linked to project; use existing messaging/email/WhatsApp integrations, explicit user action and delivery consent.
+- Shareable progress updates with owner-selected photos and notes; no public-by-default property or financial details.
+- Client portal is a separately gated feature. No anonymous bearer links or public project access in the first release.
+
+### C. Site diary and field operations — launch-critical
+- Daily site report: work completed, workers present, weather/site conditions where entered, delays/blockers, safety observations and next-day plan.
+- Photo/document evidence with timestamp, uploader, project/task link and retention policy.
+- Inspection and snag/defect list with severity, responsible party, due date, before/after evidence and sign-off.
+- Materials received/used and delivery notes, linked to project cost records but not silently posted to Finance.
+- Mobile-first capture, offline-safe draft behavior only if supported by existing sync/retry architecture; otherwise show unsent status clearly.
+
+### D. Design selections and room finish schedules — high priority
+- Room-by-room selection board for tile, paint, flooring, fixtures, cabinetry, lighting and finishes.
+- Product/finish reference, supplier-entered details, quantity, allowance/budget, client decision, selected alternative and approval date.
+- Mood-board images and documents with rights-aware upload/storage and explicit client sharing.
+- Selection changes create a cost/time impact proposal; do not silently change the approved project baseline.
+- This is 2D selection and specification management only. 3D planning remains excluded.
+
+### E. Maintenance and property care — high priority
+- Property maintenance register: asset/system, location, installation date, warranty, service history and condition.
+- Recurring maintenance plan, inspection checklist, issue report, work order, assigned provider, SLA/due date and completion evidence.
+- Tenant/occupant requests must enter a permissioned triage queue; do not expose owner financials or other tenant data.
+- Link maintenance work orders to projects, estimates and canonical Finance invoices where appropriate; avoid a second asset register.
+
+### F. Materials and procurement control — high priority
+- Project bill of quantities, material takeoff, allowance and approved substitutions.
+- Purchase request → manager/owner approval → purchase order record → delivery/receipt → variance.
+- Supplier/contact references must reuse an existing tenant-scoped contact domain if available.
+- No supplier marketplace, automated supplier price claims, or automatic purchase/payment in the initial release.
+- Procurement commitments must be distinguished from invoices, cash paid and materials physically received.
+
+### G. Project financial control — launch-critical
+- Approved estimate baseline, change-order adjustments, committed procurement, approved expenses, contractor payment requests and canonical invoice/allocation summaries.
+- Forecast-at-completion and margin based on explicit, reconciled inputs; show missing values as unavailable.
+- Separate contract value, invoice value, cash collected, committed cost, approved expense, reimbursed amount and actual paid cost.
+- Drill-through to source People and Money records; no manually editable paid/outstanding totals.
+
+### H. Customer and business onboarding
+- Templates for homeowner renovation, landlord maintenance, interior design, contractor job and commercial fit-out.
+- Guided project setup with required fields, default task templates and Botswana-relevant configurable tax/terms.
+- Sample/demo workspace must be clearly labelled and isolated from customer data.
+- Help text and Thebe AI assistance should explain estimates, change orders, selections, reports and project health without inventing prices or legal requirements.
+
+### Release tiers
+1. **Launch-critical:** A, B (without external portal), C, G, and durable estimate/proposal/project records.
+2. **Next:** D, E and F with approval controls and tenant-safe integrations.
+3. **Later, separately qualified:** secure external client portal, offline sync if architecture supports it, advanced resource planning and deeper contractor access.
+
+### Additional acceptance gates
+- Schedule dependency and overdue-task calculations; timezone and daylight-saving-safe date handling.
+- Change-order revision preserves approved baseline and computes delta accurately.
+- Site photos and documents have tenant ACL, retention and deletion/export behavior.
+- Snags can be assigned, evidenced, reopened and closed with audit events.
+- Client progress sharing is explicit, scoped and revocable.
+- Selections track allowance vs selected cost and approval; change triggers a cost/time impact proposal.
+- Maintenance recurrence handles missed/paused schedules without duplicate work orders.
+- Procurement requested/approved/ordered/received/invoiced/paid states remain distinct.
+- Financial dashboard reconciles to canonical People and Money source records and never double counts.
+- Templates are configurable per tenant; no Botswana-specific legal/tax assumption is hard-coded without approved source.
