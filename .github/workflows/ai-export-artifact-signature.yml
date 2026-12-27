@@ -2,6 +2,9 @@ name: AI export artifact signature qualification
 on:
   pull_request:
     paths:
+      - 'shared/ai-document-model.js'
+      - 'server/ai-document-export-model.js'
+      - 'server/ai-document-renderer.js'
       - 'server/ai-export-artifact-signature.js'
       - 'server/ai-document-export-service.js'
       - 'tests/ai-export-artifact-signature.test.mjs'
@@ -35,7 +38,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p .ai-export-renderer-candidate/server .ai-export-renderer-candidate/tests
+          mkdir -p .ai-export-renderer-candidate/server .ai-export-renderer-candidate/tests .ai-export-renderer-candidate/shared
+          cp shared/ai-document-model.js .ai-export-renderer-candidate/shared/
           cp server/ai-document-renderer.js server/ai-document-export-model.js server/ai-export-artifact-signature.js .ai-export-renderer-candidate/server/
           cp tests/ai-export-artifact-real-render.test.mjs tests/ai-export-pptx-text-only-import.test.mjs .ai-export-renderer-candidate/tests/
           node --input-type=module -e '
