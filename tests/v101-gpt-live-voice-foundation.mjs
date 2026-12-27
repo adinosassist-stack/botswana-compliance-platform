@@ -145,7 +145,7 @@ assert.match(client,/publicSurfaceVisible/);
 assert.match(client,/data\.surface|dataset\.surface/);
 assert.match(client,/Public assistant/);
 assert.match(client,/Start 14-day trial/);
-assert.match(client,/Try Thebe voice/);
+assert.match(client,/Try Naledi voice/);
 assert.match(client,/What is Thebe Desk\?/);
 assert.match(client,/\/api\/agentic\/live\/marketing\/status/);
 assert.match(client,/\/api\/agentic\/live\/marketing\/session/);
