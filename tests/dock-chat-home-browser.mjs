@@ -87,7 +87,7 @@ try{
    assert(await dock.locator('.thebe-aura-end').isHidden(),'idle chat hides voice-session stop');
    const form=await dock.locator('.thebe-ai-compose').boundingBox();
    assert(form.y>=0&&form.y+form.height<=height,'composer clears viewport and keyboard');
-   for(const label of ['Open chat menu','Open Thebe voice','Dictate a message']){
+   for(const label of ['Open chat menu','Open Naledi voice','Dictate a message']){
     const target=page.getByRole('button',{name:label,exact:true});
     assert(await target.isVisible(),label+' is visible');
     const box=await target.boundingBox();assert(box.width>=44&&box.height>=44,label+' has a usable target');
@@ -122,7 +122,7 @@ try{
    assert(await page.getByRole('button',{name:'Stop dictation',exact:true}).isVisible(),'microphone starts real dictation handler');
    await page.getByRole('button',{name:'Stop dictation',exact:true}).click();
    const voiceCount=await page.evaluate(()=>voiceStarts.length);
-   await page.getByRole('button',{name:'Open Thebe voice',exact:true}).click();
+   await page.getByRole('button',{name:'Open Naledi voice',exact:true}).click();
    await page.waitForFunction(n=>voiceStarts.length===n+1,voiceCount);
    assert(await dock.locator('.thebe-ai-orb-button').isVisible(),'header voice opens existing orb screen');
    assert.equal(await page.evaluate(()=>voiceStarts.at(-1).mode),workspace?'workspace':'marketing');
