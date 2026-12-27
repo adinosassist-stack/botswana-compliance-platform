@@ -10,6 +10,7 @@ keep_vars = false
 
 [vars]
 APP_ENV = "staging"
+DOCK_VENDOR_REHEARSAL_ENABLED = "false"
 DOCK_STAGING_RESEARCH_ENABLED = "false"
 THEBE_GENERAL_AI_ENABLED = "false"
 THEBE_GENERAL_AI_RESEARCH_ENABLED = "false"
