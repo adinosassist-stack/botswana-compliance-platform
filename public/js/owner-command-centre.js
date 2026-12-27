@@ -116,13 +116,13 @@
         const save=async(namespace,name,value,expectedItemId)=>{
           if(!current()||busy)return;
           busy=true;
-          try{await request("/api/business-memory",{method:"POST",body:JSON.stringify({namespace:key.namespace,key:key.name,value,expectedItemId})});if(current())await load();}
+          try{await request("/api/business-memory",{method:"POST",body:JSON.stringify({namespace,name,value,expectedItemId})});if(current())await load();}
           catch{if(current())status.textContent="Save not confirmed. Close and reopen memory to refresh before retrying.";}
           finally{busy=false;}
         };
         for(const row of rows){
-          if(typeof row.value!=="string")continue;
-          const input=field(supported.get(row.namespace+"."+row.key),row.value,80);
+          if(!["string","number"].includes(typeof row.value))continue;
+          const input=field(supported.get(row.namespace+"."+row.key),String(row.value),80);
           body.append(button("Save changes",()=>{if(row.key==="planned_purchase_label"){if(input.value.trim())void save(row.namespace,row.key,input.value.trim(),row.id);}else{const value=Number(input.value);if(input.value.trim()&&Number.isFinite(value)&&value>=0)void save(row.namespace,row.key,value,row.id);else status.textContent="Enter a valid non-negative number."; }}));
           body.append(button("Remove memory",async()=>{
             if(!current()||busy||!global.confirm("Remove this saved business context?"))return;
