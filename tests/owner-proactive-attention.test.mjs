@@ -46,9 +46,8 @@ test('dismissal persists until material facts change; snooze is bounded and revi
 test('low-stock watch is opt-in, tenant-scoped, location-aware and source-gated',async t=>{
  const f=proactiveFixture(t);
  assert.equal(f.settings.topics.includes('low_stock'),false,'low-stock monitoring is not enabled by default');
- f.sql.exec("CREATE TABLE operating_locations(tenant_id TEXT,id TEXT,active INTEGER,name TEXT); CREATE TABLE vendor_retail_products(tenant_id TEXT,location_id TEXT,sku TEXT,name TEXT,available_milli INTEGER,reorder_milli INTEGER,revision INTEGER);");
- f.sql.prepare('INSERT INTO operating_locations VALUES(?,?,1,?)').run(TENANT,BRANCH,'Main shop');
- f.sql.prepare('INSERT INTO operating_locations VALUES(?,?,1,?)').run(OTHER,'other-branch','Other shop');
+ f.sql.exec("CREATE TABLE vendor_retail_products(tenant_id TEXT,location_id TEXT,sku TEXT,name TEXT,available_milli INTEGER,reorder_milli INTEGER,revision INTEGER);");
+ f.sql.prepare('INSERT INTO operating_locations VALUES(?,?,?,1)').run('other-branch',OTHER,'Other shop');
  f.sql.prepare('INSERT INTO vendor_retail_products VALUES(?,?,?,?,?,?,?)').run(TENANT,BRANCH,'SUGAR-1','Sugar',2000,5000,4);
  f.sql.prepare('INSERT INTO vendor_retail_products VALUES(?,?,?,?,?,?,?)').run(OTHER,'other-branch','SUGAR-2','Sugar',0,5000,9);
  await f.optIn({topics:['low_stock']});await check(f);
