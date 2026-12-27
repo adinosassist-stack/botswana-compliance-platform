@@ -54,8 +54,8 @@ try{
    const welcome=dock.locator('.thebe-ai-chat-welcome');
    assert(await welcome.isVisible(),'empty chat has a centred welcome');
    if(workspace&&width===1440){
-    const promptButtons=welcome.getByRole('group',{name:'Suggested Thebe actions'}).getByRole('button');
-    assert.deepEqual(await promptButtons.allTextContents(),['Plan my day','Draft an invoice follow-up','Upcoming renewals']);
+    const promptButtons=welcome.getByRole('group',{name:'Suggested Naledi actions'}).getByRole('button');
+    assert.deepEqual(await promptButtons.allTextContents(),['Plan my day','Draft an invoice follow-up','Review reminders','Follow up on tasks','Upcoming renewals']);
     const grab=dock.getByRole('separator',{name:'Resize Thebe assistant panel'});
     const handle=await grab.boundingBox();
     assert.ok(handle.height>(await dock.boundingBox()).height-30,'the Dock can resize along its edge');

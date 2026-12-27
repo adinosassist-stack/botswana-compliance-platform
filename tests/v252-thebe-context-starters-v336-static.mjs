@@ -31,7 +31,7 @@ runInNewContext(starters,{
 const [group]=welcome.children;
 const buttons=group.children.slice();
 assert.equal(group.hidden,false);
-assert.deepEqual(buttons.map(x=>x.textContent),["Plan my day","Draft an invoice follow-up","Upcoming renewals"]);
+assert.deepEqual(buttons.map(x=>x.textContent),["Plan my day","Draft an invoice follow-up","Review reminders","Follow up on tasks","Upcoming renewals"]);
 for(const button of buttons)assert.equal(button.children[0].attributes["aria-hidden"],"true");
 for(const id of ["dashboard","moneyhub","peopleops","propertyintelligence"]){
   state.context={id};events.get("thebe:workspace-view-change")();
@@ -44,10 +44,10 @@ buttons[0].listeners.click();
 assert.equal(calls.length,0);
 state.textBusy=false;mutation();
 for(const button of buttons)button.listeners.click();
-assert.deepEqual(calls.map(x=>x.mode),["next_actions","ask","ask"]);
+assert.deepEqual(calls.map(x=>x.mode),["next_actions","ask","next_actions","next_actions","ask"]);
 assert.match(calls[1].q,/Do not alter records, send or publish anything/);
-assert.match(calls[2].q,/Do not renew, submit or change any records/);
+assert.match(calls[4].q,/Do not renew, submit or change any records/);
 state.assistantMode="goal_plan";mutation();assert.equal(group.hidden,true);
-buttons[0].listeners.click();assert.equal(calls.length,3);
+buttons[0].listeners.click();assert.equal(calls.length,5);
 state.assistantMode="ask";state.workspaceVisible=false;mutation();assert.equal(group.hidden,true);
 console.log("Dock welcome shortcuts: exact labels, stable navigation, guarded prompts and busy state passed.");
