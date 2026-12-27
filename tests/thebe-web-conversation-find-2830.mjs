@@ -184,7 +184,7 @@ try{
   assert.equal(await research.isVisible(),true,"gated research is available in More");
   await page.getByRole("button",{name:"Close chat menu",exact:true}).click();
   await composer.fill("Search the live web for Botswana’s official census total.");
-  await dock.getByRole("button",{name:"Send to Thebe",exact:true}).click();
+  await dock.getByRole("button",{name:"Send to Naledi",exact:true}).click();
   await page.waitForFunction(()=>document.querySelector(".thebe-ai-web-sources")?.textContent.includes("Example source"));
   assert.deepEqual(await page.evaluate(()=>window.researchRequests),[{question:"Search the web: Search the live web for Botswana’s official census total."}]);
   await dock.getByText("Web search citations — verify original sources",{exact:true}).waitFor();
