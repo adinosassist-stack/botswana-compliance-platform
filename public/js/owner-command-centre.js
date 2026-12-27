@@ -99,33 +99,49 @@
       try{
         const result=await request("/api/business-memory");if(!current())return;
         if(!result.available){body.replaceChildren(text("p","Saved memory is unavailable. Reopen to retry."));return;}
-        const rows=(result.items||[]).filter(x=>x.namespace==="business"&&x.key.startsWith("naledi."));
-        body.replaceChildren(text("p","Save business preferences for Naledi. Do not enter passwords, personal identifiers or confidential financial details. Saved context is shared within this business and is not a verified business record.","muted"));
+        const supported=new Map([
+          ["business.monthly_revenue_target_bwp","Monthly revenue target (BWP)"],
+          ["finance.minimum_cash_buffer_bwp","Minimum cash buffer (BWP)"],
+          ["finance.monthly_outflows_bwp","Monthly cash outflows (BWP)"],
+          ["finance.monthly_labour_cost_bwp","Monthly labour cost (BWP)"],
+          ["finance.planned_purchase_bwp","Planned purchase amount (BWP)"],
+          ["operations.operating_days_per_month","Operating days per month"],
+          ["sales.same_month_collection_pct","Same-month collection target (%)"],
+          ["business.planned_purchase_label","Planned purchase description"]
+        ]);
+        const rows=(result.items||[]).filter(x=>supported.has(x.namespace+"."+x.key));
+        body.replaceChildren(text("p","Save approved business assumptions used by Thebe business analysis. Values are owner-provided planning assumptions, not verified financial records. Do not enter passwords, personal identifiers or confidential details.","muted"));
         const status=text("p","");status.setAttribute("role","status");body.append(status);
         const field=(label,value,max)=>{const wrap=document.createElement("label"),input=document.createElement("input");input.type="text";input.maxLength=max;input.value=value;wrap.append(text("span",label),input);body.append(wrap);return input;};
-        const save=async(key,value,expectedItemId)=>{
+        const save=async(namespace,name,value,expectedItemId)=>{
           if(!current()||busy)return;
           busy=true;
-          try{await request("/api/business-memory",{method:"POST",body:JSON.stringify({namespace:"business",key,value,expectedItemId})});if(current())await load();}
+          try{await request("/api/business-memory",{method:"POST",body:JSON.stringify({namespace,name,value,expectedItemId})});if(current())await load();}
           catch{if(current())status.textContent="Save not confirmed. Close and reopen memory to refresh before retrying.";}
           finally{busy=false;}
         };
         for(const row of rows){
-          if(typeof row.value!=="string")continue;
-          const input=field(row.key.slice(7),row.value,500);
-          body.append(button("Save changes",()=>{if(input.value.trim())void save(row.key,input.value.trim(),row.id);}));
+          if(!["string","number"].includes(typeof row.value))continue;
+          const input=field(supported.get(row.namespace+"."+row.key),String(row.value),80);
+          body.append(button("Save changes",()=>{if(row.key==="planned_purchase_label"){if(input.value.trim())void save(row.namespace,row.key,input.value.trim(),row.id);}else{const value=Number(input.value);if(input.value.trim()&&Number.isFinite(value)&&value>=0)void save(row.namespace,row.key,value,row.id);else status.textContent="Enter a valid non-negative number."; }}));
           body.append(button("Remove memory",async()=>{
             if(!current()||busy||!global.confirm("Remove this saved business context?"))return;
             busy=true;try{await request("/api/business-memory/"+encodeURIComponent(row.id),{method:"DELETE"});if(current())await load();}
             catch{if(current())status.textContent="Removal not confirmed. Reopen to refresh.";}finally{busy=false;}
           }));
         }
-        const key=field("New memory name (letters, numbers, hyphens)","",60),value=field("Business context","",500);
-        body.append(button("Save new memory",()=>{
-          const name=key.value.trim().toLowerCase();
-          if(!/^[a-z0-9][a-z0-9-]{0,59}$/.test(name)||!value.value.trim()){status.textContent="Enter a valid name and business context.";return;}
-          void save("naledi."+name,value.value.trim(),null);
+        const label=document.createElement("label");label.append(text("span","Add a business assumption"));
+        const select=document.createElement("select");
+        for(const [id,name] of supported){if(rows.some(row=>row.namespace+"."+row.key===id))continue;const option=document.createElement("option");option.value=id;option.textContent=name;select.append(option);}
+        label.append(select);body.append(label);
+        const valueInput=field("Value","",80);
+        body.append(button("Save business assumption",()=>{
+          const [namespace,name]=String(select.value||"").split(".");
+          if(!namespace||!name||!valueInput.value.trim()){status.textContent="Choose an assumption and enter a value.";return;}
+          if(name==="planned_purchase_label")void save(namespace,name,valueInput.value.trim(),null);
+          else{const value=Number(valueInput.value);if(Number.isFinite(value)&&value>=0)void save(namespace,name,value,null);else status.textContent="Enter a valid non-negative number.";}
         }));
+
       }catch{if(current())body.replaceChildren(text("p","Saved memory could not be loaded. Reopen to retry."));}
     }
     panel.addEventListener("toggle",()=>{if(panel.open&&canEdit())void load();else{sequence++;body.replaceChildren();}});
@@ -4654,7 +4670,7 @@
       return;
     }
     shell.hidden=false;
-    const oldMemory=q("#nalediMemoryCentre",shell);if(oldMemory)oldMemory.remove();
+    const oldMemory=q("#nalediMemoryCentre",shell);if(oldMemory?.parentNode)oldMemory.parentNode.removeChild(oldMemory);
     if(canEdit())shell.prepend(nalediMemoryPanel());
     if(role()!=="owner"){const oldProactive=q("#ownerProactiveAttention",shell);if(oldProactive){oldProactive.replaceChildren();oldProactive.hidden=true;}}
     if(role()==="owner"){
