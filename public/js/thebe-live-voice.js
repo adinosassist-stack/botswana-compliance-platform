@@ -23,7 +23,7 @@
       });
     }
     if(publicTransport?.request)return publicTransport.request(url,options);
-    throw new Error("The secure Thebe API transport is not available.");
+    throw new Error("The secure Naledi connection is not available.");
   };
   const text=(value,max=500)=>String(value??"").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,max);
   const workspaceRole=()=>{try{return String(global.currentWorkspaceRole?.()||global.currentUser?.role||"").toLowerCase()}catch{return ""}};
@@ -61,8 +61,8 @@
       button.setAttribute("aria-pressed",next==="connected"?"true":"false");
     }
     if(!detail.preserveStatus){
-      if(next==="connecting")showStatus("Connecting securely to Thebe voice…");
-      else if(next==="connected")showStatus("Thebe voice is connected. You can speak now.","success");
+      if(next==="connecting")showStatus("Connecting securely to Naledi voice…");
+      else if(next==="connected")showStatus("Naledi voice is connected. You can speak now.","success");
       else if(next==="closing")showStatus("Ending the voice session…");
       else if(next==="idle")showStatus("");
     }
@@ -73,7 +73,7 @@
     lastError=Object.freeze({
       at:new Date().toISOString(),
       stage,
-      message:text(message||"Thebe live voice error",320),
+      message:text(message||"Naledi voice error",320),
       ...detail
     });
     showStatus(lastError.message,"error");
@@ -82,18 +82,18 @@
 
   function friendlyStartError(error){
     const name=String(error?.name||"");
-    const raw=text(error?.message||error||"Thebe live voice could not start.",320);
+    const raw=text(error?.message||error||"Naledi voice could not start.",320);
     if(name==="NotAllowedError"||name==="PermissionDeniedError")return "Microphone permission is blocked. Allow microphone access for thebedesk.com, then try again.";
     if(name==="NotFoundError")return "No microphone was found on this device.";
     if(name==="NotReadableError")return "The microphone is busy or unavailable. Close other apps using it and try again.";
     const providerCode=String(error?.data?.providerCode||error?.body?.providerCode||"");
-    if(providerCode==="billing_not_active")return sessionMode==="marketing"?"The public voice sample is temporarily unavailable while API billing is being activated.":"Thebe voice is temporarily unavailable while API billing is being activated. Your workspace remains available.";
+    if(providerCode==="billing_not_active")return sessionMode==="marketing"?"The public voice sample is temporarily unavailable while API billing is being activated.":"Naledi voice is temporarily unavailable while API billing is being activated. Your workspace remains available.";
     if(/429|rate.?limit|marketing_session_rate_limited/i.test(raw))return sessionMode==="marketing"
       ?"The public voice sample has reached its temporary limit. Please try again later or sign in to use your workspace."
-      :"Thebe voice has reached its temporary session limit. Try again later.";
-    if(/401|403|unauth|forbidden/i.test(raw))return "Your session is not authorized for Thebe voice. Sign in again and retry.";
-    if(/upstream|502|OpenAI|live_session_create_failed/i.test(raw))return "The voice provider rejected the session. Thebe recorded a safe diagnostic code for review.";
-    return raw||"Thebe live voice could not start.";
+      :"Naledi voice has reached its temporary session limit. Try again later.";
+    if(/401|403|unauth|forbidden/i.test(raw))return "Your session is not authorized for Naledi voice. Sign in again and retry.";
+    if(/upstream|502|OpenAI|live_session_create_failed/i.test(raw))return "The voice provider rejected the session. Naledi recorded a safe diagnostic code for review.";
+    return raw||"Naledi voice could not start.";
   }
 
   const cap=value=>String(value||"").slice(-MAX_TRANSCRIPT_CHARS);
@@ -152,7 +152,7 @@
   }
 
   function sendEvent(event){
-    if(!dc||dc.readyState!=="open")throw new Error("Thebe live data channel is not open.");
+    if(!dc||dc.readyState!=="open")throw new Error("Naledi live data channel is not open.");
     dc.send(JSON.stringify(event));
   }
 
@@ -237,7 +237,7 @@
         });
         return;
       }
-      showStatus(intent==="prepare_internal_task"?"Thebe is preparing the governed task draft…":"Thebe is checking your business data…");
+      showStatus(intent==="prepare_internal_task"?"Naledi is preparing the governed task draft…":"Naledi is checking your business data…");
       emit("thebe-live-delegation",{delegationId:callId,sessionId,taskText,intent});
       const result=await api("/api/agentic/live/delegation",{
         method:"POST",
@@ -266,11 +266,11 @@
       }
       sendFunctionOutput(callId,result?.toolOutput||{
         ok:result?.ok===true,
-        content:text(result?.content||"The governed Thebe backend completed the request.",1800),
+        content:text(result?.content||"The governed Naledi assistant completed the request.",1800),
         authority:result?.authority||{executionPerformed:false}
       });
       emit("thebe-live-delegation-result",{delegationId:callId,sessionId,intent,result});
-      if(state==="connected")showStatus("Thebe voice is connected. You can keep speaking.","success");
+      if(state==="connected")showStatus("Naledi voice is connected. You can keep speaking.","success");
       else if(state==="closing")showStatus("Governed work finished. Ending voice…");
     }catch(error){
       if(state==="idle"||(state==="closing"&&closeTimer)){
@@ -280,7 +280,7 @@
           sendFunctionOutput(callId,{
             ok:false,
             error:"governed_backend_unavailable",
-            message:"The governed Thebe backend could not complete that request. No business action was executed.",
+            message:"Naledi could not complete that request. No business action was executed.",
             executionPerformed:false
           });
         }catch{}
@@ -313,7 +313,7 @@
           handleFunctionCall(item);
         }
       }
-      if(!delegated&&state==="connected")showStatus("Thebe voice is connected. You can keep speaking.","success");
+      if(!delegated&&state==="connected")showStatus("Naledi voice is connected. You can keep speaking.","success");
     }
     if(event.type==="session.closed"){
       if(closeTimer){clearTimeout(closeTimer);closeTimer=null}
@@ -347,8 +347,8 @@
 
   async function start(options={}){
     if(state==="connecting"||state==="connected")return {state,sessionId,mode:sessionMode};
-    if(!global.isSecureContext)throw new Error("Thebe live voice requires HTTPS.");
-    if(!global.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia)throw new Error("This browser does not support Thebe live voice.");
+    if(!global.isSecureContext)throw new Error("Naledi voice requires HTTPS.");
+    if(!global.RTCPeerConnection||!navigator.mediaDevices?.getUserMedia)throw new Error("This browser does not support Naledi voice.");
 
     const generation=++voiceStartGeneration;
     const cancelled=()=>generation!==voiceStartGeneration;
@@ -363,10 +363,10 @@
       if(cancelled())return {state:"idle",cancelled:true};
       if(status?.sessionCreationAllowed!==true){
         const gate=text(status?.gateCode,120);
-        if(status?.runtimeKillSwitch)throw new Error("Thebe live voice is paused by the runtime safety switch.");
-        if(gate==="tenant_session_rate_limited"||gate==="user_session_rate_limited"||gate==="marketing_session_rate_limited")throw new Error("Thebe voice session limit has been reached temporarily.");
-        if(gate==="live_failure_circuit_open")throw new Error("Thebe voice is temporarily paused after repeated provider failures.");
-        throw new Error(sessionMode==="marketing"?"The public Thebe voice sample is not available right now.":"Thebe live voice is not enabled for this workspace.");
+        if(status?.runtimeKillSwitch)throw new Error("Naledi voice is paused by the runtime safety switch.");
+        if(gate==="tenant_session_rate_limited"||gate==="user_session_rate_limited"||gate==="marketing_session_rate_limited")throw new Error("Naledi voice session limit has been reached temporarily.");
+        if(gate==="live_failure_circuit_open")throw new Error("Naledi voice is temporarily paused after repeated provider failures.");
+        throw new Error(sessionMode==="marketing"?"The public Naledi voice sample is not available right now.":"Naledi voice is not enabled for this workspace.");
       }
 
       inputTranscript="";outputTranscript="";sessionId=null;transcriptRevision=0;lastError=null;
@@ -399,14 +399,14 @@
       dc.addEventListener("open",()=>{
         setState("connected");
         if(sessionMode==="marketing"){
-          try{sendEvent({type:"response.create",response:{instructions:"Greet the visitor in one short sentence as Thebe, then invite them to ask what Thebe Desk does or to ask about a feature."}})}catch{}
+          try{sendEvent({type:"response.create",response:{instructions:"Greet the visitor in one short sentence as Naledi, then invite them to ask what Thebe Desk does or to ask about a feature."}})}catch{}
         }
       });
       dc.addEventListener("message",event=>handleServerEvent(event.data));
       dc.addEventListener("close",()=>{
         if(state!=="closing")cleanup("idle",{message:lastError?.message||"Voice connection closed."});
       });
-      dc.addEventListener("error",()=>rememberError("Thebe live data channel failed.","data_channel"));
+      dc.addEventListener("error",()=>rememberError("Naledi live data channel failed.","data_channel"));
 
       const offer=await pc.createOffer();
       if(cancelled())return {state:"idle",cancelled:true};
@@ -422,7 +422,7 @@
       if(cancelled())return {state:"idle",cancelled:true};
       sessionId=text(session?.session?.id,240)||null;
       const answerSdp=String(session?.transport?.sdp||"");
-      if(!answerSdp)throw new Error("Thebe live session did not return a WebRTC answer.");
+      if(!answerSdp)throw new Error("Naledi live session did not return a WebRTC answer.");
       await pc.setRemoteDescription({type:"answer",sdp:answerSdp});
       if(cancelled())return {state:"idle",cancelled:true};
       const serverLimit=Number(session?.limits?.maxSessionSeconds||maxSessionSeconds);
@@ -501,8 +501,8 @@
     languageSelect=document.createElement("select");
     languageSelect.id="thebeLiveVoiceLanguage";
     languageSelect.className="thebe-live-language";
-    languageSelect.setAttribute("aria-label","Preferred Thebe voice language");
-    languageSelect.title=workspaceRole()==="owner"?"Preferred Thebe voice language":"Voice language preference is managed by the workspace owner";
+    languageSelect.setAttribute("aria-label","Preferred Naledi voice language");
+    languageSelect.title=workspaceRole()==="owner"?"Preferred Naledi voice language":"Voice language preference is managed by the workspace owner";
     const languageOptions=[
       ["auto","Auto language"],
       ...((Array.isArray(status?.language?.supported)?status.language.supported:[]).map(item=>[item.key,item.label]))
@@ -518,7 +518,7 @@
       languageSelect.disabled=true;
       try{
         await persistLanguagePreference(next);
-        showStatus(next==="auto"?"Thebe will mirror the language you speak.":`Voice preference saved: ${languageSelect.options[languageSelect.selectedIndex]?.textContent||next}.`,"success");
+        showStatus(next==="auto"?"Naledi will mirror the language you speak.":`Voice preference saved: ${languageSelect.options[languageSelect.selectedIndex]?.textContent||next}.`,"success");
       }catch(error){
         showStatus(error?.message||"Could not save the voice language preference.","error");
         try{
@@ -594,7 +594,7 @@
   let textBusy=false,savedThreadBusy=false,voiceInput="",voiceOutput="",voicePhase="idle",mascotState="idle",mascotContext="general",mascotFocus="ambient",ownerCommandState=null,persistentObjectiveState=null,collapsed=false,assistantMode="ask",lastAnswer="",lastGoal="",lastAdvisorTrust="neutral",autoFollowResponse=true,responseScrollLock=false,textRunId=0,textAbortController=null;
 
   const api=(url,options={})=>{
-    if(typeof global.apiJson!=="function")throw new Error("The secure Thebe API transport is not available.");
+    if(typeof global.apiJson!=="function")throw new Error("The secure Naledi connection is not available.");
     return global.apiJson(url,options);
   };
   const clean=(value,max=600)=>String(value??"").replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,max);
@@ -779,10 +779,10 @@
     return {id,title};
   }
   const modeCopy=Object.freeze({
-    ask:{label:"Ask",placeholder:"Ask Thebe about this screen or your business…",hint:"Direct answer"},
+    ask:{label:"Ask",placeholder:"Ask Naledi about this screen or your business…",hint:"Direct answer"},
     management_brief:{label:"Brief",placeholder:"What should the management brief focus on?",hint:"Management brief"},
-    next_actions:{label:"Priorities",placeholder:"What should Thebe prioritise next?",hint:"Next actions"},
-    goal_plan:{label:"Plan",placeholder:"What business outcome should Thebe plan for?",hint:"Saved goal and next steps"}
+    next_actions:{label:"Priorities",placeholder:"What should Naledi prioritise next?",hint:"Next actions"},
+    goal_plan:{label:"Plan",placeholder:"What business outcome should Naledi plan for?",hint:"Saved goal and next steps"}
   });
   function syncContextBar(){
     if(!contextBar||!contextLabel)return;
@@ -792,8 +792,8 @@
     // Keep the floating voice context aligned with navigation, without restarting voice.
     const voiceContext=voiceScreen?.querySelector(".thebe-voice-context");
     if(voiceContext)voiceContext.textContent=surfaceMode()==="workspace"
-      ?"Same Thebe AI · "+context.title
-      :"Thebe Desk · public voice sample · no workspace data";
+      ?"Same Naledi · "+context.title
+      :"Thebe Desk · public Naledi voice sample · no workspace data";
   }
   function setAssistantMode(mode,options={}){
     assistantMode=Object.prototype.hasOwnProperty.call(modeCopy,mode)?mode:"ask";
@@ -896,7 +896,7 @@
       share.addEventListener("click",async()=>{
         if(!current()||share.disabled)return;
         share.disabled=true;status.textContent="";
-        try{await global.navigator.share({title:"Thebe answer",text:value})}
+        try{await global.navigator.share({title:"Naledi answer",text:value})}
         catch(error){if(error?.name!=="AbortError"&&current())status.textContent="Sharing is unavailable. You can copy the answer."}
         finally{share.disabled=false}
       });
@@ -909,7 +909,7 @@
     if(!value)return;
     const turn=el("article","thebe-aura-turn");
     turn.dataset.role=role==="user"?"user":"assistant";
-    turn.append(el("span","thebe-aura-turn-label",role==="user"?"You":"Thebe"),el("p","thebe-aura-turn-content",value));
+    turn.append(el("span","thebe-aura-turn-label",role==="user"?"You":"Naledi"),el("p","thebe-aura-turn-content",value));
     if(role==="user"){
       const edit=el("button","thebe-aura-edit-prompt");
       edit.type="button";
@@ -923,12 +923,12 @@
       turn.append(edit);
     }else if(role==="assistant"){
       const copy=el("button","thebe-ai-open-full","Copy answer");
-      copy.type="button";copy.setAttribute("aria-label","Copy this Thebe answer");
+      copy.type="button";copy.setAttribute("aria-label","Copy this Naledi answer");
       copy.addEventListener("click",async()=>{
         try{
           if(!global.navigator?.clipboard?.writeText)throw new Error("clipboard_unavailable");
           await global.navigator.clipboard.writeText(value);
-          copy.textContent="Copied";copy.setAttribute("aria-label","Thebe answer copied");
+          copy.textContent="Copied";copy.setAttribute("aria-label","Naledi answer copied");
         }catch{
           copy.textContent="Copy unavailable";copy.setAttribute("aria-label","Copy unavailable; use text selection");
         }
@@ -1228,7 +1228,7 @@
     if(minimize)minimize.hidden=!mobile&&!workspace&&dock.dataset.expanded!=="true";
     const presence=dock.querySelector(".thebe-ai-presence");
     if(presence){
-      presence.replaceChildren(el("span","thebe-ai-presence-dot"),document.createTextNode(workspace?"Your business assistant":"Public assistant · try Thebe"));
+      presence.replaceChildren(el("span","thebe-ai-presence-dot"),document.createTextNode(workspace?"Your business assistant":"Public assistant · try Naledi"));
     }
     if(immersiveGreeting){
       const user=workspace?workspaceUser():{};
@@ -1245,11 +1245,11 @@
       else if(surface==="public")setPhase("idle","Talk to Naledi","Ask about Thebe Desk or tap the particles to sample voice");
     }
     if(input)input.placeholder=(dock?.dataset.expanded==="true"||document.body.classList.contains("thebe-voice-active"))?(mobile?"Ask…":"Ask anything…"):workspace?modeCopy[assistantMode].placeholder:"Ask about Thebe Desk…";
-    if(input&&dock.dataset.chatStyle==="light"&&!document.body.classList.contains("thebe-voice-active"))input.placeholder="Work with Thebe";
+    if(input&&dock.dataset.chatStyle==="light"&&!document.body.classList.contains("thebe-voice-active"))input.placeholder="Work with Naledi";
     const planMode=modeRail?.querySelector('[data-thebe-mode="goal_plan"]');
     if(planMode)planMode.hidden=!workspace||!["owner","manager"].includes(commandCentreRole());
     syncContextBar();
-    if(pillLabel)pillLabel.textContent=workspace?"Thebe":"Ask Thebe";
+    if(pillLabel)pillLabel.textContent=workspace?"Naledi":"Ask Naledi";
     renderQuickActions(surface);
     if(foot)foot.textContent=workspace
       ?"Advisory by default · governed actions still require the existing approval controls."
@@ -1346,7 +1346,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       voiceScreen=el("dialog","thebe-voice-screen");voiceScreen.id="thebeVoiceScreen";
       voiceScreen.setAttribute("aria-labelledby","thebeVoiceScreenTitle");
       const title=el("h2","","Talk to Naledi");title.id="thebeVoiceScreenTitle";
-      const context=el("p","thebe-voice-context",shellVisible()?"Same Thebe AI · current workspace context":"Thebe Desk · public voice sample · no workspace data");
+      const context=el("p","thebe-voice-context",shellVisible()?"Same Naledi · current workspace context":"Thebe Desk · public Naledi voice sample · no workspace data");
       voiceScreenOrb=el("div","thebe-voice-sphere");voiceScreenOrb.setAttribute("aria-hidden","true");
       voiceScreenStatus=el("p","thebe-voice-screen-status","Connecting…");voiceScreenStatus.setAttribute("role","status");voiceScreenTranscript=el("div","thebe-voice-screen-transcript");voiceScreenTranscript.hidden=true;voiceScreenTranscript.setAttribute("aria-live","polite");
       const controls=el("div","thebe-voice-screen-controls");
@@ -1381,7 +1381,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       // a collapsed mobile pill, without making a second orb cover the screen.
       if(dock?.hidden&&surfaceMode()!=="hidden")setCollapsed(false);
       voiceReturnFocus=document.activeElement;
-      voiceScreen.querySelector('.thebe-voice-context').textContent=shellVisible()?"Same Thebe AI · current workspace context":"Thebe Desk · public voice sample · no workspace data";
+      voiceScreen.querySelector('.thebe-voice-context').textContent=shellVisible()?"Same Naledi · current workspace context":"Thebe Desk · public Naledi voice sample · no workspace data";
       const miniControls=voiceScreen.querySelector("#thebeVoiceMiniControls");
       const optionsToggle=voiceScreen.querySelector(".thebe-voice-float-toggle");
       if(miniControls)miniControls.hidden=true;
@@ -1403,7 +1403,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(stopSession)global.ThebeLiveVoice?.stop?.();
     if(voiceScreen?.open)voiceScreen.close();
     document.body.classList.remove("thebe-voice-active");
-    if(input)input.placeholder=dock?.dataset.chatStyle==="light"?"Work with Thebe":dock?.dataset.expanded==="true"?"Ask anything…":shellVisible()?modeCopy[assistantMode].placeholder:"Ask about Thebe Desk…";
+    if(input)input.placeholder=dock?.dataset.chatStyle==="light"?"Work with Naledi":dock?.dataset.expanded==="true"?"Ask anything…":shellVisible()?modeCopy[assistantMode].placeholder:"Ask about Thebe Desk…";
     if(immersiveMute){
       immersiveMute.setAttribute("aria-pressed","false");
       immersiveMute.setAttribute("aria-label","Mute microphone");
@@ -1495,12 +1495,12 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       voiceChatActivity.append(line);
     }
     if(voiceInput){const line=el("div","thebe-ai-live-line");line.append(el("b","","You"),document.createTextNode(clean(voiceInput,600)));voiceChatActivity.append(line)}
-    if(voiceOutput){const line=el("div","thebe-ai-live-line");line.append(el("b","","Thebe"),document.createTextNode(clean(voiceOutput,600)));voiceChatActivity.append(line)}
+    if(voiceOutput){const line=el("div","thebe-ai-live-line");line.append(el("b","","Naledi"),document.createTextNode(clean(voiceOutput,600)));voiceChatActivity.append(line)}
     syncConversationFind();
   }
   function renderVoiceTranscript(){
     const user=clean(voiceInput,360),assistant=clean(voiceOutput,360);
-    if(voiceScreenTranscript){voiceScreenTranscript.replaceChildren();voiceScreenTranscript.hidden=!user&&!assistant;if(user){const line=el("div","thebe-voice-caption");line.append(el("b","","You"),el("span","",user));voiceScreenTranscript.append(line)}if(assistant){const line=el("div","thebe-voice-caption");line.append(el("b","","Thebe"),el("span","",assistant));voiceScreenTranscript.append(line)}}
+    if(voiceScreenTranscript){voiceScreenTranscript.replaceChildren();voiceScreenTranscript.hidden=!user&&!assistant;if(user){const line=el("div","thebe-voice-caption");line.append(el("b","","You"),el("span","",user));voiceScreenTranscript.append(line)}if(assistant){const line=el("div","thebe-voice-caption");line.append(el("b","","Naledi"),el("span","",assistant));voiceScreenTranscript.append(line)}}
     syncVoiceChatActivity();
     if(!transcriptBox)return;
     transcriptBox.replaceChildren();
@@ -1517,7 +1517,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       transcriptBox.append(line);
     }
     if(assistant){
-      const line=el("div","thebe-ai-live-line"),label=el("b","", "Thebe");
+      const line=el("div","thebe-ai-live-line"),label=el("b","", "Naledi");
       line.append(label,document.createTextNode(assistant));
       transcriptBox.append(line);
     }
@@ -1656,7 +1656,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(conversationVoiceButton){
       conversationVoiceButton.hidden=draft||textBusy;
       conversationVoiceButton.disabled=textBusy||savedThreadBusy;
-      const label=shellVisible()?"Call Naledi":"Start voice conversation with Thebe";
+      const label=shellVisible()?"Call Naledi":"Start voice conversation with Naledi";
       conversationVoiceButton.setAttribute("aria-label",label);
       conversationVoiceButton.title=label;
     }
@@ -1672,7 +1672,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(clearButton){
       clearButton.disabled=savedThreadBusy;
       clearButton.title=textBusy?"Cancel request and clear conversation":"Clear conversation";
-      clearButton.setAttribute("aria-label",textBusy?"Cancel current Thebe request and clear conversation":"Clear Thebe conversation");
+      clearButton.setAttribute("aria-label",textBusy?"Cancel current Naledi request and clear conversation":"Clear Naledi conversation");
     }
     syncComposerState();
   }
@@ -1727,7 +1727,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(responseBox)responseBox.dataset.long=String(long);
     if(long){
       answer.tabIndex=0;
-      answer.setAttribute("aria-label","Thebe answer. Scroll to read the full response.");
+      answer.setAttribute("aria-label","Naledi answer. Scroll to read the full response.");
     }
     return answer;
   }
@@ -1739,14 +1739,14 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     responseBox.dataset.state=state;
     responseBox.setAttribute("aria-busy",String(state==="thinking"));
     if(state!=="ready")lastAnswer="";
-    responseBox.replaceChildren(el("div","thebe-ai-response-title",state==="thinking"?"Thebe is working":"Thebe"),responseAnswer(message));
+    responseBox.replaceChildren(el("div","thebe-ai-response-title",state==="thinking"?"Naledi is working":"Thebe"),responseAnswer(message));
   }
   function requireAdvisorAnswer(result){
     // A successful transport response is not proof of an actual AI answer.
     // Reject empty/malformed results without converting them into success UI.
     if(!result||typeof result!=="object"||Array.isArray(result)||
        typeof result.answer!=="string"||!result.answer.trim()){
-      throw new Error("Thebe did not return an answer. Please retry.");
+      throw new Error("Naledi did not return an answer. Please retry.");
     }
     return result;
   }
@@ -1759,7 +1759,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     host.append(heading);
     const metadata=[documentModel?.recipient&&"To: "+documentModel.recipient,documentModel?.date,documentModel?.subject&&"Subject: "+documentModel.subject].filter(Boolean);
     if(metadata.length)host.append(el("p","thebe-ai-document-metadata",metadata.join(" · ")));
-    if(saved)host.append(el("p","thebe-ai-document-metadata","Saved draft. Ask Thebe in this conversation to revise it."));
+    if(saved)host.append(el("p","thebe-ai-document-metadata","Saved draft. Ask Naledi in this conversation to revise it."));
     const blocks=Array.isArray(documentModel?.blocks)?documentModel.blocks:[];
     blocks.slice(0,300).forEach((block,index)=>{
       const field=el("textarea","thebe-ai-document-block");
@@ -1866,7 +1866,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     responseBox.setAttribute("aria-busy","false");
     responseBox.replaceChildren();
     const workspaceResponse=presentation==="workspace";
-    responseBox.append(el("div","thebe-ai-response-title",presentation==="document"?"Thebe document draft":!workspaceResponse?"Thebe":result?.generationMode==="workers_ai"?"Grounded workspace response":"Thebe workspace response"));
+    responseBox.append(el("div","thebe-ai-response-title",presentation==="document"?"Naledi document draft":!workspaceResponse?"Thebe":result?.generationMode==="workers_ai"?"Grounded workspace response":"Thebe workspace response"));
     if(workspaceResponse)appendAdvisorRunSummary(result);
     lastAnswer=cleanMultiline(result?.answer||"No grounded answer was returned.",3200);
     responseBox.append(responseAnswer(lastAnswer));
@@ -1876,13 +1876,13 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(answerForCopy){
       const copyAnswer=el("button","thebe-ai-open-full","Copy answer");
       copyAnswer.type="button";
-      copyAnswer.setAttribute("aria-label","Copy Thebe answer");
+      copyAnswer.setAttribute("aria-label","Copy Naledi answer");
       copyAnswer.addEventListener("click",async()=>{
         try{
           if(!global.navigator?.clipboard?.writeText)throw new Error("clipboard_unavailable");
           await global.navigator.clipboard.writeText(answerForCopy);
           copyAnswer.textContent="Copied";
-          copyAnswer.setAttribute("aria-label","Thebe answer copied");
+          copyAnswer.setAttribute("aria-label","Naledi answer copied");
         }catch{
           copyAnswer.textContent="Copy unavailable";
           copyAnswer.setAttribute("aria-label","Copy unavailable; use text selection");
@@ -1918,7 +1918,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     surfaceLatestResponse();
   }
   function renderGoalPlan(plan){
-    if(!plan?.run?.id)throw new Error("Thebe did not return a saved plan. Retry from the Command Centre.");
+    if(!plan?.run?.id)throw new Error("Naledi did not return a saved plan. Retry from the Command Centre.");
     const proposals=Array.isArray(plan.proposals)?plan.proposals:[];
     const sourceRefs=[...new Set(proposals.flatMap(item=>Array.isArray(item.sourceRefs)?item.sourceRefs:[]))];
     renderResult({
@@ -1956,7 +1956,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     surfaceLatestResponse();
   }
   function showPublicSignIn(message){
-    responseMessage(message||"Sign in to use Thebe with your business workspace.");
+    responseMessage(message||"Sign in to use Naledi with your business workspace.");
     if(!responseBox)return;
     const actions=el("div","thebe-ai-public-actions");
     const signIn=el("button","thebe-ai-public-signin","Sign in");
@@ -1992,7 +1992,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       return "Tender Control tracks bid-specific requirements, mandatory evidence and closing dates. Compliance Passport can share scoped, revocable proof, while remediation and inspection-readiness workflows turn control failures into owned cases and evidence packs.";
     }
     if(/ai|thebe ai|agent|voice|assistant/.test(q)){
-      return "Thebe AI is the decision-support layer inside Thebe Desk. In a signed-in workspace, typed chat and full-screen voice use the same role-aware assistant context: Thebe can explain risks, prepare briefs or plans and route governed work to approval controls, while high-impact actions remain under human control. This public dock is a safe sample and cannot access private workspace data.";
+      return "Naledi is the AI assistant inside Thebe Desk. In a signed-in workspace, typed chat and full-screen voice use the same role-aware assistant context: Thebe can explain risks, prepare briefs or plans and route governed work to approval controls, while high-impact actions remain under human control. This public dock is a safe sample and cannot access private workspace data.";
     }
     if(/account|finance|cash|reconcil|revenue|expense|bookkeep/.test(q)){
       return "Accounting and financial intelligence brings bookkeeping outputs into the management picture so owners can understand revenue, expenses, cash position, payroll and tax readiness. Thebe Desk analyses the business picture without pretending to replace the accounting ledger.";
@@ -2000,7 +2000,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(/what is|what does|feature|how does|tell me|explain|thebe desk/.test(q)){
       return "Thebe Desk is Botswana SME compliance and business-risk software. It continuously helps owners and managers see what needs attention across compliance, employees, licences, tenders, evidence, operations and financial intelligence, then turns gaps into controlled next actions instead of scattered reminders and files.";
     }
-    return "Ask me about Thebe Desk features, Botswana compliance workflows, Thebe AI, Employer Shield, tenders, evidence, financial intelligence or pricing. You can also tap the black-and-white particles to sample Thebe voice for up to one minute.";
+    return "Ask me about Thebe Desk features, Botswana compliance workflows, Naledi, Employer Shield, tenders, evidence, financial intelligence or pricing. You can also tap the black-and-white particles to sample Naledi voice for up to one minute.";
   }
   function renderMarketingAnswer(question){
     const answer=marketingAnswer(question);
@@ -2039,7 +2039,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     let suggestions;
     if(surface==="public")suggestions=[
       ["What is Thebe Desk?","A quick introduction","ask","What is Thebe Desk and who is it for?"],
-      ["Explore Thebe AI","See how it helps","ask","What can Thebe AI do?"],
+      ["Explore Naledi","See how it helps","ask","What can Thebe AI do?"],
       ["Compare plans","Pricing and trial","ask","What does Thebe Desk cost?"]
     ];
     else if(assistantMode==="goal_plan")suggestions=[
@@ -2356,7 +2356,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
         const result=await api("/api/ai/general",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({question:q}),timeoutMs:45000,signal:controller.signal});
         if(runId!==textRunId||controller.signal.aborted||!automaticAiAvailable()||requestScope!==currentWorkspaceScope())return;
         requireAdvisorAnswer(result);
-        if(result.ok!==true||result.researchPerformed!==false||result.verification!=="unverified")throw new Error("Thebe returned an unexpected general AI result.");
+        if(result.ok!==true||result.researchPerformed!==false||result.verification!=="unverified")throw new Error("Naledi returned an unexpected general AI result.");
         renderResult({answer:result.answer,caveats:result.notice?[result.notice]:[]},"general");
         const title=responseBox?.querySelector(".thebe-ai-response-title");
         if(title)title.textContent="General AI response — not live verified";
@@ -2493,7 +2493,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
 
     dock=el("section","thebe-ai-dock");
     dock.id="thebeAiDock";
-    dock.setAttribute("aria-label","Thebe AI assistant");
+    dock.setAttribute("aria-label","Naledi assistant");
     dock.dataset.conversation="false";
     dock.dataset.chatStyle="light";
     dock.dataset.home="true";
@@ -2503,14 +2503,14 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     const title=el("div","thebe-ai-dock-title");
     title.append(el("span","thebe-ai-mark","TD"));
     const titleCopy=el("div","thebe-ai-title-copy");
-    titleCopy.append(el("b","","Thebe"));
+    titleCopy.append(el("b","","Naledi"));
     const presence=el("div","thebe-ai-presence");
     presence.append(el("span","thebe-ai-presence-dot"),document.createTextNode("Available across this workspace"));
     titleCopy.append(presence);title.append(titleCopy);
 
     const headActions=el("div","thebe-ai-head-actions");
     clearButton=el("button","thebe-ai-icon-btn thebe-ai-clear","×");
-    clearButton.type="button";clearButton.setAttribute("aria-label","Clear Thebe conversation");clearButton.title="Clear conversation";
+    clearButton.type="button";clearButton.setAttribute("aria-label","Clear Naledi conversation");clearButton.title="Clear conversation";
     clearButton.addEventListener("click",()=>{if(!savedThreadBusy)clearConversation()});
     attentionButton=el("button","thebe-ai-attention","");
     attentionButton.type="button";
@@ -2598,7 +2598,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     const immersiveQuestion=el("h2","thebe-aura-question","How can I help you today?");
     immersiveWelcome.append(immersiveGreeting,immersiveQuestion);
     const orbButton=el("button","thebe-ai-orb-button");
-    orbButton.type="button";orbButton.setAttribute("aria-label","Start or stop Thebe voice");
+    orbButton.type="button";orbButton.setAttribute("aria-label","Start or stop Naledi voice");
     orb=el("div","thebe-particle-orb");orb.dataset.phase="idle";
     orb.setAttribute("aria-hidden","true");
     const svgNS="http://www.w3.org/2000/svg";
@@ -2618,7 +2618,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     const core=el("span","thebe-particle-core");
     // V181: keep the Talk to Thebe voice field character-free. The public mascot now belongs only to the marketing hero.
     mascot=null;
-    // Thebe's layered blue glass sphere. Real audio meter events drive its scale, tilt and glow;
+    // Naledi's approved layered blue-glass sphere. Real audio meter events drive its scale, tilt and glow;
     // the inner ribbons flow at distinct rates for each voice phase.
     const ribbon=document.createElementNS(svgNS,"svg");
     ribbon.classList.add("thebe-aura-ribbon","thebe-aura-sphere");
@@ -2681,16 +2681,16 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
         });
         return;
       }
-      if(!liveApi){responseMessage("Thebe Live Voice is not available for this workspace right now.","error");closeVoiceScreen();return}
+      if(!liveApi){responseMessage("Naledi voice is not available for this workspace right now.","error");closeVoiceScreen();return}
       const liveState=liveApi.status?.().state||"idle";
       if(["connected","connecting","closing"].includes(liveState)){closeVoiceScreen(true);return}
       liveApi.start({mode:"workspace"}).catch(error=>{
-        responseMessage(clean(error?.message||"Thebe voice could not start.",320),"error");closeVoiceScreen();
+        responseMessage(clean(error?.message||"Naledi voice could not start.",320),"error");closeVoiceScreen();
       });
     });
     voiceLabel=el("div","thebe-ai-voice-label","Talk to Naledi");
     voiceLabel.setAttribute("role","status");
-    voiceSub=el("div","thebe-ai-voice-sub","Speak naturally. Thebe keeps the current screen in context.");
+    voiceSub=el("div","thebe-ai-voice-sub","Speak naturally. Naledi keeps the current screen in context.");
     missionRail=el("div","thebe-ai-mission");
     missionRail.dataset.stage="0";
     missionRail.dataset.tone="neutral";
@@ -2925,7 +2925,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     // One composer voice control; the orb remains the other entry into the same session.
     conversationVoiceButton=el("button","thebe-ai-composer-action thebe-ai-conversation-voice");
     conversationVoiceButton.type="button";
-    conversationVoiceButton.setAttribute("aria-label","Start voice conversation with Thebe");
+    conversationVoiceButton.setAttribute("aria-label","Start voice conversation with Naledi");
     conversationVoiceButton.title="Voice conversation with Thebe";
     const voiceIcon=document.createElementNS(svgNS,"svg");
     voiceIcon.setAttribute("viewBox","0 0 24 24");
@@ -2952,12 +2952,12 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     audioButton.addEventListener("click",startDictation);
     dictationStatus=el("div","thebe-ai-dictation-status");dictationStatus.setAttribute("role","status");dictationStatus.hidden=true;
     const composeBody=el("div","thebe-ai-compose-body");
-    input=document.createElement("textarea");input.id="thebeAiDockInput";input.maxLength=MAX_QUESTION;input.rows=1;input.placeholder=modeCopy[assistantMode].placeholder;input.setAttribute("aria-label","Ask Thebe anything");
-    const composeHint=el("div","thebe-ai-compose-hint","Enter to send · Shift+Enter for a new line · Alt+T opens Thebe");
+    input=document.createElement("textarea");input.id="thebeAiDockInput";input.maxLength=MAX_QUESTION;input.rows=1;input.placeholder=modeCopy[assistantMode].placeholder;input.setAttribute("aria-label","Ask Naledi anything");
+    const composeHint=el("div","thebe-ai-compose-hint","Enter to send · Shift+Enter for a new line · Alt+T opens Naledi");
     composeBody.append(input,composeHint);
-    sendButton=el("button","thebe-ai-send","↑");sendButton.type="submit";sendButton.setAttribute("aria-label","Send to Thebe");sendButton.title="Send to Thebe";
+    sendButton=el("button","thebe-ai-send","↑");sendButton.type="submit";sendButton.setAttribute("aria-label","Send to Naledi");sendButton.title="Send to Naledi";
     const headerVoice=el("button","thebe-ai-icon-btn thebe-ai-header-voice");
-    headerVoice.type="button";headerVoice.setAttribute("aria-label","Open Thebe voice");
+    headerVoice.type="button";headerVoice.setAttribute("aria-label","Open Naledi voice");
     headerVoice.title="Talk to Naledi";
     appendControlIcon(headerVoice,["M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4"]);
     headerVoice.addEventListener("click",()=>{
@@ -3034,7 +3034,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     pillOpen=el("button","thebe-ai-pill-open");
     pillOpen.type="button";pillOpen.setAttribute("aria-controls","thebeAiDock");
     pillOpen.setAttribute("aria-label","Open Thebe AI chat");
-    pillLabel=el("span","thebe-ai-pill-label","Thebe");
+    pillLabel=el("span","thebe-ai-pill-label","Naledi");
     pillOpen.append(el("span","thebe-ai-pill-dot"),pillLabel);
     pillOpen.addEventListener("click",()=>{
       if(mobileDockMode()){
@@ -3045,7 +3045,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
 
     const pillMic=el("button","thebe-ai-pill-mic");
     pillMic.type="button";pillMic.title="Talk to Naledi";
-    pillMic.setAttribute("aria-label","Start Thebe AI voice");
+    pillMic.setAttribute("aria-label","Start Naledi voice");
     const pillMicIcon=document.createElementNS(svgNS,"svg");
     pillMicIcon.setAttribute("viewBox","0 0 24 24");pillMicIcon.setAttribute("aria-hidden","true");
     const pillMicPath=document.createElementNS(svgNS,"path");
@@ -3253,10 +3253,10 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(next==="idle")closeVoiceScreen();
     if(next==="error"||next==="failed")closeVoiceScreen();
     if(next==="connecting"){voiceInput="";voiceOutput="";renderVoiceTranscript();setPhase("connecting","Connecting…",marketing?"Opening the 60-second sample":"Opening the secure voice session")}
-    else if(next==="connected")setPhase("ready","Voice connected",marketing?"Ask me about Thebe Desk":"Speak naturally — you can interrupt Thebe");
+    else if(next==="connected")setPhase("ready","Voice connected",marketing?"Ask me about Thebe Desk":"Speak naturally — you can interrupt Naledi");
     else if(next==="closing")setPhase("thinking","Ending voice…","Closing the voice session");
     else {
-      setPhase("idle","Talk to Naledi",marketing?"Try Thebe voice — ask about Thebe Desk":"Continue by voice or typing");
+      setPhase("idle","Talk to Naledi",marketing?"Try Naledi voice — ask about Thebe Desk":"Continue by voice or typing");
       renderVoiceTranscript()
     }
   });
@@ -3275,7 +3275,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     }else if(message.type==="response.output_audio_transcript.delta"){
       if(voicePhase!=="speaking")voiceOutput="";
       voiceOutput=(voiceOutput+String(message?.delta??message?.text??"")).slice(-600);
-      setPhase("speaking","Thebe is speaking","You can interrupt at any time");renderVoiceTranscript();
+      setPhase("speaking","Naledi is speaking","You can interrupt at any time");renderVoiceTranscript();
     }else if(message.type==="response.output_audio_transcript.done"){
       voiceOutput=String(message?.transcript??message?.text??voiceOutput).slice(-600);
       retainVoiceTurn("assistant",voiceOutput);
@@ -3304,7 +3304,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
   });
   global.addEventListener("thebe-live-delegation",()=>{
     setMascotState("acting");
-    setPhase("thinking","Checking your business…","Using the governed Thebe backend");
+    setPhase("thinking","Checking your business…","Using the governed Naledi assistant");
     setMascotState("acting");
   });
   global.addEventListener("thebe-live-delegation-result",event=>{
@@ -3366,7 +3366,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(pillLabel&&surfaceMode()==="workspace"){
       const needs=persistentObjectiveState.needsApproval;
       const working=persistentObjectiveState.working;
-      pillLabel.textContent=needs?`Thebe · ${needs} need${needs===1?"s":""} you`:working?`Thebe · ${working} working`:"Thebe";
+      pillLabel.textContent=needs?`Naledi · ${needs} need${needs===1?"s":""} you`:working?`Naledi · ${working} working`:"Naledi";
     }
   });
 

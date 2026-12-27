@@ -1229,7 +1229,7 @@
       return;
     }
     agenticAskBusy=true;
-    if(status)status.textContent="Thebe is answering your question…";
+    if(status)status.textContent="Naledi is answering your question…";
     let answered=false;
     try{
       agenticAskResult=await request("/api/ai/advisor",{
@@ -1258,14 +1258,14 @@
 
     const copy=document.createElement("div");
     copy.append(
-      text("b","Ask Thebe"),
+      text("b","Ask Naledi"),
       text("span","Ask a company-specific question or a general question. Company facts stay tenant-scoped; general knowledge is never presented as company data.")
     );
     section.append(copy);
 
     const form=document.createElement("form");
     form.className="owner-inputs-body";
-    form.setAttribute("aria-label","Ask Thebe a question");
+    form.setAttribute("aria-label","Ask Naledi a question");
     const question=document.createElement("textarea");
     question.id="ownerThebeQuestion";
     question.rows=3;
@@ -1275,7 +1275,7 @@
     const submit=document.createElement("button");
     submit.type="submit";
     submit.className="btn";
-    submit.textContent=agenticAskBusy?"Answering…":"Ask Thebe";
+    submit.textContent=agenticAskBusy?"Answering…":"Ask Naledi";
     submit.disabled=agenticAskBusy;
     form.append(question,submit);
     form.addEventListener("submit",event=>{
@@ -1602,9 +1602,9 @@
     agenticHead.className="owner-agentic-head";
     const agenticCopy=document.createElement("div");
     agenticCopy.append(
-      text("div","Thebe AI · Super Agent","section-eyebrow"),
+      text("div","Naledi · Business Assistant","section-eyebrow"),
       text("h4","Ask anything · Observe → reason → recommend → approve → bounded execute"),
-      text("p","Ask Thebe company-specific or general questions in one place. Company answers use tenant-scoped records when relevant; recommendations remain read-only until an existing approval and Runtime Guard path explicitly allows a bounded action.","muted")
+      text("p","Ask Naledi company-specific or general questions in one place. Company answers use tenant-scoped records when relevant; recommendations remain read-only until an existing approval and Runtime Guard path explicitly allows a bounded action.","muted")
     );
     const agenticStatus=text("span","Execution controlled","owner-input-status");
     agenticStatus.id="ownerAgenticStatus";
