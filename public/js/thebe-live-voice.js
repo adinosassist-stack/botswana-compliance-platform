@@ -152,7 +152,7 @@
   }
 
   function sendEvent(event){
-    if(!dc||dc.readyState!=="open")throw new Error("Thebe live data channel is not open.");
+    if(!dc||dc.readyState!=="open")throw new Error("Naledi live data channel is not open.");
     dc.send(JSON.stringify(event));
   }
 
@@ -406,7 +406,7 @@
       dc.addEventListener("close",()=>{
         if(state!=="closing")cleanup("idle",{message:lastError?.message||"Voice connection closed."});
       });
-      dc.addEventListener("error",()=>rememberError("Thebe live data channel failed.","data_channel"));
+      dc.addEventListener("error",()=>rememberError("Naledi live data channel failed.","data_channel"));
 
       const offer=await pc.createOffer();
       if(cancelled())return {state:"idle",cancelled:true};
@@ -2925,7 +2925,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     // One composer voice control; the orb remains the other entry into the same session.
     conversationVoiceButton=el("button","thebe-ai-composer-action thebe-ai-conversation-voice");
     conversationVoiceButton.type="button";
-    conversationVoiceButton.setAttribute("aria-label","Start voice conversation with Thebe");
+    conversationVoiceButton.setAttribute("aria-label","Start voice conversation with Naledi");
     conversationVoiceButton.title="Voice conversation with Thebe";
     const voiceIcon=document.createElementNS(svgNS,"svg");
     voiceIcon.setAttribute("viewBox","0 0 24 24");
