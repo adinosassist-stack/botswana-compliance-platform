@@ -12,13 +12,20 @@ export async function mountOwnerProactiveAttention(host,{request,askThebe,naviga
  const doc=host.ownerDocument,el=(tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=String(text);return n;};
  const root=el('section'),message=el('p'),items=el('div'),settings=el('details'),showAll=el('input'),refresh=el('button','Check business records');
  root.className='owner-proactive-attention';items.className='owner-attention-list';message.setAttribute('role','status');message.setAttribute('aria-live','polite');refresh.type='button';
- const alive=()=>host.contains(root)&&getScope()===scope;let busy=false,seq=0,limit=8,readbackRequired=false;
+ const alive=()=>host.contains(root)&&getScope()===scope;let busy=false,seq=0,limit=8,readbackRequired=false,invoiceOnly=false;
  const field=(name,n)=>{const label=el('label');label.append(el('span',name),n);n.setAttribute('aria-label',name);return label;};
  const input=(type,value)=>{const n=el('input');n.type=type;if(value!==undefined)n.value=value;return n;};
  const button=(label,fn)=>{const n=el('button',label);n.type='button';n.addEventListener('click',fn);return n;};
  const post=(path,body)=>request(path,{method:'POST',body:JSON.stringify(body)});
  const failure=e=>({attention_changed_reload_required:'This suggestion changed. Refresh its supporting records before trying again.',settings_changed_reload_required:'Your settings changed. Reload them before saving.',business_memory_changed:'Your settings changed. Reload them before saving.',condition_still_active:'The recorded issue is still active. Review the records, snooze it or dismiss the suggestion.',source_unavailable:'The supporting records could not be verified. The issue remains open.',invalid_attention_settings:'Check trading days, times and follow-up days. The reporting deadline must be at or after closing time.'})[e?.code||e?.message]||'The action was not confirmed. Refresh and retry.';
- root.append(el('h4','Thebe suggestions'),message,refresh);
+ const invoiceFilter=button('Show overdue invoices',()=>{
+  if(!alive())return;
+  invoiceOnly=!invoiceOnly;
+  invoiceFilter.setAttribute('aria-pressed',String(invoiceOnly));
+  render();
+ });
+ invoiceFilter.setAttribute('aria-pressed','false');
+ root.append(el('h4','Naledi suggestions'),message,refresh,invoiceFilter);
  settings.append(el('summary','Suggestion settings'));
  const form=el('form'),enabled=input('checkbox'),schedule=input('checkbox'),closing=input('time'),deadline=input('time'),quietStart=input('time'),quietEnd=input('time'),quoteDays=input('number'),days=el('fieldset'),topics=el('fieldset'),save=el('button','Save suggestion settings');save.type='submit';quoteDays.min=1;quoteDays.max=90;
  days.append(el('legend','Trading days'));topics.append(el('legend','Topics'));
@@ -30,10 +37,10 @@ export async function mountOwnerProactiveAttention(host,{request,askThebe,naviga
  function render(){
   items.replaceChildren();if(readbackRequired){items.append(el('p','Refresh business records before taking another suggestion action.'));return;}if(!data.settings.enabled){items.append(el('p','Enable suggestions and choose which records Thebe should check.'));return;}
   const unknown=Object.entries(data.sourceAvailability||{}).filter(([,s])=>!s.available||!s.complete).map(([k])=>topicNames[k]||k);if(unknown.length)items.append(el('p','Information unavailable or incomplete: '+unknown.join(', ')+'. Existing issues have not been treated as resolved.'));
-  const visible=data.items.filter(x=>!x.paused&&(showAll.checked||x.visible)&&
+  const visible=data.items.filter(x=>(!invoiceOnly||x.kind==='overdue_invoice')&&!x.paused&&(showAll.checked||x.visible)&&
    (x.kind!=='daily_briefing'||showAll.checked||!data.quietHours));
   visible.sort((a,b)=>Number(b.kind==='daily_briefing')-Number(a.kind==='daily_briefing')||
-   Number(!!b.facts?.forecast?.review)-Number(!!a.facts?.forecast?.review));if(!visible.length)items.append(el('p',unknown.length?'No current suggestions are available from the sources checked.':'No issues require attention in the records checked.'));
+   Number(!!b.facts?.forecast?.review)-Number(!!a.facts?.forecast?.review));if(!visible.length)items.append(el('p',unknown.length?'No current suggestions are available from the sources checked.':invoiceOnly?'No overdue invoice suggestions in the records checked.':'No issues require attention in the records checked.'));
   for(const item of visible.slice(0,limit)){
    const card=el('article');card.className='owner-attention-item';
    card.append(el('h5',item.title),el('p',item.detail));
