@@ -323,7 +323,7 @@
       };
       const rows=presets[template.value];if(!rows)return;
       tbody.replaceChildren();
-      for(const [description,quantity,unit,rate] of rows)appendEstimateRow({description,quantity,unit,rate});
+      for(const [description,quantity,unit,rate] of rows)appendLine({description,quantity,unit,rate});
       renderEstimate(section);
     });
     const addLine=document.createElement("button");addLine.type="button";addLine.className="construction-button-v311 alt";addLine.textContent="＋ Add estimate line";
@@ -331,28 +331,6 @@
     const thead=document.createElement("thead"),header=document.createElement("tr");
     for(const label of ["Description","Qty","Unit","Unit rate (P)","Line total",""]){const th=document.createElement("th");th.textContent=label;header.append(th)}thead.append(header);
     const tbody=document.createElement("tbody");table.append(thead,tbody);
-    const appendEstimateRow=(item={})=>{
-      const row=document.createElement("tr");
-      const addCell=control=>{const td=document.createElement("td");td.append(control);row.append(td)};
-      const desc=document.createElement("input");desc.type="text";desc.placeholder="Work item";desc.value=String(item.description||"");desc.dataset.estimateDescription="true";desc.setAttribute("aria-label","Estimate item description");
-      const qty=document.createElement("input");qty.type="number";qty.min="0";qty.step="0.01";qty.value=String(item.quantity??1);qty.dataset.estimateQuantity="true";
-      const unit=document.createElement("select");for(const value of ["unit","m²","m³","m","kg","bag","hour","day","lot"]){const option=document.createElement("option");option.value=value;option.textContent=value;unit.append(option)}unit.value=item.unit||"unit";unit.dataset.estimateUnit="true";
-      const rate=document.createElement("input");rate.type="number";rate.min="0";rate.step="0.01";rate.value=String(item.rate??0);rate.dataset.estimateRate="true";
-      const total=document.createElement("strong");total.className="construction-line-total-v311";total.textContent="P0";
-      const remove=document.createElement("button");remove.type="button";remove.className="construction-button-v311 ghost";remove.textContent="Remove";remove.addEventListener("click",()=>{row.remove();renderEstimate(section)});
-      addCell(desc);addCell(qty);addCell(unit);addCell(rate);addCell(total);addCell(remove);tbody.append(row);
-    };
-    const appendLine=(item={})=>{
-      const row=document.createElement("tr");
-      const addCell=control=>{const td=document.createElement("td");td.append(control);row.append(td)};
-      const desc=document.createElement("input");desc.type="text";desc.placeholder="e.g. Roofing sheets";desc.value=String(item.description||"");desc.dataset.estimateDescription="true";desc.setAttribute("aria-label","Estimate item description");
-      const qty=document.createElement("input");qty.type="number";qty.min="0";qty.step="0.01";qty.value=String(item.quantity??1);qty.dataset.estimateQuantity="true";qty.setAttribute("aria-label","Estimate item quantity");
-      const unit=document.createElement("select");for(const value of ["unit","m²","m³","m","kg","bag","hour","day","lot"]){const option=document.createElement("option");option.value=value;option.textContent=value;unit.append(option)}unit.value=item.unit||"unit";unit.dataset.estimateUnit="true";
-      const rate=document.createElement("input");rate.type="number";rate.min="0";rate.step="0.01";rate.value=String(item.rate??0);rate.dataset.estimateRate="true";rate.setAttribute("aria-label","Estimate item unit rate");
-      const total=document.createElement("strong");total.className="construction-line-total-v311";total.textContent="P0";
-      const remove=document.createElement("button");remove.type="button";remove.className="construction-button-v311 ghost";remove.textContent="Remove";remove.addEventListener("click",()=>{row.remove();renderEstimate(section)});
-      addCell(desc);addCell(qty);addCell(unit);addCell(rate);addCell(total);addCell(remove);tbody.append(row);
-    };
     appendLine();
     addLine.addEventListener("click",()=>{appendLine();renderEstimate(section)});
     scheduleHead.append(scheduleTitle,template,addLine);schedule.append(scheduleHead,scheduleNote,table);
