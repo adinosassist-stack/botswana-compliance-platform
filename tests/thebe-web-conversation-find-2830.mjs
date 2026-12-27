@@ -203,7 +203,7 @@ try{
   assert.equal(await page.evaluate(()=>window.researchRequests.length),1);
   const advisorCallsBefore = await page.evaluate(()=>window.advisorCalls);
   await composer.fill("Search the live web for Botswana’s official census total.");
-  await dock.getByRole("button",{name:"Send to Thebe",exact:true}).click();
+  await dock.getByRole("button",{name:"Send to Naledi",exact:true}).click();
   await dock.getByText("Live research is not available; current information cannot be verified.",{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>window.advisorCalls),advisorCallsBefore);
   assert.equal(await page.evaluate(()=>window.researchRequests.length),1);
