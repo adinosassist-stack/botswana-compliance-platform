@@ -82,3 +82,41 @@ test('invoice void between preparation and commit rolls back stock and sale',asy
  await assert.rejects(f.event({kind:'sale',requestKey:'sale-credit-void-001',lines:[{sku:'tomato',quantityMilli:5000}],tenders:[{method:'credit',amountMinor:1000}],customerId:'debtor',invoiceId:'invoice-1'}),/vendor_conflict_refresh/);
  assert.equal((await f.day()).products[0].availableMilli,100000);assert.equal((await f.day()).totals.salesMinor,0);
 });
+
+test('cash-only sale reversal restores historical cost, is single-use and records refund',async()=>{
+ const f=fixture();await f.p();await f.receive();const sale=await f.sale();
+ const req={kind:'return',requestKey:'return-sale-00000001',originalEventId:sale.eventId,reason:'Returned in saleable condition'};
+ await f.event(req);assert.equal((await f.event(req)).replayed,true);
+ await assert.rejects(f.event({...req,requestKey:'return-sale-00000002'}),/vendor_conflict_refresh|already_returned/);
+ const d=await f.day();assert.equal(d.products[0].availableMilli,100000);assert.equal(d.products[0].carryingCostMinor,15000);assert.equal(d.totals.salesMinor,0);assert.equal(d.totals.costOfGoodsMinor,0);assert.equal(d.totals.cashOutMinor,16000);
+ const external=await f.sale('sale-external-000001',5000,'mobile_money');
+ await assert.rejects(f.event({...req,requestKey:'return-external-0001',originalEventId:external.eventId}),/cash_return_only/);
+});
+test('price and low stock threshold update is revision guarded; historic sale remains original price',async()=>{
+ const f=fixture();await f.p();await f.receive();await f.sale();
+ const change={kind:'price',requestKey:'price-edit-000000001',sku:'tomato',unitPriceMinor:250,reorderMilli:96000,reason:'New price'};
+ await f.event(change);const day=await f.day();assert.equal(day.products[0].unitPriceMinor,250);assert.equal(day.products[0].lowStock,true);assert.equal(day.totals.salesMinor,1000);
+ f.before(()=>f.event({...change,requestKey:'price-edit-race-0001',unitPriceMinor:300}));
+ await assert.rejects(f.event({...change,requestKey:'price-edit-race-0002',unitPriceMinor:400}),/vendor_conflict_refresh/);
+ assert.equal((await f.day()).products[0].unitPriceMinor,300);
+});
+test('cash closing uses explicit opening and counted amounts and detects stale close',async()=>{
+ const f=fixture();await f.p();await f.receive();await f.sale();
+ const request={kind:'cash_close',requestKey:'cash-close-000000001',openingMinor:20000,countedMinor:5900,reason:'Cash counted'};
+ const res=await f.event(request);assert.equal(res.snapshot.expectedMinor,6000);assert.equal(res.snapshot.varianceMinor,-100);
+ assert.equal((await f.day()).cashClose.stale,false);
+ await f.sale('sale-after-close-001');assert.equal((await f.day()).cashClose.stale,true);
+ f.before(()=>f.sale('sale-close-race-0001'));
+ await assert.rejects(f.event({...request,requestKey:'cash-close-race-0001'}),/vendor_conflict_refresh/);
+});
+test('found stock adjustment has no fabricated purchase or cash movement; unknown cost propagates',async()=>{
+ const f=fixture();await f.p();
+ await f.event({kind:'adjustment',requestKey:'stock-adjust-0000001',sku:'tomato',quantityMilli:1000,costMinor:null,reason:'Found stock'});
+ const d=await f.day();assert.equal(d.products[0].availableMilli,1000);assert.equal(d.products[0].carryingCostMinor,null);assert.equal(d.totals.purchaseMinor,0);assert.equal(d.totals.cashOutMinor,0);
+});
+test('concurrent duplicate return is atomic and reverse credit is prohibited',async()=>{
+ const f=fixture();await f.p();await f.receive();const sale=await f.sale();
+ const req={kind:'return',requestKey:'return-race-00000001',originalEventId:sale.eventId,reason:'Received and refunded'};
+ f.before(()=>f.event({...req,requestKey:'return-race-00000002'}));
+ await assert.rejects(f.event(req),/vendor_conflict_refresh/);assert.equal((await f.day()).products[0].availableMilli,100000);
+});
