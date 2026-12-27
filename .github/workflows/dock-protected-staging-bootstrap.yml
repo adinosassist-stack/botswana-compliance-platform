@@ -39,7 +39,7 @@ on:
         default: 'none'
         options: ['none', '1', '2', '3', '4', '5']
       authorization:
-        description: PREFLIGHT_ONLY, BOOTSTRAP_INERT_DOCK_STAGING, PROVISION_INERT_DOCK_STAGING or BOOTSTRAP_PRIVATE_DOCK_BACKEND or PREFLIGHT_DOCK_STAGING_ACTIVATION or QUALIFY_DOCK_STAGING_D1_WRITE or REHEARSE_DOCK_STAGING_RESEARCH or REHEARSE_DOCK_WORKERS_AI or REHEARSE_DOCK_WORKERS_AI_REUSE or REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY or DEPLOY_DOCK_PRIVATE_STAGING
+        description: PREFLIGHT_ONLY, BOOTSTRAP_INERT_DOCK_STAGING, PROVISION_INERT_DOCK_STAGING or BOOTSTRAP_PRIVATE_DOCK_BACKEND or PREFLIGHT_DOCK_STAGING_ACTIVATION or QUALIFY_DOCK_STAGING_D1_WRITE or REHEARSE_DOCK_STAGING_RESEARCH or REHEARSE_DOCK_WORKERS_AI or REHEARSE_DOCK_WORKERS_AI_REUSE or REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY or REHEARSE_PRIVATE_HOSTED_COMPATIBLE_DOCUMENT_BROWSER_STAGING_ONLY or DEPLOY_DOCK_PRIVATE_STAGING
         required: true
         type: string
 permissions:
@@ -66,7 +66,7 @@ jobs:
           [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ ]]
           test "$GITHUB_SHA" = "$EXPECTED_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$EXPECTED_SHA"
-          [[ "$MODE:$AUTHORIZATION" == "preflight:PREFLIGHT_ONLY" || "$MODE:$AUTHORIZATION" == "bootstrap-inert:BOOTSTRAP_INERT_DOCK_STAGING" || "$MODE:$AUTHORIZATION" == "provision-inert-resources:PROVISION_INERT_DOCK_STAGING" || "$MODE:$AUTHORIZATION" == "bootstrap-private-backend:BOOTSTRAP_PRIVATE_DOCK_BACKEND" || "$MODE:$AUTHORIZATION" == "activation-preflight:PREFLIGHT_DOCK_STAGING_ACTIVATION" || "$MODE:$AUTHORIZATION" == "qualify-d1-write:QUALIFY_DOCK_STAGING_D1_WRITE" || "$MODE:$AUTHORIZATION" == "qualify-d1-fixture:QUALIFY_DOCK_STAGING_D1_FIXTURE" || "$MODE:$AUTHORIZATION" == "rehearse-research:REHEARSE_DOCK_STAGING_RESEARCH" || "$MODE:$AUTHORIZATION" == "rehearse-workers-ai:REHEARSE_DOCK_WORKERS_AI" || "$MODE:$AUTHORIZATION" == "rehearse-workers-ai-reuse:REHEARSE_DOCK_WORKERS_AI_REUSE" || "$MODE:$AUTHORIZATION" == "deploy-private-dock:DEPLOY_DOCK_PRIVATE_STAGING" || "$MODE:$AUTHORIZATION" == "rehearse-hosted-document-browser:REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY" ]]
+          [[ "$MODE:$AUTHORIZATION" == "preflight:PREFLIGHT_ONLY" || "$MODE:$AUTHORIZATION" == "bootstrap-inert:BOOTSTRAP_INERT_DOCK_STAGING" || "$MODE:$AUTHORIZATION" == "provision-inert-resources:PROVISION_INERT_DOCK_STAGING" || "$MODE:$AUTHORIZATION" == "bootstrap-private-backend:BOOTSTRAP_PRIVATE_DOCK_BACKEND" || "$MODE:$AUTHORIZATION" == "activation-preflight:PREFLIGHT_DOCK_STAGING_ACTIVATION" || "$MODE:$AUTHORIZATION" == "qualify-d1-write:QUALIFY_DOCK_STAGING_D1_WRITE" || "$MODE:$AUTHORIZATION" == "qualify-d1-fixture:QUALIFY_DOCK_STAGING_D1_FIXTURE" || "$MODE:$AUTHORIZATION" == "rehearse-research:REHEARSE_DOCK_STAGING_RESEARCH" || "$MODE:$AUTHORIZATION" == "rehearse-workers-ai:REHEARSE_DOCK_WORKERS_AI" || "$MODE:$AUTHORIZATION" == "rehearse-workers-ai-reuse:REHEARSE_DOCK_WORKERS_AI_REUSE" || "$MODE:$AUTHORIZATION" == "deploy-private-dock:DEPLOY_DOCK_PRIVATE_STAGING" || "$MODE:$AUTHORIZATION" == "rehearse-hosted-document-browser:REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY" || "$MODE:$AUTHORIZATION" == "rehearse-hosted-document-browser:REHEARSE_PRIVATE_HOSTED_COMPATIBLE_DOCUMENT_BROWSER_STAGING_ONLY" ]]
           api="repos/$GITHUB_REPOSITORY/environments/general-ai-private-staging"
           reviewer="$(gh api users/thusico --jq .id)"
           gh api "$api" | jq -e --argjson reviewer "$reviewer" '
@@ -355,7 +355,8 @@ jobs:
       github.run_attempt == 1 &&
       inputs.expected_main_sha == github.sha &&
       inputs.mode == 'rehearse-hosted-document-browser' &&
-      inputs.authorization == 'REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY' &&
+      (inputs.authorization == 'REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY' ||
+      inputs.authorization == 'REHEARSE_PRIVATE_HOSTED_COMPATIBLE_DOCUMENT_BROWSER_STAGING_ONLY') &&
       !inputs.enable_private_voice && !inputs.chat_only
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -410,6 +411,8 @@ jobs:
           DOCK_RESEARCH_SERVICE_CLIENT_ID: ${{ secrets.DOCK_STAGING_RESEARCH_SERVICE_CLIENT_ID }}
           DOCK_RESEARCH_SERVICE_CLIENT_SECRET: ${{ secrets.DOCK_STAGING_RESEARCH_SERVICE_CLIENT_SECRET }}
           AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN: ${{ secrets.AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN }}
+          AI_EXPORT_COMPATIBLE_STAGING_REMOTE_PROXY_TOKEN: ${{ secrets.AI_EXPORT_COMPATIBLE_STAGING_REMOTE_PROXY_TOKEN }}
+          AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN: ${{ secrets.AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN }}
           AI_EXPORT_STAGING_D1_READ_TOKEN: ${{ secrets.AI_EXPORT_STAGING_D1_READ_TOKEN }}
           WRANGLER_SEND_METRICS: "false"
         run: node scripts/execute-dock-staging-research.mjs

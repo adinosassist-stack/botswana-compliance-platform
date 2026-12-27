@@ -30,3 +30,10 @@ test('timed Dock voice approval binds both pins and discloses scope before appro
  assert.throws(()=>buildDockQaManifest({...i,chatOnly:true}),/dock_voice_mode_flags_invalid/);
  assert.throws(()=>buildDockQaManifest({...i,mode:'rehearse-research',authorization:'REHEARSE_DOCK_STAGING_RESEARCH'}),/dock_voice_mode_flags_invalid/);
 });
+test("compatible storage needs its separate hosted-document authorization",()=>{
+ const authorization="REHEARSE_PRIVATE_HOSTED_COMPATIBLE_DOCUMENT_BROWSER_STAGING_ONLY";
+ const input={...source,mode:"rehearse-hosted-document-browser",authorization,workspacePin:workspace,backendPin:backend,documentTesterSlot:"2"};
+ assert.equal(buildDockQaManifest(input).documentStorage,"compatible");
+ assert.equal(buildDockQaManifest({...input,authorization:"REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY"}).documentStorage,"legacy");
+ assert.throws(()=>buildDockQaManifest({...input,mode:"rehearse-research"}),/dock_mode_authorization_mismatch/);
+});
