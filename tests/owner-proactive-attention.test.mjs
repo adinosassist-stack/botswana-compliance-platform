@@ -45,6 +45,7 @@ test('dismissal persists until material facts change; snooze is bounded and revi
 });
 test('low-stock watch is opt-in, tenant-scoped, location-aware and source-gated',async t=>{
  const f=proactiveFixture(t);
+ assert.equal(f.settings.topics.includes('low_stock'),false,'low-stock monitoring is not enabled by default');
  f.sql.exec("CREATE TABLE operating_locations(tenant_id TEXT,id TEXT,active INTEGER,name TEXT); CREATE TABLE vendor_retail_products(tenant_id TEXT,location_id TEXT,sku TEXT,name TEXT,available_milli INTEGER,reorder_milli INTEGER,revision INTEGER);");
  f.sql.prepare('INSERT INTO operating_locations VALUES(?,?,1,?)').run(TENANT,BRANCH,'Main shop');
  f.sql.prepare('INSERT INTO operating_locations VALUES(?,?,1,?)').run(OTHER,'other-branch','Other shop');
