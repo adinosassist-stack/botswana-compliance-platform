@@ -188,7 +188,8 @@ test("ambiguous write or wrong postapply inventory stops without retries",async 
 });
 
 const diagnosticEnv={...env,AUTHORIZATION:DIAGNOSTIC_AUTHORIZATION,RECOVERY_ACCEPTANCE:DIAGNOSTIC_RECOVERY,
- DOCK_STAGING_METADATA_TOKEN:"synthetic-metadata"};
+ DOCK_STAGING_METADATA_TOKEN:"synthetic-worker-and-bucket",
+ AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN:"synthetic-r2-metadata"};
 test("diagnostic performs only the original preflight reads and never returns a receipt or bookmark value",async t=>{
  const f=fixture(t),isolation=isolationFixture();
  const result=await diagnoseCompatibleSchema({...f.options,env:diagnosticEnv,verifyIsolation:check=>verifyCompatibleIsolation(isolation.request,check)});
@@ -217,7 +218,10 @@ test("diagnostic has distinct authorization; no apply, receipt preparation, or i
   [{AI_EXPORT_STAGING_D1_READ_TOKEN:""},"d1_read_credential_present"],
   [{AI_EXPORT_STAGING_D1_WRITE_TOKEN:""},"d1_write_credential_present"],
   [{AI_EXPORT_STAGING_D1_WRITE_TOKEN:env.AI_EXPORT_STAGING_D1_READ_TOKEN},"d1_credential_separation"],
-  [{DOCK_STAGING_METADATA_TOKEN:""},"metadata_credential_present"]]){
+  [{DOCK_STAGING_METADATA_TOKEN:""},"metadata_credential_present"],
+  [{AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN:""},"r2_metadata_credential_present"],
+  [{AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN:diagnosticEnv.DOCK_STAGING_METADATA_TOKEN},"metadata_credential_separation"],
+  [{AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN:env.AI_EXPORT_STAGING_D1_READ_TOKEN},"metadata_credential_separation"]]){
   const result=await diagnoseCompatibleSchema({...f.options,env:{...diagnosticEnv,...change}});
   assert.equal(result.stage,stage);assert.equal(result.status,"failed");
  }
@@ -287,15 +291,29 @@ test("CLI diagnostic converts a real HTTP response into a bounded stage and stat
   const u = new URL(url);
   if (u.hostname === "api.github.com" && u.pathname.endsWith("/branches/main"))
    return Response.json({commit:{sha:${JSON.stringify(sha)}}});
-  if (u.hostname === "api.cloudflare.com" && u.pathname.endsWith("/r2/buckets/${BUCKET}") && init.method === "GET")
-   return new Response("private provider message and secret value",{status:403});
+  if (u.hostname === "api.cloudflare.com" && init.method === "GET"){
+   const r2="/r2/buckets/${BUCKET}";
+   if (u.pathname.endsWith(r2)||u.pathname.endsWith(r2+"/domains/managed")||u.pathname.endsWith(r2+"/domains/custom")){
+    if(init.headers.Authorization!=="Bearer synthetic-r2-metadata") throw Error("unexpected R2 metadata credential");
+    const result=u.pathname.endsWith("/managed")?{enabled:false}:u.pathname.endsWith("/custom")?{domains:[]}:{name:"${BUCKET}"};
+    return Response.json({success:true,result});
+   }
+   if(u.pathname.endsWith(r2+"/objects")){
+    if(init.headers.Authorization!=="Bearer synthetic-worker-and-bucket") throw Error("unexpected R2 object-list credential");
+    return Response.json({success:true,result:[]});
+   }
+   if(u.pathname.endsWith("/workers/scripts/bw-compliance-os/deployments")){
+    if(init.headers.Authorization!=="Bearer synthetic-worker-and-bucket") throw Error("unexpected Worker credential");
+    return new Response("private provider message and secret value",{status:403});
+   }
+  }
   throw Error("Unexpected network call");
  };`;
  const run=spawnSync(process.execPath,["--import","data:text/javascript,"+encodeURIComponent(mock),script,"diagnose"],
   {env:{...diagnosticEnv,GITHUB_TOKEN:"synthetic-gh"},encoding:"utf8",timeout:10000});
  assert.equal(run.status,1);
  const result=JSON.parse(run.stdout.trim());
- assert.equal(result.status,"failed");assert.equal(result.stage,"r2_bucket_identity");
+ assert.equal(result.status,"failed");assert.equal(result.stage,"worker_version_bw-compliance-os");
  assert.equal(result.reason,"http_error");assert.equal(result.httpStatus,403);
  assert.equal(result.schemaWrites,0);assert.equal(result.receiptPersisted,false);
  assert.ok(!run.stdout.includes("secret value")&&!run.stderr.includes("secret value"));
@@ -326,6 +344,8 @@ test("compatible staging metadata reads use a distinct protected read-only secre
  assert.equal(compatible.length,3);
  for(const step of compatible){
   assert.ok(step.includes("DOCK_STAGING_METADATA_TOKEN: ${{ secrets.AI_EXPORT_COMPATIBLE_STAGING_METADATA_TOKEN }}"));
+  assert.equal(step.includes("AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN: ${{ secrets.AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN }}"),
+   step.includes(".mjs diagnose"),"the split credential is limited to read-only diagnostic dispatches");
   assert.ok(step.includes("AI_EXPORT_STAGING_D1_READ_TOKEN: ${{ secrets.AI_EXPORT_STAGING_D1_READ_TOKEN }}"));
   assert.ok(step.includes("AI_EXPORT_STAGING_D1_WRITE_TOKEN: ${{ secrets.GENERAL_AI_STAGING_D1_QUALIFICATION_TOKEN }}"));
  }

@@ -137,6 +137,9 @@ export async function diagnoseCompatibleSchema({env,ddl,request,verifyMain,verif
   await checked("d1_write_credential_present",()=>assert.ok(typeof write==="string"&&write.length));
   await checked("d1_credential_separation",()=>assert.notEqual(read,write));
   await checked("metadata_credential_present",()=>assert.ok(typeof env.DOCK_STAGING_METADATA_TOKEN==="string"&&env.DOCK_STAGING_METADATA_TOKEN.length));
+  const r2Metadata=env.AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN;
+  await checked("r2_metadata_credential_present",()=>assert.ok(typeof r2Metadata==="string"&&r2Metadata.length));
+  await checked("metadata_credential_separation",()=>assert.equal(new Set([read,write,env.DOCK_STAGING_METADATA_TOKEN,r2Metadata]).size,4));
   await checked("dispatch_and_schema_qualification",()=>validateDispatch(env,ddl,DIAGNOSTIC_AUTHORIZATION,DIAGNOSTIC_RECOVERY));
   const readOnly=(path,token,sql)=>{
    const allowed=(path===""&&sql===undefined&&(token===read||token===write))||
@@ -211,7 +214,11 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const options={env,ddl,
     request:(path,token,sql)=>cf(D1+path,token,{sql}),
     verifyMain:()=>verifyCurrentMain(env),
-    verifyIsolation:check=>verifyCompatibleIsolation((path,query)=>cf(path,env.DOCK_STAGING_METADATA_TOKEN,{query,envelope:path===R2+"/objects"}),check)};
+    verifyIsolation:check=>verifyCompatibleIsolation((path,query)=>{
+     const r2MetadataPath=path===R2||path===R2+"/domains/managed"||path===R2+"/domains/custom";
+     const token=mode==="diagnose"&&r2MetadataPath?env.AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN:env.DOCK_STAGING_METADATA_TOKEN;
+     return cf(path,token,{query,envelope:path===R2+"/objects"});
+    },check)};
   if(mode==="diagnose"){
    const result=await diagnoseCompatibleSchema(options);
    console.log(JSON.stringify(result));
