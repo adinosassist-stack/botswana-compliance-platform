@@ -129,3 +129,54 @@ test('offline cash sale preserves advisory capture time but posts on server busi
  await assert.rejects(f.event({...req,requestKey:'offline-capture-0002',offlineCapturedAt:'yesterday'}),/invalid_offline_capture/);
  await assert.rejects(f.event({...req,requestKey:'offline-capture-0003',tenders:[{method:'mobile_money',amountMinor:200}]}),/offline_cash_sale_only/);
 });
+
+test('voice cash preview reads exact scoped catalogue, does not post, and confirms through normal event path',async()=>{
+ const {previewVendorVoiceCashSale}=await import('../server/vendor-retail-store.mjs');
+ const f=fixture();await f.p();await f.receive();
+ const args={db:f.db,auth:{tenant_id:'t',user_id:'u',role:'owner'},entry:{kind:'vendor_cash_sale',description:'Tomato cash sale',amountMinor:1000,location:'Market',product:'tomato',quantityMilli:5000},requestKey:'voice-cash-sale-0001'};
+ const preview=await previewVendorVoiceCashSale(args);
+ assert.equal(preview.locationId,'market');assert.equal(preview.productName,'tomato');assert.equal(preview.amountMinor,1000);assert.equal((await f.day()).totals.salesMinor,0);
+ const r=await f.event(preview.request);assert.equal(r.recorded,true);assert.equal((await f.event(preview.request)).eventId,r.eventId);assert.equal((await f.day()).totals.salesMinor,1000);
+});
+test('voice preview rejects wrong owner, wrong location/name, price, insufficient stock, unsupported fields and ambiguous product',async()=>{
+ const {previewVendorVoiceCashSale}=await import('../server/vendor-retail-store.mjs');
+ const f=fixture();await f.p();await f.receive();
+ const args={db:f.db,auth:{tenant_id:'t',user_id:'u',role:'owner'},entry:{kind:'vendor_cash_sale',description:'Tomatoes',amountMinor:1000,location:'Market',product:'tomato',quantityMilli:5000},requestKey:'voice-cash-sale-0002'};
+ for(const entry of [{location:'Other'},{product:'onion'},{amountMinor:999},{quantityMilli:105000},{quantityMilli:1500},{approved:true},{customer:'someone'}])await assert.rejects(previewVendorVoiceCashSale({...args,entry:{...args.entry,...entry}}));
+ await assert.rejects(previewVendorVoiceCashSale({...args,auth:{...args.auth,role:'manager'}}));
+ await f.event({kind:'product',requestKey:'second-product-00001',sku:'tomato-2',name:'tomato',unit:'each',unitPriceMinor:200});
+ await assert.rejects(previewVendorVoiceCashSale(args),/voice_vendor_product_ambiguous/);
+ assert.equal((await f.day()).totals.salesMinor,0);
+});
+test('voice preview cannot commit at changed price or after membership revocation',async()=>{
+ const {previewVendorVoiceCashSale}=await import('../server/vendor-retail-store.mjs');
+ const f=fixture();await f.p();await f.receive();
+ const args={db:f.db,auth:{tenant_id:'t',user_id:'u',role:'owner'},entry:{kind:'vendor_cash_sale',description:'Tomatoes',amountMinor:1000,location:'Market',product:'tomato',quantityMilli:5000},requestKey:'voice-cash-sale-0003'};
+ const preview=await previewVendorVoiceCashSale(args);
+ await f.event({kind:'price',requestKey:'voice-price-change-001',sku:'tomato',unitPriceMinor:300,reorderMilli:0,reason:'change'});
+ await assert.rejects(f.event(preview.request),/tender_total_mismatch/);
+ f.sql.exec("UPDATE memberships SET status='revoked' WHERE tenant_id='t'");
+ await assert.rejects(previewVendorVoiceCashSale(args),/vendor_forbidden/);
+ await assert.rejects(f.event(preview.request),/vendor_forbidden/);
+});
+test('governed live voice route authenticates, checks CSRF/session/kill switch and returns unsaved cash preview',async()=>{
+ const {handleAgenticLiveVoiceRequest}=await import('../cloudflare/src/agentic-live-voice.js');
+ const f=fixture();await f.p();await f.receive();
+ const secret='synthetic-session-secret',token='local-test-token',encoder=new TextEncoder();
+ const key=await crypto.subtle.importKey('raw',encoder.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ const hash=Buffer.from(await crypto.subtle.sign('HMAC',key,encoder.encode(token))).toString('hex');
+ f.sql.exec("CREATE TABLE users(id TEXT,session_generation INTEGER,email TEXT); CREATE TABLE sessions(user_id TEXT,tenant_id TEXT,csrf_token TEXT,token_hash TEXT,session_generation INTEGER,expires_at TEXT); CREATE TABLE audit_events(tenant_id TEXT,actor_user_id TEXT,event_type TEXT,entity_type TEXT,entity_id TEXT,event_data TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP); INSERT INTO users VALUES('u',1,'example@test.invalid');");
+ f.sql.prepare("INSERT INTO sessions VALUES('u','t','csrf-local',?,1,datetime('now','+1 hour'))").run(hash);
+ f.sql.exec("INSERT INTO audit_events(tenant_id,actor_user_id,event_type,entity_type,entity_id,event_data) VALUES('t','u','THEBE_LIVE_SESSION_STARTED','thebe_live_session','voice-1','{}')");
+ const env={DB:f.db,SESSION_SECRET:secret,THEBE_LIVE_VOICE_ENABLED:'true',THEBE_VENDOR_MODE_ENABLED:'true',OPENAI_API_KEY:'not-a-real-key-for-local-tests',PUBLIC_ORIGIN:'https://test.invalid'};
+ const body={delegationId:'call-1',sessionId:'voice-1',taskText:'Record 5 tomatoes cash P10 at Market',intent:'preview_business_entry',businessEntry:{kind:'vendor_cash_sale',description:'Tomato cash sale',amountMinor:1000,location:'Market',product:'tomato',quantityMilli:5000}};
+ const call=(opts={})=>handleAgenticLiveVoiceRequest({request:new Request('https://test.invalid/api/agentic/live/delegation',{method:'POST',headers:{cookie:'bw_session='+token,origin:'https://test.invalid','x-csrf-token':opts.csrf??'csrf-local'},body:JSON.stringify({...body,...opts.body})}),env:{...env,...opts.env},coreFetch:()=>{throw Error('Unexpected delegated execution')}});
+ assert.equal((await call({csrf:'wrong'})).status,403);
+ assert.equal((await call({body:{sessionId:'missing'}})).status,403);
+ assert.equal((await call({env:{AGENT_RUNTIME_KILL_SWITCH:'true'}})).status,503);
+ assert.equal((await (await call({env:{THEBE_VENDOR_MODE_ENABLED:'false'}})).json()).ok,false);
+ const a=await (await call()).json(),b=await (await call()).json();
+ assert.equal(a.ok,true);assert.equal(a.authority.recordSaved,false);assert.equal(a.authority.executionPerformed,false);assert.equal(a.toolOutput.vendorPreview,undefined);assert.equal(a.vendorPreview.request.requestKey,b.vendorPreview.request.requestKey);
+ assert.equal((await f.day()).totals.salesMinor,0);
+ await f.event(a.vendorPreview.request);assert.equal((await f.day()).totals.salesMinor,1000);
+});
