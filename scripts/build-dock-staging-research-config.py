@@ -21,7 +21,16 @@ WORKERS = {
 
 def build_profile(role, fixture_suffix, voice=False, access_team_origin=None, access_audience=None, workers_ai=False,
                   native_run_id=None, native_deadline=None, document_exports=False, hosted_document_browser=False,
-                  document_window_deadline=None, compatible_document_storage=False):
+                  document_window_deadline=None, compatible_document_storage=False, vendor_deadline=None):
+    vendor = vendor_deadline is not None
+    if vendor:
+        now = int(time.time() * 1000)
+        if (voice or workers_ai or document_exports or hosted_document_browser or native_run_id is not None
+                or native_deadline is not None or not re.fullmatch(r"[0-9]{13}", vendor_deadline)
+                or not now < int(vendor_deadline) <= now + 600000):
+            raise ValueError("Vendor requires a separate window of at most ten minutes")
+        if role == "workspace" and not (access_team_origin and access_audience):
+            raise ValueError("Vendor requires Access admission")
     native_reuse = native_run_id is not None or native_deadline is not None
     if native_reuse and (role != "workspace" or not workers_ai or voice
             or not re.fullmatch(r"[a-f0-9]{32}", native_run_id or "")
@@ -46,7 +55,7 @@ def build_profile(role, fixture_suffix, voice=False, access_team_origin=None, ac
     if workers_ai and voice:
         raise ValueError("Workers AI document rehearsal does not use the voice provider")
     if access_team_origin is not None or access_audience is not None:
-        if (role != "workspace" or not (voice or native_reuse or hosted_document_browser)
+        if (role != "workspace" or not (voice or native_reuse or hosted_document_browser or vendor)
                 or not re.fullmatch(r"https://[a-z0-9-]+\.cloudflareaccess\.com", access_team_origin or "")
                 or not re.fullmatch(r"[a-f0-9]{64}", access_audience or "")):
             raise ValueError("Dock invitation admission requires an eligible workspace and exact Access issuer and audience")
@@ -110,6 +119,29 @@ def build_profile(role, fixture_suffix, voice=False, access_team_origin=None, ac
         )
         if voice or hosted_document_browser:
             variables["DOCK_STAGING_ADMISSION_ENABLED"] = "true"
+    if vendor:
+        variables.update(
+            DOCK_VENDOR_REHEARSAL_ENABLED="true",
+            DOCK_VENDOR_REHEARSAL_DEADLINE=vendor_deadline,
+            DOCK_RESEARCH_FIXTURE_USER_ID=f"dock-fixture-{fixture_suffix}-user",
+            DOCK_RESEARCH_FIXTURE_TENANT_ID=f"dock-fixture-{fixture_suffix}-tenant",
+            THEBE_GENERAL_AI_ENABLED="false",
+            THEBE_GENERAL_AI_RESEARCH_ENABLED="false",
+            DOCK_STAGING_RESEARCH_ENABLED="false",
+        )
+        if role == "workspace":
+            variables["DOCK_STAGING_ADMISSION_ENABLED"] = "true"
+        else:
+            variables.pop("THEBE_GENERAL_AI_RESEARCH_PROVIDER")
+            profile.pop("ratelimits")
+            variables["VENDOR_POP_STAGING_DATABASE_ID"] = "812f9021-890b-41e6-8fa1-6001f90a9b53"
+            profile["d1_databases"].append({
+                "binding": "VENDOR_DB",
+                "database_name": "bw-compliance-os-pop-staging",
+                "database_id": variables["VENDOR_POP_STAGING_DATABASE_ID"],
+            })
+        profile["vars"] = variables
+        return profile
     if native_reuse:
         variables.update(
             DOCK_NATIVE_REUSE_ENABLED="true",
@@ -192,10 +224,11 @@ def main():
     parser.add_argument("--hosted-document-browser", action="store_true")
     parser.add_argument("--document-window-deadline")
     parser.add_argument("--compatible-document-storage", action="store_true")
+    parser.add_argument("--vendor-deadline")
     args = parser.parse_args()
     print(json.dumps(build_profile(args.role, args.fixture_suffix, args.voice, args.access_team_origin, args.access_audience,
                                    args.workers_ai, args.native_run_id, args.native_deadline, args.document_exports,
-                                   args.hosted_document_browser, args.document_window_deadline, args.compatible_document_storage), indent=2))
+                                   args.hosted_document_browser, args.document_window_deadline, args.compatible_document_storage, args.vendor_deadline), indent=2))
 
 
 if __name__ == "__main__":
