@@ -9,6 +9,7 @@ on:
       - 'server/vendor-retail-store.mjs'
       - 'db/drafts/vendor-retail-phase0.sql'
       - 'cloudflare/src/vendor-retail-http.js'
+      - 'cloudflare/src/agentic-live-voice.js'
       - 'public/js/vendor-retail-panel.mjs'
       - 'public/js/vendor-offline-queue.mjs'
       - 'public/js/vendor-retail-bootstrap.mjs'
@@ -45,6 +46,7 @@ jobs:
           node --check server/vendor-sale-preparation.mjs
           node --check server/vendor-retail-store.mjs
           node --check cloudflare/src/vendor-retail-http.js
+          node --check cloudflare/src/agentic-live-voice.js
           node --check public/js/vendor-retail-panel.mjs
           node --check public/js/vendor-offline-queue.mjs
           node --check public/js/vendor-retail-bootstrap.mjs
