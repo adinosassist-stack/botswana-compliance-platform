@@ -2,7 +2,7 @@
  'use strict';
  const ROOT='/api/corporate-assets',categories={fleet:'Fleet',it:'IT hardware',machinery:'Machinery',furniture:'Furniture',other:'Other'},statuses={active:'Active',maintenance:'In maintenance',written_off:'Written off',decommissioned:'Decommissioned'};
  const kinds={service:'Routine service',repair:'Repair',insurance:'Insurance renewal',warranty:'Warranty claim'};
- let root,rows=[],cursor=null,cursors=[''],page=0,busy=false,epoch=0,search='',filter='',registerReady=false,loadState='idle';
+ let root,rows=[],cursor=null,cursors=[''],page=0,busy=false,epoch=0,search='',filter='',sort='name-asc',registerReady=false,loadState='idle';
  const identity=()=>{try{return typeof currentUser==='object'&&currentUser?currentUser:null}catch{return null}};
  const key=()=>{const u=identity();return u?`${u.id}:${u.tenantId}:${u.role}`:''};
  const allowed=()=>['owner','manager'].includes(identity()?.role);
@@ -20,7 +20,7 @@
   }
   const mix=root.querySelector('.asset-distribution');if(mix){mix.replaceChildren();if(summary.total>0){mix.append(make('h3','','Asset mix'));for(const row of summary.byCategory||[]){const item=make('div','asset-mix-row'),label=make('div','between row');label.append(make('span','small',categories[row.category]||'Other'),make('strong','small',String(row.count)));const track=make('div','asset-bar'),bar=make('span');bar.style.width=Math.round(row.count/summary.total*100)+'%';track.append(bar);item.append(label,track);mix.append(item)}}}
  }
- function visibleRows(){return rows.filter(a=>(!filter||a.category===filter)&&[a.name,a.serial,a.branch,a.custodian].join(' ').toLowerCase().includes(search))}
+ function visibleRows(){\n  const result=rows.filter(a=>(!filter||a.category===filter)&&[a.name,a.serial,a.branch,a.custodian].join(' ').toLowerCase().includes(search));\n  const [field,direction]=sort.split('-'),sign=direction==='desc'?-1:1;\n  return result.sort((a,b)=>{const av=a[field]??'',bv=b[field]??'';if(typeof av==='number'&&typeof bv==='number')return (av-bv)*sign;return String(av).localeCompare(String(bv),undefined,{numeric:true,sensitivity:'base'})*sign});\n }
  function renderRows(){
   const box=root.querySelector('.asset-list');box.replaceChildren();
   const list=visibleRows();root.querySelector('[data-result-count]').textContent=`${list.length} shown · page ${page+1}`;
@@ -165,7 +165,7 @@
   const hero=make('div','hub-hero'),copy=make('div');copy.append(make('div','section-eyebrow','Assets'),make('h2','','Keep every company asset accounted for.'),make('p','muted','Equipment, vehicles and furniture — with clear ownership and upkeep.'));
   const add=button('Register asset',()=>assetForm(),'btn');add.dataset.assetWrite='';hero.append(copy,add);root.append(hero,make('div','asset-metrics'));
   const tools=make('div','card asset-tools'),input=make('input');input.type='search';input.placeholder='Search this page';input.setAttribute('aria-label','Search assets on current page');input.addEventListener('input',()=>{search=input.value.trim().toLowerCase();renderRows()});
-  const select=make('select');select.setAttribute('aria-label','Asset category');for(const [k,v] of Object.entries({'':'All categories',...categories})){const o=make('option','',v);o.value=k;select.append(o)}select.addEventListener('change',()=>{filter=select.value;renderRows()});tools.append(input,select,button('Refresh',()=>load({reset:true})),button('Export view',exportView));root.append(tools);
+  const select=make('select');select.setAttribute('aria-label','Asset category');for(const [k,v] of Object.entries({'':'All categories',...categories})){const o=make('option','',v);o.value=k;select.append(o)}select.addEventListener('change',()=>{filter=select.value;renderRows()});\n  const sorter=make('select');sorter.setAttribute('aria-label','Sort assets');\n  for(const [value,label] of [['name-asc','Name A–Z'],['name-desc','Name Z–A'],['acquisition_date-desc','Newest acquired'],['acquisition_date-asc','Oldest acquired'],['book_value_minor-desc','Highest book value'],['book_value_minor-asc','Lowest book value'],['status-asc','Status']]){const o=make('option','',label);o.value=value;sorter.append(o)}\n  sorter.value=sort;sorter.addEventListener('change',()=>{sort=sorter.value;renderRows()});\n  tools.append(input,select,sorter,button('Clear filters',()=>{search='';filter='';sort='name-asc';input.value='';select.value='';sorter.value=sort;renderRows()}),button('Refresh',()=>load({reset:true})),button('Export view',exportView));root.append(tools);
   const state=make('p','muted small');state.dataset.assetsStatus='';state.setAttribute('role','status');state.setAttribute('aria-live','polite');root.append(state);
   const columns=make('div','asset-columns'),register=make('div','card');const heading=make('div','between row'),counter=make('span','muted small');counter.dataset.resultCount='';heading.append(make('h3','','Asset register'),counter);register.append(heading,make('div','asset-list'));
   const pager=make('div','asset-actions'),back=button('Previous',()=>{page--;void load()}),next=button('Next',()=>{cursors[++page]=cursor;void load()});back.dataset.back='';next.dataset.next='';back.disabled=next.disabled=true;pager.append(back,next);register.append(pager);
