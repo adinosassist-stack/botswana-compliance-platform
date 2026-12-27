@@ -1,7 +1,7 @@
 import {recordVendorEvent,readVendorDay} from '../../server/vendor-retail-store.mjs';
 const ROOT='/api/vendor';
 const response=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});
-const validationErrors=new Set(['invalid_event','invalid_event_kind','invalid_product','invalid_receipt','invalid_quantity','invalid_spoilage','invalid_expense','invalid_payment_method','invalid_sale','invalid_scope','invalid_request','invalid_lines','invalid_catalogue','invalid_catalogue_item','invalid_catalogue_values','invalid_empty_stock_cost','invalid_stock_units','invalid_line','invalid_sale_units','zero_line_total','invalid_tenders','invalid_tender','tender_total_mismatch','invalid_customer','credit_requires_customer','amount_overflow']);
+const validationErrors=new Set(['invalid_event','invalid_event_kind','invalid_price','invalid_adjustment','invalid_return','invalid_cash_close','cash_variance_reason_required','invalid_product','invalid_receipt','invalid_quantity','invalid_spoilage','invalid_expense','invalid_payment_method','invalid_sale','invalid_scope','invalid_request','invalid_lines','invalid_catalogue','invalid_catalogue_item','invalid_catalogue_values','invalid_empty_stock_cost','invalid_stock_units','invalid_line','invalid_sale_units','zero_line_total','invalid_tenders','invalid_tender','tender_total_mismatch','invalid_customer','credit_requires_customer','amount_overflow']);
 /** Default-off adapter. Not mounted in production. Host supplies canonical
  * authenticated session, origin/CSRF guard and bounded readJson. */
 export async function handleVendorRetailRequest({request,url=new URL(request.url),env,auth,readJson,mutationAllowed}){
@@ -31,7 +31,7 @@ export async function handleVendorRetailRequest({request,url=new URL(request.url
  }catch(error){
   const code=String(error?.code||error?.message||'');
   if(code==='vendor_forbidden')return response({error:code},403);
-  if(['stock_unavailable','vendor_conflict_refresh','vendor_request_conflict','canonical_credit_invoice_required','catalogue_limit','day_limit'].includes(code))return response({error:code},409);
+  if(['stock_unavailable','vendor_conflict_refresh','cash_return_only','vendor_request_conflict','canonical_credit_invoice_required','catalogue_limit','day_limit'].includes(code))return response({error:code},409);
   if(validationErrors.has(code))return response({error:code},400);
   return response({error:'vendor_record_unavailable'},503);
  }
