@@ -9,6 +9,8 @@ keep_vars = false
 
 [vars]
 APP_ENV = "staging"
+DOCK_VENDOR_REHEARSAL_ENABLED = "false"
+VENDOR_POP_STAGING_DATABASE_ID = "812f9021-890b-41e6-8fa1-6001f90a9b53"
 THEBE_GENERAL_AI_ENABLED = "false"
 THEBE_GENERAL_AI_RESEARCH_ENABLED = "false"
 PUBLIC_ORIGIN = "https://ai-staging.thebedesk.com"
@@ -26,3 +28,9 @@ THEBE_GPT_LIVE_PREVIEW_ENABLED = "false"
 binding = "DB"
 database_name = "bw-dock-hosted-synthetic-staging"
 database_id = "c63255cf-c589-4f6b-99c7-2d2e437566b5"
+
+# Separate Vendor store. The DB binding above remains the Dock session authority.
+[[d1_databases]]
+binding = "VENDOR_DB"
+database_name = "bw-compliance-os-pop-staging"
+database_id = "812f9021-890b-41e6-8fa1-6001f90a9b53"
