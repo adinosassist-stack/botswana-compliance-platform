@@ -110,7 +110,22 @@
         quantity:numberValue(row.querySelector("[data-estimate-quantity]")?.value),
         unit:String(row.querySelector("[data-estimate-unit]")?.value||"unit"),
         rate:numberValue(row.querySelector("[data-estimate-rate]")?.value)
-      })).filter(item=>item.description&&item.quantity>0&&item.rate>0)
+      })).filter(item=>item.description&&item.quantity>0&&item.rate>0),
+      clientName:String(document.getElementById("constructionClientNameV311")?.value||"").trim(),
+      clientContact:String(document.getElementById("constructionClientContactV311")?.value||"").trim(),
+      projectLocation:String(document.getElementById("constructionProjectLocationV311")?.value||"").trim(),
+      proposalValidity:String(document.getElementById("constructionProposalValidityV311")?.value||"14"),
+      scopeNotes:String(document.getElementById("constructionScopeNotesV311")?.value||"").trim(),
+      approvalName:String(document.getElementById("constructionApprovalNameV311")?.value||"").trim(),
+      approvalDate:String(document.getElementById("constructionApprovalDateV311")?.value||""),
+      approvalStatus:String(document.getElementById("constructionApprovalStatusV311")?.value||"pending"),
+      projectStatus:String(document.getElementById("constructionProjectStatusV311")?.value||"not-created"),
+      actualCost:numberValue(document.getElementById("constructionActualCostV311")?.value),
+      milestones:[...document.querySelectorAll("#constructionMilestonesV311 tbody tr")].map(row=>({
+        name:String(row.querySelector("[data-milestone-name]")?.value||"").trim(),
+        percent:numberValue(row.querySelector("[data-milestone-percent]")?.value),
+        paid:numberValue(row.querySelector("[data-milestone-paid]")?.value)
+      })).filter(item=>item.name)
     };
   }
 
@@ -203,7 +218,17 @@
       constructionContingencyV311:state.contingency!=null?state.contingency*100:null,
       constructionTaxV311:state.tax!=null?state.tax*100:null,
       constructionLandV311:state.land,
-      constructionBudgetV311:state.budget
+      constructionBudgetV311:state.budget,
+      constructionClientNameV311:state.clientName,
+      constructionClientContactV311:state.clientContact,
+      constructionProjectLocationV311:state.projectLocation,
+      constructionProposalValidityV311:state.proposalValidity,
+      constructionScopeNotesV311:state.scopeNotes,
+      constructionApprovalNameV311:state.approvalName,
+      constructionApprovalDateV311:state.approvalDate,
+      constructionApprovalStatusV311:state.approvalStatus,
+      constructionProjectStatusV311:state.projectStatus,
+      constructionActualCostV311:state.actualCost
     };
     for(const [id,value] of Object.entries(map)){
       const input=section.querySelector(`#${id}`);
@@ -381,6 +406,51 @@
     appendLine();
     addLine.addEventListener("click",()=>{appendLine();renderEstimate(section)});
     scheduleHead.append(scheduleTitle,template,addLine);schedule.append(scheduleHead,scheduleNote,table);
+    const workflow=document.createElement("div");workflow.className="construction-workflow-v311";
+    const workflowTitle=document.createElement("h4");workflowTitle.textContent="Client proposal & project control";
+    const workflowIntro=document.createElement("p");workflowIntro.textContent="Prepare a client proposal, record a decision, then create a local project plan with payment milestones and cost tracking. This preview stores workflow data in this browser session; it is not yet connected to a server-side project API.";
+    const proposalGrid=document.createElement("div");proposalGrid.className="construction-workflow-grid-v311";
+    const addWorkflowField=(id,label,type,placeholder)=>{const wrap=document.createElement("label");wrap.className="construction-workflow-field-v311";const caption=document.createElement("span");caption.textContent=label;const input=document.createElement("input");input.id=id;input.type=type||"text";input.placeholder=placeholder||"";wrap.append(caption,input);proposalGrid.append(wrap);return input};
+    addWorkflowField("constructionClientNameV311","Client / organisation","text","Client name");
+    addWorkflowField("constructionClientContactV311","Client contact","text","Email or phone");
+    addWorkflowField("constructionProjectLocationV311","Project location","text","Town / site");
+    const validity=addWorkflowField("constructionProposalValidityV311","Proposal validity (days)","number","14");validity.value="14";validity.min="1";validity.max="365";
+    const scopeWrap=document.createElement("label");scopeWrap.className="construction-workflow-field-v311 construction-scope-field-v311";const scopeLabel=document.createElement("span");scopeLabel.textContent="Scope, exclusions and assumptions";const scope=document.createElement("textarea");scope.id="constructionScopeNotesV311";scope.rows=3;scope.placeholder="Describe inclusions, exclusions, site access, client-supplied materials and required approvals.";scopeWrap.append(scopeLabel,scope);proposalGrid.append(scopeWrap);
+    const proposalActions=document.createElement("div");proposalActions.className="construction-takeoff-actions-v311";
+    const proposalButton=document.createElement("button");proposalButton.type="button";proposalButton.className="construction-button-v311 alt";proposalButton.textContent="Prepare client proposal";
+    const proposalStatus=document.createElement("span");proposalStatus.className="construction-workflow-status-v311";proposalStatus.textContent="Proposal not generated";
+    const preview=document.createElement("article");preview.className="construction-proposal-preview-v311";preview.hidden=true;
+    const pHead=document.createElement("div");pHead.className="construction-proposal-head-v311";const pBrand=document.createElement("b");pBrand.textContent="THEBE DESK · PROPERTY PROPOSAL";const pTotal=document.createElement("strong");pTotal.dataset.proposalTotal="";pHead.append(pBrand,pTotal);
+    const pClient=document.createElement("p");pClient.append(document.createTextNode("Prepared for: "));const pClientValue=document.createElement("b");pClientValue.dataset.proposalClient="";pClient.append(pClientValue);
+    const pProject=document.createElement("p");pProject.append(document.createTextNode("Project: "));const pProjectValue=document.createElement("b");pProjectValue.dataset.proposalProject="";pProject.append(pProjectValue);
+    const pLocation=document.createElement("p");pLocation.append(document.createTextNode("Location: "));const pLocationValue=document.createElement("span");pLocationValue.dataset.proposalLocation="";pLocation.append(pLocationValue);
+    const pContact=document.createElement("p");pContact.append(document.createTextNode("Contact: "));const pContactValue=document.createElement("span");pContactValue.dataset.proposalContact="";pContact.append(pContactValue);
+    const pScopeTitle=document.createElement("b");pScopeTitle.textContent="Scope, exclusions and assumptions";const pScope=document.createElement("p");pScope.dataset.proposalScope="";
+    const pValidity=document.createElement("p");pValidity.append(document.createTextNode("Proposal validity: "));const pValidityValue=document.createElement("b");pValidityValue.dataset.proposalValidity="";pValidity.append(pValidityValue);preview.append(pHead,pClient,pProject,pLocation,pContact,pScopeTitle,pScope,pValidity);
+    proposalButton.addEventListener("click",()=>{const current=values(),result=estimate(current);if(!result){proposalStatus.textContent="Complete an itemised estimate or enter floor area and a confirmed rate first.";return}if(!current.clientName){proposalStatus.textContent="Enter the client name first.";document.getElementById("constructionClientNameV311")?.focus();return}preview.hidden=false;preview.querySelector("[data-proposal-client]").textContent=current.clientName;preview.querySelector("[data-proposal-location]").textContent=current.projectLocation||"Not specified";preview.querySelector("[data-proposal-contact]").textContent=current.clientContact||"Not specified";preview.querySelector("[data-proposal-project]").textContent=current.name||"Property works";preview.querySelector("[data-proposal-total]").textContent=money(result.allIn);preview.querySelector("[data-proposal-validity]").textContent=(Math.max(1,numberValue(current.proposalValidity)||14))+" days";preview.querySelector("[data-proposal-scope]").textContent=current.scopeNotes||"Scope to be confirmed in the attached estimate and agreed project documents.";proposalStatus.textContent="Proposal preview prepared. Review terms and figures before sharing.";});
+    const printProposal=document.createElement("button");printProposal.type="button";printProposal.className="construction-button-v311 ghost";printProposal.textContent="Print / save proposal";printProposal.addEventListener("click",()=>{if(preview.hidden){proposalStatus.textContent="Prepare the proposal preview first.";return}global.print()});proposalActions.append(proposalButton,printProposal,proposalStatus);
+    const approval=document.createElement("div");approval.className="construction-approval-row-v311";const approvalTitle=document.createElement("h5");approvalTitle.textContent="Client approval record";
+    const approvalFields=document.createElement("div");approvalFields.className="construction-workflow-grid-v311";
+    const approvalNameWrap=document.createElement("label");approvalNameWrap.className="construction-workflow-field-v311";const approvalNameLabel=document.createElement("span");approvalNameLabel.textContent="Client representative";const approvalName=document.createElement("input");approvalName.id="constructionApprovalNameV311";approvalName.placeholder="Full name";approvalNameWrap.append(approvalNameLabel,approvalName);approvalFields.append(approvalNameWrap);
+    const approvalDateWrap=document.createElement("label");approvalDateWrap.className="construction-workflow-field-v311";const approvalDateLabel=document.createElement("span");approvalDateLabel.textContent="Decision date";const approvalDate=document.createElement("input");approvalDate.id="constructionApprovalDateV311";approvalDate.type="date";approvalDateWrap.append(approvalDateLabel,approvalDate);approvalFields.append(approvalDateWrap);
+    const approvalStatusWrap=makeSelect("constructionApprovalStatusV311","Decision",[["pending","Pending"],["approved","Approved"],["declined","Declined"]]);approvalFields.append(approvalStatusWrap);
+    const approvalButton=document.createElement("button");approvalButton.type="button";approvalButton.className="construction-button-v311 alt";approvalButton.textContent="Record client decision";const approvalStatus=document.createElement("span");approvalStatus.className="construction-workflow-status-v311";approvalStatus.textContent="No decision recorded";
+    approvalButton.addEventListener("click",()=>{const name=approvalName.value.trim(),date=approvalDate.value,status=document.getElementById("constructionApprovalStatusV311").value;if(status==="pending"){approvalStatus.textContent="Select Approved or Declined first.";return}if(status==="approved"&&(!name||!date)){approvalStatus.textContent="Enter the client representative and decision date.";return}approvalStatus.textContent=(status==="approved"?"Approval":"Decline")+" recorded locally for "+(name||"client")+" on "+(date||"date not supplied")+". This is not a verified electronic signature.";renderEstimate(section)});
+    approval.append(approvalTitle,approvalFields,approvalButton,approvalStatus);
+    const project=document.createElement("div");project.className="construction-project-conversion-v311";const projectTitle=document.createElement("h5");projectTitle.textContent="Project plan & contractor payments";const projectNote=document.createElement("p");projectNote.textContent="Convert an approved estimate into a local project plan draft. Set payment milestones and compare actual costs. No payment is initiated."; 
+    const projectStatusWrap=makeSelect("constructionProjectStatusV311","Project status",[["not-created","Not created"],["draft","Project draft created"],["active","Active project"],["on-hold","On hold"],["completed","Completed"]]);
+    const convert=document.createElement("button");convert.type="button";convert.className="construction-button-v311";convert.textContent="Create project plan from approved estimate";const projectMessage=document.createElement("span");projectMessage.className="construction-workflow-status-v311";projectMessage.textContent="Project not created";
+    const milestoneTable=document.createElement("table");milestoneTable.id="constructionMilestonesV311";const mHead=document.createElement("thead"),mRow=document.createElement("tr");for(const label of ["Milestone","Share (%)","Payment amount (P)","Paid (P)"]){const th=document.createElement("th");th.textContent=label;mRow.append(th)}mHead.append(mRow);const mBody=document.createElement("tbody");milestoneTable.append(mHead,mBody);
+    const addMilestone=(name,percent)=>{const row=document.createElement("tr");const nameInput=document.createElement("input");nameInput.type="text";nameInput.value=name;nameInput.dataset.milestoneName="";const percentInput=document.createElement("input");percentInput.type="number";percentInput.min="0";percentInput.step="0.01";percentInput.value=String(percent);percentInput.dataset.milestonePercent="";const paidInput=document.createElement("input");paidInput.type="number";paidInput.min="0";paidInput.step="0.01";paidInput.value="0";paidInput.dataset.milestonePaid="";for(const input of [nameInput,percentInput]){const td=document.createElement("td");td.append(input);row.append(td)}const amount=document.createElement("td");amount.className="construction-milestone-amount-v311";amount.textContent="—";row.append(amount);const paid=document.createElement("td");paid.append(paidInput);row.append(paid);mBody.append(row)};
+    addMilestone("Deposit / mobilisation",20);addMilestone("Materials / procurement",40);addMilestone("Work progress",30);addMilestone("Practical completion",10);
+    const paymentSummary=document.createElement("div");paymentSummary.className="construction-payment-summary-v311";const paymentTotal=document.createElement("b");const paymentNote=document.createElement("span");paymentNote.textContent="Milestone shares should total 100%; confirm actual terms with the client.";paymentSummary.append(paymentTotal,paymentNote);
+    const actualWrap=document.createElement("label");actualWrap.className="construction-workflow-field-v311";const actualLabel=document.createElement("span");actualLabel.textContent="Actual costs incurred to date (P)";const actual=document.createElement("input");actual.id="constructionActualCostV311";actual.type="number";actual.min="0";actual.step="0.01";actual.value="0";actualWrap.append(actualLabel,actual);
+    const variance=document.createElement("div");variance.className="construction-payment-summary-v311";const varianceText=document.createElement("b");const varianceHelp=document.createElement("span");varianceHelp.textContent="Positive variance means under estimate; negative means over estimate.";variance.append(varianceText,varianceHelp);
+    const renderCommercial=()=>{const current=values(),result=estimate(current);let allocation=0;mBody.querySelectorAll("tr").forEach(row=>{const percent=numberValue(row.querySelector("[data-milestone-percent]")?.value);allocation+=percent;const amount=row.querySelector(".construction-milestone-amount-v311");if(amount)amount.textContent=money((result?.allIn||0)*percent/100)});paymentTotal.textContent="Milestone allocation: "+allocation.toFixed(1)+"%";paymentTotal.dataset.valid=Math.abs(allocation-100)<0.01?"true":"false";varianceText.textContent=result?"Cost variance: "+signedMoney(result.allIn-current.actualCost):"Cost variance: add estimate first";};
+    mBody.addEventListener("input",renderCommercial);actual.addEventListener("input",renderCommercial);
+    convert.addEventListener("click",()=>{const current=values(),result=estimate(current);if(!result){projectMessage.textContent="Complete an estimate first.";return}if(current.approvalStatus!=="approved"||!current.approvalName||!current.approvalDate){projectMessage.textContent="Record client approval with representative name and date first.";return}document.getElementById("constructionProjectStatusV311").value="draft";projectMessage.textContent="Local project plan draft created. Confirm dates, contractor, scope and payment terms before work starts.";renderCommercial();renderEstimate(section)});
+    project.append(projectTitle,projectNote,projectStatusWrap,convert,projectMessage,milestoneTable,paymentSummary,actualWrap,variance);
+    workflow.append(workflowTitle,workflowIntro,proposalGrid,proposalActions,preview,approval,project);
     const results=document.createElement("div");results.className="construction-results-v311";
     const resultHead=document.createElement("div");resultHead.className="construction-result-head-v311";
     const ring=document.createElement("div");ring.className="construction-readiness-ring-v311";ring.setAttribute("role","img");
@@ -404,7 +474,7 @@
     const caution=document.createElement("p");caution.className="construction-caution-v311";caution.textContent="Planning estimate only. Quantities, rates, taxes, fees and professional scopes remain subject to confirmed quotations and professional review.";
     results.append(resultHead,primary,breakdown,ai,caution);
     layout.append(form,results);
-    section.append(head,takeoff,schedule,layout);
+    section.append(head,takeoff,schedule,workflow,layout);
 
     const valuation=view.querySelector("#propertyValuationServicePanel");
     const portfolio=view.querySelector("#propertyPortfolioWorkspace");
