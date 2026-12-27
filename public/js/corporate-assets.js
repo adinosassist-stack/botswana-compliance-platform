@@ -20,7 +20,11 @@
   }
   const mix=root.querySelector('.asset-distribution');if(mix){mix.replaceChildren();if(summary.total>0){mix.append(make('h3','','Asset mix'));for(const row of summary.byCategory||[]){const item=make('div','asset-mix-row'),label=make('div','between row');label.append(make('span','small',categories[row.category]||'Other'),make('strong','small',String(row.count)));const track=make('div','asset-bar'),bar=make('span');bar.style.width=Math.round(row.count/summary.total*100)+'%';track.append(bar);item.append(label,track);mix.append(item)}}}
  }
- function visibleRows(){\n  const result=rows.filter(a=>(!filter||a.category===filter)&&[a.name,a.serial,a.branch,a.custodian].join(' ').toLowerCase().includes(search));\n  const [field,direction]=sort.split('-'),sign=direction==='desc'?-1:1;\n  return result.sort((a,b)=>{const av=a[field]??'',bv=b[field]??'';if(typeof av==='number'&&typeof bv==='number')return (av-bv)*sign;return String(av).localeCompare(String(bv),undefined,{numeric:true,sensitivity:'base'})*sign});\n }
+ function visibleRows(){
+  const result=rows.filter(a=>(!filter||a.category===filter)&&[a.name,a.serial,a.branch,a.custodian].join(' ').toLowerCase().includes(search));
+  const [field,direction]=sort.split('-'),sign=direction==='desc'?-1:1;
+  return result.sort((a,b)=>{const av=a[field]??'',bv=b[field]??'';if(typeof av==='number'&&typeof bv==='number')return (av-bv)*sign;return String(av).localeCompare(String(bv),undefined,{numeric:true,sensitivity:'base'})*sign});
+ }
  function renderRows(){
   const box=root.querySelector('.asset-list');box.replaceChildren();
   const list=visibleRows();root.querySelector('[data-result-count]').textContent=`${list.length} shown · page ${page+1}`;
