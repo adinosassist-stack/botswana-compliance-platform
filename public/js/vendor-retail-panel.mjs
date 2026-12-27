@@ -13,12 +13,22 @@ export async function mountVendorRetailPanel(root,{api,scope,isCurrent=()=>true}
  if(!root||typeof api!=='function')throw Error('Vendor client unavailable');
  root.replaceChildren();root.classList.add('vendor-retail-panel');const title=node('h2','Vendor');const status=node('p');status.setAttribute('role','status');const locations=node('div'),offlineHost=node('section'),voiceHost=node('section'),content=node('div');root.append(title,locations,status,voiceHost,offlineHost,content);
  let location='',day=null,active=true,busy=false,pending=null,epoch=0,offlineStore=null,offlineQueue=null,passphrase=null,queueBusy=false,voicePreview=null;
+ let stockWatch=null;
+ const lowStock=products=>new Map(products.filter(p=>p.lowStock===true).map(p=>[p.sku,p.name]));
  const locationResult=await api('/api/vendor/locations');
  if(!active)return ()=>{};
  const locationSelect=select(locations,'Location',locationResult.items.map(i=>({value:i.id,label:i.name})));
  const base=()=>'/api/vendor/locations/'+encodeURIComponent(location)+'/';
  const showError=e=>{status.textContent=e?.message||'Could not complete this action.'};
- async function refresh(){const version=++epoch;const data=await api(base()+'day');if(!active||version!==epoch)return;day=data;render()}
+ async function refresh(){const version=++epoch;const data=await api(base()+'day');if(!current()||version!==epoch)return;
+  day=data;
+  if(stockWatch?.location===location){
+   const next=lowStock(data.products);
+   for(const [sku,name] of next)if(!stockWatch.previous.has(sku))stockWatch.alerts.set(sku,name);
+   for(const sku of stockWatch.alerts.keys())if(!next.has(sku))stockWatch.alerts.delete(sku);
+   stockWatch.previous=next;
+  }
+  render()}
  const current=()=>active&&isCurrent();
  const queueError=e=>{if(current())status.textContent=({'offline_unlock_failed':'Incorrect recovery passphrase or damaged vault. Drafts were not deleted.','offline_queue_full':'20 offline drafts are stored. Synchronise some before adding more.','offline_unconfirmed':'The server did not confirm the sale. Draft retained.'}[e?.message]||e?.message||'Offline storage unavailable.')};
  async function drawOffline(){
@@ -88,6 +98,18 @@ export async function mountVendorRetailPanel(root,{api,scope,isCurrent=()=>true}
   if(pending){content.append(node('p','Pending confirmation. Do not create the same transaction again.'),button(busy?'Saving…':'Retry same transaction',send));return}
   if(busy)return;
   {let sku,name,unit,price;const x=form('Add stock product',()=>commit({kind:'product',sku:sku.value.trim(),name:name.value.trim(),unit:unit.value,unitPriceMinor:minor(price.value)}));sku=field(x.f,'SKU');name=field(x.f,'Product');unit=select(x.f,'Unit',['each','pack','kg','litre','metre']);price=field(x.f,'Selling price (BWP)');x.finish()}
+  const watch=node('section');watch.setAttribute('aria-label','Naledi low-stock watch');
+  watch.append(node('h3','Naledi low-stock watch'));
+  if(stockWatch?.location===location){
+   const update=node('p',stockWatch.alerts.size?'Newly low: '+[...stockWatch.alerts.values()].join(', '):'No new low-stock items since you started watching.');
+   update.setAttribute('role','status');
+   watch.append(update,button('Check stock now',()=>{if(current())refresh().catch(showError)}),
+    button('Pause watch',()=>{stockWatch=null;render()}));
+  }else{
+   watch.append(node('p','Track new low-stock items when you refresh this location during this session.'),
+    button('Watch low stock here',()=>{if(!current())return;stockWatch={location,previous:lowStock(day.products),alerts:new Map()};render()}));
+  }
+  content.append(watch);
   const picks=day.products.map(p=>({value:p.sku,label:p.name+' — '+p.availableMilli/1000+' '+p.unit+' available'}));
   if(picks.length){
    const stock=node('ul');for(const p of day.products)stock.append(node('li',p.name+' · '+p.availableMilli/1000+' '+p.unit+' · '+money(p.unitPriceMinor)+(p.lowStock?' · Low stock':'')));content.append(stock);
@@ -129,7 +151,7 @@ export async function mountVendorRetailPanel(root,{api,scope,isCurrent=()=>true}
   const history=node('section');history.append(node('h3','Recent records'));for(const e of day.events){let line=e.snapshot.kind+' · '+e.eventId;if(e.snapshot.kind==='sale'){line+=' · '+money(e.snapshot.totals.revenueMinor);const receipt=node('div');receipt.append(node('p',line));receipt.append(button('View receipt',()=>{const dialog=node('dialog');const receiptText=['Sale receipt', 'Reference: '+e.eventId,'Date: '+day.businessDate,...e.snapshot.lines.map(l=>l.name+' × '+l.quantityMilli/1000+' — '+money(l.revenueMinor)), 'Total: '+money(e.snapshot.totals.revenueMinor), 'Cash recorded: '+money(e.snapshot.totals.cashRecordedMinor), 'External payment pending: '+money(e.snapshot.totals.externalPendingMinor),'Credit linked: '+money(e.snapshot.totals.creditMinor), 'Sale record; not a tax invoice.'].join('\n');const pre=node('pre',receiptText);dialog.append(node('h3','Receipt'),pre,button('Close',()=>dialog.close()));if(typeof navigator.share==='function')dialog.append(button('Share receipt',()=>navigator.share({title:'Sale receipt',text:receiptText}).catch(showError)));dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal()}));history.append(receipt);}else history.append(node('p',line))}content.append(history);
   content.append(node('p','Mobile money and bank transfers are pending until reconciled. Credit sales link an existing issued Finance invoice; no new invoice is issued here.'));
  }
- locationSelect.addEventListener('change',()=>{if(pending||busy||queueBusy)return;location=locationSelect.value;day=null;content.replaceChildren();refresh().catch(showError)});
+ locationSelect.addEventListener('change',()=>{if(pending||busy||queueBusy)return;stockWatch=null;location=locationSelect.value;day=null;content.replaceChildren();refresh().catch(showError)});
  await drawOffline().catch(queueError);if(locationResult.items.length){location=locationSelect.value;await refresh()}else status.textContent='Create an operating location first.';
  const dispose=()=>{active=false;epoch++;pending=null;voicePreview=null;passphrase=null;offlineStore?.close();root.classList.remove('vendor-retail-panel');root.replaceChildren()};
  dispose.reviewVoiceSale=reviewVoiceSale;return dispose;
