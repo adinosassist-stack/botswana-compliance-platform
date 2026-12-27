@@ -107,7 +107,7 @@ try{
    assert.equal(await more.getByRole('button',{name:'Add files',exact:true}).isVisible(),workspace,'More preserves the file boundary');
    await more.getByRole('button',{name:'Close chat menu',exact:true}).press('Escape');
    assert(await shortcuts.getByRole('button',{name:'More',exact:true}).evaluate(el=>el===document.activeElement),'More restores focus on close');
-   assert(await page.getByRole('button',{name:'Send to Thebe',exact:true}).isVisible(),'typing reveals Send');
+   assert(await page.getByRole('button',{name:'Send to Naledi',exact:true}).isVisible(),'typing reveals Send');
    await page.getByRole('button',{name:'Open chat menu',exact:true}).click();
    const nav=page.getByRole('dialog',{name:'Chat navigation'});
    await nav.getByRole('button',{name:'Find in chat',exact:true}).click();
