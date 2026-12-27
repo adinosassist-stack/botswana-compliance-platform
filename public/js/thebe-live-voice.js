@@ -82,7 +82,7 @@
 
   function friendlyStartError(error){
     const name=String(error?.name||"");
-    const raw=text(error?.message||error||"Thebe live voice could not start.",320);
+    const raw=text(error?.message||error||"Naledi voice could not start.",320);
     if(name==="NotAllowedError"||name==="PermissionDeniedError")return "Microphone permission is blocked. Allow microphone access for thebedesk.com, then try again.";
     if(name==="NotFoundError")return "No microphone was found on this device.";
     if(name==="NotReadableError")return "The microphone is busy or unavailable. Close other apps using it and try again.";
@@ -92,8 +92,8 @@
       ?"The public voice sample has reached its temporary limit. Please try again later or sign in to use your workspace."
       :"Naledi voice has reached its temporary session limit. Try again later.";
     if(/401|403|unauth|forbidden/i.test(raw))return "Your session is not authorized for Naledi voice. Sign in again and retry.";
-    if(/upstream|502|OpenAI|live_session_create_failed/i.test(raw))return "The voice provider rejected the session. Thebe recorded a safe diagnostic code for review.";
-    return raw||"Thebe live voice could not start.";
+    if(/upstream|502|OpenAI|live_session_create_failed/i.test(raw))return "The voice provider rejected the session. Naledi recorded a safe diagnostic code for review.";
+    return raw||"Naledi voice could not start.";
   }
 
   const cap=value=>String(value||"").slice(-MAX_TRANSCRIPT_CHARS);
@@ -366,7 +366,7 @@
         if(status?.runtimeKillSwitch)throw new Error("Thebe live voice is paused by the runtime safety switch.");
         if(gate==="tenant_session_rate_limited"||gate==="user_session_rate_limited"||gate==="marketing_session_rate_limited")throw new Error("Naledi voice session limit has been reached temporarily.");
         if(gate==="live_failure_circuit_open")throw new Error("Naledi voice is temporarily paused after repeated provider failures.");
-        throw new Error(sessionMode==="marketing"?"The public Thebe voice sample is not available right now.":"Thebe live voice is not enabled for this workspace.");
+        throw new Error(sessionMode==="marketing"?"The public Naledi voice sample is not available right now.":"Naledi voice is not enabled for this workspace.");
       }
 
       inputTranscript="";outputTranscript="";sessionId=null;transcriptRevision=0;lastError=null;
@@ -781,8 +781,8 @@
   const modeCopy=Object.freeze({
     ask:{label:"Ask",placeholder:"Ask Naledi about this screen or your business…",hint:"Direct answer"},
     management_brief:{label:"Brief",placeholder:"What should the management brief focus on?",hint:"Management brief"},
-    next_actions:{label:"Priorities",placeholder:"What should Thebe prioritise next?",hint:"Next actions"},
-    goal_plan:{label:"Plan",placeholder:"What business outcome should Thebe plan for?",hint:"Saved goal and next steps"}
+    next_actions:{label:"Priorities",placeholder:"What should Naledi prioritise next?",hint:"Next actions"},
+    goal_plan:{label:"Plan",placeholder:"What business outcome should Naledi plan for?",hint:"Saved goal and next steps"}
   });
   function syncContextBar(){
     if(!contextBar||!contextLabel)return;
@@ -2000,7 +2000,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(/what is|what does|feature|how does|tell me|explain|thebe desk/.test(q)){
       return "Thebe Desk is Botswana SME compliance and business-risk software. It continuously helps owners and managers see what needs attention across compliance, employees, licences, tenders, evidence, operations and financial intelligence, then turns gaps into controlled next actions instead of scattered reminders and files.";
     }
-    return "Ask me about Thebe Desk features, Botswana compliance workflows, Naledi, Employer Shield, tenders, evidence, financial intelligence or pricing. You can also tap the black-and-white particles to sample Thebe voice for up to one minute.";
+    return "Ask me about Thebe Desk features, Botswana compliance workflows, Naledi, Employer Shield, tenders, evidence, financial intelligence or pricing. You can also tap the black-and-white particles to sample Naledi voice for up to one minute.";
   }
   function renderMarketingAnswer(question){
     const answer=marketingAnswer(question);
@@ -2953,9 +2953,9 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     dictationStatus=el("div","thebe-ai-dictation-status");dictationStatus.setAttribute("role","status");dictationStatus.hidden=true;
     const composeBody=el("div","thebe-ai-compose-body");
     input=document.createElement("textarea");input.id="thebeAiDockInput";input.maxLength=MAX_QUESTION;input.rows=1;input.placeholder=modeCopy[assistantMode].placeholder;input.setAttribute("aria-label","Ask Naledi anything");
-    const composeHint=el("div","thebe-ai-compose-hint","Enter to send · Shift+Enter for a new line · Alt+T opens Thebe");
+    const composeHint=el("div","thebe-ai-compose-hint","Enter to send · Shift+Enter for a new line · Alt+T opens Naledi");
     composeBody.append(input,composeHint);
-    sendButton=el("button","thebe-ai-send","↑");sendButton.type="submit";sendButton.setAttribute("aria-label","Send to Thebe");sendButton.title="Send to Thebe";
+    sendButton=el("button","thebe-ai-send","↑");sendButton.type="submit";sendButton.setAttribute("aria-label","Send to Naledi");sendButton.title="Send to Naledi";
     const headerVoice=el("button","thebe-ai-icon-btn thebe-ai-header-voice");
     headerVoice.type="button";headerVoice.setAttribute("aria-label","Open Naledi voice");
     headerVoice.title="Talk to Naledi";
@@ -3253,7 +3253,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(next==="idle")closeVoiceScreen();
     if(next==="error"||next==="failed")closeVoiceScreen();
     if(next==="connecting"){voiceInput="";voiceOutput="";renderVoiceTranscript();setPhase("connecting","Connecting…",marketing?"Opening the 60-second sample":"Opening the secure voice session")}
-    else if(next==="connected")setPhase("ready","Voice connected",marketing?"Ask me about Thebe Desk":"Speak naturally — you can interrupt Thebe");
+    else if(next==="connected")setPhase("ready","Voice connected",marketing?"Ask me about Thebe Desk":"Speak naturally — you can interrupt Naledi");
     else if(next==="closing")setPhase("thinking","Ending voice…","Closing the voice session");
     else {
       setPhase("idle","Talk to Naledi",marketing?"Try Naledi voice — ask about Thebe Desk":"Continue by voice or typing");
