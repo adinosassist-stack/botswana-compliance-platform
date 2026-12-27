@@ -86,6 +86,51 @@
     }
     return global.apiJson(url,options);
   };
+  function nalediMemoryPanel(){
+    const panel=document.createElement("details");panel.id="nalediMemoryCentre";panel.className="owner-panel";
+    panel.append(text("summary","Naledi memory"));
+    const body=document.createElement("div");panel.append(body);
+    let sequence=0,busy=false;
+    const scope=()=>JSON.stringify([global.currentUser?.id||null,global.currentUser?.tenantId||global.currentUser?.tenant_id||null,q("#companySelect")?.value||"",role()]);
+    async function load(){
+      const seq=++sequence,who=scope();
+      const current=()=>seq===sequence&&scope()===who&&canEdit()&&panel.open&&panel.isConnected;
+      body.replaceChildren(text("p","Loading saved business context…","muted"));
+      try{
+        const result=await request("/api/business-memory");if(!current())return;
+        if(!result.available){body.replaceChildren(text("p","Saved memory is unavailable. Reopen to retry."));return;}
+        const rows=(result.items||[]).filter(x=>x.namespace==="business"&&x.key.startsWith("naledi."));
+        body.replaceChildren(text("p","Save business preferences for Naledi. Do not enter passwords, personal identifiers or confidential financial details. Saved context is shared within this business and is not a verified business record.","muted"));
+        const status=text("p","");status.setAttribute("role","status");body.append(status);
+        const field=(label,value,max)=>{const wrap=document.createElement("label"),input=document.createElement("input");input.type="text";input.maxLength=max;input.value=value;wrap.append(text("span",label),input);body.append(wrap);return input;};
+        const save=async(key,value,expectedItemId)=>{
+          if(!current()||busy)return;
+          busy=true;
+          try{await request("/api/business-memory",{method:"POST",body:JSON.stringify({namespace:"business",key,value,expectedItemId})});if(current())await load();}
+          catch{if(current())status.textContent="Save not confirmed. Close and reopen memory to refresh before retrying.";}
+          finally{busy=false;}
+        };
+        for(const row of rows){
+          if(typeof row.value!=="string")continue;
+          const input=field(row.key.slice(7),row.value,500);
+          body.append(button("Save changes",()=>{if(input.value.trim())void save(row.key,input.value.trim(),row.id);}));
+          body.append(button("Remove memory",async()=>{
+            if(!current()||busy||!global.confirm("Remove this saved business context?"))return;
+            busy=true;try{await request("/api/business-memory/"+encodeURIComponent(row.id),{method:"DELETE"});if(current())await load();}
+            catch{if(current())status.textContent="Removal not confirmed. Reopen to refresh.";}finally{busy=false;}
+          }));
+        }
+        const key=field("New memory name (letters, numbers, hyphens)","",60),value=field("Business context","",500);
+        body.append(button("Save new memory",()=>{
+          const name=key.value.trim().toLowerCase();
+          if(!/^[a-z0-9][a-z0-9-]{0,59}$/.test(name)||!value.value.trim()){status.textContent="Enter a valid name and business context.";return;}
+          void save("naledi."+name,value.value.trim(),null);
+        }));
+      }catch{if(current())body.replaceChildren(text("p","Saved memory could not be loaded. Reopen to retry."));}
+    }
+    panel.addEventListener("toggle",()=>{if(panel.open&&canEdit())void load();else{sequence++;body.replaceChildren();}});
+    return panel;
+  }
   function internalAutonomyPanel(){
     const panel=document.createElement("details");panel.id="ownerInternalAutonomyPanel";panel.className="owner-panel";
     panel.append(text("summary","Unattended internal work"));
@@ -4609,6 +4654,8 @@
       return;
     }
     shell.hidden=false;
+    const oldMemory=q("#nalediMemoryCentre",shell);if(oldMemory)oldMemory.remove();
+    if(canEdit())shell.prepend(nalediMemoryPanel());
     if(role()!=="owner"){const oldProactive=q("#ownerProactiveAttention",shell);if(oldProactive){oldProactive.replaceChildren();oldProactive.hidden=true;}}
     if(role()==="owner"){
       let proactive=q("#ownerProactiveAttention",shell);
