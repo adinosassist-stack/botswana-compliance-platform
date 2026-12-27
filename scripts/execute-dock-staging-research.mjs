@@ -85,7 +85,7 @@ async function main() {
   if (!env.GH_TOKEN?.trim()) invalidCredentials.push('GITHUB_TOKEN');
   if (!env.DOCK_WORKER_WRITE_TOKEN?.trim()) invalidCredentials.push('DOCK_STAGING_BOOTSTRAP_CLOUDFLARE_TOKEN');
   if (!vendor && !workersAi && !env.DOCK_RESEARCH_OPENAI_KEY?.trim()) invalidCredentials.push('DOCK_STAGING_RESEARCH_OPENAI_KEY');
-  if (!deployOnly || release735Voice) {
+  if (!deployOnly || release735Voice || vendor) {
     if (serviceAuth) {
       if (!versionPattern.test(serviceAuth.tokenId)) invalidCredentials.push('DOCK_STAGING_RESEARCH_SERVICE_TOKEN_ID');
       const validServiceCredential = value => /^[a-zA-Z0-9_.-]{16,256}$/.test(value ?? '');
@@ -95,7 +95,7 @@ async function main() {
       invalidCredentials.push('DOCK_STAGING_RESEARCH_ACCESS_TOKEN (or configure the Access service token ID and credentials)');
     }
   }
-  if(release735Voice && !serviceAuth) invalidCredentials.push('DOCK_STAGING_RESEARCH_SERVICE_TOKEN_ID');
+  if((release735Voice || vendor) && !serviceAuth) invalidCredentials.push('DOCK_STAGING_RESEARCH_SERVICE_TOKEN_ID');
   if(hostedDocument){
     if(!serviceAuth)invalidCredentials.push('DOCK_STAGING_RESEARCH_SERVICE_TOKEN_ID');
     selectDocumentWindowTester(emails,env.DOCK_DOCUMENT_TESTER_SLOT);
@@ -381,6 +381,44 @@ async function main() {
       const rollback = () => restore(baseline.rollbackVersions);
       if (voiceDeployment || vendor) {
         if (!/^[a-f0-9]{64}$/.test(baseline.accessAudience ?? '')) throw Error('dock_voice_access_audience_missing');
+        if (vendor) {
+          await assertMain();
+          const deadline=Date.now()+VOICE_WINDOW_MS;
+          const voiceControl={control:randomBytes(32).toString('hex'),
+            hash:createHmac('sha256',sessionSecret).update(env.DOCK_VENDOR_INVITATION.trim()).digest('hex'),
+            csrf:randomBytes(32).toString('hex')};
+          const native=createNativeVoiceControlClient({serviceAuth,controlToken:voiceControl.control});
+          const fixtureId='dock-fixture-'+suffix;
+          const {vendorDockFixture}=await import('./vendor-dock-fixture.mjs');
+          const fixture=vendorDockFixture({
+            tenantId:fixtureId+'-tenant',userId:fixtureId+'-user',
+            assertAbsent:()=>native('absent'),create:()=>native('create'),
+            revoke:()=>native('revoke'),remove:()=>native('cleanup'),
+          },client(env.VENDOR_POP_STAGING_D1_WRITE_TOKEN));
+          const control=action=>{
+            if(action==='absent')return fixture.assertAbsent();
+            if(action==='create')return fixture.create();
+            if(action==='revoke')return fixture.revoke();
+            if(action==='cleanup')return fixture.remove();
+            throw Error('vendor_control_action');
+          };
+          const abort=new AbortController();
+          const stop=()=>abort.abort(Error('vendor_window_interrupted'));
+          process.once('SIGINT',stop);process.once('SIGTERM',stop);
+          console.log(JSON.stringify({phase:'vendor_recovery_scope',syntheticTenant:fixture.tenantId,
+            syntheticActor:fixture.userId,rollbackVersions:baseline.rollbackVersions,expiresAt:new Date(deadline).toISOString()}));
+          try{
+            const evidence=await runNativeDockVoiceWindow({control,deadline,signal:abort.signal,
+              activate:()=>activate({suffix,accessAudience:baseline.accessAudience,voiceDeadline:deadline,voiceControl}),
+              verifyActive:async versions=>{
+                await verifyActive(versions);
+                await verifyActivationReadiness({...readiness,expectedVersion:versions.workspace,expectedBackendVersion:versions.backend});
+              },restore:rollback,verifyRestored,
+              report:value=>console.log(JSON.stringify({...value,phase:'vendor_window_open'}))});
+            console.log(JSON.stringify(evidence));
+          }finally{process.off('SIGINT',stop);process.off('SIGTERM',stop)}
+          return;
+        }
         if (release735Voice) {
           // No management API D1 mutations: the existing bound workspace validates
           // and creates only this one disposable voice fixture.
@@ -423,25 +461,22 @@ async function main() {
         await db.prepare('SELECT tenant_id,actor_user_id,entity_type FROM audit_events LIMIT 0').bind().first();
         await assertMain();
         const deadline = Date.now() + VOICE_WINDOW_MS;
-        const authFixture = createDockFixtureAdapter({
+        const fixture = createDockFixtureAdapter({
           db, databaseId: baseline.databaseId, qualifiedDatabaseId: baseline.databaseId,
           fixtureId: 'dock-fixture-' + suffix, voiceDeadlineMs: deadline,
-          tokenHash: createHmac('sha256', sessionSecret).update((vendor ? env.DOCK_VENDOR_INVITATION : env.DOCK_VOICE_INVITATION).trim()).digest('hex'),
+          tokenHash: createHmac('sha256', sessionSecret).update(env.DOCK_VOICE_INVITATION.trim()).digest('hex'),
           csrfToken: randomBytes(32).toString('hex'),
         });
-        const fixture = vendor
-          ? (await import('./vendor-dock-fixture.mjs')).vendorDockFixture(authFixture, client(env.VENDOR_POP_STAGING_D1_WRITE_TOKEN))
-          : authFixture;
         const abort = new AbortController();
         const stop = () => abort.abort(Error('dock_voice_window_interrupted'));
         process.once('SIGINT', stop);
         process.once('SIGTERM', stop);
-        console.log(JSON.stringify({phase:vendor?'vendor_recovery_scope':'dock_voice_recovery_scope',syntheticTenant:fixture.tenantId,
+        console.log(JSON.stringify({phase:'dock_voice_recovery_scope',syntheticTenant:fixture.tenantId,
           syntheticActor:fixture.userId,rollbackVersions:baseline.rollbackVersions,expiresAt:new Date(deadline).toISOString()}));
         try{
           const evidence=await runDockVoiceWindow({fixture,deadline,signal:abort.signal,
             activate:()=>activateStaging(deadline),verifyActive,restore:rollback,verifyRestored,
-            report:value=>console.log(JSON.stringify(vendor ? {...value,phase:'vendor_window_open'} : value))});
+            report:value=>console.log(JSON.stringify(value))});
           console.log(JSON.stringify(evidence));
         }finally{
           process.off('SIGINT',stop);

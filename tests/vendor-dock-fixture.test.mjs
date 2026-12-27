@@ -86,3 +86,18 @@ test('uploaded bindings must keep the Vendor database on the private backend', (
   assert.throws(()=>verifyVendorBindings('workspace', [auth, service, pop]));
   assert.throws(()=>verifyVendorBindings('backend', [auth, {...pop,id:auth.id}]));
 });
+
+test('native orchestration cleans both stores while the control Worker is still reachable', async t => {
+  const {db,fixture,calls}=setup(t);
+  const {runNativeDockVoiceWindow}=await import('../scripts/run-dock-voice-window.mjs');
+  let now=Date.now();
+  await runNativeDockVoiceWindow({
+    deadline:now+270000,now:()=>now,wait:async ms=>{now+=ms},
+    control:action=>fixture[{absent:'assertAbsent',create:'create',revoke:'revoke',cleanup:'remove'}[action]](),
+    activate:async()=>calls.push('activate'),verifyActive:async()=>calls.push('active'),
+    restore:async()=>calls.push('restore'),verifyRestored:async()=>calls.push('verified'),
+    report:()=>assert.equal(db.prepare('SELECT count(*) n FROM vendor_retail_products').get().n,2)
+  });
+  assert.deepEqual(calls,['activate','active','absent','create','revoke','remove','absent','restore','verified']);
+  assert.deepEqual(db.prepare('SELECT id FROM tenants').all().map(row=>row.id),['existing']);
+});
