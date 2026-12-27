@@ -2,7 +2,6 @@ import fs from "node:fs";
 import assert from "node:assert/strict";
 
 const runtime=fs.readFileSync("public/js/workspace-runtime-20261001b.js","utf8");
-const ownerBrief=fs.readFileSync("public/js/owner-workspace-circular-v3.mjs","utf8");
 const production=fs.readFileSync("cloudflare/src/production-entry.js","utf8");
 const css=fs.readFileSync("public/assets/workspace-home-density-v234.css","utf8");
 const html=fs.readFileSync("public/index.html","utf8");
@@ -49,9 +48,7 @@ assert.match(runtime,/setInterval\(\(\)=>void refreshLiveOwnerBrief\(\),60000\)/
   "Home live brief must refresh at a bounded one-minute cadence");
 assert.match(runtime,/window\.addEventListener\(\"focus\",\(\)=>void refreshLiveOwnerBrief\(\)\)/);
 assert.match(runtime,/visibilitychange[\s\S]*refreshLiveOwnerBrief/);
-assert.match(runtime,/import\("\/js\/owner-workspace-circular-v3\.mjs\?v=[^"]+"\)/,
-  "the workspace must load the tested owner brief renderer");
-assert.match(ownerBrief,/if\(!current\(\)\)return;\s*if\(ownerBriefLastGoodAt\)[\s\S]*last confirmed; refresh failed/,
+assert.match(runtime,/if\(ownerBriefLastGoodAt\)[\s\S]*last confirmed; refresh failed/,
   "live refresh must preserve the last confirmed brief on transient failure");
 
 console.log("PASS: V236 preserves V235 Home polish while V234 keeps live brief, density and dock-safe layout guarantees.");

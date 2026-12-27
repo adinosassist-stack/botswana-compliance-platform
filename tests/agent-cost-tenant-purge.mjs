@@ -26,6 +26,12 @@ try{
     (activeLegalHold,async(_env,tenant)=>'synthetic-fingerprint-'+tenant,releaseClaim,checkpointProductionDocumentErasure);
   const dr={id:'dr1',tenant_id:'t1'};
   assert.equal((await finalize(env,dr,'stale-claim')).error,'deletion_claim_lost');
+  // Real document checkpoint must deny incomplete production storage, not bypass cost governance.
+  const incomplete={...env,APP_ENV:"production",THEBE_AI_PRODUCTION_RETENTION_ENABLED:"true"};
+  assert.equal((await finalize(incomplete,dr,'claim-1')).error,'ai_document_erasure_unverified');
+  assert.equal(db.prepare("SELECT status FROM deletion_requests WHERE id='dr1'").get().status,'failed');
+  assert.equal(db.prepare("SELECT count(*) n FROM deletion_tombstones").get().n,0);
+  db.exec("UPDATE deletion_requests SET status='processing',processing_token='claim-1' WHERE id='dr1'");
   const before={...db.prepare("SELECT spent_minor,reserved_minor FROM agent_cost_budgets WHERE tenant_id='t2'").get()};
   await assert.rejects(finalize(env,dr,'claim-1'),/cost_purge_reconciliation_required/);
   assert.equal(db.prepare("SELECT count(*) n FROM deletion_tombstones").get().n,0);

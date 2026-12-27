@@ -1,0 +1,66 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {runDockVoiceWindow, VOICE_WINDOW_MS} from '../scripts/run-dock-voice-window.mjs';
+
+function setup({fail=[],delay=0,abortOnWait=false}={}) {
+  const seen=[];
+  const abort=new AbortController();
+  let time=1_800_000_000_000;
+  const deadline=time+VOICE_WINDOW_MS;
+  const record=(phase,value)=>{seen.push(phase);if(fail.includes(phase))throw Error(phase);return value;};
+  const options={
+    fixture:{assertAbsent:()=>record(seen.length?'fixture-readback':'preflight'),
+      create:()=>record('create'), revoke:()=>record('revoke'),remove:()=>record('remove')},
+    activate:()=>{time+=delay;return record('activate',{workspace:'w',backend:'b'});},
+    verifyActive:versions=>{assert.deepEqual(versions,{workspace:'w',backend:'b'});record('verify-active');},
+    restore:()=>record('restore'),verifyRestored:()=>record('verify-restore'),
+    deadline,now:()=>time,signal:abort.signal,
+    wait:async(ms,_,{signal}={})=>{
+      assert(ms>=0);
+      if(signal && abortOnWait)abort.abort(Error('operator cancelled'));
+      signal?.throwIfAborted();
+      record(signal?'window':'drain');
+      time+=ms;
+    },
+    report:log=>{assert.deepEqual(log,{phase:'dock_voice_window_open',expiresAt:new Date(deadline).toISOString()});record('report');},
+  };
+  return {seen,options};
+}
+const cleanup=['revoke','restore','drain','remove','fixture-readback','verify-restore'];
+test('successful timed rehearsal revokes, restores and verifies clean before reporting success',async()=>{
+  const {options,seen}=setup();
+  const r=await runDockVoiceWindow(options);
+  assert.deepEqual(seen,['preflight','create','activate','verify-active','report','window',...cleanup]);
+  assert.equal(r.physicalAndroid,'operator_confirmation_required');
+  assert.equal(r.rollbackVerified,true);
+});
+for (const phase of ['create','activate','verify-active','window']) {
+  test(phase+' failure still runs full cleanup',async()=>{
+    const {options,seen}=setup({fail:[phase]});
+    await assert.rejects(runDockVoiceWindow(options),new RegExp(phase));
+    assert.deepEqual(seen.slice(-6),cleanup);
+  });
+}
+test('restore and fixture deletion are attempted even if revocation fails',async()=>{
+  const {options,seen}=setup({fail:['revoke','restore','remove']});
+  await assert.rejects(runDockVoiceWindow(options),/cleanup_unverified:session_revocation,worker_rollback,fixture_cleanup/);
+  assert.deepEqual(seen.slice(-6),cleanup);
+});
+test('abort during the window cleans up and is not acceptance',async()=>{
+  const {options,seen}=setup({abortOnWait:true});
+  await assert.rejects(runDockVoiceWindow(options),/operator cancelled/);
+  assert.deepEqual(seen.slice(-6),cleanup);
+});
+test('a slow deploy does not advertise an unusably short window',async()=>{
+  const {options,seen}=setup({delay:VOICE_WINDOW_MS-2000});
+  await assert.rejects(runDockVoiceWindow(options),/too_short/);
+  assert(!seen.includes('report'));
+  assert.deepEqual(seen.slice(-6),cleanup);
+});
+test('refuses unbounded deadlines and failed fixture preflight before mutations',async()=>{
+  const {options,seen}=setup({fail:['preflight']});
+  await assert.rejects(runDockVoiceWindow({...options,deadline:options.deadline+1}),/deadline_invalid/);
+  assert.deepEqual(seen,[]);
+  await assert.rejects(runDockVoiceWindow(options),/preflight/);
+  assert.deepEqual(seen,['preflight']);
+});

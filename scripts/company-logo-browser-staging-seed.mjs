@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { pbkdf2Sync, randomBytes } from "node:crypto";
 import { seedCompanyLogoBrowserFixtures } from "../cloudflare/src/company-logo-browser-staging-fixtures.js";
 
+import { qualifyCompanyLogoOwnerSignIn } from "./company-logo-browser-auth-preflight.mjs";
+
 const database = "5373c42d-940f-4dcc-9f1e-32acebfd0f1b";
 const root = "https://api.cloudflare.com/client/v4/accounts/ddd23cab31928a4bb3d4998df9b26d1d/d1/database/" + database;
 const identities = [
@@ -15,6 +17,17 @@ function protectedPasswordHash(password) {
   const salt = randomBytes(16);
   const digest = pbkdf2Sync(password, salt, 100000, 32, "sha256");
   return `pbkdf2$100000$${salt.toString("base64")}$${digest.toString("base64")}`;
+}
+
+async function qualifyPasswords(passwords) {
+  assert.notEqual(...passwords, "Synthetic owner passwords must be distinct");
+  const fixtures = identities.map((identity, index) => ({
+    ...identity,
+    passwordHash: protectedPasswordHash(passwords[index]),
+  }));
+  await qualifyCompanyLogoOwnerSignIn(database, fixtures, passwords);
+  console.log(JSON.stringify({ phase: "private_owner_sign_in_verified", owners: fixtures.length }));
+  return fixtures;
 }
 
 async function request(url, token, label, body) {
@@ -36,12 +49,7 @@ async function run(env) {
   const sha = env.EXPECTED_MAIN_SHA;
   assert.match(sha, /^[a-f0-9]{40}$/);
   assert.equal(env.LOGO_FIXTURE_AUTHORIZATION, "SEED_PRIVATE_COMPANY_LOGO_BROWSER_FIXTURES");
-  assert.notEqual(env.LOGO_SYNTHETIC_OWNER_A_PASSWORD, env.LOGO_SYNTHETIC_OWNER_B_PASSWORD,
-    "Synthetic owner passwords must be distinct");
-  const fixtures = identities.map((identity, index) => ({
-    ...identity,
-    passwordHash: protectedPasswordHash(index ? env.LOGO_SYNTHETIC_OWNER_B_PASSWORD : env.LOGO_SYNTHETIC_OWNER_A_PASSWORD),
-  }));
+  const fixtures = await qualifyPasswords([env.LOGO_SYNTHETIC_OWNER_A_PASSWORD, env.LOGO_SYNTHETIC_OWNER_B_PASSWORD]);
   assert.ok(write && write === write.trim() && !/\s/.test(write), "D1 write credential missing or malformed");
 
   async function d1(path, token, body) {
@@ -81,6 +89,8 @@ async function run(env) {
   };
 
   assert.equal((await d1("", read)).uuid, database, "D1 metadata identity differs");
+  const rateLimits = await readQuery({ sql: "SELECT count(*) AS count FROM auth_rate_limits" });
+  assert.equal(rateLimits.results?.[0]?.count, 0, "Company Logo auth rate limits must be empty");
   await seedCompanyLogoBrowserFixtures({ APP_ENV: "staging", LOGO_STAGING_D1_ID: database, DB: db }, fixtures);
   const rows = await readQuery({ sql: "SELECT u.id AS userId, m.tenant_id AS tenantId, m.role, m.status " +
     "FROM users u JOIN memberships m ON m.user_id=u.id ORDER BY m.tenant_id" });
@@ -95,10 +105,14 @@ async function run(env) {
 }
 
 try {
-  await run(process.env);
+  if (process.argv[2] === "--offline-auth-preflight") {
+    await qualifyPasswords([randomBytes(24).toString("hex"), randomBytes(24).toString("hex")]);
+  } else {
+    await run(process.env);
+  }
 } catch (error) {
   const reason = String(error?.message ?? "");
-  const safe = /^(?:Isolated Company Logo D1 [a-z_/]* HTTP [0-9]{3}|GitHub main readback HTTP [0-9]{3}|Main advanced|D1 write credential missing or malformed|Synthetic owner passwords must be distinct|Synthetic owner password must be 18–128 characters on one line)$/.test(reason);
+  const safe = /^(?:Isolated Company Logo D1 [a-z_/]* HTTP [0-9]{3}|GitHub main readback HTTP [0-9]{3}|Main advanced|D1 write credential missing or malformed|Owner [12] (?:login failed \(auth worker HTTP (?:[0-9]{3}|not reached)\)|session lookup failed)|Synthetic owner passwords must be distinct|Synthetic owner password must be 18–128 characters on one line)$/.test(reason);
   console.error(safe ? reason : "Company Logo synthetic fixture verification failed");
   process.exitCode = 1;
 }

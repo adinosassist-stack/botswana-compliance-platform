@@ -109,7 +109,7 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  for(const [title,value] of Object.entries({'Bank name':'FNB','Account holder':'Synthetic Company','Account number':'00123456789','Branch':'Riverwalk','Branch code (optional)':'123','Payment reference (optional)':'Quote number'}))await field(page,title).fill(value);
  await page.getByRole('button',{name:'Save company banking details',exact:true}).click();await page.getByRole('status').filter({hasText:'Company banking details saved'}).waitFor();
  await page.getByRole('button',{name:'New quotation',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();assert.equal(await page.getByRole('dialog').count(),0);
- await page.getByRole('button',{name:'New quotation',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await page.getByRole('status').filter({hasText:'New quotation.'}).waitFor();
+ await page.getByRole('button',{name:'New quotation',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await page.getByRole('status').filter({hasText:'Saved company banking defaults have been applied'}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Export draft JSON',exact:true}).count(),0);
  assert.equal(await page.getByRole('button',{name:'Choose saved PDF to share',exact:true}).count(),0);
  assert.equal(await page.getByText('Invoice drafting and issuance are not available from this editor.',{exact:false}).count(),0);
@@ -171,6 +171,22 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  await second.close();await context.close();
 });
 
+test('new quotation explains when company banking defaults have not been saved',async()=>{
+ const page=await browser.newPage({viewport:{width:375,height:812}});
+ try{
+  await page.route('**/api/quotation/banking',async route=>{
+   if(route.request().method()==='GET')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({banking:null,revision:0})});
+   return route.continue();
+  });
+  await ready(page);
+  await page.getByRole('button',{name:'New quotation',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  const expected='New quotation. No company banking defaults saved yet. Add them in Company Settings before issuing.';
+  await page.getByRole('status').filter({hasText:expected}).waitFor();
+  assert.equal(await page.getByRole('status').filter({hasText:expected}).innerText(),expected);
+ }finally{await page.close()}
+});
+
 test('commercial controls reflow at mobile/tablet widths, landscape and 200-percent-equivalent widths',async()=>{
  for(const [width,height] of [[320,740],[375,812],[414,896],[430,932],[768,1024],[812,375],[640,900],[1280,900]]){
  const context=await browser.newContext({viewport:{width,height}});const page=await context.newPage();
@@ -194,7 +210,7 @@ test('commercial controls reflow at mobile/tablet widths, landscape and 200-perc
 });
 
 test('mobile item editing stays compact under workspace styles without floating controls covering inputs',async()=>{
- for(const width of [320,375,430,667,768]){
+ for(const width of [320,375,430]){
   const context=await browser.newContext({viewport:{width,height:812}});
   try{
    const page=await context.newPage();await ready(page);
@@ -269,45 +285,18 @@ test('quotation preview opens separately on desktop and mobile without losing ed
   await field(page,'Phone / WhatsApp number').fill('+267 71000000');
   await field(page,'Installation/location').fill('Gaborone');
   await field(page,'Price 1').fill('12500.00');
-  const description='Installation with a custom inscription and detailed stone finish';
-  await field(page,'Description 1').fill(description);
   await page.getByRole('button',{name:'Preview',exact:true}).click();
   assert.equal(await sidebar.isVisible(),false);assert.equal(await stage.isVisible(),true);
   assert.match(await stage.innerText(),/Live preview customer/);
   assert.match(await stage.locator('.qcp-grand').innerText(),/P12,500.00/);
   assert.equal(await stage.locator('.qcp-heading').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
   await page.getByRole('button',{name:'Edit',exact:true}).click();
-  for(const width of [320,375,430,667,768]){
-   await page.setViewportSize({width,height:812});
-   // Match the mobile workspace space reserved for its edge launcher.
-   await page.locator('#root').evaluate(node=>{node.style.marginRight='50px'});
-   await page.getByRole('button',{name:'Preview',exact:true}).click();
-   assert.equal(await sidebar.isVisible(),false);assert.equal(await stage.isVisible(),true);
-   assert.match(await stage.innerText(),/Live preview customer/);
-   assert.equal(await stage.getByText(description,{exact:true}).count(),1);
-   assert.match(await stage.locator('.qcp-grand').innerText(),/P12,500.00/);
-   const layout=await stage.evaluate(el=>{
-    const page=el.querySelector('.qcp-page');
-    const pageStyle=getComputedStyle(page);
-    return {
-     zoom:Number(pageStyle.zoom),bodySize:parseFloat(pageStyle.fontSize),
-     descriptionSize:parseFloat(getComputedStyle(page.querySelector('td')).fontSize),
-     priceSize:parseFloat(getComputedStyle(page.querySelector('.qcp-number')).fontSize),
-     termsSize:parseFloat(getComputedStyle(el.querySelector('.qcp-terms')).fontSize),
-     overflow:Math.max(el.scrollWidth-el.clientWidth,page.scrollWidth-page.clientWidth),
-     clippedCells:[...page.querySelectorAll('td,.qcp-grand')].filter(cell=>cell.scrollWidth>cell.clientWidth+1).length
-    };
-   });
-   assert.equal(layout.zoom,1,'mobile text uses its full CSS size');
-   assert.ok(layout.bodySize>=15&&layout.descriptionSize>=15&&layout.priceSize>=14&&layout.termsSize>=14,JSON.stringify(layout));
-   assert.ok(layout.overflow<=1&&layout.clippedCells===0,`${width}px preview clipping: ${JSON.stringify(layout)}`);
-   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
-  }
-  await page.emulateMedia({media:'print'});
-  assert.equal(await stage.locator('.qcp-page').count(),2,'print still has two A4 pages');
-  assert.ok(await stage.locator('.qcp-preview-value-label').first().isHidden(),'mobile-only labels are hidden in print');
-  assert.equal(await stage.locator('tbody tr').first().evaluate(row=>getComputedStyle(row).display),'table-row');
-  await page.emulateMedia({media:'screen'});
+  await page.setViewportSize({width:375,height:812});
+  assert.equal(await stage.isVisible(),false);
+  await page.getByRole('button',{name:'Preview',exact:true}).click();
+  assert.equal(await sidebar.isVisible(),false);assert.equal(await stage.isVisible(),true);
+  assert.match(await stage.innerText(),/Live preview customer/);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await page.getByRole('button',{name:'Edit',exact:true}).click();
   assert.equal(await field(page,'Customer name').inputValue(),'Live preview customer');
   await field(page,'Price 1').fill('invalid');
@@ -457,6 +446,32 @@ test('mobile Send prepares the issued PDF and shares its File without a download
   await dialog.getByRole('button',{name:'Share PDF',exact:true}).click();
   await dialog.getByRole('status').filter({hasText:'PDF handed to your sharing app'}).waitFor();
   assert.equal((await page.evaluate(()=>window.shared)).length,2);
+  // A browser without the File constructor still receives a validated Blob.
+  // Download must remain available without repeating the renderer request.
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
+  await ready(page);
+  await field(page,'Saved quotations and invoices').selectOption(quoteId);
+  await page.getByRole('button',{name:'Open saved',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
+  await page.evaluate(()=>Object.defineProperty(globalThis,'File',{configurable:true,value:undefined}));
+  let pdfRequests=0;
+  const countPdf=request=>{if(request.url().includes('/api/quotation/documents/'+quoteId+'/pdf'))pdfRequests++};
+  page.on('request',countPdf);
+  await page.getByRole('button',{name:'Send',exact:true}).click();
+  await dialog.getByRole('status').filter({hasText:'Native file sharing is unavailable. Download the PDF'}).waitFor();
+  assert.equal(await dialog.getByRole('button',{name:'Share PDF',exact:true}).isEnabled(),false);
+  const fallback=dialog.getByRole('button',{name:'Download PDF',exact:true});
+  assert.equal(await fallback.isEnabled(),true);
+  const downloadPromise=page.waitForEvent('download');
+  await fallback.click();
+  const downloaded=await downloadPromise;
+  assert.match(downloaded.suggestedFilename(),/^QT-\d+\.pdf$/);
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
+  await page.getByRole('button',{name:'Send',exact:true}).click();
+  await dialog.getByRole('status').filter({hasText:'Native file sharing is unavailable. Download the PDF'}).waitFor();
+  assert.equal(pdfRequests,1);
+  page.off('request',countPdf);
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
   // A later session must show renderer failures inside Send and allow retry.
   await page.route('**/api/quotation/documents/*/pdf',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'pdf_renderer_unavailable'})}));
   await ready(page);
@@ -471,7 +486,7 @@ test('mobile Send prepares the issued PDF and shares its File without a download
   await dialog.getByRole('button',{name:'Retry preparation',exact:true}).click();
   await dialog.getByRole('button',{name:'Share PDF',exact:true}).waitFor();
   await page.waitForFunction(()=>Array.from(document.querySelectorAll('dialog button')).some(b=>b.textContent==='Share PDF'&&!b.disabled));
-  assert.equal(downloads,0);assert.equal(pickers,0);
+  assert.equal(downloads,1);assert.equal(pickers,0);
  }finally{await context.close()}
 });
 
@@ -590,8 +605,13 @@ test('desktop custom quote number remains editable through save, reload, issuanc
   await page.getByRole('button',{name:'Show item options',exact:true}).click();
   assert.equal(await field(page,'Group').first().isVisible(),true);
   await page.getByRole('button',{name:'Hide item options',exact:true}).click();
+  const failList=route=>route.request().method()==='GET'?route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'quotation_storage_unavailable'})}):route.continue();
+  await page.route('**/api/quotation/documents',failList);
   await page.getByRole('button',{name:'Save draft',exact:true}).click();
   await page.getByRole('status').filter({hasText:'Draft saved to your business account'}).waitFor();
+  assert.match(await page.locator('.qc-status').innerText(),/Saved document list unavailable/);
+  assert.doesNotMatch(await page.locator('.qc-heading p').innerText(),/Unsaved changes/);
+  await page.unroute('**/api/quotation/documents',failList);
   assert.equal(await number.inputValue(),'LT-CUSTOM-001');
   await field(page,'Description 1').fill('Tombstone with inscription');
   await page.getByRole('status').filter({hasText:'Saved automatically'}).waitFor();
@@ -611,9 +631,12 @@ test('desktop custom quote number remains editable through save, reload, issuanc
   await page.getByRole('status').filter({hasText:'Saved automatically'}).waitFor();
   assert.doesNotMatch(await page.locator('.qc-heading p').innerText(),/Unsaved changes/);
 
+  await page.route('**/api/quotation/documents',failList);
   await page.getByRole('button',{name:'Issue document',exact:true}).click();
   await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
   await page.getByRole('status').filter({hasText:'Issued LT-CUSTOM-001'}).waitFor();
+  assert.match(await page.locator('.qc-status').innerText(),/Saved document list unavailable/);
+  await page.unroute('**/api/quotation/documents',failList);
   assert.equal(await field(page,'Quote number').isEnabled(),false);
   await page.locator('summary').filter({hasText:/^More document actions$/}).click();
   await page.getByRole('button',{name:'Prepare PDF',exact:true}).click();

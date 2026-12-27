@@ -74,6 +74,12 @@ for(const stage of ['beforePut','afterPut']){
   const deletionCode=source.slice(source.indexOf('async function activeLegalHold('),source.indexOf('async function sha256ArrayBuffer('));
   const processDeletion=new Function('hmacHex','purgeDailyReportAttachments','checkpointProductionDocumentErasure',deletionCode+'return processDeletionRequest;')(
     async()=> 'synthetic-full-report-deletion-fingerprint',purgeDailyReportAttachments,checkpointProductionDocumentErasure);
+  const stored=f.bucket.rows.size;
+  const incomplete={...f.env,APP_ENV:'production',THEBE_AI_PRODUCTION_RETENTION_ENABLED:'true'};
+  assert.equal((await processDeletion(incomplete,'dr1')).error,'ai_document_erasure_unverified');
+  assert.equal(f.bucket.rows.size,stored,'incomplete document storage blocks irreversible report cleanup');
+  assert.equal(f.db.prepare("SELECT status FROM deletion_requests WHERE id='dr1'").get().status,'failed');
+  assert.ok(f.db.prepare("SELECT id FROM tenants WHERE id='t1'").get());
   const remove=f.bucket.delete.bind(f.bucket);f.bucket.delete=async()=>{throw new Error('storage unavailable');};
   assert.equal((await processDeletion(f.env,'dr1')).error,'report_attachment_cleanup_failed');
   assert.equal(f.db.prepare("SELECT status FROM deletion_requests WHERE id='dr1'").get().status,'failed');

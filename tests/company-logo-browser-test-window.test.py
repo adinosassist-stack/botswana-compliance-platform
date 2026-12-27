@@ -35,5 +35,47 @@ class TestWindowReadiness(unittest.TestCase):
             self.assertEqual(req.get_header("Accept"), "application/dns-json")
             self.assertIn("name=" + window.HOST, req.full_url)
 
+    def test_redirect_diagnostics_omit_location_and_query(self):
+        route = "/app/settings/company-logo/sign-in"
+        location = f"https://{window.ACCESS_TEAM}/wrong-path?token=example-secret"
+        details = []
+        response = (302, {"Location": location, "CF-Ray": "1234567890abcdef-JNB"})
+        with patch.object(window, "chromium_access_response", return_value=response):
+            self.assertFalse(window.anonymous_denied(details))
+        self.assertEqual(details, [{"route": route, "status": 302,
+                                    "expectedAccessOrigin": True, "expectedAccessPath": False,
+                                    "cloudflareChallenge": False, "cloudflareRay": "1234567890abcdef-JNB"}])
+
+    def test_exact_access_redirect_is_still_required_on_all_routes(self):
+        location = f"https://{window.ACCESS_TEAM}/cdn-cgi/access/login/{window.HOST}?token=example-secret"
+        details = []
+        with patch.object(window, "chromium_access_response", return_value=(302, {"Location": location})) as called:
+            self.assertTrue(window.anonymous_denied(details))
+            self.assertEqual(called.call_count, 3)
+        self.assertEqual(details, [])
+
+    def test_rollback_checks_bindings_on_the_active_version(self):
+        binding_rows = [
+            {"name": "DB", "type": "d1", "id": window.DB},
+            {"name": "THEBE_COMPANY_LOGO_ENABLED", "type": "plain_text", "text": "false"},
+            {"name": "COMPANY_LOGOS", "type": "r2_bucket", "bucket_name": window.BUCKET},
+            {"name": "STAGING_AUTH", "type": "service", "service": window.AUTH},
+        ]
+        version_path = window.WORKER + window.BROWSER + "/versions/" + window.BROWSER_BASELINE
+        def read(path, token):
+            if path.endswith("/subdomain"):
+                return {"result": {"enabled": False, "previews_enabled": False}}
+            if path.startswith(window.DOMAINS + "?"):
+                return {"result": []}
+            self.assertEqual(path, version_path)
+            return {"result": {"id": window.BROWSER_BASELINE, "resources": {"bindings": binding_rows}}}
+
+        active = [{"version_id": window.BROWSER_BASELINE, "percentage": 100}]
+        with patch.object(window, "versions", return_value=active), patch.object(window, "cf", side_effect=read):
+            window.verify_private(window.BROWSER, window.BROWSER_BASELINE, "redacted")
+            binding_rows[1]["text"] = "true"
+            with self.assertRaisesRegex(RuntimeError, "Browser staging bindings differ"):
+                window.verify_private(window.BROWSER, window.BROWSER_BASELINE, "redacted")
+
 if __name__ == "__main__":
     unittest.main()

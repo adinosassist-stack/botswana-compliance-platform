@@ -26,11 +26,13 @@ import {mountQuotationCustomizablePage} from "/public/js/quotation-customizable-
 import {quotationCustomSample} from "/public/js/quotation-customizable-page-model.mjs";
 try{
  const customer=location.hash==="#customer";
+ const commercialMode=location.hash==="#commercial";
  const initial=quotationCustomSample();
  if(customer){Object.assign(initial,{quoteNumber:"QT-123",customerName:"Synthetic Customer",customerPhone:"+267 72 123 456"});initial.copy.bankAccount="123456789";}
  window.editor=mountQuotationCustomizablePage(document.getElementById("root"),{
   capability:{enabled:true,authenticated:true,canEditQuotations:true,
    canCustomizeQuotationPreview:true,canPrepareCustomerQuotation:customer},
+  commercialMode,
   ...(customer?{documentMode:"customer",initial}:{})
  });
  window.ready=true;
@@ -350,6 +352,32 @@ test('two-page PDF geometry is independent of the surrounding workspace font',as
   for(const p of pdf.getPages()){
    assert.ok(Math.abs(p.getWidth()-595.28)<1.1);
    assert.ok(Math.abs(p.getHeight()-841.89)<1.1);
+  }
+ }finally{await context.close()}
+});
+
+for(const width of [320,360,375,412,768,1280])test(`description, quantity and price share a row at ${width}px`,async()=>{
+ const context=await browser.newContext({viewport:{width,height:900}});
+ const page=await context.newPage();
+ try{
+  await page.goto(url+'#commercial');await page.waitForFunction(()=>window.ready||window.fixtureError);
+  assert.equal(await page.evaluate(()=>window.fixtureError||null),null);
+  await page.evaluate(()=>{document.querySelector('#root').id='appShell';document.querySelector('#appShell').style.padding='16px'});
+  for(const path of ['public/assets/workspace-inline-styles-20261001c.css','public/assets/workspace-ui-consolidation-20261010.css'])await page.addStyleTag({content:await readFile(path,'utf8')});
+  const description='Wheelbarrow (river sand) with delivery and installation';
+  await page.getByLabel('Description 1',{exact:true}).fill(description);
+  await page.getByLabel('Qty 1',{exact:true}).fill('8');
+  await page.getByLabel('Price 1',{exact:true}).fill('1200.50');
+  for(const expanded of [false,true]){
+   if(expanded)await page.getByRole('button',{name:'Show item options',exact:true}).click();
+   const boxes=await Promise.all(['Description 1','Qty 1','Price 1'].map(name=>page.getByLabel(name,{exact:true}).boundingBox()));
+   const center=boxes[0].y+boxes[0].height/2;
+   for(const box of boxes){assert.ok(Math.abs(box.y+box.height/2-center)<=4,'fields must align on the same row');assert.ok(box.width>=44,'usable field width');assert.ok(box.height>=36)}
+   assert.ok(boxes[0].x+boxes[0].width<=boxes[1].x);
+   assert.ok(boxes[1].x+boxes[1].width<=boxes[2].x);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'no page overflow');
+   assert.equal(await page.getByLabel('Description 1',{exact:true}).inputValue(),description);
+   assert.equal(await page.getByLabel('Line amount 1',{exact:true}).innerText(),'P9,604.00');
   }
  }finally{await context.close()}
 });

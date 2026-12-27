@@ -6,7 +6,7 @@ const readiness=fs.readFileSync("public/js/workspace-readiness-v305.js","utf8");
 const css=fs.readFileSync("public/assets/workspace-visual-consistency-v319.css","utf8");
 
 assert.match(readiness,/thebe-workspace-visual-consistency-v319/,"workspace readiness must install the v319 visual-consistency stylesheet once");
-assert.match(readiness,/workspace-visual-consistency-v319\.css\?v=20261226k/,"workspace readiness must load the versioned v319 stylesheet");
+assert.match(readiness,/workspace-visual-consistency-v319\.css\?v=20261226h/,"workspace readiness must load the versioned v319 stylesheet");
 assert.match(readiness,/data(?:set)?\.workspaceOnly|dataset\.workspaceOnly/,"workspace visual layer must remain explicitly workspace-scoped");
 
 for(const selector of [
@@ -53,28 +53,25 @@ overflowY="auto";visible=false;listener();assert.equal(pane.scrollTop,100,"hidde
 console.log("Desktop scroll lane and navigation reset passed");
 
 const {deriveOwnerRings}=await import("../public/js/owner-workspace-circular-v3.mjs");
-const sample={ownerBriefStatus:"Thebe Brief · live",homeReceivablesDetail:"3 outstanding invoices · 1 overdue",homeMoneyOwed:"P12,450",homeActionCount:"7",homeHighPriorityCount:"3",homeOpsCoverage:"80%",receivables:{outstandingMinor:1245000,overdueMinor:240000,outstandingInvoiceCount:3,overdueInvoiceCount:1}};
+const sample={ownerBriefStatus:"Thebe Brief · live",homeReceivablesDetail:"3 outstanding invoices · 1 overdue",homeMoneyOwed:"P12,450",homeActionCount:"7",homeHighPriorityCount:"3",homeOpsCoverage:"80%"};
 const rings=deriveOwnerRings(sample);
-assert.equal(rings.invoices.total,1245000);
-assert.equal(rings.invoices.part,240000);
-assert.equal(Math.round(rings.invoices.percent),19);
-assert.equal(rings.invoices.overdueCount,1);
+assert.equal(rings.invoices.total,3);
+assert.equal(rings.invoices.part,1);
 assert.equal(rings.work.part,3);
 assert.equal(rings.work.total,7);
 assert.equal(rings.reporting,80);
-assert.equal(deriveOwnerRings({...sample,receivables:null}).invoices,null);
-assert.equal(deriveOwnerRings({...sample,receivables:{...sample.receivables,overdueMinor:1300000}}).invoices,null);
-assert.equal(deriveOwnerRings({...sample,receivables:{...sample.receivables,overdueInvoiceCount:4}}).invoices,null);
-assert.equal(deriveOwnerRings({...sample,receivables:{...sample.receivables,outstandingMinor:0,overdueMinor:0,outstandingInvoiceCount:0,overdueInvoiceCount:0}}).invoices.percent,null);
+assert.equal(deriveOwnerRings({...sample,homeReceivablesDetail:"Checking…"}).invoices,null);
+assert.equal(deriveOwnerRings({...sample,homeMoneyOwed:"Unavailable"}).invoices,null);
+assert.equal(deriveOwnerRings({...sample,homeReceivablesDetail:"1 outstanding invoice · 2 overdue"}).invoices,null);
 assert.equal(deriveOwnerRings({...sample,homeActionCount:"2",homeHighPriorityCount:"3"}).work,null);
 assert.equal(deriveOwnerRings({...sample,homeOpsCoverage:"101%"}).reporting,null);
 assert.deepEqual(deriveOwnerRings({...sample,homeActionCount:"0",homeHighPriorityCount:"0"}).work,{part:0,total:0,percent:null});
 assert.deepEqual(deriveOwnerRings({...sample,ownerBriefStatus:"Thebe Brief · unavailable"}),{status:"Unavailable",invoices:null,work:null,reporting:null});
 assert.equal(deriveOwnerRings({...sample,ownerBriefStatus:"Thebe Brief · stale"}).status,"Last confirmed");
 const circularSource=fs.readFileSync("public/js/owner-workspace-circular-v3.mjs","utf8");
-assert.doesNotMatch(circularSource.split("let ownerBriefEpoch")[0],/fetch\s*\(|localStorage|sessionStorage|\.innerHTML|\/api\//,"charts must use visible source records only");
-assert.match(readiness,/owner-workspace-circular-v3\.mjs\?v=20261226e/);
-console.log("V3 circular metrics: confirmed balances, counts, percentages, unknown/zero/stale states passed");
+assert.doesNotMatch(circularSource,/fetch\s*\(|localStorage|sessionStorage|\.innerHTML|\/api\//,"charts must use visible source records only");
+assert.match(readiness,/owner-workspace-circular-v3\.mjs\?v=20261226c/);
+console.log("V3 circular metrics: confirmed counts, percentages, unknown/zero/stale states passed");
 
 // Mount a synthetic owner brief using the same existing IDs; no remote requests.
 const {attachOwnerV3Rings}=await import("../public/js/owner-workspace-circular-v3.mjs");
@@ -86,10 +83,10 @@ class V3Node{
   setAttribute(k,v){this.attrs[k]=v}
   getClientRects(){return this.hidden?[]:[{}]}
   contains(n){return n===this||this.children.some(x=>x.contains(n))}
-  querySelector(sel){const cls=sel.slice(1);return this.children.find(x=>x.className===cls||x.id===cls)||null}
+  querySelector(sel){const cls=sel.slice(1);return this.children.find(x=>x.className===cls)||null}
 }
 const dash=new V3Node("section");dash.className="view active";
-const grid=new V3Node();grid.id="ownerTodayMoney";dash.append(grid);
+const grid=new V3Node();grid.className="owner-today-grid";dash.append(grid);
 const sources={};for(const [id,value] of Object.entries(sample)){const node=new V3Node("span");node.textContent=value;node.id=id;sources[id]=node;dash.append(node)}
 const fresh=new V3Node();fresh.id="ownerBriefFreshness";fresh.textContent="Updated 10:00";dash.append(fresh);sources[fresh.id]=fresh;
 const handlers={};let mutation=null;
@@ -98,7 +95,7 @@ const winMock={getComputedStyle:()=>({visibility:"visible"}),requestAnimationFra
 const mount=attachOwnerV3Rings(docMock,winMock);
 const chart=dash.children.find(x=>x.id==="ownerV3CircularInsights");
 assert.ok(chart&&!chart.hidden,"visible authorized source mounts chart panel");
-assert.equal(chart.children[1].children.length,2);
+assert.equal(chart.children[1].children.length,3);
 const first=chart.children[1];
 mount.render();assert.equal(chart.children[1],first,"unchanged values do not churn rendering");
 handlers.change({target:{id:"companySelect"}});assert.ok(chart.hidden);assert.equal(chart.children.length,0,"company change removes derived metrics");
@@ -108,9 +105,34 @@ sources.ownerBriefStatus.textContent="Thebe Brief · live";mutation([{target:sou
 dash.className="view";handlers["thebe:workspace-view-change"]();assert.ok(chart.hidden,"leaving Home hides the visual panel");
 console.log("V3 mounting, stable render, company reset and workspace isolation passed");
 
-const workspaceHtml=fs.readFileSync("public/index.html","utf8");
-for(const id of ["homeReceived","homeMoneyOwed","homeOverdue","homeReportedCash"]){
-  assert.equal(workspaceHtml.match(new RegExp('id="'+id+'"','g'))?.length,1);
+// Layout reuses the original finance elements and the existing work action.
+{
+  const {arrangeOwnerToday}=await import("../public/js/owner-workspace-circular-v3.mjs");
+  let inserted=null;
+  const grid={before:node=>{inserted=node}};
+  const label={textContent:"Money owed"};
+  const cash={parentElement:grid};
+  const outstanding={parentElement:grid,querySelector:()=>label};
+  const inbox={textContent:"Three actions today"};
+  const viewAll={textContent:"Open all work",handler:()=>true};
+  const fields=new Map([
+    [".owner-today-grid",grid],
+    ["#homeCashPosition",{closest:()=>cash}],
+    ["#homeMoneyOwed",{closest:()=>outstanding}],
+    [".home-queue-head h3",inbox],
+    [".home-queue-head button",viewAll]
+  ]);
+  const brief={querySelector:selector=>selector==="#ownerTodayMoney"?inserted:fields.get(selector)};
+  const root={querySelector:()=>brief};
+  arrangeOwnerToday(docMock,root);
+  assert.equal(inserted.id,"ownerTodayMoney");
+  assert.deepEqual(inserted.children[1].children,[cash,outstanding],"existing finance controls are retained");
+  assert.equal(label.textContent,"Outstanding");
+  assert.equal(inbox.textContent,"Priority inbox");
+  assert.equal(viewAll.handler(),true);
+  const money=inserted;
+  arrangeOwnerToday(docMock,root);
+  assert.equal(inserted,money,"workspace readiness can safely run again");
 }
 
 assert.match(css,/#appShell\{grid-template-columns:var\(--workspace-sidebar-width\) minmax\(0,1fr\)!important\}/,"desktop sidebar width is bounded and the content lane can shrink");

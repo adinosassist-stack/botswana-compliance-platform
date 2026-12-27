@@ -130,8 +130,8 @@ check('preview missed deadline',previewExceptions.items.some(x=>x.kind==='missed
 check('preview overdue rereview',previewExceptions.items.some(x=>x.kind==='rereview'));
 check('preview review bottleneck',previewExceptions.items.some(x=>x.kind==='review_bottleneck'));
 check('preview escalation',previewExceptions.items.some(x=>x.kind==='escalation'));
-check('daily operating brief retained on Today',dashboard.includes('id="homeDecisionCenter"')&&dashboard.includes('data-bw-onclick="renderDailyOperatingBrief()"'));
-check('priority inbox retains governed actions',dashboard.includes('<h3>Priority inbox</h3>')&&dashboard.includes('id="unifiedNextActions"')&&worker.includes('topActions:items.slice(0,3)'));
+check('previous daily brief retained',html.includes('Your operating brief'));
+check('previous three actions retained',html.includes('Three actions today'));
 check('previous review inbox retained',html.includes('Management review inbox'));
 check('previous rereview retained',html.includes('Approvals that changed'));
 check('previous audit trail retained',html.includes('Review audit trail'));

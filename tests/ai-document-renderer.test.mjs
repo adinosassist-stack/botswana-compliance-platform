@@ -29,3 +29,9 @@ test("PDF supports Botswana pula amounts and retains reference metadata without 
  const file=await renderAiDocument({title:"Botswana budget P 12,500",blocks:[{type:"paragraph",text:"Monthly payroll P 3,500"}],references:[{label:"BOCRA",url:"https://www.bocra.org.bw"}]},"pdf");
  assert.equal(file.subarray(0,4).toString(),"%PDF");
 });
+
+test("formal letter metadata is accepted by PDF renderer",async()=>{
+ const letter={...model,documentType:"letter",recipient:"Supplier",date:"10 December 2026",subject:"Delivery schedule"};
+ const file=await renderAiDocument(letter,"pdf");
+ assert.equal(file.subarray(0,4).toString(),"%PDF");
+});

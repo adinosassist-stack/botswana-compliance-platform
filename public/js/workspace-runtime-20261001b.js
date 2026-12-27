@@ -2309,7 +2309,7 @@ let homeFirstActionTarget="workhub";
 function homeActionMeta(source){return HOME_ACTION_META[String(source||"")]||{target:"workhub",label:"Open work"}}
 function openHomeFirstAction(){return showView(homeFirstActionTarget||"workhub")}
 function homeDueTimestamp(value){const t=Date.parse(String(value||""));return Number.isFinite(t)?t:null}
-function homeDueLabel(value){const t=homeDueTimestamp(value);return t==null?"":new Date(t).toLocaleDateString("en-BW",{timeZone:"Africa/Gaborone",month:"short",day:"numeric"})}
+function homeDueLabel(value){const t=homeDueTimestamp(value);return t==null?"":new Date(t).toLocaleDateString(undefined,{month:"short",day:"numeric"})}
 async function renderUnifiedNextActions(){
   const box=document.getElementById("unifiedNextActions");if(!box)return;
   const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value};
@@ -2348,6 +2348,7 @@ function ownerBriefDateLabel(){
 function ownerBriefUpdatedLabel(value){
   try{const d=value?new Date(value):new Date();return `Updated ${new Intl.DateTimeFormat("en-BW",{timeZone:"Africa/Gaborone",hour:"2-digit",minute:"2-digit"}).format(d)}`}catch{return "Updated now"}
 }
+let ownerBriefLastGoodAt=null;
 function setOwnerBriefNotice(message=""){
   const el=document.getElementById("ownerBriefNotice");if(!el)return;
   const text=String(message||"").trim();el.textContent=text;el.style.display=text?"block":"none";
@@ -2377,15 +2378,64 @@ function askThebeFromHome(question=""){
   return openThebeFromHome(prompt,true);
 }
 async function renderDailyOperatingBrief(){
-  const canRead=()=>roleCanView("dashboard")&&["owner","manager"].includes(currentWorkspaceRole());
-  if(!canRead())return;
-  const {renderOwnerBrief}=await import("/js/owner-workspace-circular-v3.mjs?v=20261226e");
-  if(!canRead())return;
-  return renderOwnerBrief({
-    apiJson,getCompany:()=>store.activeCompanyId,getRole:currentWorkspaceRole,homeActionMeta,homeDueLabel,homeMoneyMinor,
-    ownerBriefDateLabel,ownerBriefUpdatedLabel,setOwnerBriefNotice,setFirstAction:target=>{homeFirstActionTarget=target},
-    escapeHtml,safeId,browserGaboroneDate,recentlyRemovedEmployeeIds
-  });
+  if(!roleCanView("dashboard")||!["owner","manager"].includes(currentWorkspaceRole()))return;
+  const box=document.getElementById("unifiedNextActions"),changesBox=document.getElementById("homeChangesList");if(!box||!changesBox)return;
+  const set=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value};
+  const renderAction=x=>{const meta=homeActionMeta(x.source),due=homeDueLabel(x.dueAt),priority=Number(x.priority)===1?"High":Number(x.priority)===2?"Normal":"Low",proofMissing=Number(x.proofMissing||0),proofDirect=x.source==="regulatory"&&proofMissing>0;return `<div class="home-action-row"><div class="home-action-copy"><b>${escapeHtml(x.title)}</b><div class="home-action-meta"><span>${escapeHtml(priority)} priority</span><span>${escapeHtml(x.status||"Open")}</span>${due?`<span>Due ${escapeHtml(due)}</span>`:""}${proofDirect?`<span class="home-proof-flag">${proofMissing} proof gap${proofMissing===1?"":"s"}</span>`:""}</div></div><div class="home-action-actions">${x.source==="regulatory"?`<button class="btn" type="button" data-bw-onclick="openActionProof('regulatory','${safeId(x.id)}')">${proofDirect?"Add proof":"Work action"}</button>`:""}<button class="btn ${Number(x.priority)===1&&!proofDirect?"":"soft"}" type="button" data-bw-onclick="showView('${meta.target}')">${escapeHtml(meta.label)}</button></div></div>`};
+  try{
+    const [dailyR,financeR,employeesR]=await Promise.allSettled([
+      apiJson("/api/daily-brief"),
+      apiJson("/api/finance/summary"),
+      apiJson("/api/employees")
+    ]);
+    if(dailyR.status!=="fulfilled")throw dailyR.reason||new Error("daily_brief_unavailable");
+    const d=dailyR.value||{},status=d.status||{},actions=(d.topActions||[]).slice(0,3),changes=(d.changes||[]).slice(0,6),reviews=d.reviews||{},ops=d.operations||{},e=d.evidenceHealth||{};
+    const urgent=Number(status.urgent||0),reviewTotal=Number(reviews.total||status.waitingReview||0),openWork=Number(status.openWork||0);
+    set("ownerBriefDate",ownerBriefDateLabel());set("ownerBriefFreshness",`${ownerBriefUpdatedLabel(d.generatedAt)} · ${Number(d.windowHours||24)}h operating window`);
+    set("homeActionCount",openWork);set("homeHighPriorityCount",urgent);set("homeReviewCount",reviewTotal);set("homeChangesCount",Number(status.changes??changes.length));set("homeChangesBadge",`${Number(d.windowHours||24)}h`);
+    set("homeNextDeadline",status.nextDeadline?homeDueLabel(status.nextDeadline):"None set");
+    set("homeComplianceDetail",status.nextDeadline?"Next tracked deadline · open Calendar for the source record":"No future tracked deadline is currently returned; this is not a compliance all-clear.");
+    const coverage=Number(ops.coverage??status.reportingCoverage),coverageText=Number.isFinite(coverage)?`${Math.round(coverage)}%`:"—";set("homeOpsCoverage",coverageText);set("homeOpsCardValue",coverageText);
+    const missing=Number(ops.missing||0),attention=Number(ops.attention||0),incidents=Number(ops.incidents||0),locations=Number(ops.locationsReporting||0);set("homeOpsDetail",`${locations} location${locations===1?"":"s"} reported${missing?` · ${missing} expected report${missing===1?"":"s"} missing`:" · no expected report currently missing"}${attention?` · ${attention} manager-attention flag${attention===1?"":"s"}`:""}${incidents?` · ${incidents} incident flag${incidents===1?"":"s"}`:""}. Missing reports are not proof of absence or poor performance.`);
+    const reviewParts=[];if(Number(reviews.obligations||0))reviewParts.push(`${reviews.obligations} compliance`);if(Number(reviews.company||0))reviewParts.push(`${reviews.company} company`);if(Number(reviews.hr||0))reviewParts.push(`${reviews.hr} HR`);if(Number(reviews.tenders||0))reviewParts.push(`${reviews.tenders} tender`);set("homeReviewCardValue",reviewTotal);set("homeReviewDetail",reviewParts.length?`${reviewParts.join(" · ")} item${reviewTotal===1?"":"s"} waiting for a recorded review decision.`:"No workflow is currently returned at a review stage.");
+    set("homeAttentionDetail",`${urgent} urgent · ${reviewTotal} waiting review`);
+    const score=Number(e.healthScore),proofIssues=Number(e.missingRequired||0)+Number(e.expired||0)+Number(e.expiring||0)+Number(e.quarantined||0);set("homeProofHealth",Number.isFinite(score)?`${Math.max(0,Math.min(100,Math.round(score)))}%`:"Not established");set("homeProofDetail",proofIssues?`${Number(e.missingRequired||0)} required missing · ${Number(e.expired||0)} expired · ${Number(e.expiring||0)} expiring · ${Number(e.quarantined||0)} awaiting clean approval.`:"No current evidence-health issue is returned by the server snapshot.");
+
+    if(financeR.status==="fulfilled"){
+      const f=financeR.value||{},receivables=f.receivables||{},accounts=Array.isArray(f.accounts)?f.accounts:[],recon=f.reconciliation||{};
+      set("homeCashPosition",homeMoneyMinor(f.cashPositionMinor));
+      set("homeCashDetail",`Canonical Finance Core · ${accounts.length} active account${accounts.length===1?"":"s"}${Number(recon.unresolvedCount||0)?` · ${Number(recon.unresolvedCount)} reconciliation exception${Number(recon.unresolvedCount)===1?"":"s"}`:""}`);
+      set("homeMoneyOwed",homeMoneyMinor(receivables.outstandingMinor));
+      set("homeReceivablesDetail",`${Number(receivables.outstandingInvoiceCount||0)} outstanding invoice${Number(receivables.outstandingInvoiceCount||0)===1?"":"s"} · ${Number(receivables.overdueInvoiceCount||0)} overdue`);
+    }else{
+      set("homeCashPosition","Unavailable");set("homeCashDetail","Finance Core could not be confirmed. Open Thebe Finance before relying on a cash figure.");set("homeMoneyOwed","Unavailable");set("homeReceivablesDetail","Receivables could not be confirmed from the canonical invoice ledger.");
+    }
+
+    if(employeesR.status==="fulfilled"){
+      const rows=Array.isArray(employeesR.value?.items)?employeesR.value.items:[],active=rows.filter(x=>String(x.status||"active").trim().toLowerCase()==="active"&&!recentlyRemovedEmployeeIds.has(String(x.id)));
+      set("homeEmployeeCount",active.length);set("homeEmployeeDetail",`${active.length} active employee${active.length===1?"":"s"} · ${coverageText} reporting today`);
+    }else{
+      set("homeEmployeeCount","Unavailable");set("homeEmployeeDetail",`Employee register unavailable · ${coverageText} reporting coverage`);
+    }
+
+    const partial=financeR.status!=="fulfilled"||employeesR.status!=="fulfilled";set("ownerBriefStatus",partial?"Thebe Brief · partial":"Thebe Brief · live");
+    setOwnerBriefNotice(partial?"Some live sources could not be confirmed. Cards marked Unavailable are not zero balances or all-clear signals.":"");
+    homeFirstActionTarget=actions.length?homeActionMeta(actions[0].source).target:"workhub";
+    box.safeHTML=actions.length?actions.map(renderAction).join(""):'<div class="home-action-empty"><b>No action is currently returned for today.</b><div class="small" style="margin-top:3px">Keep deadlines and source changes under review. This is not a legal all-clear.</div></div>';
+    changesBox.safeHTML=changes.length?changes.map(x=>`<div class="daily-change-item ${escapeHtml(String(x.severity||"info").toLowerCase())}"><span class="daily-change-dot" aria-hidden="true"></span><div class="daily-change-copy"><b>${escapeHtml(x.title||"Workspace change")}</b><small>${escapeHtml(x.kind==="operations"?"Operations signal":x.kind==="completed"?"Completed work":"Business / protection change")}</small></div></div>`).join(""):'<div class="muted small">No material system, operating or completion change is recorded in the last 24 hours.</div>';
+    const title=document.getElementById("homeDecisionTitle");if(title)title.textContent=urgent?`${urgent} urgent item${urgent===1?"":"s"} to handle today`:reviewTotal?`${reviewTotal} item${reviewTotal===1?" is":"s are"} waiting for review`:"What needs your attention today";
+    ownerBriefLastGoodAt=d.generatedAt||new Date().toISOString();
+  }catch(e){
+    if(ownerBriefLastGoodAt){
+      set("ownerBriefDate",ownerBriefDateLabel());set("ownerBriefFreshness",`${ownerBriefUpdatedLabel(ownerBriefLastGoodAt)} · last confirmed; refresh failed`);set("ownerBriefStatus","Thebe Brief · stale");
+      setOwnerBriefNotice("Refresh failed. The last confirmed operating brief remains visible. Verify source records before acting on time-sensitive figures, deadlines or queues.");
+      return;
+    }
+    ["homeActionCount","homeHighPriorityCount","homeReviewCount","homeChangesCount","homeNextDeadline","homeOpsCoverage","homeOpsCardValue","homeReviewCardValue","homeProofHealth","homeCashPosition","homeMoneyOwed","homeEmployeeCount"].forEach(id=>set(id,"Unavailable"));homeFirstActionTarget="workhub";
+    set("ownerBriefDate",ownerBriefDateLabel());set("ownerBriefFreshness","Live business brief unavailable");set("ownerBriefStatus","Thebe Brief · unavailable");setOwnerBriefNotice("No confirmed operating brief is available yet. Retry or open the source workspaces before making a time-sensitive decision.");set("homeCashDetail","Finance status could not be confirmed.");set("homeReceivablesDetail","Receivables status could not be confirmed.");set("homeEmployeeDetail","Employee status could not be confirmed.");set("homeComplianceDetail","Deadline status could not be confirmed.");set("homeAttentionDetail","Open Work & deadlines to verify current items.");
+    box.safeHTML='<div class="notice bad"><b>Daily operating brief unavailable</b><div class="small">The server-backed brief could not be confirmed. Do not interpret missing cards or an empty queue as all clear. Open Work & deadlines and Daily reports before acting.</div><button class="btn alt" style="margin-top:8px" data-bw-onclick="renderDailyOperatingBrief()">Retry brief</button></div>';
+    changesBox.safeHTML='<div class="notice bad small">Recent changes could not be confirmed.</div>';set("homeOpsDetail","Daily reporting could not be confirmed. Review source reports before making an operational or employment decision.");set("homeReviewDetail","Review status could not be confirmed. Open Work & deadlines before relying on this summary.");set("homeProofDetail","Evidence health could not be confirmed. Open Documents & proof for the underlying records.");
+  }
 }
 let ownerBriefRefreshInFlight=false;
 async function refreshLiveOwnerBrief(){
@@ -2657,7 +2707,7 @@ try{
 const search=String(document.getElementById("platformClientSearch")?.value||"").trim().slice(0,80),status=document.getElementById("platformClientFilter")?.value||"all";
 for(const id of ["platformSubscriptionNext","platformSubscriptionFirst"]){const control=document.getElementById(id);if(control)control.hidden=true}
 const result=await apiJson("/api/platform/billing/subscriptions?status="+encodeURIComponent(status)+"&search="+encodeURIComponent(search)+(after?"&after="+encodeURIComponent(after):""));
-if(load!==platformSubscriptionLoad||currentUser!==user)return;
+if(load!==platformSubscriptionLoad||!platformBillingSessionCurrent(user))return;
 for(const key of ["active","paused"]){const counter=document.getElementById(key==="active"?"platformActiveCount":"platformPausedCount");if(counter)counter.textContent=String(result.counts?.[key]??0)}
 box.safeHTML=(result.items||[]).map(row=>{
 const active=row.status==="active",eligible=(active||Number(row.current_period)===1)&&row.tenant_id!==currentUser.tenantId;
@@ -2666,7 +2716,7 @@ return `<div class="billing-client-row"><div><b>${escapeHtml(row.tenant_name)}</
 const next=document.getElementById("platformSubscriptionNext"),first=document.getElementById("platformSubscriptionFirst");
 if(next){next.hidden=!result.nextAfter;next.dataset.after=result.nextAfter||""}if(first)first.hidden=!after;
 }catch(e){
-if(load!==platformSubscriptionLoad||currentUser!==user)return;
+if(load!==platformSubscriptionLoad||!platformBillingSessionCurrent(user))return;
 box.textContent="Client subscriptions could not be loaded. Select Refresh dashboard to try again.";
 for(const id of ["platformActiveCount","platformPausedCount"]){const counter=document.getElementById(id);if(counter)counter.textContent="—"}
 for(const id of ["platformSubscriptionNext","platformSubscriptionFirst"]){const button=document.getElementById(id);if(button)button.hidden=true}
@@ -2678,7 +2728,7 @@ const user=currentUser;if(button.disabled||!platformBillingSessionCurrent(user))
 const enabled=button.dataset.expectedStatus==="paused";
 button.disabled=true;
 try{
-const confirmed=await BW.dialog.confirm({title:enabled?"Resume subscription access?":"Pause subscription access?",message:enabled?"Resume the remaining verified paid period. This does not charge the client or extend the paid-through date.":"Pause signed-in workspace changes. Read access and billing stay available. Existing background jobs are not cancelled, and the payment record is retained.",confirmLabel:enabled?"Turn on":"Turn off",danger:!enabled});
+const confirmed=await BW.dialog.confirm({title:enabled?"Resume subscription access?":"Pause subscription access?",message:enabled?"Resume the verified paid period without charging or extending it.":"Pause workspace changes. Reading, billing, background jobs and payment records remain intact.",confirmLabel:enabled?"Turn on":"Turn off",danger:!enabled});
 if(!confirmed||!platformBillingSessionCurrent(user,true))return;
 const reason=await BW.dialog.prompt({title:"Record the reason",message:"Add a short note for the subscription audit history.",multiline:true,required:true,minLength:5,maxLength:500,confirmLabel:"Save change"});
 if(reason===null||!platformBillingSessionCurrent(user,true))return;
@@ -2686,9 +2736,9 @@ await apiJson("/api/platform/billing/subscription-access",{method:"POST",headers
 if(!platformBillingSessionCurrent(user))return;
 notifyUser(enabled?"Subscription access is on.":"Subscription access is paused.");
 }catch(e){
-const messages={subscription_changed_refresh_required:"This subscription changed. Review its refreshed status before trying again.",paid_period_expired_new_payment_required:"The paid period has ended. Verify a new payment before resuming.",verified_subscription_payment_required:"A verified subscription payment is required.",cannot_change_current_admin_workspace:"You cannot change access for your current admin workspace."};
-notifyUser(messages[e.code]||"Could not confirm the change. Check the refreshed subscription status before trying again.");
-}finally{button.disabled=false;await Promise.all([loadPlatformSubscriptions(platformBillingCursor),refreshPlatformBillingInsights()])}
+const messages={subscription_changed_refresh_required:"Subscription changed. Review refreshed status before retrying.",paid_period_expired_new_payment_required:"The paid period has ended. Verify a new payment before resuming.",verified_subscription_payment_required:"A verified subscription payment is required.",cannot_change_current_admin_workspace:"Cannot change access for your admin workspace."};
+notifyUser(messages[e.code]||"Change unconfirmed. Review refreshed status before retrying.");
+}finally{button.disabled=false;if(platformBillingSessionCurrent(user))await Promise.allSettled([loadPlatformSubscriptions(platformBillingCursor),refreshPlatformBillingInsights()])}
 }
 const manualPaymentReviewsInFlight=new Set();
 async function reviewManualPayment(id,action){
@@ -2702,23 +2752,22 @@ if(action==="reject"){
 reason=await BW.dialog.prompt({title:"Reject payment",message:"Explain the rejection.",required:true,minLength:5,maxLength:500,confirmLabel:"Reject payment"});
 if(reason===null||!platformBillingSessionCurrent(user,true))return;
 }else if(action==="approve"){
-const checks=[["1/3 Cleared funds","Company bank credited; not customer proof."],["2/3 Exact amount","BWP amount matches order."]],answers=[];
-for(const [title,message] of checks){
+for(const [title,message] of [["1/3 Cleared funds","Company bank credited; not customer proof."],["2/3 Exact amount","BWP amount matches order."]]){
 const yes=await BW.dialog.confirm({title,message,confirmLabel:"Confirm"});
 if(yes!==true||!platformBillingSessionCurrent(user,true))return;
-answers.push(yes);
 }
 bankTransactionId=await BW.dialog.prompt({title:"3/3 Bank transaction ID",message:"Enter the bank's actual settled transaction ID, not the customer's reference.",required:true,minLength:6,maxLength:128});
 if(typeof bankTransactionId!=="string"||!platformBillingSessionCurrent(user,true))return;
 bankTransactionId=bankTransactionId.trim().toUpperCase();
 if(!/^[A-Z0-9][A-Z0-9._:/-]{5,127}$/.test(bankTransactionId))return;
-[bankFundsConfirmed,bankAmountMatched]=answers;bankTransactionMatched=true;
+bankFundsConfirmed=bankAmountMatched=bankTransactionMatched=true;
 }else return;
 const r=await apiJson(`/api/platform/billing/manual-payments/${encodeURIComponent(id)}/${action}`,{method:"POST",body:JSON.stringify({reason,bankFundsConfirmed,bankAmountMatched,bankTransactionMatched,bankTransactionId}),idempotencyKey:true});
 if(!platformBillingSessionCurrent(user))return;
 if(r?.ok!==true||(action==="approve"?(r.status!=="approved"||r.activated!==true):r.status!=="rejected"))throw Error("Server did not confirm the decision. Refresh approvals.");
-show(action==="approve"?"Payment verified and purchase activated.":"Payment submission rejected.");
-await refreshPlatformBillingDashboard();
+const confirmedMessage=action==="approve"?"Payment verified and purchase activated.":"Payment submission rejected.";
+show(confirmedMessage);
+try{await refreshPlatformBillingDashboard()}catch{if(platformBillingSessionCurrent(user))show(confirmedMessage+" Dashboard refresh unavailable. Reload before retrying.");}
 }catch(e){
 if(platformBillingSessionCurrent(user)){
 const errors={paid_order_reconciliation_required:"Paid order needs reconciliation.",manual_payment_settlement_not_confirmed:"Activation unconfirmed; reconcile.",platform_billing_forbidden:"Only the platform owner may approve payments."};

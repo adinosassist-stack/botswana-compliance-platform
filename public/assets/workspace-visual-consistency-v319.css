@@ -681,25 +681,13 @@ html body #thebeAiDock[data-surface="workspace"] .thebe-ai-context-bar{display:n
   color:#253449!important;
   color-scheme:light;
 }
-html body #appShell #workspaceSidebar #nav :is(button,summary){
+#appShell #workspaceSidebar :is(.nav-primary,.nav-secondary,.nav-more-tools,.nav-specialist-item){
   font-weight:400!important;
   color:#253449!important;
 }
-html body #appShell #workspaceSidebar #nav :is(button,summary):hover,
-html body #appShell #workspaceSidebar #nav :is(button,summary):focus-visible{
-  background:#eaf0f8!important;
-  color:#253449!important;
-}
-html body #appShell #workspaceSidebar #nav :is(button,summary):is(.active,[aria-current="page"],[aria-selected="true"]){
-  color:#153e6a!important;
-  background:#dce9fa!important;
-}
-html body #appShell #workspaceSidebar #nav :is(button,summary):focus-visible{
-  outline:2px solid #174f8c!important;
-  outline-offset:-2px;
-}
-html body #appShell #workspaceSidebar #nav :is(button,summary) .nav-primary-icon{
-  color:#295b90!important;
+#appShell #workspaceSidebar :is(.nav-primary,.nav-secondary).active{
+  color:#164e88!important;
+  background:#e2edfb!important;
 }
 #appShell #workspaceSidebar :is(.nav-primary-icon,.nav-access-count,.nav-specialist-count,.alertcount){
   background:#e8eef6!important;
@@ -714,50 +702,12 @@ html body #appShell #workspaceSidebar #nav :is(button,summary) .nav-primary-icon
   border-color:#d8e2ef!important;
 }
 
-/* The workspace launcher uses a fixed edge tab at every viewport width. */
 html body #thebeAiDockPill[data-surface="workspace"]:not([hidden]){
-  --thebe-edge-width:36px;
-  position:fixed!important;
-  right:env(safe-area-inset-right,0px)!important;
-  left:auto!important;
-  top:50%!important;
-  bottom:auto!important;
-  transform:translateY(-50%)!important;
-  width:var(--thebe-edge-width)!important;
-  min-width:0!important;
-  padding:0!important;
-  gap:0!important;
   background:#0b66d6!important;
-  border:0!important;
-  border-radius:10px 0 0 10px!important;
   color:#fff!important;
 }
-html body #thebeAiDockPill[data-surface="workspace"] .thebe-ai-pill-open{
-  width:100%;
-  min-width:0!important;
-  min-height:96px;
-  padding:8px 4px!important;
-  justify-content:center;
-  border-radius:inherit;
-  font-weight:500;
-}
-html body #thebeAiDockPill[data-surface="workspace"] .thebe-ai-pill-label{
-  writing-mode:vertical-rl;
-  text-orientation:mixed;
-}
-html body #thebeAiDockPill[data-surface="workspace"] :is(.thebe-ai-pill-dot,.thebe-ai-pill-mic,.thebe-ai-pill-handle),
-html body #thebeAiDockPill[data-surface="workspace"][data-attention]::after{display:none!important}
-
-@media(max-width:1023px){
-  html body #thebeAiDockPill[data-surface="workspace"]:not([hidden]){--thebe-edge-width:44px}
-  html body:has(>#thebeAiDockPill[data-surface="workspace"]:not([hidden])) #appShell #mainContent{
-    padding-right:calc(50px + env(safe-area-inset-right,0px))!important;
-  }
-  html body.mobile-nav-open #thebeAiDockPill[data-surface="workspace"]{visibility:hidden!important}
-}
-
-/* Resize the side Dock along its full vertical edge. */
-@media screen and (min-width:768px){
+/* A continuous grab lane and a compact edge launcher for the anchored desktop Dock. */
+@media screen and (min-width:1024px){
   html body:not(.thebe-voice-active) #thebeAiDock[data-surface="workspace"][data-workspace-resizable="true"]:not([hidden]):not([data-expanded="true"]):not([data-css-recovery="1"]):not([data-workspace-floating="true"]) .thebe-workspace-dock-resize-handle{
     top:8px;
     bottom:8px;
@@ -769,34 +719,34 @@ html body #thebeAiDockPill[data-surface="workspace"][data-attention]::after{disp
   html body.thebe-workspace-dock-resizing #thebeAiDock[data-surface="workspace"]{
     transition:none!important;
   }
-}
-
-/* Open a compact side panel beside the workspace on tablet-sized screens. */
-@media screen and (min-width:768px) and (max-width:1023px){
-  html body.thebe-ai-dock-open #appShell{
-    box-sizing:border-box;
-    padding-right:calc(var(--thebe-spatial-width,300px) + 28px)!important;
-  }
-  html body.thebe-ai-dock-open #appShell #mainContent{visibility:visible!important}
-  html body:not(.thebe-voice-active) #thebeAiDock[data-surface="workspace"]:not([hidden]):not([data-expanded="true"]):not([data-css-recovery="1"]){
+  html body #thebeAiDockPill[data-surface="workspace"]:not([hidden]){
+    right:0!important;
     left:auto!important;
-    right:12px!important;
-    top:12px!important;
-    bottom:calc(88px + env(safe-area-inset-bottom))!important;
-    width:var(--thebe-spatial-width,300px)!important;
-    max-width:var(--thebe-spatial-width,300px)!important;
-    height:auto!important;
-    max-height:none!important;
+    top:50%!important;
+    bottom:auto!important;
+    transform:translateY(-50%)!important;
+    width:36px!important;
+    min-width:0!important;
+    padding:0!important;
+    background:#0b66d6!important;
+    border:0!important;
+    border-radius:10px 0 0 10px!important;
+    color:#fff!important;
   }
-  html body:not(.thebe-voice-active) #thebeAiDock[data-surface="workspace"][data-keyboard="true"]:not([hidden]):not([data-expanded="true"]):not([data-css-recovery="1"]){
-    bottom:var(--thebe-keyboard-inset,0px)!important;
-    max-height:var(--thebe-visible-height,100dvh)!important;
+  html body #thebeAiDockPill[data-surface="workspace"] .thebe-ai-pill-open{
+    width:100%;
+    min-width:0!important;
+    min-height:96px;
+    padding:8px 4px!important;
+    justify-content:center;
+    font-weight:500;
   }
-  html body:not(.thebe-voice-active) #thebeAiDock[data-surface="workspace"][data-workspace-resizable="true"]:not([hidden]):not([data-expanded="true"]):not([data-css-recovery="1"]) .thebe-workspace-dock-resize-handle{
-    left:0;
-    width:18px;
+  html body #thebeAiDockPill[data-surface="workspace"] .thebe-ai-pill-label{
+    writing-mode:vertical-rl;
+    text-orientation:mixed;
   }
-  html body #thebeAiDock[data-surface="workspace"]:not([data-css-recovery="1"]) .thebe-ai-expand{display:inline-flex!important}
+  html body #thebeAiDockPill[data-surface="workspace"] .thebe-ai-pill-dot,
+  html body #thebeAiDockPill[data-surface="workspace"][data-attention]::after{display:none!important}
 }
 
 #thebeAiDock[data-surface="workspace"] .thebe-workspace-starters:not([hidden]){
@@ -832,81 +782,3 @@ html body #thebeAiDockPill[data-surface="workspace"][data-attention]::after{disp
   outline:2px solid #0b66d6;
   outline-offset:2px;
 }
-
-#appShell #dashboard #homeDecisionCenter .home-decision-head{
-  align-items:center;
-  border:0;
-  box-shadow:none;
-  background:#eaf2ff;
-}
-#appShell #dashboard #homeDecisionCenter .home-decision-head h2{font-size:16px!important}
-#appShell #dashboard #homeDecisionCenter .home-decision-head .section-eyebrow{color:#27588a}
-#appShell #dashboard .owner-today-money-grid{
-  grid-template-columns:repeat(4,minmax(0,1fr));
-  gap:0;
-  border:1px solid #e3e8ee;
-  border-radius:9px;
-  background:#fff;
-}
-#appShell #dashboard .owner-today-money-grid .owner-today-card{
-  border:0;
-  border-radius:0;
-  background:transparent;
-  box-shadow:none;
-}
-#appShell #dashboard .owner-today-money-grid .owner-today-card + .owner-today-card{border-inline-start:1px solid #e3e8ee}
-#appShell #dashboard .owner-v3-rings,
-#appShell #dashboard .owner-today-activity{
-  display:grid;
-  grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:12px;
-}
-#appShell #dashboard .owner-v3-insights:not([hidden]){margin:12px 0}
-#appShell #dashboard .owner-v3-legend-row{justify-content:space-between}
-#appShell #dashboard .owner-v3-legend-row span{flex:1}
-#appShell #dashboard .owner-today-activity>*{min-width:0}
-#appShell #dashboard .owner-today-queue-tools{
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  flex-wrap:wrap;
-  gap:8px;
-  margin-block:8px;
-}
-#appShell #dashboard .owner-today-queue-tools input{width:min(100%,15rem)}
-#appShell #dashboard #unifiedNextActions .home-action-row[hidden]{display:none!important}
-@media(max-width:760px){
-  #appShell #dashboard .owner-today-money-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  #appShell #dashboard .owner-today-money-grid .owner-today-card:nth-child(3){border-inline-start:0}
-  #appShell #dashboard .owner-today-money-grid .owner-today-card:nth-child(n+3){border-block-start:1px solid #e3e8ee}
-  #appShell #dashboard .owner-v3-rings,#appShell #dashboard .owner-today-activity{grid-template-columns:1fr}
-}
-html body #appShell #dashboard #ownerTodayMoney .owner-today-card:last-child{grid-column:auto}
-#appShell #dashboard .owner-v3-insights>summary{cursor:pointer;padding:6px 2px}
-#appShell #dashboard .owner-v3-insights>summary::marker{content:""}
-#appShell #dashboard .owner-v3-insights>summary::after{content:"+";margin-inline-start:4px;color:#174f8c}
-#appShell #dashboard .owner-v3-insights[open]>summary::after{content:"−"}
-#appShell #dashboard .owner-v3-insights>summary>span{margin-inline-start:auto}
-#appShell #dashboard .owner-today-collected{margin:0 0 8px;font-weight:650}
-#appShell #dashboard .owner-today-collections ul{padding:0;margin:0;list-style:none}
-#appShell #dashboard .owner-today-collections li{padding:4px 0;border-bottom:1px solid #eef2f7}
-html body #mobileBar button{color:#253449!important;font-weight:400!important}
-html body #mobileBar button:is(.active,[aria-current="page"],[aria-expanded="true"]){
-  background:#dce9fa!important;
-  color:#153e6a!important;
-}
-html body #mobileBar button>span{color:inherit!important}
-html body #mobileBar button:focus-visible{outline:2px solid #174f8c!important;outline-offset:-2px}
-@media(forced-colors:active){
-  html body #appShell #workspaceSidebar #nav :is(button,summary):focus-visible,
-  html body #mobileBar button:focus-visible{outline-color:Highlight!important}
-}
-#appShell #dashboard .owner-v3-collection-0{stroke:#bcd4f2;background:#bcd4f2}
-#appShell #dashboard .owner-v3-collection-1{stroke:#80afe8;background:#80afe8}
-#appShell #dashboard .owner-v3-collection-2{stroke:#3f84d6;background:#3f84d6}
-#appShell #dashboard .owner-v3-collection-3{stroke:#0b66d6;background:#0b66d6}
-#appShell #dashboard .owner-today-upcoming{display:grid;gap:4px;padding:0;list-style:none}
-#appShell #dashboard .owner-today-upcoming li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #eef2f7}
-#appShell #dashboard .owner-today-upcoming time{flex:none;color:#42546a}
-#appShell #dashboard .owner-today-queue-tools label{display:flex;align-items:center;gap:6px}
-#appShell #dashboard .home-thebe-agent:empty{display:none!important}

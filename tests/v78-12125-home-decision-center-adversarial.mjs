@@ -8,7 +8,6 @@ const sw=fs.readFileSync('public/sw.js','utf8');
 const checks=[];
 const check=(name,ok)=>{checks.push([name,!!ok]);if(!ok)console.error('FAIL',name)};
 const dashboard=html.slice(html.indexOf('<section id="dashboard"'),html.indexOf('<section id="workhub"'));
-const today=fs.readFileSync('public/js/owner-workspace-circular-v3.mjs','utf8');
 const unified=html.slice(html.indexOf('async function renderUnifiedNextActions(){'),html.indexOf('async function renderHomeDecisionSignals(){'));
 const signals=html.slice(html.indexOf('async function renderHomeDecisionSignals(){'),html.indexOf('\n\n\nasync function renderPartnerPortal()'));
 
@@ -27,7 +26,7 @@ check('employee remains outside normal leadership workspace',html.includes('cons
 
 check('Home begins with decision centre',dashboard.includes('class="home-decision-center" id="homeDecisionCenter"'));
 check('decision centre uses Today framing',dashboard.includes('<div class="section-eyebrow">Today</div>'));
-check('regulatory priority actions retain the source record ID',today.includes("openActionProof('regulatory','\${safeId(x.id)}')"));
+check('decision centre promises exact-record routing',dashboard.includes('Open the exact record from here.'));
 check('Home status strip is labelled',dashboard.includes('aria-label="Today\'s management status"'));
 check('Home open work metric exists',dashboard.includes('id="homeActionCount"'));
 check('Home high priority metric exists',dashboard.includes('id="homeHighPriorityCount"'));
@@ -37,7 +36,7 @@ check('status chips route to work',dashboard.includes('data-bw-onclick="showView
 check('deadline chip routes to calendar',dashboard.includes('data-bw-onclick="showView(\'calendar\')"><b id="homeNextDeadline"'));
 check('reporting chip routes to daily reports',dashboard.includes('data-bw-onclick="showView(\'dailyreports\')"><b id="homeOpsCoverage"'));
 
-check('priority inbox is visible before business details',dashboard.includes('class="home-queue-card"')&&dashboard.includes('<h3>Priority inbox</h3>')&&dashboard.indexOf('<h3>Priority inbox</h3>')<dashboard.indexOf('<summary>Business details</summary>'));
+check('priority queue is primary decision card',dashboard.includes('class="home-queue-card"')&&dashboard.includes('<div class="section-eyebrow">Do next</div>'));
 check('priority queue retains unified action container',dashboard.includes('id="unifiedNextActions"'));
 check('daily operations signal card exists',dashboard.includes('id="homeOpsCardValue"')&&dashboard.includes('<b>Daily reporting</b>'));
 check('evidence readiness signal card exists',dashboard.includes('id="homeProofHealth"')&&dashboard.includes('<b>Evidence readiness</b>'));

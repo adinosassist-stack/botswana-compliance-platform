@@ -129,26 +129,27 @@ async function runFullUserJourney(credentials){
 
     const readMarketingHeroComposition=async()=>page.evaluate(()=>{
       const frame=document.querySelector('.hero .market-hero-visual');
-      const photo=document.querySelector('.hero .market-hero-photo');
-      if(!frame||!photo)return null;
-      const frameRect=frame.getBoundingClientRect(),photoRect=photo.getBoundingClientRect();
-      const photoSource=new URL(photo.currentSrc||photo.src,location.href).pathname;
+      const stage=frame?.querySelector('.product-stage');
+      const frameRect=frame?.getBoundingClientRect();
+      const stageRect=stage?.getBoundingClientRect();
       return {
-        frameWidth:Math.round(frameRect.width),
-        photoWidth:Math.round(photoRect.width),
-        photoHeight:Math.round(photoRect.height),
-        photoSource,
-        photoLoaded:photo.complete&&photo.naturalWidth===1536&&photo.naturalHeight===1024,
+        frameWidth:Math.round(frameRect?.width||0),
+        stageWidth:Math.round(stageRect?.width||0),
+        stageHeight:Math.round(stageRect?.height||0),
+        stageVisible:!!stage&&stageRect.width>0&&stageRect.height>0,
+        localPhotoCount:document.querySelectorAll('img[src*="gaborone-entrepreneurs-v67.webp"]').length,
         mascotCount:document.querySelectorAll('.hero .market-hero-mascot,.hero .thebe-public-mascot,.hero [src*="thebe-mascot-original"]').length
       };
     });
     await page.waitForFunction(()=>{
-      const photo=document.querySelector('.hero .market-hero-photo');
-      return !!photo&&photo.complete&&photo.naturalWidth===1536;
+      const stage=document.querySelector('.hero .product-stage');
+      if(!stage)return false;
+      const rect=stage.getBoundingClientRect();
+      return rect.width>=280&&rect.height>=200;
     },null,{timeout:VIEW_TIMEOUT_MS});
     const desktopHeroComposition=await readMarketingHeroComposition();
-    assert(desktopHeroComposition?.photoSource==='/assets/gaborone-entrepreneurs-v67.webp'&&desktopHeroComposition.photoLoaded,
-      `marketing page did not restore the original Botswana business photo: ${safe(JSON.stringify(desktopHeroComposition))}`);
+    assert(desktopHeroComposition?.stageVisible&&desktopHeroComposition.stageWidth>=280&&desktopHeroComposition.localPhotoCount===0,
+      `marketing page must show the product preview without Botswana photography: ${safe(JSON.stringify(desktopHeroComposition))}`);
     assert(desktopHeroComposition.mascotCount===0,
       `marketing page must not render a mascot: ${safe(JSON.stringify(desktopHeroComposition))}`);
     const finalCtaContrast=await page.locator('.cta-box .btn.secondary').first().evaluate(el=>{
@@ -158,10 +159,10 @@ async function runFullUserJourney(credentials){
       `bottom marketing CTA text is not visibly contrasted: ${safe(JSON.stringify(finalCtaContrast))}`);
     await page.setViewportSize({width:390,height:844});
     const mobileHeroComposition=await readMarketingHeroComposition();
-    assert(mobileHeroComposition?.photoLoaded&&mobileHeroComposition.mascotCount===0,
-      `mobile marketing hero must retain the restored photo with no mascot: ${safe(JSON.stringify(mobileHeroComposition))}`);
+    assert(mobileHeroComposition?.stageVisible&&mobileHeroComposition.localPhotoCount===0&&mobileHeroComposition.mascotCount===0,
+      `mobile marketing hero must retain the product preview without local photography or a mascot: ${safe(JSON.stringify(mobileHeroComposition))}`);
     await page.setViewportSize({width:1440,height:1100});
-    mark('marketing hero composition',`restored photo=${desktopHeroComposition.photoWidth}x${desktopHeroComposition.photoHeight}; mascot removed; bottom CTA readable`);
+    mark('marketing hero composition',`product preview=${desktopHeroComposition.stageWidth}x${desktopHeroComposition.stageHeight}; local photo removed; mascot removed; bottom CTA readable`);
     await page.waitForFunction(()=>{
       const dock=document.getElementById('thebeAiDock'),pill=document.getElementById('thebeAiDockPill');
       if(!dock||!pill)return false;

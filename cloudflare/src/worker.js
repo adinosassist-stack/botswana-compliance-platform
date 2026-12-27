@@ -2000,7 +2000,7 @@ async function dailyOperatingBrief(env,tenantId){
   const reviewCounts={obligations:Number(reviewRes?.[0]?.results?.[0]?.count||0),company:Number(reviewRes?.[1]?.results?.[0]?.count||0),hr:Number(reviewRes?.[2]?.results?.[0]?.count||0),tenders:Number(reviewRes?.[3]?.results?.[0]?.count||0)};
   const waitingReview=Object.values(reviewCounts).reduce((a,b)=>a+b,0),urgent=items.filter(x=>Number(x.priority)===1).length,urgentEscalations=Number(urgentEscRes?.count||0);
   const summary=summaryRes?{id:summaryRes.id,generationMode:summaryRes.generation_mode,metrics:safeJson(summaryRes.metrics_json,{}),narrative:safeJson(summaryRes.narrative_json,{}),createdAt:summaryRes.created_at}:null;
-  return {date:reportDate,windowHours:24,generatedAt:new Date().toISOString(),status:{openWork:items.length,urgent,overdue,urgentEscalations,waitingReview,nextDeadline:future[0]?.dueAt||null,reportingCoverage:Number(ops.coverage||0),changes:changes.length},topActions:items.slice(0,3),priorityInbox:items.slice(0,30),upcoming:future.slice(0,3).map(({title,dueAt})=>({title,dueAt})),changes,reviews:{total:waitingReview,...reviewCounts},operations:{coverage:Number(ops.coverage||0),locationsReporting:Number(ops.locationsReporting||0),missing:Number(ops.missing?.length||0),attention:Number(ops.totals?.attention||0),incidents:Number(ops.totals?.incidents||0),expected:Number(ops.reportingPopulation?.expected||0),submitted:Number(ops.reportingPopulation?.expectedSubmitted||0),summary},evidenceHealth:evidenceHealthRes};
+  return {date:reportDate,windowHours:24,generatedAt:new Date().toISOString(),status:{openWork:items.length,urgent,overdue,urgentEscalations,waitingReview,nextDeadline:future[0]?.dueAt||null,reportingCoverage:Number(ops.coverage||0),changes:changes.length},topActions:items.slice(0,3),changes,reviews:{total:waitingReview,...reviewCounts},operations:{coverage:Number(ops.coverage||0),locationsReporting:Number(ops.locationsReporting||0),missing:Number(ops.missing?.length||0),attention:Number(ops.totals?.attention||0),incidents:Number(ops.totals?.incidents||0),expected:Number(ops.reportingPopulation?.expected||0),submitted:Number(ops.reportingPopulation?.expectedSubmitted||0),summary},evidenceHealth:evidenceHealthRes};
 }
 
 
@@ -5289,7 +5289,7 @@ async function seoGuideResponse(req,env,url,slug){
   const assetReq=new Request(new URL(`/${slug}/index.html`,url.origin).toString(),{method:"GET",headers:req.headers});
   const asset=await env.ASSETS.fetch(assetReq);
   if(!asset.ok)return asset;
-  const origin=seoCanonicalUrl(env,url),image=seoAssetUrl(origin,"assets/gaborone-entrepreneurs-v67.webp"),logo=seoAssetUrl(origin,"assets/thebe-desk-icon-512.png");
+  const origin=seoCanonicalUrl(env,url),image=seoAssetUrl(origin,"assets/thebe-desk-icon-512.png"),logo=seoAssetUrl(origin,"assets/thebe-desk-icon-512.png");
   const html=(await asset.text()).replaceAll("__SEO_PAGE_URL__",canonical).replaceAll("__SEO_ORIGIN__",origin).replaceAll("__SEO_OG_IMAGE__",image).replaceAll("__SEO_LOGO__",logo),nonce=htmlScriptNonce(),securedHtml=nonceHtmlExecutableBlocks(html,nonce);
   const headers=new Headers(asset.headers);for(const [k,v] of Object.entries(APP_SECURITY_HEADERS))headers.set(k,v);headers.set("content-security-policy",htmlContentSecurityPolicy(nonce));headers.set("content-type","text/html; charset=utf-8");headers.set("content-language","en-BW");headers.set("cache-control","public, max-age=300, s-maxage=3600");headers.set("link",`<${canonical}>; rel=\"canonical\"`);headers.set("x-content-type-options","nosniff");if(!configuredSeoOrigin(env))headers.set("x-robots-tag","noindex, nofollow");
   return new Response(req.method==="HEAD"?null:securedHtml,{status:200,headers});
@@ -5301,7 +5301,7 @@ async function seoHomeResponse(req,env,url){
   const assetReq=new Request(assetUrl.toString(),{method:"GET",headers:req.headers});
   const asset=await env.ASSETS.fetch(assetReq);
   if(!asset.ok)return asset;
-  const image=seoAssetUrl(canonical,"assets/gaborone-entrepreneurs-v67.webp"),logo=seoAssetUrl(canonical,"assets/thebe-desk-icon-512.png");
+  const image=seoAssetUrl(canonical,"assets/thebe-desk-icon-512.png"),logo=seoAssetUrl(canonical,"assets/thebe-desk-icon-512.png");
   let html=(await asset.text()).replaceAll("__SEO_CANONICAL__",canonical).replaceAll("__SEO_OG_IMAGE__",image).replaceAll("__SEO_LOGO__",logo);
   if(configuredSeoOrigin(env)){
     html=html.replace(/<meta\s+name=["']robots["']\s+content=["'][^"']*["']\s*\/?>/i,'<meta name="robots" content="index,follow">')

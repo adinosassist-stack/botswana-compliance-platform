@@ -16,7 +16,6 @@ for(const path of [
 const html=fs.readFileSync("public/index.html","utf8");
 const runtime=fs.readFileSync(runtimePath,"utf8");
 const worker=fs.readFileSync("cloudflare/src/worker.js","utf8");
-const ownerBrief=fs.readFileSync("public/js/owner-workspace-circular-v3.mjs","utf8");
 const finance=fs.readFileSync("cloudflare/src/finance-core.js","utf8");
 const events=fs.readFileSync("public/js/event-delegation.js","utf8");
 
@@ -29,14 +28,14 @@ assert.match(html,/id="homeEmployeeCount"/);
 assert.match(html,/id="homeNextDeadline"/);
 assert.match(html,/id="homeActionCount"/);
 assert.match(html,/id="ownerBriefNotice"/);
-assert.match(html,/id="ownerGreeting">Today/);
+assert.match(html,/Your operating brief:/);
 assert.match(html,/class="home-thebe-agent executive-only"/);
-assert.match(ownerBrief,/id="homeThebeQuestion"/);
+assert.match(html,/id="homeThebeQuestion"/);
 assert.match(html,/id="thebeAgentLauncher"[^>]*hidden[^>]*data-bw-onclick="openThebeFromHome\(\)"/);
 assert.match(runtime,/function roleLandingView\(role=currentWorkspaceRole\(\)\)[\s\S]*return "dashboard"/);
 
 // Pass 2 — business truth: the daily surface reads canonical sources and degrades independently.
-const daily=ownerBrief.split("export async function renderOwnerBrief")[1];
+const daily=(runtime.match(/async function renderDailyOperatingBrief\(\)\{([\s\S]*?)\n\}\s*let ownerBriefRefreshInFlight=/)||[])[1]||"";
 assert.ok(daily,"daily operating brief must remain parseable");
 assert.match(daily,/Promise\.allSettled/);
 assert.match(daily,/apiJson\("\/api\/daily-brief"\)/);
@@ -68,7 +67,7 @@ assert.doesNotMatch(worker,/includeFinance:roleAllowed\(a,"owner","manager","rev
 assert.match(runtime,/function openThebeFromHome\(question="",run=false\)/);
 assert.match(runtime,/function askThebeFromHome\(question=""\)/);
 assert.match(runtime,/return openThebeFromHome\(prompt,true\)/);
-assert.match(html,/data-bw-onclick="openThebeFromHome\(\)" aria-label="Open Naledi"/);
+assert.match(html,/data-bw-onclick="openThebeFromHome\(\)" aria-label="Open Thebe Super Agent"/);
 assert.doesNotMatch(html,/id="thebeAgentLauncher"[^>]*data-bw-onclick="askThebeFromHome\(/);
 
 assert.ok(events.includes("\'askThebeFromHome\'"));

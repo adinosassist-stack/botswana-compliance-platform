@@ -10,6 +10,8 @@ on:
       - 'docs/sql/quotation-commercial-staging-foundation-CANDIDATE.sql'
       - 'tests/quotation-commercial-staging-qualification.test.mjs'
       - 'tests/quotation-commercial-pdf-worker.test.mjs'
+      - 'scripts/quotation-release-735-benchmark*.mjs'
+      - 'tests/quotation-release-735-benchmark-summary.test.mjs'
       - '.github/workflows/quotation-commercial-staging-qualification.yml'
 permissions:
   contents: read
@@ -46,3 +48,26 @@ jobs:
         env:
           QUOTATION_BROWSER_ENGINE_ROOT: ${{ runner.temp }}/commercial-browser
         run: node --test tests/quotation-commercial-browser.test.mjs
+
+      - name: Read exact hosted baseline source (offline)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 3a18dfffa81a8360955b7d9c67e9e4a07574c9fe
+          path: .quotation-benchmark-baseline
+          persist-credentials: false
+      - name: Read exact sealed candidate source (offline)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: efff98eaeaff7d517cfe2aac60ae974774663344
+          path: .quotation-benchmark-candidate
+          persist-credentials: false
+      - name: Measure paired sealed Release 735 quotation assets OFFLINE ONLY
+        env:
+          QUOTATION_BROWSER_ENGINE_ROOT: ${{ runner.temp }}/commercial-browser
+          QUOTATION_BENCHMARK_SAMPLES: '5'
+          QUOTATION_BENCHMARK_BASELINE_ROOT: .quotation-benchmark-baseline
+          QUOTATION_BENCHMARK_CANDIDATE_ROOT: .quotation-benchmark-candidate
+        run: |
+          node --test tests/quotation-release-735-benchmark-summary.test.mjs
+          node scripts/quotation-release-735-benchmark.mjs > "${RUNNER_TEMP}/quotation-release-735-offline-benchmark.json"
+          cat "${RUNNER_TEMP}/quotation-release-735-offline-benchmark.json"

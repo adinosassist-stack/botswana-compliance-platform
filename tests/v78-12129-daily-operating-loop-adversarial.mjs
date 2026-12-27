@@ -8,8 +8,7 @@ const sw=fs.readFileSync('public/sw.js','utf8');
 const checks=[];const check=(name,ok)=>{checks.push([name,!!ok]);if(!ok)console.error('FAIL',name)};
 const patch=Number(pkg.version.split('.')[2]||0);
 const dashboard=html.slice(html.indexOf('<section id="dashboard"'),html.indexOf('<section id="workhub"'));
-const briefWrapper=html.slice(html.indexOf('async function renderDailyOperatingBrief(){'),html.indexOf('let ownerBriefRefreshInFlight'));
-const briefFn=fs.readFileSync('public/js/owner-workspace-circular-v3.mjs','utf8');
+const briefFn=html.slice(html.indexOf('async function renderDailyOperatingBrief(){'),html.indexOf('\n\nasync function renderPartnerPortal(){'));
 const briefStart=worker.indexOf('async function dailyOperatingBrief(env,tenantId){');
 const reviewMarker=worker.indexOf('// v78 1.21.32 — unified management review inbox.',briefStart);
 const briefEnd=reviewMarker>briefStart?reviewMarker:worker.indexOf('\nfunction structuredDailyOpsNarrative',briefStart);
@@ -25,9 +24,13 @@ for(const k of ['daily_operating_loop','daily_brief_server_backed','daily_brief_
 check('profile top action limit three',profile.daily_brief_top_actions_limit===3);
 
 check('Home retains decision centre',dashboard.includes('class="home-decision-center" id="homeDecisionCenter"'));
-check('Home Today heading',dashboard.includes('id="ownerGreeting">Today'));
-check('Home activity and deadlines',dashboard.includes('<h3>Recent activity</h3>')&&dashboard.includes('<h3>Coming up</h3>'));
-check('Home plan action',dashboard.includes('Plan my day'));
+check('Home daily brief headline',dashboard.includes('Your operating brief'));
+check('Home says what changed',dashboard.includes('what changed'));
+check('Home says what is urgent',dashboard.includes('what is urgent'));
+check('Home says staff reported',dashboard.includes('what staff reported'));
+check('Home says waiting review',dashboard.includes('what is waiting for review'));
+check('Home says three actions',dashboard.includes('three actions that matter today'));
+check('Home exact record routing promise',dashboard.includes('Open the exact record from here.'));
 check('refresh brief control',dashboard.includes('data-bw-onclick="renderDailyOperatingBrief()">Refresh brief'));
 check('status strip labelled',dashboard.includes('aria-label="Today\'s management status"'));
 check('open work metric preserved',dashboard.includes('id="homeActionCount"'));
@@ -43,9 +46,9 @@ check('deadline routes calendar',dashboard.includes('data-bw-onclick="showView(\
 check('reporting routes reports',dashboard.includes('data-bw-onclick="showView(\'dailyreports\')"><b id="homeOpsCoverage"'));
 check('changes routes business events',dashboard.includes('data-bw-onclick="showView(\'businessevents\')"><b id="homeChangesCount"'));
 
-check('priority inbox heading',dashboard.includes('<h3>Priority inbox</h3>'));
+check('three actions visible heading',dashboard.includes('<h3>Three actions today</h3>'));
 check('unified action target preserved',dashboard.includes('id="unifiedNextActions"'));
-check('changes card exists',dashboard.includes('<h3>Recent activity</h3>')&&dashboard.includes('id="homeChangesList"'));
+check('changes card exists',dashboard.includes('<h3>What changed</h3>')&&dashboard.includes('id="homeChangesList"'));
 check('changes badge exists',dashboard.includes('id="homeChangesBadge"'));
 check('staff reporting signal exists',dashboard.includes('<span class="section-eyebrow">Staff reporting</span>'));
 check('staff reporting value exists',dashboard.includes('id="homeOpsCardValue"'));
@@ -58,10 +61,10 @@ check('proof health remains reachable',dashboard.includes('data-bw-onclick="show
 check('common work remains progressive disclosure',dashboard.includes('<details class="home-common-tools" id="workspaceQuickbar">'));
 check('analytics remain progressive disclosure',dashboard.includes('<details class="dashboard-details" id="dashboardDetailPanel">'));
 
-check('daily brief function role guards Home',briefWrapper.includes('roleCanView("dashboard")'));
-check('daily brief function owner manager only',briefWrapper.includes('["owner","manager"].includes(currentWorkspaceRole())')&&briefWrapper.includes('if(!canRead())return'));
+check('daily brief function role guards Home',briefFn.includes('roleCanView("dashboard")'));
+check('daily brief function owner manager only',briefFn.includes('!["owner","manager"].includes(currentWorkspaceRole())'));
 check('daily brief uses one authoritative API',briefFn.includes('apiJson("/api/daily-brief")'));
-check('daily brief bounds the priority inbox',briefFn.includes('(d.priorityInbox||d.topActions||[]).slice(0,30)'));
+check('daily brief limits top actions to three',briefFn.includes('(d.topActions||[]).slice(0,3)'));
 check('daily brief limits changes',briefFn.includes('(d.changes||[]).slice(0,6)'));
 check('daily brief sets open work',briefFn.includes('set("homeActionCount"'));
 check('daily brief sets urgent',briefFn.includes('set("homeHighPriorityCount"'));
@@ -81,8 +84,8 @@ check('daily brief failure is explicit',briefFn.includes('Daily operating brief 
 check('daily brief failure says not all clear',briefFn.includes('Do not interpret missing cards or an empty queue as all clear.'));
 check('daily brief failure retry',briefFn.includes('data-bw-onclick="renderDailyOperatingBrief()">Retry brief'));
 check('daily brief failure resets work metric unavailable',briefFn.includes('"homeActionCount","homeHighPriorityCount","homeReviewCount"'));
-check('daily brief Home target safe fallback',briefFn.includes('setFirstAction("workhub")'));
-check('daily brief title urgency driven',briefFn.includes('set("homeDecisionTitle",urgent?'));
+check('daily brief Home target safe fallback',briefFn.includes('homeFirstActionTarget="workhub"'));
+check('daily brief title urgency driven',briefFn.includes('urgent?`${urgent} urgent item'));
 check('daily brief review breakdown factual',briefFn.includes('`${reviews.obligations} compliance`')&&briefFn.includes('`${reviews.hr} HR`'));
 check('daily brief evidence missing visible',briefFn.includes('e.missingRequired'));
 check('daily brief evidence expiry visible',briefFn.includes('e.expired'));

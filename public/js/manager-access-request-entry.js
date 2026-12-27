@@ -3,9 +3,10 @@ let csrf='';
 const api=globalThis.BW?.api?.createClient?.({retries:0,getCsrfToken:()=>csrf});
 const show=t=>{status.textContent=t;};
 async function load(){
+ csrf='';
  if(!api)throw Error('service_unavailable');
  const session=await api.request('/api/auth/me');
- if(!session?.user||!session.csrfToken)throw Error('account_ineligible');
+ if(!session?.user||typeof session.csrfToken!=='string'||!session.csrfToken)throw Error('account_ineligible');
  csrf=session.csrfToken;
  let rows={locations:[]};
  if(['reviewer','auditor'].includes(session.user.role)){rows=await api.request('/api/workspace/managers/request-locations');if(!rows?.ok||!Array.isArray(rows.locations))throw Error('locations_unavailable');}
@@ -18,7 +19,7 @@ async function load(){
 }
 form.addEventListener('submit',async e=>{
  e.preventDefault();
- if(send.disabled)return;
+ if(send.disabled||!csrf)return;
  const code=businessCode.value.trim();
  if(code&&!/^[a-f0-9]{64}$/.test(code)){show('Enter the complete business request code shared by its owner.');return;}
  if(!code&&!branch.value){show('Enter a business request code or select your existing business branch.');return;}
@@ -30,6 +31,6 @@ form.addEventListener('submit',async e=>{
  show('Your request was sent to your business owner for review. Manager access remains inactive.');
  try{await load();}catch{show('Your request was sent. Request history could not be refreshed; reload to check its status. Manager access remains inactive.');}
  }catch{show('Request could not be sent. Check your account and try again.');}
- finally{send.disabled=false;}
+ finally{send.disabled=!csrf;}
 });
-try{await load();show('Enter the business request code shared by its owner, or choose your existing business branch.');}catch{form.hidden=true;show('Sign in to a registered Thebe Desk account to request manager access.');}
+try{await load();show('Enter the business request code shared by its owner, or choose your existing business branch.');}catch{csrf='';send.disabled=true;form.hidden=true;show('Sign in to a registered Thebe Desk account to request manager access.');}

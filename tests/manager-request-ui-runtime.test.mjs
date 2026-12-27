@@ -29,7 +29,7 @@ async function requester(role='owner',settings={}){
  const view=dom(['status','request-form','branch','reason','previous','send','business-code']);const posts=[];
  await run('manager-access-request-entry.js',view.document,async(path,options)=>{
   if(options?.method==='POST'){posts.push({path,body:JSON.parse(options.body)});await settings.submitWait;return {ok:true};}
-  if(path==='/api/auth/me')return {user:{role},csrfToken:'csrf'};
+  if(path==='/api/auth/me'){if(posts.length&&settings.failSessionAfterSubmit)throw Error('session_unavailable');return {user:{role},csrfToken:'csrf'};}
   if(path.endsWith('/request-locations'))return {ok:true,locations:[{id:'branch-a',name:'Gaborone'}]};
   if(posts.length&&settings.failHistoryAfterSubmit)throw Error('history_unavailable');
   return {ok:true,requests:[]};
@@ -91,4 +91,12 @@ for(const [action,status,expected] of [
  const section=walk(x.root).find(n=>n.attributes['aria-label']==='Manager access requests');
  assert.match(section.textContent,expected);
  if(refreshFails){assert.match(section.textContent,/Reload/);assert.equal(walk(section).filter(n=>n.tagName==='button').length,0);}
+});
+
+test('confirmed manager request cannot submit again after session refresh fails',async()=>{
+ const x=await requester('owner',{failSessionAfterSubmit:true});x.nodes['business-code'].value='a'.repeat(64);
+ await x.nodes['request-form'].fire('submit');
+ assert.equal(x.posts.length,1);assert.equal(x.nodes.send.disabled,true);
+ assert.match(x.nodes.status.textContent,/sent.*reload/);
+ x.nodes['business-code'].value='b'.repeat(64);await x.nodes['request-form'].fire('submit');assert.equal(x.posts.length,1);
 });

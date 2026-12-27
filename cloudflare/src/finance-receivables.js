@@ -48,13 +48,13 @@ function invoiceVoidPath(pathname){
   return match?{invoiceId:text(match[1],64)}:null;
 }
 
-function financeCollectionsQuery(env,tenantId,from,to){
-  return env.DB.prepare(
+export async function financeDailyCollections(env,tenantId,{businessDate=gaboroneBusinessDate()}={}){
+  const row=await env.DB.prepare(
     "WITH tx_alloc AS ("+
     " SELECT transaction_id,SUM(CASE WHEN entry_type='apply' THEN amount_minor ELSE -amount_minor END) allocated_minor"+
     " FROM finance_invoice_allocations WHERE tenant_id=? GROUP BY transaction_id"+
     ") "+
-    "SELECT t.posted_on business_date,"+
+    "SELECT "+
     " COALESCE(SUM(CASE WHEN t.amount_minor>0 THEN t.amount_minor ELSE 0 END),0) positive_inflow_minor,"+
     " SUM(CASE WHEN t.amount_minor>0 THEN 1 ELSE 0 END) positive_inflow_count,"+
     " COALESCE(SUM(CASE WHEN t.amount_minor<0 THEN ABS(t.amount_minor) ELSE 0 END),0) outflow_minor,"+
@@ -62,12 +62,8 @@ function financeCollectionsQuery(env,tenantId,from,to){
     " COALESCE(SUM(CASE WHEN COALESCE(a.allocated_minor,0)>0 THEN a.allocated_minor ELSE 0 END),0) customer_collection_minor,"+
     " SUM(CASE WHEN COALESCE(a.allocated_minor,0)>0 THEN 1 ELSE 0 END) customer_collection_transaction_count"+
     " FROM finance_transactions t LEFT JOIN tx_alloc a ON a.transaction_id=t.id"+
-    " WHERE t.tenant_id=? AND t.posted_on BETWEEN ? AND ? GROUP BY t.posted_on ORDER BY t.posted_on"
-  ).bind(tenantId,tenantId,from,to);
-}
-
-export async function financeDailyCollections(env,tenantId,{businessDate=gaboroneBusinessDate()}={}){
-  const row=await financeCollectionsQuery(env,tenantId,businessDate,businessDate).first();
+    " WHERE t.tenant_id=? AND t.posted_on=?"
+  ).bind(tenantId,tenantId,businessDate).first();
   const positiveInflowMinor=Number(row?.positive_inflow_minor||0);
   const customerCollectionMinor=Number(row?.customer_collection_minor||0);
   return Object.freeze({
@@ -264,14 +260,6 @@ export async function handleFinanceReceivablesRequest({
     return json(await financeReceivablesSummary(env,auth.tenant_id));
   }
   if(path==="/api/finance/collections/today"&&request.method==="GET"){
-    if(url.searchParams.get("window")==="4"){
-      const businessDate=gaboroneBusinessDate();
-      const start=new Date(businessDate+"T00:00:00Z");
-      const dates=Array.from({length:4},(_,index)=>new Date(start.getTime()+(index-3)*86400000).toISOString().slice(0,10));
-      const {results=[]}=await financeCollectionsQuery(env,auth.tenant_id,dates[0],businessDate).all();
-      const amounts=new Map(results.map(row=>[row.business_date,Number(row.customer_collection_minor)]));
-      return json({currency:"BWP",businessDate,days:dates.map(date=>({date,amountMinor:amounts.get(date)??0}))});
-    }
     return json(await financeDailyCollections(env,auth.tenant_id));
   }
   if(path==="/api/finance/customers"&&request.method==="GET"){

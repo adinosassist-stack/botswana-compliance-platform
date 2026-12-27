@@ -63,13 +63,13 @@ try{
   const dock=page.locator('#thebeAiDock'),menu=page.getByRole('button',{name:'Open chat menu',exact:true});
   await dock.waitFor({state:'attached'});
   await page.waitForFunction(()=>[...document.styleSheets].some(s=>s.href?.includes('thebe-ai-immersive-v1.css')));
-  if(await dock.isHidden())await page.getByRole('button',{name:/^Open (?:Thebe AI|Naledi) chat$/,exact:true}).click();
+  if(await dock.isHidden())await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
   const input=page.locator('#thebeAiDockInput'),nav=page.getByRole('dialog',{name:'Chat navigation'});
   for(const [width,height] of [[1440,960],[320,900],[390,430],[768,900]]){
    console.log(`Checking ${workspace?"Workspace":"Market"} ${width}×${height}`);
    await page.setViewportSize({width,height});
    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-   if(await dock.isHidden())await page.getByRole('button',{name:/^Open (?:Thebe AI|Naledi) chat$/,exact:true}).click();
+   if(await dock.isHidden())await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
    const expand=dock.locator('.thebe-ai-expand');
    if(await dock.getAttribute('data-expanded')==='true')await expand.click({timeout:3000});
    await expand.waitFor({state:'visible'});

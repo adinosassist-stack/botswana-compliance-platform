@@ -28,9 +28,9 @@ assert.doesNotMatch(home,/>P1,299 <small>\/ month<\/small>|>P2,499 <small>\/ mon
 assert.match(voice,/const RELEASE="20261206-voice-entry-preview-v1"/);
 assert.match(voice,/DOCK_RELEASE="20261206-voice-entry-preview-v1"/);
 assert.match(voice,/voiceScreenTranscript=el\("div","thebe-voice-screen-transcript"\)/);
-assert.match(voice,/Naledi · current workspace context/);
+assert.match(voice,/Same Thebe AI · current workspace context/);
 assert.match(voice,/Continue by voice or typing/);
-assert.doesNotMatch(voice,/setPhase\("idle","Talk to (?:Thebe|Naledi)"[^\n]+\n\s+voiceInput="";voiceOutput=""/);
+assert.doesNotMatch(voice,/setPhase\("idle","Talk to Thebe"[^\n]+\n\s+voiceInput="";voiceOutput=""/);
 assert.match(css,/\.thebe-voice-screen-transcript/);
 assert.match(entry,/THEBE_LIVE_VOICE_RELEASE="20261206-voice-entry-preview-v1"/);
 assert.match(entry,/thebe-spatial-dock-v246\.css\?v=20261002-v253/);
