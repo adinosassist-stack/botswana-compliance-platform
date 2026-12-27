@@ -309,6 +309,53 @@
     actions.append(pull,clear);
     form.append(fields,actions);
 
+    const takeoff=document.createElement("div");takeoff.className="construction-takeoff-v311";
+    const takeoffTitle=document.createElement("b");takeoffTitle.textContent="Measurement takeoff";
+    const takeoffHelp=document.createElement("p");takeoffHelp.textContent="Enter measured length × width × quantity and a waste allowance. The calculated area can be added to the estimate as an m² line. Check site dimensions before ordering.";
+    const takeoffTable=document.createElement("table");takeoffTable.id="constructionTakeoffLinesV311";
+    const takeoffHead=document.createElement("thead"),takeoffHeader=document.createElement("tr");
+    for(const label of ["Measurement / room","Length (m)","Width (m)","Qty","Waste %","Net + waste (m²)",""]){const th=document.createElement("th");th.textContent=label;takeoffHeader.append(th)}takeoffHead.append(takeoffHeader);
+    const takeoffBody=document.createElement("tbody");takeoffTable.append(takeoffHead,takeoffBody);
+    const addTakeoffRow=(item={})=>{
+      const row=document.createElement("tr");
+      const cell=control=>{const td=document.createElement("td");td.append(control);row.append(td)};
+      const field=(label,value,type="number")=>{const input=document.createElement("input");input.type=type;input.value=String(value??(type==="number"?0:""));input.setAttribute("aria-label",label);if(type==="number"){input.min="0";input.step="0.01"}return input};
+      const name=field("Measurement name",item.name||"","text");
+      const length=field("Length in metres",item.length);
+      const width=field("Width in metres",item.width);
+      const quantity=field("Quantity",item.quantity??1);
+      const waste=field("Waste percentage",item.waste??10);
+      const total=document.createElement("strong");total.className="construction-takeoff-total-v311";total.textContent="0.00";
+      const remove=document.createElement("button");remove.type="button";remove.className="construction-button-v311 ghost";remove.textContent="Remove";remove.addEventListener("click",()=>{row.remove();renderTakeoff()});
+      cell(name);cell(length);cell(width);cell(quantity);cell(waste);cell(total);cell(remove);takeoffBody.append(row);
+      [length,width,quantity,waste].forEach(input=>input.addEventListener("input",renderTakeoff));
+      return row;
+    };
+    const takeoffActions=document.createElement("div");takeoffActions.className="construction-takeoff-actions-v311";
+    const addTakeoff=document.createElement("button");addTakeoff.type="button";addTakeoff.className="construction-button-v311 alt";addTakeoff.textContent="＋ Add measurement";
+    const transferTakeoff=document.createElement("button");transferTakeoff.type="button";transferTakeoff.className="construction-button-v311 alt";transferTakeoff.textContent="Add measured areas to estimate";
+    const renderTakeoff=()=>{
+      takeoffBody.querySelectorAll("tr").forEach(row=>{
+        const inputs=row.querySelectorAll("input");
+        const area=numberValue(inputs[0]?.value)*numberValue(inputs[1]?.value)*numberValue(inputs[2]?.value);
+        const waste=Math.min(100,numberValue(inputs[3]?.value))/100;
+        const total=row.querySelector(".construction-takeoff-total-v311");
+        if(total)total.textContent=(area*(1+waste)).toFixed(2);
+      });
+    };
+    addTakeoff.addEventListener("click",()=>{addTakeoffRow();renderTakeoff()});
+    transferTakeoff.addEventListener("click",()=>{
+      const lines=[...takeoffBody.querySelectorAll("tr")].map(row=>{
+        const inputs=row.querySelectorAll("input");
+        const area=numberValue(inputs[0]?.value)*numberValue(inputs[1]?.value)*numberValue(inputs[2]?.value);
+        const waste=Math.min(100,numberValue(inputs[3]?.value))/100;
+        return {description:String(inputs[0]?.value||"Measured area").trim(),quantity:area*(1+waste),unit:"m²",rate:0};
+      }).filter(line=>line.description&&line.quantity>0);
+      lines.forEach(line=>appendLine(line));
+      renderEstimate(section);
+    });
+    takeoffActions.append(addTakeoff,transferTakeoff);takeoff.append(takeoffTitle,takeoffHelp,takeoffTable,takeoffActions);
+    addTakeoffRow();
     const schedule=document.createElement("div");schedule.className="construction-estimate-schedule-v311";
     const scheduleHead=document.createElement("div");scheduleHead.className="construction-schedule-head-v311";
     const scheduleTitle=document.createElement("b");scheduleTitle.textContent="Itemised estimate / bill of quantities";
@@ -357,7 +404,7 @@
     const caution=document.createElement("p");caution.className="construction-caution-v311";caution.textContent="Planning estimate only. Quantities, rates, taxes, fees and professional scopes remain subject to confirmed quotations and professional review.";
     results.append(resultHead,primary,breakdown,ai,caution);
     layout.append(form,results);
-    section.append(head,schedule,layout);
+    section.append(head,takeoff,schedule,layout);
 
     const valuation=view.querySelector("#propertyValuationServicePanel");
     const portfolio=view.querySelector("#propertyPortfolioWorkspace");
