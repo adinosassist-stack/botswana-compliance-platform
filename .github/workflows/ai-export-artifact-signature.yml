@@ -11,6 +11,7 @@ on:
       - 'tests/ai-export-artifact-real-render.test.mjs'
       - 'tests/ai-export-pptx-text-only-import.test.mjs'
       - 'docs/ai-export-renderer-review-lock.sha256'
+      - 'tests/fixtures/ai-export-renderer-review/**'
       - '.github/workflows/ai-export-artifact-signature.yml'
 permissions:
   contents: read
@@ -34,7 +35,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: '.nvmrc'
-      - name: Generate isolated renderer dependency graph for independent review
+      - name: Verify and install the exact isolated renderer review graph
         shell: bash
         run: |
           set -euo pipefail
@@ -42,26 +43,9 @@ jobs:
           cp shared/ai-document-model.js .ai-export-renderer-candidate/shared/
           cp server/ai-document-renderer.js server/ai-document-export-model.js server/ai-export-artifact-signature.js .ai-export-renderer-candidate/server/
           cp tests/ai-export-artifact-real-render.test.mjs tests/ai-export-pptx-text-only-import.test.mjs .ai-export-renderer-candidate/tests/
-          node --input-type=module -e '
-            import fs from "node:fs";
-            const manifest = {
-              name: "thebe-ai-export-renderer-review-candidate",
-              version: "0.0.0",
-              private: true,
-              type: "module",
-              engines: { node: ">=22" },
-              dependencies: {
-                docx: "9.5.1",
-                "pdf-lib": "1.17.1",
-                pptxgenjs: "3.12.0"
-              },
-              overrides: { "image-size": "npm:image-size-next@2.1.0" }
-            };
-            fs.writeFileSync(".ai-export-renderer-candidate/package.json", JSON.stringify(manifest, null, 2) + "\n");
-          '
+          cp tests/fixtures/ai-export-renderer-review/package.json tests/fixtures/ai-export-renderer-review/package-lock.json .ai-export-renderer-candidate/
           cd .ai-export-renderer-candidate
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          # Match the independently captured candidate manifest and complete transitive lock graph.
+          # Use the exact review candidate, never regenerate its transitive graph.
           sha256sum -c ../docs/ai-export-renderer-review-lock.sha256
           npm ci --ignore-scripts --no-audit --no-fund
           sha256sum package.json package-lock.json > package-sha256.txt
