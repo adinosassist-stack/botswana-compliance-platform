@@ -13,6 +13,7 @@ import {createManagerAccessRequestsHttp} from './manager-access-requests-http.js
 import {advisorProviderInput,advisorProviderOutput} from "./advisor-provider-contract.js";
 import {handlePopHttp} from "./payment-pop-http.js";
 import {handleCorporateAssets} from "./corporate-assets.js";
+import {handleVendorRetailRequest} from "./vendor-retail-http.js";
 import {createAdvisorStageTimer} from './advisor-stage-timing.js';
 import {billingDashboardRows,billingDashboardAggregate} from './billing-dashboard-reads.js';
 import {noteRegistrationCreated} from "./registration-creation-outcome.js";
@@ -5956,6 +5957,8 @@ export default {
       }
       const propertyValuationServicesResponse=await handlePropertyValuationServicesRequest({request:req,url,env,auth:a,json,readJson,id,writeAudit,roleAllowed,privilegedSecretGate});
       if(propertyValuationServicesResponse)return propertyValuationServicesResponse;
+      const vendorRetailResponse=await handleVendorRetailRequest({request:req,url,env,auth:a,readJson,mutationAllowed:()=>mutationCsrfOk(req,a)});
+      if(vendorRetailResponse)return vendorRetailResponse;
       const corporateAssetsResponse=await handleCorporateAssets({request:req,url,env,auth:a,readJson});
       if(corporateAssetsResponse)return corporateAssetsResponse;
       const propertyPortfolioResponse=await handlePropertyPortfolioRequest({request:req,url,env,auth:a,json,readJson,id,writeAudit,roleAllowed});
