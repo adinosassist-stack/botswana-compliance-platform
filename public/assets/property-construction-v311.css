@@ -16,3 +16,16 @@
 
 .construction-template-v311{min-height:36px;max-width:220px;padding:7px 9px;border:1px solid #dce7f5;border-radius:9px;background:#fff;color:#18375a;font:inherit;font-size:.72rem}
 @media(max-width:760px){.construction-template-v311{width:100%;max-width:none}}
+
+/* Measured takeoff grid for Property estimates. */
+.property-construction-v311 .construction-takeoff-v311{margin:12px 0;padding:14px;border:1px solid #dce7f5;border-radius:14px;background:#fff;color:#18375a;min-width:0}
+.construction-takeoff-v311>p{margin:5px 0 12px;color:#60758d;font-size:.72rem;line-height:1.45}
+.construction-takeoff-v311 table{width:100%;border-collapse:collapse;min-width:680px}
+.construction-takeoff-v311 th{text-align:left;padding:8px 7px;color:#60758d;font-size:.64rem;text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid #e7edf5}
+.construction-takeoff-v311 td{padding:7px;border-bottom:1px solid #edf1f6}
+.construction-takeoff-v311 td:first-child{min-width:150px}
+.construction-takeoff-v311 input{width:100%;min-width:58px;min-height:35px;padding:7px;border:1px solid #dce7f5;border-radius:8px;background:#fff;color:#18375a;font:inherit;font-size:.74rem}
+.construction-takeoff-v311 td strong{white-space:nowrap;font-size:.75rem}
+.construction-takeoff-actions-v311{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.construction-takeoff-v311 button:focus-visible,.construction-takeoff-v311 input:focus-visible{outline:2px solid #3377bd;outline-offset:2px}
+@media(max-width:760px){.construction-takeoff-v311{padding:10px}.construction-takeoff-v311 table{min-width:650px}.construction-takeoff-actions-v311{display:grid;grid-template-columns:1fr}}
