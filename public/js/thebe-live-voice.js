@@ -1630,7 +1630,13 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     const headerVoice=dock?.querySelector(".thebe-ai-header-voice");
     if(headerVoice)headerVoice.disabled=textBusy||savedThreadBusy;
     sendButton.setAttribute("aria-disabled",String(sendButton.disabled));
-    if(conversationVoiceButton){conversationVoiceButton.hidden=draft||textBusy;conversationVoiceButton.disabled=textBusy||savedThreadBusy}
+    if(conversationVoiceButton){
+      conversationVoiceButton.hidden=draft||textBusy;
+      conversationVoiceButton.disabled=textBusy||savedThreadBusy;
+      const label=shellVisible()?"Call Naledi":"Start voice conversation with Thebe";
+      conversationVoiceButton.setAttribute("aria-label",label);
+      conversationVoiceButton.title=label;
+    }
     if(attachButton){attachButton.hidden=!shellVisible();attachButton.disabled=textBusy||savedThreadBusy}
     attachmentTray?.querySelectorAll("button").forEach(button=>{button.disabled=textBusy||savedThreadBusy});
   }
@@ -2910,7 +2916,8 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     voiceIcon.append(voiceBars);conversationVoiceButton.append(voiceIcon);
     conversationVoiceButton.addEventListener("click",()=>{
       if(!global.ThebeLiveVoice?.start){
-        conversationVoiceButton.setAttribute("title","Voice is currently unavailable");
+        conversationVoiceButton.setAttribute("title","Voice is currently unavailable. Continue by typing.");
+        input?.focus();
         return;
       }
       orbButton.click();
