@@ -643,7 +643,11 @@ async function fetchWithTurnstileCspRepair(request,env,ctx){
   const publicSurface=path==="/home"||path==="/home/";
   const workspaceSurface=path==="/"||path==="/app"||path==="/app/";
   const surfaceHtml=workspaceSurface?externalizeWorkspaceViews(externalizeWorkspaceHeadStyles(externalizeWorkspaceRuntime(baseHtml))):baseHtml;
-  const repaired=workspaceSurface?injectOwnerCommandCentreAssets(surfaceHtml):publicSurface?injectPublicThebeAssets(surfaceHtml):surfaceHtml;
+  let repaired=workspaceSurface?injectOwnerCommandCentreAssets(surfaceHtml):publicSurface?injectPublicThebeAssets(surfaceHtml):surfaceHtml;
+  if(workspaceSurface&&env?.THEBE_VENDOR_MODE_ENABLED==="true"){
+    if(!repaired.includes("/assets/vendor-retail-panel.css"))repaired=injectBeforeFinalClosingTag(repaired,"head",'<link rel="stylesheet" href="/assets/vendor-retail-panel.css" />\n');
+    if(!repaired.includes("/js/vendor-retail-bootstrap.mjs"))repaired=injectBeforeFinalClosingTag(repaired,"body",'<script type="module" src="/js/vendor-retail-bootstrap.mjs"></script>\n');
+  }
   let documentOwner=false;
   if(workspaceSurface&&productionDocumentProfileReady(env)&&new URL(request.url).origin==="https://thebedesk.com"){
     try{
