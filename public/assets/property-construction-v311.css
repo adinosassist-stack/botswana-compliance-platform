@@ -29,3 +29,35 @@
 .construction-takeoff-actions-v311{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .construction-takeoff-v311 button:focus-visible,.construction-takeoff-v311 input:focus-visible{outline:2px solid #3377bd;outline-offset:2px}
 @media(max-width:760px){.construction-takeoff-v311{padding:10px}.construction-takeoff-v311 table{min-width:650px}.construction-takeoff-actions-v311{display:grid;grid-template-columns:1fr}}
+
+/* Client proposal, approval and project control — Thebe blue workspace. */
+.property-construction-v311 .construction-workflow-v311{margin:14px 0;padding:16px;border:1px solid #dce7f5;border-radius:14px;background:#fff;color:#18375a}
+.construction-workflow-v311 h4{margin:0 0 6px;font-size:1rem;color:#18375a}
+.construction-workflow-v311 h5{margin:14px 0 6px;font-size:.88rem;color:#18375a}
+.construction-workflow-v311>p,.construction-project-conversion-v311>p{margin:0 0 12px;color:#60758d;font-size:.73rem;line-height:1.5}
+.construction-workflow-grid-v311{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}
+.construction-workflow-field-v311{display:flex;flex-direction:column;gap:5px;min-width:0}
+.construction-workflow-field-v311 span{font-size:.72rem;font-weight:700;color:#526b86}
+.construction-workflow-field-v311 input,.construction-workflow-field-v311 textarea{width:100%;min-height:38px;padding:8px 10px;border:1px solid #dce7f5;border-radius:8px;background:#fff;color:#18375a;font:inherit;font-size:.76rem}
+.construction-workflow-field-v311 textarea{resize:vertical}
+.construction-scope-field-v311{grid-column:1/-1}
+.construction-workflow-status-v311{display:inline-block;margin:8px 0;color:#60758d;font-size:.72rem;line-height:1.45}
+.construction-proposal-preview-v311{margin:12px 0;padding:18px;border:1px solid #c9d9ec;border-radius:12px;background:#fbfdff;color:#18375a}
+.construction-proposal-head-v311{display:flex;justify-content:space-between;gap:12px;align-items:center;padding-bottom:12px;border-bottom:1px solid #dce7f5}
+.construction-proposal-head-v311 strong{font-size:1.2rem;color:#245a8d}
+.construction-proposal-preview-v311 p{font-size:.76rem;line-height:1.5;color:#465f79}
+.construction-approval-row-v311,.construction-project-conversion-v311{margin-top:14px;padding-top:12px;border-top:1px solid #e7edf5}
+.construction-workflow-v311 table{width:100%;border-collapse:collapse;min-width:520px}
+.construction-workflow-v311 th{text-align:left;padding:8px 6px;font-size:.65rem;color:#60758d;border-bottom:1px solid #e7edf5}
+.construction-workflow-v311 td{padding:6px;border-bottom:1px solid #edf1f6}
+.construction-workflow-v311 td input{width:100%;min-width:68px;min-height:34px;padding:6px;border:1px solid #dce7f5;border-radius:7px;color:#18375a;font:inherit;font-size:.72rem}
+.construction-payment-summary-v311{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 0;color:#526b86;font-size:.72rem}
+.construction-payment-summary-v311 b{color:#18375a}
+.construction-payment-summary-v311 b[data-valid="false"]{color:#a15c19}
+.construction-workflow-v311 button:focus-visible,.construction-workflow-v311 input:focus-visible,.construction-workflow-v311 textarea:focus-visible{outline:2px solid #3377bd;outline-offset:2px}
+@media(max-width:760px){.construction-workflow-grid-v311{grid-template-columns:1fr}.construction-scope-field-v311{grid-column:auto}.construction-workflow-v311{padding:11px}.construction-proposal-head-v311{align-items:flex-start;flex-direction:column}}
+@media print{
+  body *{visibility:hidden!important}
+  .construction-proposal-preview-v311:not([hidden]),.construction-proposal-preview-v311:not([hidden]) *{visibility:visible!important}
+  .construction-proposal-preview-v311:not([hidden]){display:block!important;position:absolute;inset:0 auto auto 0;width:100%;margin:0;border:0;background:#fff;box-shadow:none}
+}
