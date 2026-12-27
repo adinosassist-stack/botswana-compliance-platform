@@ -299,8 +299,19 @@
   function reset(section){
     try{sessionStorage.removeItem(STORAGE_KEY)}catch(_error){}
     section.querySelectorAll("input").forEach(input=>input.value="");
+    section.querySelectorAll("textarea").forEach(input=>input.value="");
     const type=section.querySelector("#constructionProjectTypeV311");
     if(type)type.value="residential";
+    const approval=section.querySelector("#constructionApprovalStatusV311");
+    if(approval)approval.value="pending";
+    const project=section.querySelector("#constructionProjectStatusV311");
+    if(project)project.value="not-created";
+    const estimateRows=section.querySelector("#constructionEstimateLinesV311 tbody");
+    if(estimateRows){estimateRows.replaceChildren();section.querySelector(".construction-estimate-schedule-v311 .construction-schedule-head-v311 button:last-child")?.click()}
+    const takeoffRows=section.querySelector("#constructionTakeoffLinesV311 tbody");
+    if(takeoffRows){takeoffRows.replaceChildren();section.querySelector(".construction-takeoff-actions-v311 button")?.click()}
+    const proposal=section.querySelector(".construction-proposal-preview-v311");
+    if(proposal)proposal.hidden=true;
     renderEstimate(section);
   }
 
