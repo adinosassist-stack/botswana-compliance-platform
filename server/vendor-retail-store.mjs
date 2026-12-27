@@ -128,3 +128,25 @@ export async function readVendorDay({db,scope,now=new Date()}){
  const cashClose=lastClose<0?null:{...JSON.parse(rows[lastClose].snapshot_json),stale:lastClose!==rows.length-1};
  return {businessDate,eventCount:rows.length,cashClose,products:products.map(p=>({...p,lowStock:p.availableMilli<=p.reorderMilli})),totals,events:rows.slice(-30).reverse().map(r=>({eventId:r.eventId,snapshot:JSON.parse(r.snapshot_json)})),financeReconciled:false};
 }
+
+/** Read-only, exact-match voice preview. No account or payment mutation.
+ * Caller must enforce authenticated live session, feature and runtime gates.
+ * The returned request has to go through the regular owner checkout. */
+export async function previewVendorVoiceCashSale({db,auth,entry,requestKey}){
+ check(auth?.role==='owner'&&str(auth.tenant_id)&&str(auth.user_id),'vendor_forbidden');
+ check(exact(entry,['kind','description','amountMinor','location','product','quantityMilli'])&&entry.kind==='vendor_cash_sale'&&str(entry.description,240)&&str(entry.location)&&str(entry.product)&&int(entry.quantityMilli,1,1000000000)&&int(entry.amountMinor,1,100000000000)&&keyOk(requestKey),'invalid_voice_vendor_sale');
+ const locations=await all(db,'SELECT id,name FROM operating_locations WHERE tenant_id=? AND active=1 ORDER BY name LIMIT 101',auth.tenant_id);
+ check(locations.length<=100,'location_limit');
+ const normalized=v=>v.toLowerCase();
+ const matches=locations.filter(l=>normalized(l.name)===normalized(entry.location)||l.id===entry.location);
+ check(matches.length===1,'voice_vendor_location_ambiguous');
+ const location=matches[0],scope={tenantId:auth.tenant_id,actorId:auth.user_id,role:auth.role,locationId:location.id};
+ await authority(db,scope);
+ const catalogue=await getProducts(db,scope);
+ check(catalogue.length<=1000,'catalogue_limit');
+ const found=catalogue.filter(p=>normalized(p.name)===normalized(entry.product)||normalized(p.sku)===normalized(entry.product));
+ check(found.length===1,'voice_vendor_product_ambiguous');
+ const product=found[0],input={requestKey,lines:[{sku:product.sku,quantityMilli:entry.quantityMilli}],tenders:[{method:'cash',amountMinor:entry.amountMinor}]};
+ const prepared=prepareVendorSale({scope,catalogue,request:input});
+ return {tenantId:scope.tenantId,actorId:scope.actorId,locationId:location.id,locationName:location.name,productName:product.name,unit:product.unit,quantityMilli:entry.quantityMilli,amountMinor:prepared.totals.revenueMinor,request:{kind:'sale',...input}};
+}
