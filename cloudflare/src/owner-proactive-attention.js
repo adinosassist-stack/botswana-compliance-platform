@@ -17,7 +17,7 @@ export function businessClock(now=new Date()){
  const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Gaborone',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',weekday:'short',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));
  return {date:p.year+'-'+p.month+'-'+p.day,time:p.hour+':'+p.minute,weekday:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(p.weekday)};
 }
-const defaults=()=>({enabled:false,scheduleEnabled:false,tradingDays:[1,2,3,4,5,6],closingTime:'18:00',reportDeadline:'18:30',quietStart:'20:00',quietEnd:'06:00',quoteFollowUpDays:7,topics:[...PROACTIVE_TOPICS],enabledAt:null});
+const defaults=()=>({enabled:false,scheduleEnabled:false,tradingDays:[1,2,3,4,5,6],closingTime:'18:00',reportDeadline:'18:30',quietStart:'20:00',quietEnd:'06:00',quoteFollowUpDays:7,topics:PROACTIVE_TOPICS.filter(topic=>topic!=='low_stock'),enabledAt:null});
 export function validateAttentionSettings(raw,old=defaults(),now=new Date()){
  const time=x=>typeof x==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x);
  if(typeof raw?.enabled!=='boolean'||typeof raw.scheduleEnabled!=='boolean'||!Array.isArray(raw.tradingDays)||!raw.tradingDays.length||raw.tradingDays.length>7||raw.tradingDays.some(n=>!Number.isInteger(n)||n<0||n>6)||!Array.isArray(raw.topics)||raw.topics.some(x=>!PROACTIVE_TOPICS.includes(x))||raw.topics.length>PROACTIVE_TOPICS.length||!Number.isInteger(raw.quoteFollowUpDays)||raw.quoteFollowUpDays<1||raw.quoteFollowUpDays>90||!['closingTime','reportDeadline','quietStart','quietEnd'].every(k=>time(raw[k]))||raw.reportDeadline<raw.closingTime)throw Error('invalid_attention_settings');
