@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {readFileSync} from "node:fs";
+import {mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {DatabaseSync} from "node:sqlite";
@@ -283,8 +285,18 @@ test("diagnostic checks current main before and after reads and never auto-retri
   assert.equal(attempts,failAt);assert.equal(f.writes(),0);
  }
 });
-test("CLI diagnostic converts a real HTTP response into a bounded stage and status without receipt or raw provider body",()=>{
+test("CLI diagnostic converts a real HTTP response into a bounded stage and status without receipt or raw provider body",t=>{
  const script=fileURLToPath(new URL("../scripts/apply-ai-export-compatible-staging-schema.mjs",import.meta.url));
+ const bin=mkdtempSync(join(tmpdir(),"r2-diagnostic-"));
+ t.after(()=>rmSync(bin,{recursive:true,force:true}));
+ const tokenId="d".repeat(32);
+ const responses=[
+  {Name:BUCKET,KeyCount:0,IsTruncated:false},
+  {Name:BUCKET,KeyCount:1,IsTruncated:false,Contents:[{Key:"private object"}]},
+  {Name:BUCKET,KeyCount:0,IsTruncated:true}
+ ];
+ const mockAws=join(bin,"aws");
+
  // Install a synthetic fetch before CLI startup. Any other request fails
  // locally; no network access or live credential is involved.
  const mock=`globalThis.fetch = async (url, init) => {
@@ -298,9 +310,9 @@ test("CLI diagnostic converts a real HTTP response into a bounded stage and stat
     const result=u.pathname.endsWith("/managed")?{enabled:false}:u.pathname.endsWith("/custom")?{domains:[]}:{name:"${BUCKET}"};
     return Response.json({success:true,result});
    }
-   if(u.pathname.endsWith(r2+"/objects")){
-    if(init.headers.Authorization!=="Bearer synthetic-worker-and-bucket") throw Error("unexpected R2 object-list credential");
-    return Response.json({success:true,result:[]});
+   if(u.pathname.endsWith("/tokens/verify")){
+    if(init.headers.Authorization!=="Bearer synthetic-worker-and-bucket") throw Error("unexpected token verification credential");
+    return Response.json({success:true,result:{id:"${tokenId}",status:"active"}});
    }
    if(u.pathname.endsWith("/workers/scripts/bw-compliance-os/deployments")){
     if(init.headers.Authorization!=="Bearer synthetic-worker-and-bucket") throw Error("unexpected Worker credential");
@@ -309,14 +321,31 @@ test("CLI diagnostic converts a real HTTP response into a bounded stage and stat
   }
   throw Error("Unexpected network call");
  };`;
- const run=spawnSync(process.execPath,["--import","data:text/javascript,"+encodeURIComponent(mock),script,"diagnose"],
-  {env:{...diagnosticEnv,GITHUB_TOKEN:"synthetic-gh"},encoding:"utf8",timeout:10000});
- assert.equal(run.status,1);
- const result=JSON.parse(run.stdout.trim());
- assert.equal(result.status,"failed");assert.equal(result.stage,"worker_version_bw-compliance-os");
- assert.equal(result.reason,"http_error");assert.equal(result.httpStatus,403);
- assert.equal(result.schemaWrites,0);assert.equal(result.receiptPersisted,false);
- assert.ok(!run.stdout.includes("secret value")&&!run.stderr.includes("secret value"));
+ for(const [index,response] of responses.entries()){
+  writeFileSync(mockAws,`#!${process.execPath}
+ const assert=require("node:assert/strict");
+ const {createHash}=require("node:crypto");
+ assert.deepEqual(process.argv.slice(2),["s3api","list-objects-v2","--bucket","${BUCKET}","--max-keys","1","--endpoint-url","https://${ACCOUNT}.r2.cloudflarestorage.com","--region","auto","--no-paginate","--no-cli-pager","--output","json"]);
+ assert.equal(process.env.AWS_ACCESS_KEY_ID,"${tokenId}");
+ assert.equal(process.env.AWS_SECRET_ACCESS_KEY,createHash("sha256").update("synthetic-worker-and-bucket").digest("hex"));
+ assert.equal(process.env.AWS_MAX_ATTEMPTS,"1");
+ assert.equal(process.env.GITHUB_TOKEN,undefined);
+ assert.equal(process.env.AI_EXPORT_STAGING_D1_WRITE_TOKEN,undefined);
+ console.log(${JSON.stringify(JSON.stringify(response))});
+ `,{mode:0o700});
+  const run=spawnSync(process.execPath,["--import","data:text/javascript,"+encodeURIComponent(mock),script,"diagnose"],
+   {env:{...diagnosticEnv,GITHUB_TOKEN:"synthetic-gh",PATH:bin},encoding:"utf8",timeout:10000});
+  assert.equal(run.status,1);
+  const result=JSON.parse(run.stdout.trim());
+  assert.equal(result.status,"failed");
+  assert.equal(result.stage,index===0?"worker_version_bw-compliance-os":"r2_empty_object_listing");
+  assert.equal(result.reason,index===0?"http_error":"contract_violation");
+  assert.equal(result.httpStatus,index===0?403:undefined);
+  assert.equal(result.schemaWrites,0);
+  assert.equal(result.receiptPersisted,false);
+  assert.ok(!/secret value|private object/.test(run.stdout+run.stderr));
+ }
+
 });
 test("workflow diagnostic authorization cannot select apply or recovery receipt upload steps",()=>{
  const workflow=readFileSync(new URL("../.github/workflows/ai-export-staging-schema-apply.yml",import.meta.url),"utf8");

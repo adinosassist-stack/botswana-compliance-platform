@@ -3,6 +3,8 @@
  * is called unless the existing protected workflow dispatches explicit modes.
  */
 import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
+import {createHash} from "node:crypto";
 import {readFileSync,writeFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {ACCOUNT,DATABASE,BUCKET,BASELINES,CORE_DATABASE,LEGACY_DATABASE,AUTH_DATABASE,SCHEMA_SHA256,SCHEMA_PATH,SCHEMA_QUERY,TABLES,
@@ -201,6 +203,31 @@ async function cf(path,token,{sql,query,envelope=false}={}){
  if(sql!==undefined)assert.ok(Array.isArray(data.result)&&data.result.length&&data.result.every(x=>x.success===true));
  return envelope?data:data.result;
 }
+async function listCompatibleStagingR2Objects(env){
+ const token=env.DOCK_STAGING_METADATA_TOKEN;
+ const identity=await cf("/tokens/verify",token);
+ assert.equal(identity.status,"active");
+ assert.match(identity.id,/^[a-f0-9]{32}$/);
+ // R2 bucket-item permissions are S3-only. Derive the S3 credential from
+ // the verified account token and keep the secret out of the command line.
+ const listing=JSON.parse(execFileSync("aws",[
+  "s3api","list-objects-v2","--bucket",BUCKET,"--max-keys","1",
+  "--endpoint-url","https://"+ACCOUNT+".r2.cloudflarestorage.com",
+  "--region","auto","--no-paginate","--no-cli-pager","--output","json"
+ ],{
+  encoding:"utf8",timeout:30000,maxBuffer:65536,stdio:["ignore","pipe","pipe"],
+  env:{PATH:env.PATH,AWS_CONFIG_FILE:"/dev/null",AWS_SHARED_CREDENTIALS_FILE:"/dev/null",
+   AWS_EC2_METADATA_DISABLED:"true",AWS_MAX_ATTEMPTS:"1",AWS_ACCESS_KEY_ID:identity.id,
+   AWS_SECRET_ACCESS_KEY:createHash("sha256").update(token).digest("hex")}
+ }));
+ assert.equal(listing.Name,BUCKET);
+ assert.equal(listing.KeyCount,0);
+ assert.equal(listing.IsTruncated,false);
+ assert.deepEqual(listing.Contents??[],[]);
+ assert.deepEqual(listing.CommonPrefixes??[],[]);
+ assert.equal(listing.NextContinuationToken,undefined);
+ return {result:[],result_info:{is_truncated:false}};
+}
 async function verifyCurrentMain(env){
  const res=await fetch("https://api.github.com/repos/"+REPO+"/branches/main",{headers:{Authorization:"Bearer "+env.GITHUB_TOKEN,Accept:"application/vnd.github+json"},redirect:"error",signal:AbortSignal.timeout(15000)});
  if(!res.ok)throw new CompatibleHttpError(res.status);
@@ -215,6 +242,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     request:(path,token,sql)=>cf(D1+path,token,{sql}),
     verifyMain:()=>verifyCurrentMain(env),
     verifyIsolation:check=>verifyCompatibleIsolation((path,query)=>{
+     if(mode==="diagnose"&&path===R2+"/objects")return listCompatibleStagingR2Objects(env);
      const r2MetadataPath=path===R2||path===R2+"/domains/managed"||path===R2+"/domains/custom";
      const token=mode==="diagnose"&&r2MetadataPath?env.AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN:env.DOCK_STAGING_METADATA_TOKEN;
      return cf(path,token,{query,envelope:path===R2+"/objects"});
