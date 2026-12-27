@@ -5,9 +5,24 @@ on:
       - 'server/crm-pipeline-preview.js'
       - 'server/project-job-costing-preview.js'
       - 'server/inventory-valuation-preview.js'
+      - 'server/vendor-sale-preparation.mjs'
+      - 'server/vendor-retail-store.mjs'
+      - 'db/drafts/vendor-retail-phase0.sql'
+      - 'cloudflare/src/vendor-retail-http.js'
+      - 'cloudflare/src/agentic-live-voice.js'
+      - 'public/js/vendor-retail-panel.mjs'
+      - 'public/js/vendor-offline-queue.mjs'
+      - 'public/js/vendor-retail-bootstrap.mjs'
+      - 'cloudflare/src/worker.js'
+      - 'cloudflare/src/production-entry.js'
+      - 'public/assets/vendor-retail-panel.css'
       - 'tests/crm-pipeline-preview.test.mjs'
       - 'tests/project-job-costing-preview.test.mjs'
       - 'tests/inventory-valuation-preview.test.mjs'
+      - 'tests/vendor-sale-preparation.test.mjs'
+      - 'tests/vendor-retail-store.test.mjs'
+      - 'tests/vendor-offline-queue.test.mjs'
+      - 'tests/vendor-retail-wiring.test.mjs'
       - '.github/workflows/business-previews-offline.yml'
 permissions:
   contents: read
@@ -28,6 +43,15 @@ jobs:
           node --check server/crm-pipeline-preview.js
           node --check server/project-job-costing-preview.js
           node --check server/inventory-valuation-preview.js
+          node --check server/vendor-sale-preparation.mjs
+          node --check server/vendor-retail-store.mjs
+          node --check cloudflare/src/vendor-retail-http.js
+          node --check cloudflare/src/agentic-live-voice.js
+          node --check public/js/vendor-retail-panel.mjs
+          node --check public/js/vendor-offline-queue.mjs
+          node --check public/js/vendor-retail-bootstrap.mjs
+          node --check cloudflare/src/worker.js
+          node --check cloudflare/src/production-entry.js
       - name: Run tenant isolation and arithmetic regressions
         run: |
-          node --test tests/crm-pipeline-preview.test.mjs tests/project-job-costing-preview.test.mjs tests/inventory-valuation-preview.test.mjs
+          node --test tests/crm-pipeline-preview.test.mjs tests/project-job-costing-preview.test.mjs tests/inventory-valuation-preview.test.mjs tests/vendor-sale-preparation.test.mjs tests/vendor-retail-store.test.mjs tests/vendor-retail-wiring.test.mjs tests/vendor-offline-queue.test.mjs

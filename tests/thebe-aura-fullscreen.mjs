@@ -42,6 +42,8 @@ console.log("Thebe Aura fullscreen source invariants passed");
 // Completed transcripts must reveal history even when a provider emits no delta.
 const retainSource=runtime.slice(runtime.indexOf('  function retainVoiceTurn('),runtime.indexOf('  let voiceChatActivity=null;'));
 const state={dock:{dataset:{conversation:'false'}},voiceCompletedTurns:[],VOICE_TURN_LIMIT:20,
+  callRecap:{scope:'owner-a',turns:[]},currentWorkspaceScope:()=>state.workspaceScope,
+  workspaceScope:'owner-a',shellVisible:()=>true,voicePhase:'ready',
   clean:value=>String(value||'').trim(),syncVoiceChatActivity:()=>{}};
 vm.createContext(state);
 vm.runInContext(retainSource,state);
@@ -55,4 +57,9 @@ assert.equal(state.voiceCompletedTurns.length,1,'Empty completion adds no turn')
 for(let i=0;i<30;i++)vm.runInContext(`retainVoiceTurn("assistant","Answer ${i}")`,state);
 assert.equal(state.voiceCompletedTurns.length,20,'Voice history stays bounded');
 assert.equal(state.voiceCompletedTurns.at(-1).content,'Answer 29','Newest completion survives bounding');
+assert.equal(state.callRecap.turns.length,6,'Call recap stays bounded');
+assert.equal(state.callRecap.turns.at(-1).content,'Answer 29');
+state.workspaceScope='owner-b';
+vm.runInContext('retainVoiceTurn("assistant","Other workspace")',state);
+assert.equal(state.callRecap.turns.at(-1).content,'Answer 29','Other workspace turns never enter the recap');
 console.log('Aura completed-caption behavior passed');
