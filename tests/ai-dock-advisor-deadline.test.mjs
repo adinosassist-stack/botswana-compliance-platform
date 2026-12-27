@@ -342,7 +342,7 @@ test('saved directory operation locks sends, research and text edits before clea
  assert.match(dock,/input.readOnly=savedThreadBusy/);
  assert.match(dock,/clearButton.disabled=savedThreadBusy/);
  assert.match(dock,/if\(!input\|\|textBusy\|\|savedThreadBusy\|\|input.value.trim\(\)\|\|pendingFiles.length\)return;/);
- assert.match(dock,/copy.setAttribute\("aria-label","Copy this Thebe answer"\)/);
+ assert.match(dock,/copy.setAttribute\("aria-label","Copy this Naledi answer"\)/);
 });
 
 test('cancelled older voice starts never clean up a newer session',()=>{
