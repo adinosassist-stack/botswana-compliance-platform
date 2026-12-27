@@ -69,6 +69,22 @@ for role in ("backend","workspace"):
     denied(role,**opts,**access_opts,document_window_deadline="not-a-deadline")
     denied(role,**opts,**access_opts,document_window_deadline=str(int(time.time()*1000)-1000))
     denied(role,**opts,**access_opts,document_window_deadline=str(int(time.time()*1000)+700000))
+compatible = build("backend", suffix, **opts, document_window_deadline=deadline, compatible_document_storage=True)
+assert compatible["vars"]["THEBE_AI_COMPATIBLE_STAGING_PDF_ENABLED"] == "true"
+assert compatible["vars"]["AI_EXPORT_STAGING_DATABASE_ID"] == "f962cc50-9cdb-4a20-a6ad-1b378c39f6ad"
+assert compatible["vars"]["AI_EXPORT_STAGING_BUCKET"] == "bw-ai-exports-production-compatible-staging"
+assert [(entry["binding"], entry["database_id"]) for entry in compatible["d1_databases"]] == [
+    ("DB", "c63255cf-c589-4f6b-99c7-2d2e437566b5"),
+    ("AI_BUDGET_DB", "c63255cf-c589-4f6b-99c7-2d2e437566b5"),
+    ("AI_EXPORT_DB", "f962cc50-9cdb-4a20-a6ad-1b378c39f6ad"),
+]
+assert compatible["r2_buckets"] == [{"binding": "EXPORTS", "bucket_name": "bw-ai-exports-production-compatible-staging"}]
+assert "THEBE_AI_COMPATIBLE_STAGING_PDF_ENABLED" not in backend["vars"]
+compatible_workspace = build("workspace", suffix, **opts, **access, document_window_deadline=deadline, compatible_document_storage=True)
+assert "r2_buckets" not in compatible_workspace
+assert "THEBE_AI_COMPATIBLE_STAGING_PDF_ENABLED" not in compatible_workspace["vars"]
+denied("backend", **opts, compatible_document_storage=True)
+denied("backend", document_exports=True, workers_ai=True, compatible_document_storage=True)
 for role in ("backend","workspace"):
     regular=build(role,suffix)
     assert "THEBE_AI_STAGING_PDF_DOWNLOAD_ENABLED" not in regular["vars"]

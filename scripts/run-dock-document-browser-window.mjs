@@ -4,13 +4,13 @@
 import {createHmac,randomBytes} from "node:crypto";
 import {setTimeout as sleep} from "node:timers/promises";
 import {ACCOUNT,verifyActivationReadiness} from "./dock-provision-inert-resources.mjs";
+import {PRIVATE_DOCK_BACKEND} from "./dock-hosted-ingress-guard.mjs";
 import {createDockStagingD1,DATABASE_ID} from "./run-dock-staging-fixture.mjs";
 import {DATABASE as compatibleDatabase,BUCKET as compatibleBucket,SCHEMA_QUERY,schemaFingerprint,qualifyCompatibleSchema} from "./ai-export-compatible-staging-profile.mjs";
 import {readDockActivationFailure} from "./dock-hosted-document-activation.mjs";
 const database="ee6ddc6b-9de7-43f5-97e8-39442f1d1135",bucketName="bw-ai-exports-staging";
 const origin="https://dock-staging.thebedesk.com";
 const root="/accounts/"+ACCOUNT;
-const d1=root+"/d1/database/"+database;
 const need=(ok,reason)=>{if(!ok)throw Error(reason)};
 const scopePattern=/^dock-fixture-[a-f0-9]{32}-tenant$/;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -174,7 +174,9 @@ export function createDocumentWindowControlClient({serviceAuth,controlToken,fetc
   need(data?.ok===true,"document_window_control_unverified");return data;
  };
 }
-export async function runDockDocumentBrowserWindow({api,readApi,storageApi,openStorage,emails,testerSlot,expectedVersion,expectedBackendVersion,sessionSecret,serviceAuth,assertMain,activate,restore,fetchImpl=fetch}){
+export async function runDockDocumentBrowserWindow({api,readApi,storageApi,openStorage,emails,testerSlot,expectedVersion,expectedBackendVersion,sessionSecret,serviceAuth,assertMain,activate,restore,fetchImpl=fetch,profile="legacy"}){
+ need(profile==="legacy"||profile==="compatible","export_storage_profile_invalid");
+ const compatible=profile==="compatible";
  const testerEmail=selectDocumentWindowTester(emails,testerSlot);
  need(serviceAuth?.tokenId&&serviceAuth.clientId&&serviceAuth.clientSecret,"document_window_service_identity_required");
  await assertMain();
@@ -186,7 +188,8 @@ export async function runDockDocumentBrowserWindow({api,readApi,storageApi,openS
  need(marker?.database_id===DATABASE_ID&&marker.environment==="dock-hosted-staging","document_window_auth_db_identity");
  const bookmark=(await api("GET",root+"/d1/database/"+DATABASE_ID+"/time_travel/bookmark")).result?.bookmark;
  need(typeof bookmark==="string"&&bookmark.length>0,"document_window_recovery_bookmark_required");
- const exportBookmark=(await readApi("GET",d1+"/time_travel/bookmark")).result?.bookmark;
+ const exportDatabase=compatible?compatibleDatabase:database;
+ const exportBookmark=(await readApi("GET",root+"/d1/database/"+exportDatabase+"/time_travel/bookmark")).result?.bookmark;
  need(typeof exportBookmark==="string"&&exportBookmark.length>0,"document_window_export_recovery_bookmark_required");
  const schema=await db.prepare(`SELECT count(*) AS n FROM sqlite_master WHERE (type='table' AND name IN
  ('ai_monthly_budget','ai_budget_reservation','ai_usage_journal')) OR (type='trigger' AND name='ai_budget_reservation_guard') OR
@@ -209,16 +212,28 @@ export async function runDockDocumentBrowserWindow({api,readApi,storageApi,openS
  console.log(JSON.stringify({phase:"document_window_recovery_scope",syntheticTenant:tenant,syntheticActor:actor,rollbackVersions:baseline.rollbackVersions,deadline:new Date(documentWindow.deadline).toISOString()}));
  const proxy=await openStorage();
  try{
-  const storage=createDocumentWindowStorage({readApi,storageApi,db:proxy.env.AI_EXPORT_DB,bucket:proxy.env.EXPORTS,tenant,actor});
+  const storage=createDocumentWindowStorage({readApi,storageApi,db:proxy.env.AI_EXPORT_DB,bucket:proxy.env.EXPORTS,tenant,actor,profile});
   const control=createDocumentWindowControlClient({serviceAuth,controlToken:documentWindow.control,fetchImpl,
    report:result=>console.log(JSON.stringify(result))});
   const checked=async pins=>{
    const result=await verifyActivationReadiness({...readiness,expectedVersion:pins.workspace,expectedBackendVersion:pins.backend});
    need(result.rollbackVersions.workspace===pins.workspace&&result.rollbackVersions.backend===pins.backend,"document_window_version_readback");
   };
+  const verifyActive=async pins=>{
+   await checked(pins);
+   if(!compatible)return;
+   const version=(await api("GET",root+"/workers/scripts/"+PRIVATE_DOCK_BACKEND+"/versions/"+pins.backend)).result;
+   const bindings=version?.resources?.bindings;
+   need(version?.id===pins.backend&&Array.isArray(bindings),"compatible_document_backend_binding_readback");
+   const storage=bindings.filter(b=>b.type==="d1"||b.type==="r2_bucket").map(b=>[b.name,b.type,b.type==="d1"?b.id:b.bucket_name]).sort((a,b)=>a[0].localeCompare(b[0]));
+   need(JSON.stringify(storage)===JSON.stringify([
+    ["AI_BUDGET_DB","d1",DATABASE_ID],["AI_EXPORT_DB","d1",compatibleDatabase],
+    ["DB","d1",DATABASE_ID],["EXPORTS","r2_bucket",compatibleBucket]
+   ]),"compatible_document_backend_binding_readback");
+  };
   return await runDocumentWindowLifecycle({deadline:documentWindow.deadline,assertMain,storage,control,
    activate:()=>activate({suffix,accessAudience:baseline.accessAudience,documentWindow}),
-   restore:roles=>restore(baseline.rollbackVersions,roles),verifyActive:checked,verifyRestored:()=>checked(baseline.rollbackVersions),
+   restore:roles=>restore(baseline.rollbackVersions,roles),verifyActive,verifyRestored:()=>checked(baseline.rollbackVersions),
    verifyAuthCleanup:async()=>{
     need(JSON.stringify(await authSnapshot())===JSON.stringify(before),"document_window_auth_baseline_changed");
     const counts=await db.prepare(`SELECT

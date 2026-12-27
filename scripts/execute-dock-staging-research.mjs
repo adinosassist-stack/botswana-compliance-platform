@@ -9,6 +9,8 @@ import {DOCK_WORKER, PRIVATE_DOCK_BACKEND} from './dock-hosted-ingress-guard.mjs
 import {createDockStagingD1} from './run-dock-staging-fixture.mjs';
 import {createDockFixtureAdapter} from '../cloudflare/src/general-ai-dock-fixture-adapter.js';
 import {runDockDocumentBrowserWindow,selectDocumentWindowTester} from "./run-dock-document-browser-window.mjs";
+import {COMPATIBLE_DOCUMENT_AUTH} from "./phase0-qa-manifest.mjs";
+import {DATABASE as compatibleDatabase,BUCKET as compatibleBucket} from "./ai-export-compatible-staging-profile.mjs";
 import {dockActivationStep, hostedDocumentProfileArgs, prepareThenUploadHostedDocument} from "./dock-hosted-document-activation.mjs";
 import {describeDockBudgetImportError, runDockStagingResearch} from './run-dock-staging-research.mjs';
 
@@ -18,7 +20,9 @@ let hostedPhase = 'dispatch_validation';
 const versionPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
 async function main() {
-  const hostedDocument = env.AUTHORIZATION === 'REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY';
+  const compatibleDocument = env.AUTHORIZATION === COMPATIBLE_DOCUMENT_AUTH;
+  const hostedDocument = compatibleDocument || env.AUTHORIZATION === 'REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY';
+  const documentProxyToken = compatibleDocument?env.AI_EXPORT_COMPATIBLE_STAGING_REMOTE_PROXY_TOKEN:env.AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN;
   const reuseSyntheticOwner = env.AUTHORIZATION === 'REHEARSE_DOCK_WORKERS_AI_REUSE';
   const workersAi = reuseSyntheticOwner || env.AUTHORIZATION === 'REHEARSE_DOCK_WORKERS_AI';
   const deployOnly = env.AUTHORIZATION === 'DEPLOY_DOCK_PRIVATE_STAGING';
@@ -87,8 +91,14 @@ async function main() {
   if(hostedDocument){
     if(!serviceAuth)invalidCredentials.push('DOCK_STAGING_RESEARCH_SERVICE_TOKEN_ID');
     selectDocumentWindowTester(emails,env.DOCK_DOCUMENT_TESTER_SLOT);
-    if(!env.AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN?.trim())invalidCredentials.push('AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN');
-    if(!env.AI_EXPORT_STAGING_D1_READ_TOKEN?.trim()||env.AI_EXPORT_STAGING_D1_READ_TOKEN===env.AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN)invalidCredentials.push('separate AI_EXPORT_STAGING_D1_READ_TOKEN');
+    if(!documentProxyToken?.trim())invalidCredentials.push(compatibleDocument?'AI_EXPORT_COMPATIBLE_STAGING_REMOTE_PROXY_TOKEN':'AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN');
+    if(!env.AI_EXPORT_STAGING_D1_READ_TOKEN?.trim()||env.AI_EXPORT_STAGING_D1_READ_TOKEN===documentProxyToken)invalidCredentials.push('separate AI_EXPORT_STAGING_D1_READ_TOKEN');
+    if(compatibleDocument){
+      if(!env.AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN?.trim())invalidCredentials.push('AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN');
+      if(new Set([documentProxyToken,env.AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN,env.AI_EXPORT_STAGING_D1_READ_TOKEN,
+        env.AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN,env.CLOUDFLARE_API_TOKEN,env.DOCK_WORKER_WRITE_TOKEN]).size!==6)
+        invalidCredentials.push('distinct compatible storage credentials');
+    }
   }
   if (invalidCredentials.length) {
     if(hostedDocument) console.error(JSON.stringify({phase:'document_window_credential_validation_failed',invalidFields:invalidCredentials}));
@@ -194,7 +204,7 @@ async function main() {
         : [];
       if (nativeReuse && role === 'workspace') admissionArgs.push('--native-run-id',nativeReuse.runId,'--native-deadline',String(nativeReuse.deadline));
       const profileArgs = documentWindow
-        ? hostedDocumentProfileArgs(role, suffix, documentWindow.deadline, env.DOCK_ACCESS_TEAM_ORIGIN, accessAudience)
+        ? hostedDocumentProfileArgs(role, suffix, documentWindow.deadline, env.DOCK_ACCESS_TEAM_ORIGIN, accessAudience, compatibleDocument)
         : ['scripts/build-dock-staging-research-config.py', role, suffix, ...(voice ? ['--voice'] : []), ...(workersAi ? ['--workers-ai'] : []), ...admissionArgs];
       const profileOptions = {env: {PATH: env.PATH}, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15000};
       const profile = await step(role, 'profile_build', () => documentWindow
@@ -300,21 +310,24 @@ async function main() {
       // Reuse the reviewed remote binding configuration, with distinct existing
       // export credentials. Never send the Dock provisioning token to the proxy.
       hostedPhase = 'remote_binding_config_validation';
-      const configPath=resolve('cloudflare/wrangler.ai-export-remote-test.json');
-      const config=JSON.parse(readFileSync(configPath,'utf8'));
+      const configPath=compatibleDocument?join(directory,'compatible-export-proxy.json'):resolve('cloudflare/wrangler.ai-export-remote-test.json');
+      const bucketName=compatibleDocument?compatibleBucket:'bw-ai-exports-staging';
+      const databaseId=compatibleDocument?compatibleDatabase:'ee6ddc6b-9de7-43f5-97e8-39442f1d1135';
       const expected={name:'bw-general-ai-staging',account_id:ACCOUNT,compatibility_date:'2026-09-03',workers_dev:false,preview_urls:false,
-        d1_databases:[{binding:'AI_EXPORT_DB',database_name:'bw-ai-exports-staging',database_id:'ee6ddc6b-9de7-43f5-97e8-39442f1d1135',remote:true}],
-        r2_buckets:[{binding:'EXPORTS',bucket_name:'bw-ai-exports-staging',remote:true}]};
-      if(JSON.stringify(config)!==JSON.stringify(expected))throw Error('Hosted document remote binding profile mismatch');
-      const storageApi=client(env.AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN);
+        d1_databases:[{binding:'AI_EXPORT_DB',database_name:bucketName,database_id:databaseId,remote:true}],
+        r2_buckets:[{binding:'EXPORTS',bucket_name:bucketName,remote:true}]};
+      if(compatibleDocument)writeFileSync(configPath,JSON.stringify(expected),{mode:0o600,flag:'wx'});
+      else if(JSON.stringify(JSON.parse(readFileSync(configPath,'utf8')))!==JSON.stringify(expected))
+        throw Error('Hosted document remote binding profile mismatch');
+      const storageApi=client(compatibleDocument?env.AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN:documentProxyToken);
       const readApi=client(env.AI_EXPORT_STAGING_D1_READ_TOKEN);
       const original=env.CLOUDFLARE_API_TOKEN;
       try{
-        env.CLOUDFLARE_API_TOKEN=env.AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN;
+        env.CLOUDFLARE_API_TOKEN=documentProxyToken;
         hostedPhase = 'remote_proxy_import';
         const {getPlatformProxy}=await import('wrangler');
         hostedPhase = 'browser_runner';
-        const evidence=await runDockDocumentBrowserWindow({api,readApi,storageApi,emails,testerSlot:env.DOCK_DOCUMENT_TESTER_SLOT,
+        const evidence=await runDockDocumentBrowserWindow({api,readApi,storageApi,profile:compatibleDocument?"compatible":"legacy",emails,testerSlot:env.DOCK_DOCUMENT_TESTER_SLOT,
           expectedVersion:workspacePin,expectedBackendVersion:backendPin,sessionSecret,serviceAuth,assertMain,activate,restore,
           openStorage:()=>getPlatformProxy({configPath,remoteBindings:true,persist:false})});
         console.log(JSON.stringify(evidence));

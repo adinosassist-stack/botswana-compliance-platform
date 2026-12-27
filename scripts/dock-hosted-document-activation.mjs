@@ -5,11 +5,12 @@ const steps = new Set(["profile_build", "profile_write", "main_before_upload", "
   "version_readback", "main_before_deploy", "version_deploy"]);
 const diagnostics = new WeakMap();
 
-export function hostedDocumentProfileArgs(role, suffix, deadline, accessTeamOrigin, accessAudience) {
+export function hostedDocumentProfileArgs(role, suffix, deadline, accessTeamOrigin, accessAudience, compatibleDocument=false) {
   if (!roles.has(role)) throw Error("document_window_profile_role_invalid");
   return ["scripts/build-dock-staging-research-config.py", role, suffix,
     ...(role === "workspace" ? ["--access-team-origin", accessTeamOrigin, "--access-audience", accessAudience] : []),
-    "--document-exports", "--hosted-document-browser", "--document-window-deadline", String(deadline)];
+    "--document-exports", "--hosted-document-browser", "--document-window-deadline", String(deadline),
+    ...(compatibleDocument ? ["--compatible-document-storage"] : [])];
 }
 
 export function dockActivationFailure(role, step, error, command = false) {
