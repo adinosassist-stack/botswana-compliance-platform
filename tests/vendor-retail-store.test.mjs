@@ -54,7 +54,7 @@ test('mobile-money sale is pending; date uses Gaborone and no claimed settlement
 test('HTTP adapter default off, unauthorized, rejects missing CSRF, posts and reads actual scoped rows',async()=>{
  const {handleVendorRetailRequest}=await import('../cloudflare/src/vendor-retail-http.js');
  const f=fixture(),auth={tenant_id:'t',user_id:'u',role:'owner'},enabled={DB:f.db,THEBE_VENDOR_MODE_ENABLED:'true'};
- const call=(path,{method='GET',body,env=enabled,who=auth,allow=true}={})=>handleVendorRetailRequest({request:new Request('https://example.test'+path,{method,...(body?{body:JSON.stringify(body)}:{})}),env,auth:who,readJson:req=>req.json(),mutationAllowed:()=>allow});
+ const call=(path,{method='GET',body,env=enabled,who=auth,allow=true}={})=>handleVendorRetailRequest({request:new Request('https://example.test'+path,{method,headers:{'x-vendor-tenant':'t','x-vendor-actor':'u'},...(body?{body:JSON.stringify(body)}:{})}),env,auth:who,readJson:req=>req.json(),mutationAllowed:()=>allow});
  assert.equal((await call('/api/vendor/locations',{env:{DB:f.db}})).status,404);
  assert.equal((await call('/api/vendor/locations',{who:null})).status,401);
  assert.equal((await call('/api/vendor/locations',{who:{...auth,role:'manager'}})).status,403);
