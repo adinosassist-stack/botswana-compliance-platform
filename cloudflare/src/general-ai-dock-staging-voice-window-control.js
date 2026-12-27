@@ -13,12 +13,16 @@ const diagnosed=(status,code)=>new Response(null,{status,headers:{
 function same(a,b){if(!hex(a)||!hex(b))return false;let x=0;for(let i=0;i<64;i++)x|=a.charCodeAt(i)^b.charCodeAt(i);return x===0}
 function scope(env,now){
  const id=/^(dock-fixture-[a-f0-9]{32})-tenant$/.exec(env?.DOCK_RESEARCH_FIXTURE_TENANT_ID??"");
- const deadline=Number(env?.DOCK_STAGING_VOICE_WINDOW_DEADLINE);
+ const vendor=env?.DOCK_VENDOR_REHEARSAL_ENABLED==="true"&&env.DOCK_VENDOR_WINDOW_NATIVE==="true"&&
+    env.THEBE_LIVE_VOICE_ENABLED==="false"&&env.DOCK_VOICE_WINDOW_NATIVE!=="true";
+ const voice=env?.THEBE_LIVE_VOICE_ENABLED==="true"&&env.DOCK_VOICE_WINDOW_NATIVE==="true"&&
+    env.DOCK_VENDOR_REHEARSAL_ENABLED!=="true";
+ const rawDeadline=vendor?env.DOCK_VENDOR_REHEARSAL_DEADLINE:env?.DOCK_STAGING_VOICE_WINDOW_DEADLINE;
+ const deadline=Number(rawDeadline);
  const control=env?.DOCK_VOICE_WINDOW_CONTROL,hash=env?.DOCK_VOICE_WINDOW_SESSION_HASH,csrf=env?.DOCK_VOICE_WINDOW_CSRF;
  if(env?.APP_ENV!=="staging"||env.DOCK_STAGING_WORKSPACE_ORIGIN!==origin||
-    env.DOCK_STAGING_ADMISSION_ENABLED!=="true"||env.THEBE_LIVE_VOICE_ENABLED!=="true"||
-    env.DOCK_VOICE_WINDOW_NATIVE!=="true"||!id||env.DOCK_RESEARCH_FIXTURE_USER_ID!==id[1]+"-user"||
-    !/^\d{13}$/.test(env.DOCK_STAGING_VOICE_WINDOW_DEADLINE??"")||!Number.isSafeInteger(deadline)||
+    env.DOCK_STAGING_ADMISSION_ENABLED!=="true"||!(voice||vendor)||!id||env.DOCK_RESEARCH_FIXTURE_USER_ID!==id[1]+"-user"||
+    !/^\d{13}$/.test(rawDeadline??"")||!Number.isSafeInteger(deadline)||
     deadline-now>300000||now-deadline>900000||!hex(control)||!hex(hash)||!hex(csrf)||
     new Set([control,hash,csrf]).size!==3)return null;
  return {id:id[1],deadline,hash,csrf,control};

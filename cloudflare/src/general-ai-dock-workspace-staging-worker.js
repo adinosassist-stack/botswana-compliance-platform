@@ -19,6 +19,11 @@ export default {
     // Native fixture cleanup is machine-only and bounded, including after human expiry.
     if (url.pathname === VOICE_WINDOW_CONTROL_PATH) return handleVoiceWindowControl(request, env);
     // An interrupted runner cannot leave this specific voice profile reachable.
+    const vendorDeadline = env.DOCK_VENDOR_REHEARSAL_ENABLED === "true" ? env.DOCK_VENDOR_REHEARSAL_DEADLINE : undefined;
+    if (env.DOCK_VENDOR_REHEARSAL_ENABLED === "true" &&
+        (!/^[0-9]{13}$/.test(vendorDeadline ?? "") || Date.now() >= Number(vendorDeadline))) {
+      return new Response(null, {status: 404, headers: {"cache-control": "no-store"}});
+    }
     const voiceDeadline = env.DOCK_STAGING_VOICE_WINDOW_DEADLINE;
     if (voiceDeadline !== undefined &&
         (!/^[0-9]{13}$/.test(voiceDeadline) || Date.now() >= Number(voiceDeadline))) {

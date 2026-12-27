@@ -131,6 +131,7 @@ def build_profile(role, fixture_suffix, voice=False, access_team_origin=None, ac
         )
         if role == "workspace":
             variables["DOCK_STAGING_ADMISSION_ENABLED"] = "true"
+            variables["DOCK_VENDOR_WINDOW_NATIVE"] = "true"
         else:
             variables.pop("THEBE_GENERAL_AI_RESEARCH_PROVIDER")
             profile.pop("ratelimits")
