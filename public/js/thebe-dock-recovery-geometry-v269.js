@@ -6,6 +6,7 @@
   const WORKSPACE_RESIZE_RELEASE="20261015-workspace-dock-resize-v0518";
   const WORKSPACE_RESIZE_STYLE_ID="thebe-workspace-dock-resize-v0518-style";
   const WORKSPACE_WIDTH_KEY="thebe:workspace-dock:width:v1";
+  const TABLET_WIDTH_KEY="thebe:workspace-dock:tablet-width:v1";
   const managed=new Map();
   const activeDragWidths=new WeakMap();
   let queued=false;
@@ -35,7 +36,7 @@
 
   function workspaceWidthBounds(viewport=viewportWidth()){
     const width=Math.max(0,Number(viewport)||0);
-    if(width<1024)return {min:0,defaultWidth:0,expandedDefault:0,max:0};
+    if(width<768)return {min:0,defaultWidth:0,expandedDefault:0,max:0};
     // Leave a workable central lane even with the widest applicable navigation.
     const minContentWidth=420, dockGap=32;
     if(width>=1200){
@@ -44,8 +45,11 @@
       const market=Math.min(max,736,width*.38+16);
       return {min:430,defaultWidth:Math.round(market),expandedDefault:Math.round(Math.min(max,Math.max(520,width*.44))),max};
     }
-    const max=Math.min(440,width-208-dockGap-minContentWidth);
-    return {min:288,defaultWidth:336,expandedDefault:max,max};
+    // Tablets start with a smaller side panel and keep their own width preference.
+    const lane=width>=1024?width-208-dockGap-minContentWidth:width-28-minContentWidth;
+    const max=Math.floor(Math.min(384,width*.42,lane));
+    const defaultWidth=width<1024?300:320;
+    return {min:300,defaultWidth,expandedDefault:defaultWidth,max};
   }
 
   function clampWorkspaceWidth(value,bounds=workspaceWidthBounds()){
@@ -57,7 +61,7 @@
 
   function readStoredWorkspaceWidth(){
     try{
-      const raw=global.localStorage?.getItem?.(WORKSPACE_WIDTH_KEY);
+      const raw=global.localStorage?.getItem?.(viewportWidth()<1200?TABLET_WIDTH_KEY:WORKSPACE_WIDTH_KEY);
       if(raw===null||raw===undefined||raw==="")return null;
       const numeric=Number(raw);
       return Number.isFinite(numeric)?numeric:null;
@@ -65,11 +69,11 @@
   }
 
   function writeStoredWorkspaceWidth(width){
-    try{global.localStorage?.setItem?.(WORKSPACE_WIDTH_KEY,String(Math.round(width)))}catch{}
+    try{global.localStorage?.setItem?.(viewportWidth()<1200?TABLET_WIDTH_KEY:WORKSPACE_WIDTH_KEY,String(Math.round(width)))}catch{}
   }
 
   function clearStoredWorkspaceWidth(){
-    try{global.localStorage?.removeItem?.(WORKSPACE_WIDTH_KEY)}catch{}
+    try{global.localStorage?.removeItem?.(viewportWidth()<1200?TABLET_WIDTH_KEY:WORKSPACE_WIDTH_KEY)}catch{}
   }
 
   function ensureWorkspaceResizeStyle(){
@@ -79,7 +83,7 @@
     style.id=WORKSPACE_RESIZE_STYLE_ID;
     style.textContent=`
 #thebeAiDock .thebe-workspace-dock-resize-handle{display:none}
-@media (min-width:1024px){
+@media (min-width:768px){
  body:where(:not(.thebe-voice-active)) #thebeAiDock[data-surface="workspace"][data-workspace-resizable="true"]:where(:not([hidden]):not([data-expanded="true"]):not([data-css-recovery="1"])){left:auto!important;right:16px!important;top:88px!important;bottom:auto!important;width:var(--thebe-spatial-width)!important;max-width:var(--thebe-spatial-width)!important}
  :where(body:not(.thebe-voice-active)) #thebeAiDock[data-surface="workspace"][data-workspace-resizable="true"]:where(:not([hidden]):not([data-expanded="true"]):not([data-css-recovery="1"])) .thebe-workspace-dock-resize-handle{display:flex;position:absolute;left:-8px;top:50%;transform:translateY(-50%);width:16px;height:88px;z-index:8;align-items:center;justify-content:center;border:0;padding:0;background:transparent;cursor:ew-resize;touch-action:none}
  #thebeAiDock[data-surface="workspace"] .thebe-workspace-dock-resize-handle::before{content:"";display:block;width:3px;height:42px;border-radius:999px;background:rgba(142,180,208,.62);box-shadow:0 0 0 1px rgba(5,24,39,.35)}
@@ -105,10 +109,8 @@
     handle.title="Drag to resize · arrow keys adjust · Home resets · End maximizes";
     dock.appendChild(handle);
 
-    // Mobile launch intentionally maximizes chat. A desktop width preference
-    // belongs only to the visible compact rail, never the maximized or voice
-    // surface; preserve it until the user explicitly restores the panel.
-    const canResize=()=>viewportWidth()>=1024&&dock.dataset.surface==="workspace"&&dock.dataset.workspaceResizable==="true"&&!dock.hidden&&dock.dataset.expanded!=="true"&&dock.dataset.cssRecovery!=="1"&&!global.document?.body?.classList?.contains("thebe-voice-active");
+    // Resize the visible side panel. The maximized chat and voice surfaces are independent.
+    const canResize=()=>viewportWidth()>=768&&dock.dataset.surface==="workspace"&&dock.dataset.workspaceResizable==="true"&&!dock.hidden&&dock.dataset.expanded!=="true"&&dock.dataset.cssRecovery!=="1"&&!global.document?.body?.classList?.contains("thebe-voice-active");
     let drag=null;
     const applyPreferred=(next,{persist=true}={})=>{
       const bounds=workspaceWidthBounds();
@@ -224,7 +226,7 @@
     try{const value=JSON.parse(global.localStorage?.getItem?.(WORKSPACE_POSITION_KEY)||"null");return Number.isFinite(value?.x)&&Number.isFinite(value?.y)?value:null}catch{return null}
   }
   function setDockPosition(dock,position){
-    if(!dock||!position||viewportWidth()<1024)return;
+    if(!dock||!position||viewportWidth()<1200)return;
     const rect=dock.getBoundingClientRect();
     const x=Math.max(8,Math.min(Math.round(position.x),Math.max(8,viewportWidth()-rect.width-8)));
     const y=Math.max(8,Math.min(Math.round(position.y),Math.max(8,(global.innerHeight||768)-rect.height-8)));
@@ -248,7 +250,7 @@
     title.title="Drag to move Thebe AI · double-click to reset";
     let drag=null;
     title.addEventListener("pointerdown",event=>{
-      if(viewportWidth()<1024||dock.dataset.surface!=="workspace"||event.button!==0)return;
+      if(viewportWidth()<1200||dock.dataset.surface!=="workspace"||event.button!==0)return;
       const rect=dock.getBoundingClientRect();drag={id:event.pointerId,dx:event.clientX-rect.left,dy:event.clientY-rect.top};
       title.setPointerCapture?.(event.pointerId);event.preventDefault();
     });
@@ -376,14 +378,13 @@
       return false;
     }
     syncWorkspaceResize(dock);
-    if(dock.dataset.surface==="workspace"&&viewportWidth()>=1024&&spatialStylesheetHealthy(dock)){
+    if(viewportWidth()<1200&&dock.dataset.workspaceFloating==="true")delete dock.dataset.workspaceFloating;
+    if(dock.dataset.surface==="workspace"&&viewportWidth()>=1200&&spatialStylesheetHealthy(dock)){
       ensureDockMovement(dock);
       // A restored floating position can be outside the viewport after resize.
       // Clamp on every layout repair without changing the saved preference.
-      if(dock.dataset.workspaceFloating==="true"){
-        const saved=readDockPosition();
-        if(saved)setDockPosition(dock,saved);
-      }
+      const saved=readDockPosition();
+      if(saved)setDockPosition(dock,saved);
     }
     // Recovery is temporary: when the primary stylesheet loads again, remove
     // its fallback selector and release recovery-owned inline dimensions.

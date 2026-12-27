@@ -2382,3 +2382,16 @@ html body #thebeAiDock .thebe-ai-saved-threads :is(input,select){display:block;w
 html body #thebeAiDock .thebe-ai-saved-threads option{padding:8px;white-space:normal;overflow-wrap:anywhere}
 html body #thebeAiDock .thebe-ai-saved-threads [role="status"]{font-size:12px;overflow-wrap:anywhere}
 @media(max-width:767px){html body #thebeAiDock .thebe-ai-chat-navigation{padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom))}}
+
+/* Structured document authoring: restrained, editable white page inside the dock. */
+#thebeAiDock .thebe-ai-document-preview{margin-top:14px;padding:14px;background:#fff;color:#20242a;border:1px solid #dfe3e8;border-radius:8px}
+#thebeAiDock .thebe-ai-document-preview-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;color:#20242a}
+#thebeAiDock .thebe-ai-document-preview-heading b{font-size:15px;line-height:1.35;font-weight:650;overflow-wrap:anywhere}
+#thebeAiDock .thebe-ai-document-preview-heading span{flex:none;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:#667085}
+#thebeAiDock .thebe-ai-document-metadata{margin:8px 0 12px;color:#667085;font-size:11px;line-height:1.5}
+#thebeAiDock .thebe-ai-document-block{display:block;width:100%;min-height:38px;margin:0 0 8px;padding:7px 8px;resize:vertical;border:1px solid #e5e7eb;border-radius:4px;background:#fff;color:#20242a;font:inherit;font-size:12px;line-height:1.5;white-space:pre-wrap}
+#thebeAiDock .thebe-ai-document-block[aria-label^="Edit document heading"]{font-weight:650}
+#thebeAiDock .thebe-ai-document-references-title{display:block;margin-top:10px;color:#475467;font-size:11px}
+#thebeAiDock .thebe-ai-document-references{margin:5px 0 0;padding-left:18px;color:#344054;font-size:11px}
+#thebeAiDock .thebe-ai-document-references a{color:#175cd3;text-decoration:underline;overflow-wrap:anywhere}
+#thebeAiDock .thebe-ai-document-preview .thebe-ai-open-full{margin-top:10px;padding:7px 10px;border:1px solid #d0d5dd;border-radius:5px;background:#fff;color:#344054;font-size:11px}

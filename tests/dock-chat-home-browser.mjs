@@ -14,6 +14,8 @@ const executablePath=[process.env.CHROMIUM_EXECUTABLE_PATH,'/usr/bin/google-chro
 const browser=await chromium.launch({headless:true,executablePath,args:['--no-sandbox','--disable-dev-shm-usage']});
 try{
  for(const workspace of [false,true]){
+  const name=workspace?'Naledi':'Thebe';
+  const openChat=workspace?'Open Naledi chat':'Open Thebe AI chat';
   const page=await browser.newPage();page.setDefaultTimeout(5000);
   await page.route('http://localhost/**',route=>{
    const pathname=new URL(route.request().url()).pathname;
@@ -45,12 +47,13 @@ try{
    window.voiceStarts=[];
    window.ThebeLiveVoice={status:()=>({state:'idle'}),start:async options=>{window.voiceStarts.push(options)},stop(){}};
   });
-  for(const [width,height] of [[1440,960],[1100,900],[768,900],[390,844],[320,640],[390,430]]){
+  for(const [width,height] of [[1440,960],[1100,900],[834,600],[768,900],[390,844],[320,640],[390,430]]){
    await page.setViewportSize({width,height});
    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-   if(await dock.isHidden())await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
+   if(await dock.isHidden())await page.getByRole('button',{name:openChat,exact:true}).click();
    const expectedCanvas=workspace?'rgb(32, 33, 36)':'rgb(248, 248, 248)';
    await page.waitForFunction(color=>getComputedStyle(document.querySelector('#thebeAiDock')).backgroundColor===color,expectedCanvas);
+   assert.equal(await dock.locator('.thebe-ai-title-copy b').textContent(),name);
    const welcome=dock.locator('.thebe-ai-chat-welcome');
    assert(await welcome.isVisible(),'empty chat has a centred welcome');
    if(workspace&&width===1440){
@@ -77,8 +80,52 @@ try{
     const pill=page.locator('#thebeAiDockPill');
     assert.equal(await pill.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(11, 102, 214)');
     assert.ok(Math.abs((await pill.boundingBox()).x+(await pill.boundingBox()).width-width)<1,'blue launcher docks to the right edge');
-    await pill.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
+    await pill.getByRole('button',{name:openChat,exact:true}).click();
     assert.equal((await dock.boundingBox()).width,after,'reopening restores the width');
+   }
+   if(workspace&&width<1024){
+    await page.getByRole('button',{name:'Minimise Thebe dock',exact:true}).click();
+    const launcher=page.getByRole('group',{name:'Naledi edge launcher',exact:true});
+    assert.equal(await launcher.locator('.thebe-ai-pill-label').textContent(),'Naledi');
+    const open=launcher.getByRole('button',{name:openChat,exact:true});
+    const box=await open.boundingBox();
+    assert.equal(await launcher.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(11, 102, 214)');
+    assert.ok(box.width>=44&&box.height>=44&&Math.abs(box.x+box.width-width)<1,'mobile edge tab clears the workspace and has a touch target');
+    await open.click();
+    assert.ok(await launcher.isHidden(),'launcher yields when the Dock opens');
+   }
+   if(workspace&&width>=768&&width<1200){
+    const grab=dock.getByRole('separator',{name:'Resize Thebe assistant panel'});
+    await grab.waitFor();
+    const panel=await dock.boundingBox(),handle=await grab.boundingBox();
+    assert.equal(await dock.getAttribute('data-expanded'),'false','tablet starts in a side panel');
+    assert.equal(panel.width,width<1024?300:320,'tablet starts at its compact width');
+    assert.ok(handle.height>panel.height-30&&Math.abs(handle.x-panel.x)<=8,'resize target spans the vertical left edge');
+    assert.ok(panel.x+panel.width<=width&&panel.x>width/2,'tablet panel stays on the right and clears most of the workspace');
+    const x=handle.x+handle.width*.75,y=handle.y+handle.height/2;
+    if(width===834){
+     const session=await page.context().newCDPSession(page);
+     await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+     await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-22,y}]});
+     await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+     await session.detach();
+    }else{
+     await page.mouse.move(x,y);
+     await page.mouse.down();
+     await page.mouse.move(x-22,y,{steps:4});
+     await page.mouse.up();
+    }
+    const widened=await dock.boundingBox();
+    assert.ok(widened.width>panel.width&&Math.abs(widened.x+widened.width-panel.x-panel.width)<1,'drag changes width while keeping the right edge anchored');
+    await grab.press('Home');
+    assert.equal((await dock.boundingBox()).width,panel.width,'keyboard reset restores tablet width');
+    if(width<1024){
+     await page.getByRole('button',{name:'Maximize Thebe panel',exact:true}).click();
+     assert.equal(await dock.getAttribute('data-expanded'),'true');
+     assert.ok(await grab.isHidden());
+     await page.getByRole('button',{name:'Restore Thebe panel',exact:true}).click();
+     assert.equal((await dock.boundingBox()).width,panel.width);
+    }
    }
    assert.match(await dock.locator('.thebe-ai-chat-greeting').innerText(),/^Happy |^Hello,/);
    assert.equal(await dock.locator('.thebe-ai-chat-question').innerText(),'What’s the plan today?');
@@ -87,27 +134,27 @@ try{
    assert(await dock.locator('.thebe-aura-end').isHidden(),'idle chat hides voice-session stop');
    const form=await dock.locator('.thebe-ai-compose').boundingBox();
    assert(form.y>=0&&form.y+form.height<=height,'composer clears viewport and keyboard');
-   for(const label of ['Open chat menu','Open Thebe voice','Dictate a message']){
+   for(const label of ['Open chat menu',`Open ${name} voice`,'Dictate a message']){
     const target=page.getByRole('button',{name:label,exact:true});
     assert(await target.isVisible(),label+' is visible');
     const box=await target.boundingBox();assert(box.width>=44&&box.height>=44,label+' has a usable target');
    }
    assert.equal(await dock.locator('.thebe-ai-attach').isVisible(),workspace,'attachments retain workspace boundary');
-   const shortcuts=page.getByRole('navigation',{name:'Thebe navigation'});
+   const shortcuts=page.getByRole('navigation',{name:`${name} navigation`});
    assert.equal(await shortcuts.getByRole('button').count(),3,'only Home, Thebe AI and More are shown');
    await input.fill('Keep my draft');
    await shortcuts.getByRole('button',{name:'Home',exact:true}).click();
    assert.equal(await input.inputValue(),'Keep my draft','Home preserves the draft');
    assert(await welcome.isVisible());
-   await shortcuts.getByRole('button',{name:'Thebe AI',exact:true}).click();
+   await shortcuts.getByRole('button',{name:workspace?'Naledi':'Thebe AI',exact:true}).click();
    assert.equal(await input.inputValue(),'Keep my draft','AI restores the same draft');
-   assert.equal(await shortcuts.getByRole('button',{name:'Thebe AI',exact:true}).getAttribute('aria-pressed'),'true');
+   assert.equal(await shortcuts.getByRole('button',{name:workspace?'Naledi':'Thebe AI',exact:true}).getAttribute('aria-pressed'),'true');
    await shortcuts.getByRole('button',{name:'More',exact:true}).click();
    const more=page.getByRole('dialog',{name:'Chat navigation'});
    assert.equal(await more.getByRole('button',{name:'Add files',exact:true}).isVisible(),workspace,'More preserves the file boundary');
    await more.getByRole('button',{name:'Close chat menu',exact:true}).press('Escape');
    assert(await shortcuts.getByRole('button',{name:'More',exact:true}).evaluate(el=>el===document.activeElement),'More restores focus on close');
-   assert(await page.getByRole('button',{name:'Send to Thebe',exact:true}).isVisible(),'typing reveals Send');
+   assert(await page.getByRole('button',{name:`Send to ${name}`,exact:true}).isVisible(),'typing reveals Send');
    await page.getByRole('button',{name:'Open chat menu',exact:true}).click();
    const nav=page.getByRole('dialog',{name:'Chat navigation'});
    await nav.getByRole('button',{name:'Find in chat',exact:true}).click();
@@ -122,14 +169,14 @@ try{
    assert(await page.getByRole('button',{name:'Stop dictation',exact:true}).isVisible(),'microphone starts real dictation handler');
    await page.getByRole('button',{name:'Stop dictation',exact:true}).click();
    const voiceCount=await page.evaluate(()=>voiceStarts.length);
-   await page.getByRole('button',{name:'Open Thebe voice',exact:true}).click();
+   await page.getByRole('button',{name:`Open ${name} voice`,exact:true}).click();
    await page.waitForFunction(n=>voiceStarts.length===n+1,voiceCount);
    assert(await dock.locator('.thebe-ai-orb-button').isVisible(),'header voice opens existing orb screen');
    assert.equal(await page.evaluate(()=>voiceStarts.at(-1).mode),workspace?'workspace':'marketing');
    await page.getByRole('button',{name:'End voice conversation',exact:true}).click();
    assert.equal(await dock.evaluate(el=>getComputedStyle(el).backgroundColor),expectedCanvas,'ending voice restores the surface-specific chat theme');
    await page.evaluate(()=>window.ThebeAiDock.clear());
-   assert.equal(await input.getAttribute('placeholder'),'Work with Thebe','ending voice restores the chat composer wording');
+   assert.equal(await input.getAttribute('placeholder'),`Work with ${name}`,'ending voice restores the chat composer wording');
    if(process.env.THEBE_AURA_SCREENSHOT_DIR){
     fs.mkdirSync(process.env.THEBE_AURA_SCREENSHOT_DIR,{recursive:true});
     await page.screenshot({path:path.join(process.env.THEBE_AURA_SCREENSHOT_DIR,`chat-home-${workspace?'workspace':'market'}-${width}x${height}.png`)});
@@ -137,5 +184,5 @@ try{
   }
   await page.close();
  }
- console.log('Reference chat home passed: surface-specific canvas, greeting, menu/search/new chat, dictation, header voice, Send and workspace-only attachments across six viewports.');
+ console.log('Reference chat home passed: surface-specific canvas, greeting, menu/search/new chat, dictation, header voice, Send and workspace-only attachments across seven viewports.');
 }finally{await browser.close()}

@@ -10,6 +10,7 @@ import {
   thebeLanguageGuidance as sharedLanguageGuidance
 } from "./thebe-language.js";
 import {thebePronunciationGuidance,botswanaNameGuidance} from "./thebe-pronunciation.js";
+import {createNalediPersona} from "./naledi-persona.js";
 
 export const THEBE_LIVE_VOICE_VERSION="2026-09-26.multilingual-v159";
 
@@ -138,7 +139,7 @@ function marketingVoiceAllowed(env){
 
 function instructions(preference={}){
   return [
-    "You are Thebe, the live voice interface for Thebe Desk.",
+    `${createNalediPersona().systemGuidance({language:["tn","setswana","tswana"].includes(String(preference?.primary||"").toLowerCase())?"tn":"en",tone:"casual"})} You are the live voice interface for Thebe Desk.`,
     "Speak calmly, concisely and professionally. Prefer short spoken answers and ask one focused question when the user's intent is unclear.",
     thebePronunciationGuidance(),
     botswanaNameGuidance(),

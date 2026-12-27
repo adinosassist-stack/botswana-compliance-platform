@@ -194,7 +194,7 @@ test('commercial controls reflow at mobile/tablet widths, landscape and 200-perc
 });
 
 test('mobile item editing stays compact under workspace styles without floating controls covering inputs',async()=>{
- for(const width of [320,375,430]){
+ for(const width of [320,375,430,667,768]){
   const context=await browser.newContext({viewport:{width,height:812}});
   try{
    const page=await context.newPage();await ready(page);
@@ -269,18 +269,45 @@ test('quotation preview opens separately on desktop and mobile without losing ed
   await field(page,'Phone / WhatsApp number').fill('+267 71000000');
   await field(page,'Installation/location').fill('Gaborone');
   await field(page,'Price 1').fill('12500.00');
+  const description='Installation with a custom inscription and detailed stone finish';
+  await field(page,'Description 1').fill(description);
   await page.getByRole('button',{name:'Preview',exact:true}).click();
   assert.equal(await sidebar.isVisible(),false);assert.equal(await stage.isVisible(),true);
   assert.match(await stage.innerText(),/Live preview customer/);
   assert.match(await stage.locator('.qcp-grand').innerText(),/P12,500.00/);
   assert.equal(await stage.locator('.qcp-heading').first().evaluate(n=>getComputedStyle(n).backgroundColor),'rgba(0, 0, 0, 0)');
   await page.getByRole('button',{name:'Edit',exact:true}).click();
-  await page.setViewportSize({width:375,height:812});
-  assert.equal(await stage.isVisible(),false);
-  await page.getByRole('button',{name:'Preview',exact:true}).click();
-  assert.equal(await sidebar.isVisible(),false);assert.equal(await stage.isVisible(),true);
-  assert.match(await stage.innerText(),/Live preview customer/);
-  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  for(const width of [320,375,430,667,768]){
+   await page.setViewportSize({width,height:812});
+   // Match the mobile workspace space reserved for its edge launcher.
+   await page.locator('#root').evaluate(node=>{node.style.marginRight='50px'});
+   await page.getByRole('button',{name:'Preview',exact:true}).click();
+   assert.equal(await sidebar.isVisible(),false);assert.equal(await stage.isVisible(),true);
+   assert.match(await stage.innerText(),/Live preview customer/);
+   assert.equal(await stage.getByText(description,{exact:true}).count(),1);
+   assert.match(await stage.locator('.qcp-grand').innerText(),/P12,500.00/);
+   const layout=await stage.evaluate(el=>{
+    const page=el.querySelector('.qcp-page');
+    const pageStyle=getComputedStyle(page);
+    return {
+     zoom:Number(pageStyle.zoom),bodySize:parseFloat(pageStyle.fontSize),
+     descriptionSize:parseFloat(getComputedStyle(page.querySelector('td')).fontSize),
+     priceSize:parseFloat(getComputedStyle(page.querySelector('.qcp-number')).fontSize),
+     termsSize:parseFloat(getComputedStyle(el.querySelector('.qcp-terms')).fontSize),
+     overflow:Math.max(el.scrollWidth-el.clientWidth,page.scrollWidth-page.clientWidth),
+     clippedCells:[...page.querySelectorAll('td,.qcp-grand')].filter(cell=>cell.scrollWidth>cell.clientWidth+1).length
+    };
+   });
+   assert.equal(layout.zoom,1,'mobile text uses its full CSS size');
+   assert.ok(layout.bodySize>=15&&layout.descriptionSize>=15&&layout.priceSize>=14&&layout.termsSize>=14,JSON.stringify(layout));
+   assert.ok(layout.overflow<=1&&layout.clippedCells===0,`${width}px preview clipping: ${JSON.stringify(layout)}`);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  }
+  await page.emulateMedia({media:'print'});
+  assert.equal(await stage.locator('.qcp-page').count(),2,'print still has two A4 pages');
+  assert.ok(await stage.locator('.qcp-preview-value-label').first().isHidden(),'mobile-only labels are hidden in print');
+  assert.equal(await stage.locator('tbody tr').first().evaluate(row=>getComputedStyle(row).display),'table-row');
+  await page.emulateMedia({media:'screen'});
   await page.getByRole('button',{name:'Edit',exact:true}).click();
   assert.equal(await field(page,'Customer name').inputValue(),'Live preview customer');
   await field(page,'Price 1').fill('invalid');

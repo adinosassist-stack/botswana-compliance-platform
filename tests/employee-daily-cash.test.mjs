@@ -65,6 +65,14 @@ test('owner queue includes missing reports, and exports only the owner tenant',a
  const other=await f.call(ownerPath+'/export?from='+before(1)+'&to='+date,{actor:{...f.owner,tenant_id:OTHER}});assert.equal(other.body.items.length,0);
  assert.match(reportCsv([{...exported.body.items[0],employee_name:'=HYPERLINK("bad")'}]),/"'=HYPERLINK/);
 });
+test('Today cash summary returns just the latest count for the owner tenant and date',async t=>{
+ const f=fixture(t),path=ownerPath+'?summary=latest&date='+date;
+ assert.deepEqual((await f.call(path)).body,{date,report:null});
+ assert.equal((await submit(f,report())).status,201);
+ assert.deepEqual((await f.call(path)).body,{date,report:{countedMinor:70000,status:'submitted'}});
+ assert.deepEqual((await f.call(path,{actor:{...f.owner,tenant_id:OTHER}})).body,{date,report:null});
+ assert.equal((await f.call(path,{actor:{...f.owner,role:'manager'}})).status,403);
+});
 test('a concurrent cash movement prevents approval of stale reconciliation',async t=>{
  const f=fixture(t),saved=(await submit(f,report())).body;
  f.race(()=>f.sql.prepare("INSERT INTO employee_cash_entries(id,tenant_id,employee_id,actor_kind,actor_id,kind,amount_minor,category,purpose,occurred_on,idempotency_key,status) VALUES(?,?,?,'manager',?,'advance',100,'advance','Late cash advance',?,?,'approved')").run(randomUUID(),TENANT,EMP,OWNER,date,randomUUID()));
