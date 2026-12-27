@@ -249,6 +249,18 @@
         addCell(desc);addCell(qty);addCell(unit);addCell(rate);addCell(total);addCell(remove);tbody.append(row);
       }
     }
+    const milestoneRows=[...section.querySelectorAll("#constructionMilestonesV311 tbody tr")];
+    if(Array.isArray(state.milestones)){
+      state.milestones.forEach((item,index)=>{
+        const row=milestoneRows[index];if(!row)return;
+        const name=row.querySelector("[data-milestone-name]");
+        const percent=row.querySelector("[data-milestone-percent]");
+        const paid=row.querySelector("[data-milestone-paid]");
+        if(name)name.value=String(item.name||"");
+        if(percent)percent.value=String(item.percent??0);
+        if(paid)paid.value=String(item.paid??0);
+      });
+    }
     renderEstimate(section);
   }
 
