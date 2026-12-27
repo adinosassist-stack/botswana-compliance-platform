@@ -9,7 +9,7 @@ const add=(parent,...children)=>{parent.append(...children);return parent};
 function field(form,label,type='text'){const wrap=node('label',label);const input=node('input');input.type=type;input.required=true;add(form,add(wrap,input));return input}
 function select(form,label,items){const wrap=node('label',label),s=node('select');for(const value of items){const o=node('option',typeof value==='string'?value.replaceAll('_',' '):value.label);o.value=typeof value==='string'?value:value.value;s.append(o)}add(form,add(wrap,s));return s}
 function button(text,fn){const b=node('button',text);b.type='button';b.addEventListener('click',fn);return b}
-export async function mountVendorRetailPanel(root,{api,scope,isCurrent=()=>true}={}){
+export async function mountVendorRetailPanel(root,{api,scope,isCurrent=()=>true,allowInvoiceLink=true}={}){
  if(!root||typeof api!=='function')throw Error('Vendor client unavailable');
  root.replaceChildren();root.classList.add('vendor-retail-panel');const title=node('h2','Vendor');const status=node('p');status.setAttribute('role','status');const locations=node('div'),offlineHost=node('section'),voiceHost=node('section'),content=node('div');root.append(title,locations,status,voiceHost,offlineHost,content);
  let location='',day=null,active=true,busy=false,pending=null,epoch=0,offlineStore=null,offlineQueue=null,passphrase=null,queueBusy=false,voicePreview=null;
@@ -133,17 +133,19 @@ export async function mountVendorRetailPanel(root,{api,scope,isCurrent=()=>true}
    {let product,price,threshold,reason;const x=form('Change price or low stock level',()=>commit({kind:'price',sku:product.value,unitPriceMinor:minor(price.value),reorderMilli:units(threshold.value),reason:reason.value.trim()}));product=select(x.f,'Product',picks);price=field(x.f,'Selling price (BWP)');threshold=field(x.f,'Low stock quantity');reason=field(x.f,'Reason');const populate=()=>{const p=day.products.find(i=>i.sku===product.value);price.value=String(p.unitPriceMinor/100);threshold.value=String(p.reorderMilli/1000)};product.addEventListener('change',populate);populate();x.finish()}
    {let product,qty,cost,reason;const x=form('Add found or opening stock',()=>commit({kind:'adjustment',sku:product.value,quantityMilli:units(qty.value),costMinor:cost.value.trim()===''?null:minor(cost.value),reason:reason.value.trim()}));product=select(x.f,'Product',picks);qty=field(x.f,'Quantity');cost=field(x.f,'Total cost if known (BWP)');cost.required=false;reason=field(x.f,'Reason');x.finish()}
 
-   const creditHost=node('section');creditHost.append(node('h3','Credit sale'),node('p','Create the invoice in Finance first, then link that issued invoice to this stock sale.'));
-   creditHost.append(button('Load existing invoices',async()=>{
-    const capturedLocation=location,capturedEpoch=epoch;try{
-     const response=await api('/api/finance/invoices');if(!active||capturedLocation!==location||capturedEpoch!==epoch||pending||busy||!creditHost.isConnected)return;
-     const eligible=(response.items||[]).filter(i=>i.status==='issued'&&i.currency==='BWP'&&i.customerId&&i.totalMinor>0);
-     if(!eligible.length){creditHost.append(node('p','No issued invoices available.'));return}
-     const f=node('form'),product=select(f,'Product',picks),qty=field(f,'Quantity'),invoice=select(f,'Invoice',eligible.map(i=>({value:i.id,label:i.invoiceNumber+' · '+i.customerName+' · '+money(i.totalMinor)})));qty.value='1';
-     const submit=node('button','Record linked credit sale');submit.type='submit';f.append(submit);f.addEventListener('submit',ev=>{ev.preventDefault();try{const p=day.products.find(i=>i.sku===product.value),q=units(qty.value),amount=Number((BigInt(p.unitPriceMinor)*BigInt(q)+500n)/1000n),selected=eligible.find(i=>i.id===invoice.value);if(!selected||selected.totalMinor!==amount)throw Error('Invoice amount must match this credit sale.');commit({kind:'sale',lines:[{sku:p.sku,quantityMilli:q}],tenders:[{method:'credit',amountMinor:amount}],customerId:selected.customerId,invoiceId:selected.id})}catch(e){showError(e)}});
-     creditHost.append(f);
-    }catch(e){showError(e)}
-   }));content.append(creditHost);
+   if (allowInvoiceLink) {
+    const creditHost=node('section');creditHost.append(node('h3','Credit sale'),node('p','Create the invoice in Finance first, then link that issued invoice to this stock sale.'));
+    creditHost.append(button('Load existing invoices',async()=>{
+     const capturedLocation=location,capturedEpoch=epoch;try{
+      const response=await api('/api/finance/invoices');if(!active||capturedLocation!==location||capturedEpoch!==epoch||pending||busy||!creditHost.isConnected)return;
+      const eligible=(response.items||[]).filter(i=>i.status==='issued'&&i.currency==='BWP'&&i.customerId&&i.totalMinor>0);
+      if(!eligible.length){creditHost.append(node('p','No issued invoices available.'));return}
+      const f=node('form'),product=select(f,'Product',picks),qty=field(f,'Quantity'),invoice=select(f,'Invoice',eligible.map(i=>({value:i.id,label:i.invoiceNumber+' · '+i.customerName+' · '+money(i.totalMinor)})));qty.value='1';
+      const submit=node('button','Record linked credit sale');submit.type='submit';f.append(submit);f.addEventListener('submit',ev=>{ev.preventDefault();try{const p=day.products.find(i=>i.sku===product.value),q=units(qty.value),amount=Number((BigInt(p.unitPriceMinor)*BigInt(q)+500n)/1000n),selected=eligible.find(i=>i.id===invoice.value);if(!selected||selected.totalMinor!==amount)throw Error('Invoice amount must match this credit sale.');commit({kind:'sale',lines:[{sku:p.sku,quantityMilli:q}],tenders:[{method:'credit',amountMinor:amount}],customerId:selected.customerId,invoiceId:selected.id})}catch(e){showError(e)}});
+      creditHost.append(f);
+     }catch(e){showError(e)}
+    }));content.append(creditHost);
+   }
    {let product,qty,reason;const x=form('Damaged or spoiled stock',()=>commit({kind:'spoilage',sku:product.value,quantityMilli:units(qty.value),reason:reason.value.trim()}));product=select(x.f,'Product',picks);qty=field(x.f,'Quantity');reason=field(x.f,'Reason');x.finish()}
   }
   {let amount,method,reason;const x=form('Record expense',()=>commit({kind:'expense',amountMinor:minor(amount.value),method:method.value,reason:reason.value.trim()}));amount=field(x.f,'Amount (BWP)');method=select(x.f,'Payment',tender);reason=field(x.f,'Reason');x.finish()}

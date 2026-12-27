@@ -101,7 +101,8 @@
     function isPrivateDockDirectRoute(logicalTarget){
       const target=new URL(logicalTarget);
       return target.origin===PROTECTED_DOCK_STAGING_ORIGIN&&
-        ["/api/ai/general","/api/ai/exports/staging-pdf"].includes(target.pathname);
+        (["/api/ai/general","/api/ai/exports/staging-pdf","/api/vendor/locations"].includes(target.pathname) ||
+         /^\/api\/vendor\/locations\/[A-Za-z0-9_-]{1,120}\/(?:day|events)$/.test(target.pathname));
     }
     function mutationTransport(logicalTarget){return isPrivateDockDirectRoute(logicalTarget)?"direct":preferredTransport}
     function transportCandidates(logicalTarget){
