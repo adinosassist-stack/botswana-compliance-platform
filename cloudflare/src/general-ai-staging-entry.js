@@ -1,3 +1,4 @@
+import {isVendorDockPath, handleVendorDockBackend} from "./vendor-dock-staging-relay.js";
 import {compatibleStagingPdfRequested} from "./ai-export-compatible-staging-context.js";
 import {handleGeneralAiRoute} from "./general-ai-route.js";
 
@@ -44,6 +45,7 @@ export async function verifyDockResearchFixture(request, env, csrf) {
 export default {
   async fetch(request,env){
     const path=new URL(request.url).pathname;
+    if (isVendorDockPath(path)) return handleVendorDockBackend(request, env, readDockResearchFixture);
     if(path!=="/api/ai/general")return reply(404,"not_found");
     if(request.method!=="POST")return reply(405,"method_not_allowed");
     if(env?.APP_ENV!=="staging"||env?.THEBE_GENERAL_AI_ENABLED!=="true")return reply(404,"feature_disabled");

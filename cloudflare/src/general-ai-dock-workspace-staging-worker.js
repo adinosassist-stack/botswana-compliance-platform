@@ -1,3 +1,4 @@
+import {isVendorDockPath, relayVendorDockRequest} from "./vendor-dock-staging-relay.js";
 import {handleDockStagingAdmission} from "./general-ai-dock-staging-admission.js";
 import {handleAgenticLiveVoiceRequest} from "./agentic-live-voice.js";
 import workspace from "./release-governance-entry.js";
@@ -48,6 +49,7 @@ export default {
         return new Response(null, {status: 401, headers: {"cache-control": "no-store"}});
       }
     }
+    if (isVendorDockPath(url.pathname)) return relayVendorDockRequest(request, env, readDockResearchFixture);
     if (url.pathname === "/api/ai/general" || url.pathname === "/api/ai/exports/staging-pdf") return handleStagingDockResearch(request, env);
     if (url.pathname.startsWith("/api/agentic/live/")) {
       const allowedRoute =
