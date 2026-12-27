@@ -2990,9 +2990,9 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     appendControlIcon(home,["M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"]);
     home.append(el("span","","Home"));
     const ai=el("button","thebe-ai-shortcut");ai.type="button";ai.dataset.destination="ai";
-    ai.setAttribute("aria-label","Thebe AI");
+    ai.setAttribute("aria-label","Naledi");
     appendControlIcon(ai,["M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"]);
-    ai.append(el("span","","Thebe AI"));
+    ai.append(el("span","","Naledi"));
     shortcutMore=el("button","thebe-ai-shortcut");shortcutMore.type="button";
     shortcutMore.setAttribute("aria-label","More");shortcutMore.setAttribute("aria-controls",navigation.id);
     shortcutMore.setAttribute("aria-expanded","false");
@@ -3045,7 +3045,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
 
     const pillMic=el("button","thebe-ai-pill-mic");
     pillMic.type="button";pillMic.title="Talk to Naledi";
-    pillMic.setAttribute("aria-label","Start Thebe AI voice");
+    pillMic.setAttribute("aria-label","Start Naledi voice");
     const pillMicIcon=document.createElementNS(svgNS,"svg");
     pillMicIcon.setAttribute("viewBox","0 0 24 24");pillMicIcon.setAttribute("aria-hidden","true");
     const pillMicPath=document.createElementNS(svgNS,"path");
