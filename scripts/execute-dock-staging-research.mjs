@@ -4,7 +4,7 @@ import {mkdtempSync, readFileSync, writeFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {ACCOUNT, client, validateInputs, verifyActivationReadiness, verifyCurrentDeployment} from './dock-provision-inert-resources.mjs';
-import {runNativeDockVoiceWindow, createNativeVoiceControlClient, verifyNativeVoiceBindings, VOICE_WINDOW_MS} from './run-dock-voice-window.mjs';
+import {verifyVoiceServiceAccess, runNativeDockVoiceWindow, createNativeVoiceControlClient, verifyNativeVoiceBindings, VOICE_WINDOW_MS} from './run-dock-voice-window.mjs';
 import {DOCK_WORKER, PRIVATE_DOCK_BACKEND} from './dock-hosted-ingress-guard.mjs';
 import {runDockDocumentBrowserWindow,selectDocumentWindowTester} from "./run-dock-document-browser-window.mjs";
 import {COMPATIBLE_DOCUMENT_AUTH} from "./phase0-qa-manifest.mjs";
@@ -430,6 +430,7 @@ async function main() {
           return;
         }
         if (voiceDeployment) {
+          await verifyVoiceServiceAccess({serviceAuth});
           // Both private voice modes use the fixed, Access-authenticated control
           // of the isolated workspace binding, never the D1 management query API.
           // The historical sealed asset rehearsal remains a separate strict mode.

@@ -118,3 +118,19 @@ export function verifyNativeVoiceBindings(role, bindings) {
       services[0].service!=='bw-dock-private-ai-staging' : services.length!==0)
     throw Error('dock_native_voice_service_binding_mismatch');
 }
+
+// Exercise the protected origin before activation. This does not replace the
+// signed control checks against the newly activated workspace.
+export async function verifyVoiceServiceAccess({serviceAuth,fetchImpl=fetch}) {
+  if (!serviceAuth?.clientId || !serviceAuth.clientSecret) throw Error('voice_preflight_credentials');
+  let response;
+  try {
+    response=await fetchImpl('https://dock-staging.thebedesk.com/assets/favicon-96.png',{
+      method:'HEAD',redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(10000),
+      headers:{'CF-Access-Client-Id':serviceAuth.clientId,'CF-Access-Client-Secret':serviceAuth.clientSecret},
+    });
+  } catch { throw Error('voice_preflight_transport_unverified'); }
+  if (response.status!==200) throw Error('voice_preflight_'+voiceControlFailureKind(response));
+  if (response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='image/png')
+    throw Error('voice_preflight_asset_unverified');
+}
