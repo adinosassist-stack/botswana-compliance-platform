@@ -55,6 +55,9 @@ async function main() {
     throw Error('Vendor requires a protected one-use staging dispatch, Access, invitation and both rollback pins');
   }
   if (voiceDeployment) {
+    if (!env.DOCK_STAGING_D1_WRITE_TOKEN?.trim()) {
+      throw new Error('Private voice staging requires the database-scoped DOCK_STAGING_D1_WRITE_TOKEN');
+    }
     if (!deployOnly || !workspacePin || !backendPin || env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || env.GITHUB_TRIGGERING_ACTOR !== 'adinosassist-stack' || env.GITHUB_RUN_ATTEMPT !== '1') {
       throw new Error('Private voice requires deploy-private-dock and both rollback versions');
     }
@@ -452,7 +455,8 @@ async function main() {
           }finally{process.off('SIGINT',stop);process.off('SIGTERM',stop)}
           return;
         }
-        const db = createDockStagingD1(api);
+        const d1WriteApi = client(env.DOCK_STAGING_D1_WRITE_TOKEN);
+        const db = createDockStagingD1(d1WriteApi);
         const identity = await db.prepare('SELECT database_id,environment FROM dock_staging_identity WHERE id=1').bind().first();
         if (identity?.database_id !== baseline.databaseId || identity.environment !== 'dock-hosted-staging') {
           throw Error('dock_voice_database_identity_mismatch');
