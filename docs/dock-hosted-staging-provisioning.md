@@ -53,9 +53,9 @@ The deadline is five minutes from fixture setup; the workflow does not report
 the window open if less than two minutes remain. New calls are blocked during
 the final 90 seconds. Expiration blocks browser
 requests even if the runner is interrupted. The runner revokes the synthetic
-session, attempts both pinned rollbacks, allows in-flight staging requests to
-drain, removes the scoped fixture and voice audit records, and checks both
-versions and fixture absence. A final receipt does not prove Android UI success
+session, waits until expiry and the bounded in-flight drain, removes and verifies
+absence of the scoped fixture and voice audit records through the machine-only
+control, then attempts both pinned rollbacks and verifies both versions. A final receipt does not prove Android UI success
 or confirm teardown of an already negotiated upstream WebRTC connection; the
 tester must end voice. If the runner is force-killed or readback fails, use the
 logged synthetic scope and both rollback pins for protected recovery, verify
@@ -68,6 +68,10 @@ Protected read-only preflight [run 51682023478](https://github.com/adinosassist-
 The sealed candidate `efff98eaeaff7d517cfe2aac60ae974774663344` is not protected main. Do not deploy its older staging entrypoint or claim that a main-only hosted run qualifies the sealed release. The existing offline preparation workflow can now verify the retained seal (run 51673596120, artifact 17804197899), extract only its 303 byte-identical public files into a disposable directory and dry-run the current bounded document and voice workspace profiles with that exact asset tree. The current staging entrypoint, Access admission controls, deadline, service binding and database remain unchanged. The console receipts bind the asset tree and wrapper hashes; they are **not hosted acceptance**.
 
 Before a real window, independently review a protected exact-asset deployment/rollback path that revalidates those pins, requires the existing staging environment and current guarded backend, and tears down after expiry. Keep the metadata credential read-only. The separate existing quotation staging database remains the proper location for quotation performance, persistence and conversion evidence; never apply quotation schema to the Dock database. Desktop/physical Android and live voice acceptance, hosted p50/p95 performance, cleanup and final independent approval remain gates. Production Release 734 and the Release 735 seal are unchanged.
+
+### Private timed voice — exact current main (source-only)
+
+The standard `deploy-private-dock` / `enable_private_voice` mode uses the existing machine-only native voice control, not a Cloudflare D1 management-write credential. It requires the existing Access service identity and dedicated voice invitation, a read-only recovery bookmark, exact main and both rollback pins, verified uploaded DB/service bindings and the existing independent protected environment approval. The same five-minute window, bounded voice settings, expiry, revocation, drain, cleanup and verified restoration apply. It qualifies only the reviewed current main checkout, not any historical or production seal. The `release_735_voice` option still requires the exact historical seal and asset readback. No new secrets, schema, Worker, deployment or provider call is authorized by this change.
 
 ### Release 735 private timed voice candidate (source-only)
 
