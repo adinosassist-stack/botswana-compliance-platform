@@ -102,3 +102,19 @@ export function createNativeVoiceControlClient({serviceAuth,controlToken,fetchIm
     catch{throw rejected("invalid_success_response")}
   };
 }
+
+/** Fail closed on unexpected uploaded resources before either private voice Worker is deployed. */
+export function verifyNativeVoiceBindings(role, bindings) {
+  if (!['workspace','backend'].includes(role) || !Array.isArray(bindings) ||
+      bindings.some(binding => !binding || typeof binding.name !== 'string') ||
+      new Set(bindings.map(binding=>binding.name)).size !== bindings.length)
+    throw Error('dock_native_voice_binding_inventory_invalid');
+  const databases=bindings.filter(binding=>binding.type==='d1');
+  if (databases.length!==1 || databases[0].name!=='DB' ||
+      databases[0].id!=='c63255cf-c589-4f6b-99c7-2d2e437566b5')
+    throw Error('dock_native_voice_database_binding_mismatch');
+  const services=bindings.filter(binding=>binding.type==='service');
+  if (role==='workspace' ? services.length!==1 || services[0].name!=='STAGING_AI' ||
+      services[0].service!=='bw-dock-private-ai-staging' : services.length!==0)
+    throw Error('dock_native_voice_service_binding_mismatch');
+}
