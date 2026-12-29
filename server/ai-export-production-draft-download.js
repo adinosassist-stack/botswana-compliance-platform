@@ -3,7 +3,8 @@
  * candidate supports the approved root transport as well as the exact direct path.
  * No provider request, public link, or production operation is performed by source review.
  */
-import {createProductionDocumentSource,productionDocumentProfileReady,productionOwner,productionDraftReference,PRODUCTION_PDF_ORIGIN,PRODUCTION_PDF_PATH} from "../cloudflare/src/ai-export-production-draft-source.js";
+import {createProductionDocumentSource,createCompatibleStagingDocumentSource,productionDocumentProfileReady,productionOwner,productionDraftReference,PRODUCTION_PDF_ORIGIN,PRODUCTION_PDF_PATH} from "../cloudflare/src/ai-export-production-draft-source.js";
+import {compatibleStagingPdfReady,compatibleStagingOwner,COMPATIBLE_STAGING_ORIGIN,COMPATIBLE_STAGING_PDF_PATH} from "../cloudflare/src/ai-export-compatible-staging-context.js";
 import {createAiExportD1Quota} from "./ai-export-atomic-quota.js";
 import {exportDownloadHeaders} from "./ai-document-export-mime.js";
 import {readGeneralAiJsonBody} from "../cloudflare/src/general-ai-request-body.js";
@@ -19,16 +20,26 @@ function exactRoute(url){
  return url.pathname==="/"&&[...url.searchParams].length===1&&
   url.searchParams.get("__thebe_api_path")===PRODUCTION_PDF_PATH;
 }
-export async function handleProductionDraftPdf({request,env,authenticate,clock=()=>Date.now(),
- renderPdf=async model=>(await import("./ai-export-production-pdf-renderer.js")).renderProductionAiPdf(model)}={}){
- if(!productionDocumentProfileReady(env,clock())||typeof authenticate!=="function"||
+export function handleProductionDraftPdf(options){
+ return handleDraftPdf(options,{ready:productionDocumentProfileReady,route:exactRoute,origin:PRODUCTION_PDF_ORIGIN,
+  owner:(_env,auth)=>productionOwner(auth),createSource:createProductionDocumentSource});
+}
+export function handleCompatibleStagingDraftPdf(options){
+ return handleDraftPdf(options,{ready:compatibleStagingPdfReady,origin:COMPATIBLE_STAGING_ORIGIN,
+  route:url=>url.origin===COMPATIBLE_STAGING_ORIGIN&&url.pathname===COMPATIBLE_STAGING_PDF_PATH&&!url.search,
+  owner:(env,auth)=>productionOwner(auth)&&compatibleStagingOwner(env,auth),createSource:createCompatibleStagingDocumentSource});
+}
+async function handleDraftPdf({request,env,authenticate,clock=()=>Date.now(),
+ renderPdf=async model=>(await import("./ai-export-production-pdf-renderer.js")).renderProductionAiPdf(model)}={},
+ {ready,route,origin,owner,createSource}){
+ if(!ready(env,clock())||typeof authenticate!=="function"||
     typeof renderPdf!=="function")return deny(404,"feature_disabled");
- if(!request||!exactRoute(new URL(request.url)))return deny(404,"not_found");
+ if(!request||!route(new URL(request.url)))return deny(404,"not_found");
  if(request.method!=="POST")return deny(405,"method_not_allowed");
- if(request.headers.get("origin")!==PRODUCTION_PDF_ORIGIN)return deny(403,"origin_failed");
+ if(request.headers.get("origin")!==origin)return deny(403,"origin_failed");
  async function identity(){
   const current=await authenticate(request,env);
-  if(!productionOwner(current)||request.headers.get("x-csrf-token")!==current.csrf_token)return null;
+  if(!owner(env,current)||request.headers.get("x-csrf-token")!==current.csrf_token)return null;
   return current;
  }
  let auth;
@@ -43,7 +54,7 @@ export async function handleProductionDraftPdf({request,env,authenticate,clock=(
   if(input.tenantId!==tenantId||input.actorId!==actorId||input.conversationId!==conversationId||input.messageId!==messageId)return null;
   const current=await identity();
   if(current?.tenant_id!==tenantId||current?.user_id!==actorId)return null;
-  const document=await createProductionDocumentSource({env,auth:current,readCurrentAuth:identity,clock}).read(conversationId,messageId);
+  const document=await createSource({env,auth:current,readCurrentAuth:identity,clock}).read(conversationId,messageId);
   return document?{authorized:true,actorRole:"assistant",contentHash:await digest(JSON.stringify(document)),document}:null;
  };
  let source;

@@ -13,12 +13,16 @@ const diagnosed=(status,code)=>new Response(null,{status,headers:{
 function same(a,b){if(!hex(a)||!hex(b))return false;let x=0;for(let i=0;i<64;i++)x|=a.charCodeAt(i)^b.charCodeAt(i);return x===0}
 function scope(env,now){
  const id=/^(dock-fixture-[a-f0-9]{32})-tenant$/.exec(env?.DOCK_RESEARCH_FIXTURE_TENANT_ID??"");
- const deadline=Number(env?.DOCK_STAGING_VOICE_WINDOW_DEADLINE);
+ const vendor=env?.DOCK_VENDOR_REHEARSAL_ENABLED==="true"&&env.DOCK_VENDOR_WINDOW_NATIVE==="true"&&
+    env.THEBE_LIVE_VOICE_ENABLED==="false"&&env.DOCK_VOICE_WINDOW_NATIVE!=="true";
+ const voice=env?.THEBE_LIVE_VOICE_ENABLED==="true"&&env.DOCK_VOICE_WINDOW_NATIVE==="true"&&
+    env.DOCK_VENDOR_REHEARSAL_ENABLED!=="true";
+ const rawDeadline=vendor?env.DOCK_VENDOR_REHEARSAL_DEADLINE:env?.DOCK_STAGING_VOICE_WINDOW_DEADLINE;
+ const deadline=Number(rawDeadline);
  const control=env?.DOCK_VOICE_WINDOW_CONTROL,hash=env?.DOCK_VOICE_WINDOW_SESSION_HASH,csrf=env?.DOCK_VOICE_WINDOW_CSRF;
  if(env?.APP_ENV!=="staging"||env.DOCK_STAGING_WORKSPACE_ORIGIN!==origin||
-    env.DOCK_STAGING_ADMISSION_ENABLED!=="true"||env.THEBE_LIVE_VOICE_ENABLED!=="true"||
-    env.DOCK_VOICE_WINDOW_NATIVE!=="true"||!id||env.DOCK_RESEARCH_FIXTURE_USER_ID!==id[1]+"-user"||
-    !/^\d{13}$/.test(env.DOCK_STAGING_VOICE_WINDOW_DEADLINE??"")||!Number.isSafeInteger(deadline)||
+    env.DOCK_STAGING_ADMISSION_ENABLED!=="true"||!(voice||vendor)||!id||env.DOCK_RESEARCH_FIXTURE_USER_ID!==id[1]+"-user"||
+    !/^\d{13}$/.test(rawDeadline??"")||!Number.isSafeInteger(deadline)||
     deadline-now>300000||now-deadline>900000||!hex(control)||!hex(hash)||!hex(csrf)||
     new Set([control,hash,csrf]).size!==3)return null;
  return {id:id[1],deadline,hash,csrf,control};
@@ -45,24 +49,52 @@ async function empty(request){
  const reader=request.body.getReader();try{const {done,value}=await reader.read();return done&&!value?.byteLength}
  catch{return false}finally{void reader.cancel().catch(()=>{});reader.releaseLock()}
 }
-export async function handleVoiceWindowControl(request,env,{fetchImpl=fetch}={}){
+// Run-scoped, fixed diagnostic codes only; no token, header, identity or error text.
+let diagnosticDeadline;
+const reportedCodes=new Set();
+function logAuthDiagnostic(code,deadline){
+ if(diagnosticDeadline!==deadline){diagnosticDeadline=deadline;reportedCodes.clear()}
+ if(reportedCodes.has(code))return;
+ reportedCodes.add(code);
+ console.warn("dock_native_voice_auth_diagnostic:"+code);
+}
+export async function handleVoiceWindowControl(request,env,{fetchImpl=fetch,reportDiagnostic=logAuthDiagnostic}={}){
  const action=request.headers.get("x-dock-rehearsal-action");
  if(env?.APP_ENV!=="staging"||request.url!==origin+VOICE_WINDOW_CONTROL_PATH||request.method!=="POST"||
-   request.headers.get("origin")!==origin||!["absent","create","revoke","cleanup"].includes(action)||
-   !same(request.headers.get("x-dock-rehearsal-control"),env.DOCK_VOICE_WINDOW_CONTROL))return deny();
+   request.headers.get("origin")!==origin||!["absent","create","revoke","cleanup"].includes(action))return deny();
+ // Only the active voice absence/create boundary emits fixed diagnostic checkpoints.
+ // Vendor, production, recovery and expired paths stay silent.
+ const now=Date.now(),active=(action==="absent"||action==="create")&&env.DOCK_VOICE_WINDOW_NATIVE==="true"&&
+   env.THEBE_LIVE_VOICE_ENABLED==="true"&&scope(env,now);
+ const report=code=>{
+  if(!active||Date.now()>=active.deadline)return;
+  try{reportDiagnostic(action==="create"?"create_"+code:code,active.deadline)}catch{}
+ };
+ if(!same(request.headers.get("x-dock-rehearsal-control"),env.DOCK_VOICE_WINDOW_CONTROL)){
+  if(hex(request.headers.get("x-dock-rehearsal-control"))&&request.headers.has("cf-access-jwt-assertion"))
+   report("control_secret_rejected");
+  return deny();
+ }
+ if(action==="create")report("control_received");
  try{
   const gateway=createAccessProtectedGateway({workspaceOrigin:origin,teamOrigin:env.DOCK_STAGING_ACCESS_TEAM_ORIGIN,
    audience:env.DOCK_STAGING_ACCESS_AUD,fetchImpl,
+   onDenied:code=>report(code==="identity_rejected"?"machine_identity_rejected":code),
    authorizeIdentity:claims=>typeof claims.common_name==="string"&&claims.common_name.length>0&&!claims.email,
    forward:async verified=>{
+    if(action==="create")report("control_authenticated");
     if(!scope(env,Date.now()))return diagnosed(404,"scope_rejected");
     if(!await empty(verified))return diagnosed(404,"body_rejected");
-    try{return Response.json(await mutateVoiceWindow(env,action),{headers:{"cache-control":"private, no-store"}})}
+    try{
+     const result=await mutateVoiceWindow(env,action);
+     if(action==="create")report("result_confirmed");
+     return Response.json(result,{headers:{"cache-control":"private, no-store"}});
+    }
     catch(error){
      const code=VOICE_CONTROL_MUTATION_CODES.includes(error?.message)?error.message:"mutation_unverified";
      return diagnosed(409,code);
     }
    }});
   return await gateway.fetch(request);
- }catch{return deny()}
+ }catch{report("gateway_configuration_rejected");return deny()}
 }

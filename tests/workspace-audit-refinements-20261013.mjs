@@ -75,7 +75,7 @@ scheduling.scheduleRender();scheduling.scheduleRender();scheduling.scheduleRende
 assert.equal(work.size,1);[...work.values()][0]();assert.equal(runs,1);
 // Suggestions mount independently of detailed analysis; this fixture isolates the latter.
 const mountingSuggestions={dataset:{loading:'true'}};
-const lazy=vm.createContext({renderSeq:0,createShell:()=>({hidden:true}),canView:()=>true,role:()=> 'owner',q:selector=>selector==='#ownerProactiveAttention'?mountingSuggestions:{open:false}});
+const lazy=vm.createContext({renderSeq:0,createShell:()=>({hidden:true}),canView:()=>true,canEdit:()=>false,role:()=> 'owner',q:selector=>selector==='#ownerProactiveAttention'?mountingSuggestions:{open:false}});
 const briefStart=owner.indexOf('async function renderOwnerBrief(');
 vm.runInContext(owner.slice(briefStart,owner.indexOf('\n  function scheduleRender(',briefStart)),lazy);
 await lazy.renderOwnerBrief(false); // No transport or model exists: a closed analysis must not call either.

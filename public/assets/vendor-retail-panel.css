@@ -1,0 +1,13 @@
+.vendor-retail-panel{display:grid;gap:1rem;min-width:0;color:inherit}
+.vendor-retail-panel form,.vendor-retail-panel section{display:grid;gap:.65rem;min-width:0;border:1px solid #dde3eb;border-radius:.65rem;padding:1rem;background:#fff;color:#17212e}
+.vendor-retail-panel label{display:grid;gap:.25rem;min-width:0}
+.vendor-retail-panel input,.vendor-retail-panel select,.vendor-retail-panel button{font:inherit;min-width:0;min-height:44px;max-width:100%;padding:.6rem;border-radius:.4rem;border:1px solid #8795a7;color:#17212e;background:#fff}
+.vendor-retail-panel button{cursor:pointer;background:#1767bd;color:#fff;border-color:#1767bd;font-weight:600}
+.vendor-retail-panel button:focus-visible,.vendor-retail-panel input:focus-visible,.vendor-retail-panel select:focus-visible{outline:2px solid #173f7c;outline-offset:2px}
+.vendor-retail-panel h2,.vendor-retail-panel h3,.vendor-retail-panel p{margin:.15rem 0;overflow-wrap:anywhere}
+.vendor-retail-panel .vendor-retail-figures{grid-template-columns:repeat(2,minmax(0,1fr))}
+.vendor-retail-panel .vendor-retail-figures p{display:grid;gap:.2rem}
+.vendor-retail-panel .vendor-retail-figures span{font-variant-numeric:tabular-nums}
+.vendor-retail-panel dialog{max-width:min(90vw,32rem);padding:1rem;border:1px solid #8795a7;border-radius:.5rem}
+.vendor-retail-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+@media(max-width:360px){.vendor-retail-panel .vendor-retail-figures{grid-template-columns:1fr}}

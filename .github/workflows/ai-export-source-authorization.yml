@@ -2,6 +2,8 @@ name: AI export source authorization qualification
 on:
   pull_request:
     paths:
+      - 'shared/ai-document-model.js'
+      - 'server/ai-document-export-model.js'
       - 'server/ai-export-authorized-message-loader.js'
       - 'tests/ai-export-authorized-message-loader.test.mjs'
       - '.github/workflows/ai-export-source-authorization.yml'

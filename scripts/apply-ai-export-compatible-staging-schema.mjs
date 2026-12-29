@@ -7,7 +7,7 @@ import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import {readFileSync,writeFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
-import {ACCOUNT,DATABASE,BUCKET,BASELINES,CORE_DATABASE,LEGACY_DATABASE,AUTH_DATABASE,SCHEMA_SHA256,SCHEMA_PATH,SCHEMA_QUERY,TABLES,
+import {ACCOUNT,DATABASE,BUCKET,BASELINES,CORE_DATABASE,AUTH_DATABASE,SCHEMA_SHA256,SCHEMA_PATH,SCHEMA_QUERY,TABLES,
  qualifyCompatibleSchema,schemaFingerprint} from "./ai-export-compatible-staging-profile.mjs";
 export const AUTHORIZATION="APPLY_AI_EXPORT_COMPATIBLE_STAGING_SCHEMA_ONLY";
 export const RECOVERY="ACCEPT_AI_EXPORT_COMPATIBLE_STAGING_TIME_TRAVEL_RECOVERY";
@@ -38,7 +38,12 @@ function validateDispatch(env,ddl,authorization,recovery){
  return qualifyCompatibleSchema({databaseId:env.EXPECTED_DATABASE_ID,ddl,expectedSha256:env.EXPECTED_SCHEMA_SHA256});
 }
 export function validateCompatibleDispatch(env,ddl){
- return validateDispatch(env,ddl,AUTHORIZATION,RECOVERY);
+ const plan=validateDispatch(env,ddl,AUTHORIZATION,RECOVERY);
+ const credentials=[env.AI_EXPORT_STAGING_D1_READ_TOKEN,env.AI_EXPORT_STAGING_D1_WRITE_TOKEN,
+  env.DOCK_STAGING_METADATA_TOKEN,env.AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN];
+ assert.ok(credentials.every(token=>typeof token==="string"&&token.length),"missing compatible staging credential");
+ assert.equal(new Set(credentials).size,4,"compatible staging credentials must be independent");
+ return plan;
 }
 // Only fixed stage identifiers, a bounded classification and HTTP status
 // may escape the diagnostic. Never emit provider bodies, raw exceptions,
@@ -106,9 +111,9 @@ export async function verifyCompatibleIsolation(request,check=direct){
    }else{
     binding("DB","d1","id",AUTH_DATABASE);
     if(worker==="bw-dock-private-ai-staging"){
-     binding("AI_BUDGET_DB","d1","id",AUTH_DATABASE);
-     binding("AI_EXPORT_DB","d1","id",LEGACY_DATABASE);
-     binding("EXPORTS","r2_bucket","bucket_name","bw-ai-exports-staging");
+     const storage=settings.bindings.filter(x=>x.type==="d1"||x.type==="r2_bucket");
+     assert.deepEqual(storage.map(({name,type,id})=>({name,type,id})),[{name:"DB",type:"d1",id:AUTH_DATABASE}]);
+     assert.ok(!settings.bindings.some(x=>["AI_BUDGET_DB","AI_EXPORT_DB","EXPORTS"].includes(x.name)));
     }
    }
   });
@@ -191,7 +196,7 @@ export async function applyCompatibleSchema({env,ddl,receipt,request,verifyMain,
  await verifyMain();
  return {stagingOnly:true,productionReady:false,schemaSha256:plan.schemaSha256,schemaFingerprint:plan.fingerprint,objects:actual.length,rows:0};
 }
-async function cf(path,token,{sql,query,envelope=false}={}){
+async function cf(path,token,{sql,query}={}){
  assert.ok(typeof token==="string"&&token.length,"missing protected credential");
  const url=new URL(CF+path);
  for(const [key,value] of Object.entries(query??{}))url.searchParams.set(key,String(value));
@@ -201,7 +206,7 @@ async function cf(path,token,{sql,query,envelope=false}={}){
  const data=await response.json();
  assert.equal(data.success,true,"Cloudflare operation unsuccessful");
  if(sql!==undefined)assert.ok(Array.isArray(data.result)&&data.result.length&&data.result.every(x=>x.success===true));
- return envelope?data:data.result;
+ return data.result;
 }
 async function listCompatibleStagingR2Objects(env){
  const token=env.DOCK_STAGING_METADATA_TOKEN;
@@ -242,10 +247,10 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     request:(path,token,sql)=>cf(D1+path,token,{sql}),
     verifyMain:()=>verifyCurrentMain(env),
     verifyIsolation:check=>verifyCompatibleIsolation((path,query)=>{
-     if(mode==="diagnose"&&path===R2+"/objects")return listCompatibleStagingR2Objects(env);
+     if(path===R2+"/objects")return listCompatibleStagingR2Objects(env);
      const r2MetadataPath=path===R2||path===R2+"/domains/managed"||path===R2+"/domains/custom";
-     const token=mode==="diagnose"&&r2MetadataPath?env.AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN:env.DOCK_STAGING_METADATA_TOKEN;
-     return cf(path,token,{query,envelope:path===R2+"/objects"});
+     const token=r2MetadataPath?env.AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN:env.DOCK_STAGING_METADATA_TOKEN;
+     return cf(path,token,{query});
     },check)};
   if(mode==="diagnose"){
    const result=await diagnoseCompatibleSchema(options);

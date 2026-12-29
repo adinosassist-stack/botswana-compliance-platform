@@ -4,7 +4,7 @@ import {confirmBusinessMemory} from './business-memory.js';
 import {financeReceivablesSummary} from './finance-receivables.js';
 import {forecastForJob,installationForecasts,ownerScheduledJobs} from './owner-installation-intelligence.js';
 export const PROACTIVE_TEMPLATE='owner_attention_v1';
-export const PROACTIVE_TOPICS=['cash_variance','missing_report','overdue_invoice','quote_followup','closing_reminder','daily_briefing','installation_weather','job_readiness','schedule_conflict'];
+export const PROACTIVE_TOPICS=['cash_variance','missing_report','overdue_invoice','low_stock','quote_followup','closing_reminder','daily_briefing','installation_weather','job_readiness','schedule_conflict'];
 const path='/api/ai/operator/attention',prefix='proactive_alerts_';
 const enabled=env=>env?.THEBE_PROACTIVE_ALERTS_ENABLED==='true';
 const all=async(db,sql,...args)=>(await db.prepare(sql).bind(...args).all()).results||[];
@@ -17,7 +17,7 @@ export function businessClock(now=new Date()){
  const p=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Gaborone',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',weekday:'short',hourCycle:'h23'}).formatToParts(now).map(p=>[p.type,p.value]));
  return {date:p.year+'-'+p.month+'-'+p.day,time:p.hour+':'+p.minute,weekday:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].indexOf(p.weekday)};
 }
-const defaults=()=>({enabled:false,scheduleEnabled:false,tradingDays:[1,2,3,4,5,6],closingTime:'18:00',reportDeadline:'18:30',quietStart:'20:00',quietEnd:'06:00',quoteFollowUpDays:7,topics:[...PROACTIVE_TOPICS],enabledAt:null});
+const defaults=()=>({enabled:false,scheduleEnabled:false,tradingDays:[1,2,3,4,5,6],closingTime:'18:00',reportDeadline:'18:30',quietStart:'20:00',quietEnd:'06:00',quoteFollowUpDays:7,topics:PROACTIVE_TOPICS.filter(topic=>topic!=='low_stock'),enabledAt:null});
 export function validateAttentionSettings(raw,old=defaults(),now=new Date()){
  const time=x=>typeof x==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(x);
  if(typeof raw?.enabled!=='boolean'||typeof raw.scheduleEnabled!=='boolean'||!Array.isArray(raw.tradingDays)||!raw.tradingDays.length||raw.tradingDays.length>7||raw.tradingDays.some(n=>!Number.isInteger(n)||n<0||n>6)||!Array.isArray(raw.topics)||raw.topics.some(x=>!PROACTIVE_TOPICS.includes(x))||raw.topics.length>PROACTIVE_TOPICS.length||!Number.isInteger(raw.quoteFollowUpDays)||raw.quoteFollowUpDays<1||raw.quoteFollowUpDays>90||!['closingTime','reportDeadline','quietStart','quietEnd'].every(k=>time(raw[k]))||raw.reportDeadline<raw.closingTime)throw Error('invalid_attention_settings');
@@ -57,6 +57,13 @@ export async function collectOwnerAttention(env,auth,settings,{now=new Date(),re
  if(wants('overdue_invoice')){
   const summary=await read('overdue_invoice',()=>financeReceivablesSummary(env,auth.tenant_id,{businessDate:today,invoiceLimit:20,customerLimit:5}));
   if(summary&&summary.overdueMinor>0)signals.push(signal('overdue_invoice','overdue:invoices','Follow up overdue customer balances',`${money(summary.overdueMinor)} remains outstanding across ${summary.overdueInvoiceCount} overdue issued invoice(s).`,{overdueMinor:summary.overdueMinor,count:summary.overdueInvoiceCount},summary.invoices.filter(r=>r.overdue).map(r=>({source:'finance_invoices',id:r.id,number:r.invoiceNumber,dueOn:r.dueOn,outstandingMinor:r.outstandingMinor})), 'moneyhub','Review unpaid invoices'));
+ }
+ if(wants('low_stock')){
+  if(env.THEBE_VENDOR_MODE_ENABLED!=='true')sources.low_stock={available:false,complete:false,reason:'vendor_mode_disabled'};
+  else{
+   const products=await read('low_stock',()=>all(env.DB,"SELECT p.location_id,p.sku,p.name,p.available_milli,p.reorder_milli,p.revision,l.name AS location_name FROM vendor_retail_products p JOIN operating_locations l ON l.tenant_id=p.tenant_id AND l.id=p.location_id WHERE p.tenant_id=? AND l.active=1 AND p.reorder_milli>0 AND p.available_milli<=p.reorder_milli ORDER BY p.location_id,p.sku LIMIT 101",auth.tenant_id));
+   if(products){sources.low_stock.complete=products.length<=100;for(const p of products.slice(0,100))signals.push(signal('low_stock','stock:'+p.location_id+':'+p.sku,'Low stock: '+p.name,p.name+' is at or below its recorded reorder threshold at '+p.location_name+' ('+(p.available_milli/1000)+' available; reorder at '+(p.reorder_milli/1000)+').',{locationId:p.location_id,locationName:p.location_name,sku:p.sku,availableMilli:p.available_milli,reorderMilli:p.reorder_milli,revision:p.revision},[{source:'vendor_retail_products',id:p.location_id+':'+p.sku,locationId:p.location_id,sku:p.sku}],'vendorretail','Review stock'));}
+  }
  }
  if(wants('quote_followup')){
   if(env.QUOTATION_COMMERCIAL_ENABLED!=='true')sources.quote_followup={available:false,complete:false,reason:'quotation_source_disabled'};

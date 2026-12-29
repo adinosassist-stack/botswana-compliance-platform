@@ -112,9 +112,11 @@ export async function handleBusinessMemoryRequest({request,url,env,auth,json,rea
   if(!roleAllowed(auth,"owner"))return json({error:"owner_required"},403);
   if(url.pathname==="/api/business-memory"&&request.method==="POST"){
     let body;try{body=await readJson(request)}catch(error){const code=error?.message||"invalid_json";return json({error:code},code==="request_too_large"?413:code==="unsupported_content_encoding"?415:400)}
-    const result=await confirmBusinessMemory({env,tenantId:auth.tenant_id,userId:auth.user_id,namespace:body?.namespace,key:body?.key,value:body?.value,id});
+    const expectedItemId=body?.expectedItemId;
+    if(expectedItemId!==undefined&&expectedItemId!==null&&(typeof expectedItemId!=="string"||! /^[a-zA-Z0-9-]{8,120}$/.test(expectedItemId)))return json({error:"invalid_expected_memory_item"},400);
+    const result=await confirmBusinessMemory({env,tenantId:auth.tenant_id,userId:auth.user_id,namespace:body?.namespace,key:body?.key,value:body?.value,id,expectedItemId});
     if(result.ok&&typeof writeAudit==="function")await writeAudit(env,auth.tenant_id,auth.user_id,"BUSINESS_MEMORY_CONFIRMED",{itemId:result.itemId,namespace:result.namespace,key:result.key,valueHash:result.valueHash});
-    return result.ok?json(result,201):json({error:result.error},result.error==="business_memory_write_failed"?503:400);
+    return result.ok?json(result,201):json({error:result.error},result.error==="business_memory_changed"?409:result.error==="business_memory_write_failed"?503:400);
   }
   const match=url.pathname.match(/^\/api\/business-memory\/([a-zA-Z0-9-]{8,120})$/);
   if(match&&request.method==="DELETE"){

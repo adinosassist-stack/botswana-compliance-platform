@@ -11,7 +11,15 @@ At GitHub Actions run `40554964093`, the workflow `AI export artifact signature 
 - Artifact `package-lock.json` SHA-256: `ab1c27fb7dc9db4b25abe991b2d2e02826e5fe0f05cb5930b56b59e36d520504`.
 - The candidate lockfile contained 32 package entries; the transitive overridden package appeared under `node_modules/image-size` with package name `image-size-next`, version 2.1.0.
 
-The hashes above were verified against the downloaded GitHub Actions artifact, then checked into `docs/ai-export-renderer-review-lock.sha256`. The pull request's qualification workflow now **regenerates the isolated lock and verifies BOTH hashes before `npm ci`**. This fails closed if a registry resolution changes, rather than silently reviewing different dependencies. The workflow also runs the strict audit, actual PDF/DOCX/PPTX file generation tests, and verifies that text-only PPTX generation does not import an image decoder.
+The hashes above were verified against the downloaded GitHub Actions artifact, then recorded in the checksum file. They are historical evidence only.
+
+## Current candidate — 27 December 2026
+
+Run [52161284745](https://github.com/adinosassist-stack/botswana-compliance-platform/actions/runs/52161284745) failed closed because the regenerated lock differed from the historical hash. The original artifact is no longer available (GitHub returned 404), so the exact historical graph could not be compared. Artifact `17996164870` from the failed run contains the new manifest and lock. The manifest hash is unchanged; the new lock hash is `0119279029cabd68a9ab71c5e64d3491d8660653c9702ecd22751cb78a3a06f3`.
+
+The candidate files are retained byte-for-byte under `tests/fixtures/ai-export-renderer-review/` for fresh independent review. The lock has 32 entries including the root, all non-root entries resolve to the npm registry and have integrity values, and the exact direct pins and existing image-size alias are unchanged. These structural checks do not establish absence of vulnerabilities or provenance of the fork.
+
+The qualification workflow copies the pinned manifest and lock into the isolated candidate and checks both SHA-256 values before `npm ci --ignore-scripts`. It does not regenerate the graph. The strict audit, actual PDF/DOCX/PPTX file generation and text-only PPTX decoder checks remain mandatory. No production dependency or export activation is approved by this candidate. Fresh independent review of the new graph is required.
 
 ## Outstanding gates
 
