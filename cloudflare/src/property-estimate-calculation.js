@@ -13,7 +13,7 @@ function safeNumber(value) {
 export function calculatePropertyEstimate(lines) {
   if (!Array.isArray(lines) || lines.length < 1 || lines.length > 500) throw new RangeError("estimate lines");
   let total = 0n;
-  const calculated = lines.map(line => {
+  const calculated = Array.from(lines, line => {
     if (!line || typeof line !== "object" || !["material", "labour", "other"].includes(line.kind)) throw new TypeError("line kind");
     if (typeof line.description !== "string" || !line.description.trim() || line.description.length > 240) throw new TypeError("description");
     const quantity = boundedInteger(line.quantityMilli, "quantity", 1);
