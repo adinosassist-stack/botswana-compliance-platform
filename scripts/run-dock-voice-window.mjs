@@ -50,7 +50,7 @@ export async function runDockVoiceWindow({
 // only while the independently approved staging workspace version is active.
 export async function runNativeDockVoiceWindow({
   control, activate, verifyActive, restore, verifyRestored, deadline,
-  now=Date.now,wait=sleep,signal,report=()=>{},
+  now=Date.now,wait=sleep,signal,report=()=>{},retryInitialVoiceProbe=false,
 }) {
   const remaining=()=>deadline-now();
   if(!Number.isSafeInteger(deadline)||remaining()<MIN_VOICE_WINDOW_REMAINING_MS||remaining()>VOICE_WINDOW_MS)
@@ -60,7 +60,21 @@ export async function runNativeDockVoiceWindow({
   try{
     signal?.throwIfAborted();
     const versions=await activate();await verifyActive(versions);
-    await control("absent");
+    try {
+      await control("absent");
+    } catch (error) {
+      // A newly activated route may still serve the previous Worker. Retry
+      // only the first read, reserving the full control request timeout.
+      const delay=10_000, reserve=MIN_VOICE_WINDOW_REMAINING_MS+30_000;
+      if (!retryInitialVoiceProbe || error?.message!=="voice_control_absent_unverified:access_or_control_rejected" ||
+          remaining()<=reserve+delay) throw error;
+      await wait(delay,undefined,{signal});
+      signal?.throwIfAborted();
+      await verifyActive(versions);
+      signal?.throwIfAborted();
+      if (remaining()<=reserve) throw error;
+      await control("absent");
+    }
     signal?.throwIfAborted();
     if(remaining()<MIN_VOICE_WINDOW_REMAINING_MS)throw Error("dock_voice_window_too_short");
     touched=true; // Ambiguous create still requires native cleanup.
