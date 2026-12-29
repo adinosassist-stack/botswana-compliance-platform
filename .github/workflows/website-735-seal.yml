@@ -1233,6 +1233,7 @@ jobs:
       BASELINE: 912b7536fccd1d9948fb4e7c95d0453c2dab44e3
       BASELINE_SOURCE: dedb768d9f38716d4ea6fc0177d6c1d032519509
       SOURCE_CANDIDATE: 8ceb23dbf11eb0b99781818c6803cf7da5b8e373
+      REVIEWED_HEAD: 1aa406f57dc0ed9a1b0060a165c43eface3b3323
       MANIFEST_HEAD: c8da5d89b7f03d4afa74f4c07e9d32c0eb35e036
       RELEASE_TREE: 1df4dce0fa725d90330b0d67fecdfaf065962add
       QUALIFIED_LOCK_SHA: 9fe61453e858063ed2f5d98e8c4acd4304c4c45971151cc255eca270fb7c7c13
@@ -1276,19 +1277,25 @@ jobs:
           gate_path=.github/workflows/website-735-seal.yml
           gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$gate_path")"
           [[ "$gate_commit" =~ ^[0-9a-f]{40}$ ]]
-          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and (.title=="Qualify isolated AI continuity hotfix with existing BF-07 seal" or .title=="Trace continuity seal verification without weakening gates"))] | if length==1 then .[0].number else error("exact gate PR not uniquely merged") end')"
+          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Verify Release 739 source against the exact reviewed PR head")] | if length==1 then .[0].number else error("exact gate PR not uniquely merged") end')"
           gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
           [[ "$gate_head" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse "$gate_head:$gate_path")" = "$(git rev-parse "$GITHUB_SHA:$gate_path")"
           phase=gate_exact_head_independent_review
           printf 'Continuity verification: %s\n' "$phase"
           gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr/reviews" --paginate | jq -s -e --arg head "$gate_head" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
+          # Preserve the original qualification review as well as the corrected gate review.
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3397/reviews" --paginate | jq -s -e '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id=="12350e8686104964a89bac4fc138e88b1f824a9c")]|last|.state)=="APPROVED"' >/dev/null
           phase=source_pull_request_merge
           printf 'Continuity verification: %s\n' "$phase"
-          gh api "repos/$GITHUB_REPOSITORY/pulls/3394" | jq -e '.merged and .merge_commit_sha=="d59a2a3b2bf549e917ceff50ad7e4047219db98c"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3394" | jq -e --arg head "$REVIEWED_HEAD" '.merged and .base.ref=="main" and .head.sha==$head and .merge_commit_sha=="d59a2a3b2bf549e917ceff50ad7e4047219db98c"' >/dev/null
           phase=source_exact_head_independent_review
           printf 'Continuity verification: %s\n' "$phase"
-          gh api "repos/$GITHUB_REPOSITORY/pulls/3394/reviews" --paginate | jq -s -e --arg head "$SOURCE_CANDIDATE" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3394/reviews" --paginate | jq -s -e --arg head "$REVIEWED_HEAD" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
+          test "$(git rev-parse "$REVIEWED_HEAD^1")" = "$SOURCE_CANDIDATE"
+          test "$(git rev-parse d59a2a3b2bf549e917ceff50ad7e4047219db98c^2)" = "$REVIEWED_HEAD"
+          # Compare the reviewed content and modes without importing unrelated main changes.
+          git diff --exit-code --no-ext-diff --no-textconv "$SOURCE_CANDIDATE" "$REVIEWED_HEAD" -- cloudflare/src/general-ai-shared-budget.js docs/general-ai-shared-budget-activation.md tests/general-ai-shared-budget.test.mjs
           phase=test_correction_merge
           printf 'Continuity verification: %s\n' "$phase"
           gh api "repos/$GITHUB_REPOSITORY/pulls/3396" | jq -e '.merged and .merge_commit_sha=="12d618342aef985c1862eb987fbf95c79c9b8ab6" and .head.sha=="922330ac9dbb089bd8e74b498b962cd8fc7f9e67"' >/dev/null
@@ -1405,7 +1412,7 @@ jobs:
               "files": [{"path": name, "sha256": sha(new[name])} for name in sorted(scope)],
               "baselineSealRun": 52016956099, "baselineSealArtifact": 17939227280,
               "sourceQualificationRun": 52499907707, "qualificationRun": int(env["GITHUB_RUN_ID"]),
-              "reviewPullRequests": [3394, 3396],
+              "reviewPullRequests": [3394, 3396], "reviewedSourceHead": env["REVIEWED_HEAD"],
               "liveProviderAcceptance": "not_run", "scope": "pricing-review-continuity-only",
               "fullAuditSha256": sha(full), "bf07ReleaseProvenanceSha256": sha(provenance),
               "archive": {"sha256": archive_hash, "sidecarSha256": sidecar_hash, "name": archive.name},
