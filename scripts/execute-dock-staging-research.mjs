@@ -469,6 +469,7 @@ async function main() {
             };
             const evidence=await runNativeDockVoiceWindow({control,deadline,signal:abort.signal,
               activate:()=>activate({suffix,accessAudience:baseline.accessAudience,voiceDeadline:deadline,voiceControl,sealedAssets}),
+              retryInitialVoiceProbe:!release735Voice,
               verifyActive:checked,restore:rollback,verifyRestored,report:value=>console.log(JSON.stringify(value))});
             console.log(JSON.stringify({...evidence,releaseCandidate:release735Voice?'efff98eaeaff7d517cfe2aac60ae974774663344':env.EXPECTED_SHA}));
           }finally{process.off('SIGINT',stop);process.off('SIGTERM',stop)}
