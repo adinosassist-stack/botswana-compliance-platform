@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type SEAL_THEBE_CONTINUITY_739_NO_DEPLOY for the continuity-only hotfix or SEAL_THEBE_WORKSPACE_738_NO_DEPLOY for the workspace and Dock polish release or SEAL_THEBE_735_CONSOLIDATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY
+        description: Type DIAGNOSE_THEBE_CONTINUITY_739_LOCK_NO_DEPLOY for the read-only lock comparison or SEAL_THEBE_CONTINUITY_739_NO_DEPLOY for the continuity-only hotfix or SEAL_THEBE_WORKSPACE_738_NO_DEPLOY for the workspace and Dock polish release or SEAL_THEBE_735_CONSOLIDATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY
         required: true
         type: string
 
@@ -1225,7 +1225,7 @@ jobs:
       github.actor == 'adinosassist-stack' &&
       github.triggering_actor == 'adinosassist-stack' &&
       github.run_attempt == '1' &&
-      inputs.confirmation == 'SEAL_THEBE_CONTINUITY_739_NO_DEPLOY'
+      (inputs.confirmation == 'SEAL_THEBE_CONTINUITY_739_NO_DEPLOY' || inputs.confirmation == 'DIAGNOSE_THEBE_CONTINUITY_739_LOCK_NO_DEPLOY')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -1277,7 +1277,7 @@ jobs:
           gate_path=.github/workflows/website-735-seal.yml
           gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$gate_path")"
           [[ "$gate_commit" =~ ^[0-9a-f]{40}$ ]]
-          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Verify Release 739 source against the exact reviewed PR head")] | if length==1 then .[0].number else error("exact gate PR not uniquely merged") end')"
+          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Diagnose Release 739 clean npm lock drift without deployment")] | if length==1 then .[0].number else error("exact gate PR not uniquely merged") end')"
           gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
           [[ "$gate_head" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse "$gate_head:$gate_path")" = "$(git rev-parse "$GITHUB_SHA:$gate_path")"
@@ -1286,6 +1286,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr/reviews" --paginate | jq -s -e --arg head "$gate_head" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
           # Preserve the original qualification review as well as the corrected gate review.
           gh api "repos/$GITHUB_REPOSITORY/pulls/3397/reviews" --paginate | jq -s -e '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id=="12350e8686104964a89bac4fc138e88b1f824a9c")]|last|.state)=="APPROVED"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3398/reviews" --paginate | jq -s -e '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id=="e506b6a4a6b93914dbd0d21e6cb005e13750f9a4")]|last|.state)=="APPROVED"' >/dev/null
           phase=source_pull_request_merge
           printf 'Continuity verification: %s\n' "$phase"
           gh api "repos/$GITHUB_REPOSITORY/pulls/3394" | jq -e --arg head "$REVIEWED_HEAD" '.merged and .base.ref=="main" and .head.sha==$head and .merge_commit_sha=="d59a2a3b2bf549e917ceff50ad7e4047219db98c"' >/dev/null
@@ -1333,7 +1334,72 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
+      - name: Compare exact clean-registry lock resolution
+        if: inputs.confirmation == 'DIAGNOSE_THEBE_CONTINUITY_739_LOCK_NO_DEPLOY'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          probe="$(mktemp -d "$RUNNER_TEMP/continuity-739-diagnostic.XXXXXX")"
+          export EVIDENCE="$RUNNER_TEMP/continuity-739-lock-diagnostic"
+          mkdir "$EVIDENCE"
+          cp package-lock.json "$EVIDENCE/reviewed-lock.json"
+          cp package.json .npmrc "$probe/"
+          (
+            cd "$probe"
+            export NPM_CONFIG_CACHE="$probe/cache" NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true NPM_CONFIG_FUND=false
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-online --registry=https://registry.npmjs.org/
+            cp package-lock.json "$EVIDENCE/fresh-lock.json"
+          )
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          evidence = Path(os.environ["EVIDENCE"])
+          a, b = ((evidence / (x + "-lock.json")).read_bytes() for x in ("reviewed", "fresh"))
+          sha = lambda raw: hashlib.sha256(raw).hexdigest()
+          assert sha(a) == os.environ["QUALIFIED_LOCK_SHA"]
+          old, new = json.loads(a), json.loads(b)
+          for lock in (old, new):
+              assert lock["lockfileVersion"] == 3
+              for path, row in lock["packages"].items():
+                  if path:
+                      assert row.get("resolved", "").startswith("https://registry.npmjs.org/") and row.get("integrity"), path
+          changes = []
+          for path in sorted(old["packages"].keys() | new["packages"].keys()):
+              x, y = old["packages"].get(path), new["packages"].get(path)
+              if x == y:
+                  continue
+              changes.append({"path": path, "beforeVersion": (x or {}).get("version"),
+                              "afterVersion": (y or {}).get("version"),
+                              "scope": "development-only" if path and all(z.get("dev") is True for z in (x,y) if z is not None) else "production-or-root",
+                              "changedFields": sorted(k for k in (x or {}).keys() | (y or {}).keys() if (x or {}).get(k) != (y or {}).get(k))})
+          report = {"candidate": os.environ["CANDIDATE"], "reviewedSha256": sha(a), "freshSha256": sha(b),
+                    "byteIdentical": a == b, "changes": changes, "topLevelChanges": sorted(k for k in old.keys() | new.keys() if k != "packages" and old.get(k) != new.get(k)),
+                    "sealAuthorized": False, "deploymentAuthorized": False}
+          (evidence / "lock-delta.json").write_text(json.dumps(report, indent=2) + "\n")
+          print("CONTINUITY_LOCK_DELTA " + json.dumps(report))
+          PY
+          for version in reviewed fresh; do
+            cp "$EVIDENCE/$version-lock.json" "$probe/package-lock.json"
+            (
+              cd "$probe"
+              result=0
+              npm audit --package-lock-only --ignore-scripts --include=dev --audit-level=info --no-fund --json --registry=https://registry.npmjs.org/ > "$EVIDENCE/$version-audit.json" || result=$?
+              [[ "$result" == 0 || "$result" == 1 ]]
+              jq -e '.auditReportVersion==2 and .error==null and (.metadata.vulnerabilities.total|type=="number")' "$EVIDENCE/$version-audit.json" >/dev/null
+              cmp package-lock.json "$EVIDENCE/$version-lock.json"
+            )
+          done
+          git diff --exit-code
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always() && inputs.confirmation == 'DIAGNOSE_THEBE_CONTINUITY_739_LOCK_NO_DEPLOY'
+        with:
+          name: continuity-739-lock-diagnostic-${{ github.run_id }}
+          path: ${{ runner.temp }}/continuity-739-lock-diagnostic/
+          if-no-files-found: error
+          retention-days: 7
       - name: Qualify exact continuity candidate and shared budget offline
+        if: inputs.confirmation == 'SEAL_THEBE_CONTINUITY_739_NO_DEPLOY'
         shell: bash
         run: |
           set -euo pipefail
@@ -1341,6 +1407,7 @@ jobs:
           node --test tests/general-ai-*.test.mjs tests/ai-budget*.test.mjs tests/ai-usage-journal.test.mjs
           git diff --exit-code
       - name: Resolve and seal with the existing BF-07 toolchain
+        if: inputs.confirmation == 'SEAL_THEBE_CONTINUITY_739_NO_DEPLOY'
         shell: bash
         run: |
           set -euo pipefail
@@ -1358,6 +1425,7 @@ jobs:
           mkdir -p _temp
           npm audit --package-lock-only --ignore-scripts --include=dev --audit-level=info --no-fund --json --registry=https://registry.npmjs.org/ > _temp/continuity-739-full-audit.json
       - name: Verify exact archive delta and record scoped seal evidence
+        if: inputs.confirmation == 'SEAL_THEBE_CONTINUITY_739_NO_DEPLOY'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -1420,6 +1488,7 @@ jobs:
           }, indent=2) + "\n")
           PY
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: inputs.confirmation == 'SEAL_THEBE_CONTINUITY_739_NO_DEPLOY'
         with:
           name: continuity-739-seal-${{ env.CANDIDATE }}-${{ github.run_attempt }}
           path: |
