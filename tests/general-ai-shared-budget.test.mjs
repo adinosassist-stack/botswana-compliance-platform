@@ -36,7 +36,40 @@ test('production cannot disable the shared guard by omitting its opt-in',()=>{
   {THEBE_GENERAL_AI_MODEL:'arbitrary-model'},{THEBE_GENERAL_AI_RESEARCH_PROVIDER:'brave'},
   {THEBE_GENERAL_AI_MONTHLY_BUDGET_MICRO_USD:'20000000'}])
   assert.equal(generalAiBudgetProfileReady({...e,...patch},now),false);
- assert.equal(generalAiBudgetProfileReady(e,Date.parse('2027-01-01T00:00:00Z')),false);
+ // Price review renewed on 2026-12-29, but never through model retirement.
+ assert.equal(generalAiBudgetProfileReady(e,Date.parse('2027-01-01T00:00:00Z')),true);
+ assert.equal(generalAiBudgetProfileReady(e,Date.parse('2027-01-12T23:59:59.999Z')),true);
+ assert.equal(generalAiBudgetProfileReady(e,Date.parse('2027-01-13T00:00:00Z')),false);
+ assert.equal(generalAiBudgetProfileReady(e,Date.parse('2027-01-14T00:00:00Z')),false);
+ assert.equal(generalAiBudgetProfileReady(e,NaN),false);
+});
+test('route: renewal permits chat and research at old cutoff; renewed expiry denies before reserve or provider',async t=>{
+ const DB=await fixture(t),env=profile(DB),original=globalThis.fetch;let calls=0;
+ t.after(()=>{globalThis.fetch=original});
+ globalThis.fetch=async(url)=>{
+  calls++;
+  if(url.endsWith('/responses'))return Response.json({status:'completed',usage:{input_tokens:100,output_tokens:300},output:[
+   {type:'web_search_call',status:'completed'},
+   {type:'message',role:'assistant',status:'completed',content:[{type:'output_text',text:'Sourced answer',
+    annotations:[{type:'url_citation',url:'https://example.com/report',title:'Report'}]}]}]});
+  return Response.json({choices:[{message:{content:'Answer'}}],usage:{prompt_tokens:100,completion_tokens:300}});
+ };
+ let now=Date.parse('2027-01-01T00:00:00Z');
+ const clock=t.mock.method(Date,'now',()=>now);
+ try{
+  for(const question of ['Explain photosynthesis','Search the web for the latest Botswana news']){
+   const response=await handleGeneralAiRoute({request:request(question),path:'/api/ai/general',env,auth});
+   assert.equal(response.status,200);
+  }
+  assert.equal(calls,2);assert.equal((await totals(DB)).reserved,14240);
+  now=Date.parse('2027-01-13T00:00:00Z');
+  for(const question of ['Explain photosynthesis','Search the web for the latest Botswana news']){
+   const response=await handleGeneralAiRoute({request:request(question),path:'/api/ai/general',env,auth});
+   assert.equal(response.status,503);
+   assert.equal((await response.json()).error,'ai_shared_budget_unavailable');
+  }
+  assert.equal(calls,2);assert.equal((await totals(DB)).reserved,14240);
+ }finally{clock.mock.restore()}
 });
 test('real D1: concurrent chat and research share exactly US$10 and cannot overspend',async t=>{
  const DB=await fixture(t);
