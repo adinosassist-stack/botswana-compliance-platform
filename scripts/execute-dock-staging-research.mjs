@@ -4,7 +4,7 @@ import {mkdtempSync, readFileSync, writeFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {ACCOUNT, client, validateInputs, verifyActivationReadiness, verifyCurrentDeployment} from './dock-provision-inert-resources.mjs';
-import {verifyVoiceServiceAccess, runNativeDockVoiceWindow, createNativeVoiceControlClient, verifyNativeVoiceBindings, VOICE_WINDOW_MS} from './run-dock-voice-window.mjs';
+import {verifyVoiceServiceAccess, verifyVoiceServiceLifetime, runNativeDockVoiceWindow, createNativeVoiceControlClient, verifyNativeVoiceBindings, VOICE_WINDOW_MS} from './run-dock-voice-window.mjs';
 import {DOCK_WORKER, PRIVATE_DOCK_BACKEND} from './dock-hosted-ingress-guard.mjs';
 import {runDockDocumentBrowserWindow,selectDocumentWindowTester} from "./run-dock-document-browser-window.mjs";
 import {COMPATIBLE_DOCUMENT_AUTH} from "./phase0-qa-manifest.mjs";
@@ -453,6 +453,7 @@ async function main() {
           if(typeof bookmark!=='string'||!bookmark)throw Error('dock_voice_recovery_bookmark_required');
           await assertMain();
           const deadline=Date.now()+VOICE_WINDOW_MS;
+          await verifyVoiceServiceLifetime({api,serviceAuth,deadline});
           const voiceControl={control:randomBytes(32).toString('hex'),
             hash:createHmac('sha256',sessionSecret).update(env.DOCK_VOICE_INVITATION.trim()).digest('hex'),
             csrf:randomBytes(32).toString('hex')};
@@ -512,3 +513,4 @@ try {
   }else console.error(error.code || Object.hasOwn(error, 'stdout') ? 'Dock rehearsal command failed' : error.message);
   process.exitCode = 1;
 }
+
