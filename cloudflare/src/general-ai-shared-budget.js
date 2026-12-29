@@ -4,7 +4,8 @@
 export const GENERAL_AI_MONTHLY_MICRO_USD=10_000_000;
 export const GENERAL_AI_REQUEST_MICRO_USD=100_000;
 export const GENERAL_AI_BUDGET_MODEL="gpt-4.1-mini-2025-04-14";
-export const GENERAL_AI_PRICE_REVIEW_EXPIRES="2027-01-01T00:00:00Z";
+// Pricing rechecked 2026-12-29; stop before the scheduled 2027-01-14 model retirement.
+export const GENERAL_AI_PRICE_REVIEW_EXPIRES="2027-01-13T00:00:00Z";
 export function requiresGeneralAiSharedBudget(env,origin){
   return env?.APP_ENV==="production"||origin==="https://thebedesk.com"||env?.THEBE_GENERAL_AI_SHARED_BUDGET_ENABLED==="true";
 }
