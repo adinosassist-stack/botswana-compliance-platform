@@ -126,3 +126,9 @@ test('tampering with issued snapshot after decision prevents project creation',a
  await assert.rejects(f.create(),/quote_snapshot_conflict/);
  assert.equal(f.count('property_projects'),0);assert.equal(f.count('audit_events'),1);
 });
+test('production edge dispatches only the default-off Property pilot adapter using core session',()=>{
+ const entry=sqlFile('../cloudflare/src/production-entry.js');
+ assert.match(entry,/import \{handlePropertyProjectRoute\} from "\.\/property-project-route\.js"/);
+ assert.match(entry,/handlePropertyProjectRoute\(\{request,logicalPath:logicalRequestPath\(request\),env,fetchSession:inner=>worker\.fetch\(inner,env,ctx\)\}\)/);
+ assert.match(entry,/if\(propertyProject\)return propertyProject/);
+});
