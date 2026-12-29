@@ -1250,6 +1250,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          phase=repository_and_scope
+          trap 'rc=$?; printf "::error::Continuity verification stopped at %s (line %s, status %s)\n" "$phase" "$LINENO" "$rc"; exit "$rc"' ERR
+          printf 'Continuity verification: %s\n' "$phase"
           test "$GITHUB_REPOSITORY" = adinosassist-stack/botswana-compliance-platform
           CANDIDATE="$(git rev-parse HEAD)"
           test "$(git rev-parse HEAD^{tree})" = "$RELEASE_TREE"
@@ -1264,9 +1267,13 @@ jobs:
           M|tests/general-ai-shared-budget.test.mjs
           EXPECTED
           )
+          phase=protected_main_and_candidate_branch
+          printf 'Continuity verification: %s\n' "$phase"
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/candidate%2Fcontinuity-only-after-release-738" --jq .commit.sha)" = "$CANDIDATE"
           # The protected-main qualification PR reviews the exact manifest/tree pin above.
+          phase=gate_pull_request_identity
+          printf 'Continuity verification: %s\n' "$phase"
           gate_path=.github/workflows/website-735-seal.yml
           gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$gate_path")"
           [[ "$gate_commit" =~ ^[0-9a-f]{40}$ ]]
@@ -1274,32 +1281,53 @@ jobs:
           gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
           [[ "$gate_head" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse "$gate_head:$gate_path")" = "$(git rev-parse "$GITHUB_SHA:$gate_path")"
+          phase=gate_exact_head_independent_review
+          printf 'Continuity verification: %s\n' "$phase"
           gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr/reviews" --paginate | jq -s -e --arg head "$gate_head" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
           # Preserve the original qualification review as well as the corrected gate review.
           gh api "repos/$GITHUB_REPOSITORY/pulls/3397/reviews" --paginate | jq -s -e '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id=="12350e8686104964a89bac4fc138e88b1f824a9c")]|last|.state)=="APPROVED"' >/dev/null
-          echo "Checking approved PR 3394 head and its isolated source parent"
+          phase=source_pull_request_merge
+          printf 'Continuity verification: %s\n' "$phase"
           gh api "repos/$GITHUB_REPOSITORY/pulls/3394" | jq -e --arg head "$REVIEWED_HEAD" '.merged and .base.ref=="main" and .head.sha==$head and .merge_commit_sha=="d59a2a3b2bf549e917ceff50ad7e4047219db98c"' >/dev/null
+          phase=source_exact_head_independent_review
+          printf 'Continuity verification: %s\n' "$phase"
           gh api "repos/$GITHUB_REPOSITORY/pulls/3394/reviews" --paginate | jq -s -e --arg head "$REVIEWED_HEAD" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
           test "$(git rev-parse "$REVIEWED_HEAD^1")" = "$SOURCE_CANDIDATE"
           test "$(git rev-parse d59a2a3b2bf549e917ceff50ad7e4047219db98c^2)" = "$REVIEWED_HEAD"
           # Compare the reviewed content and modes without importing unrelated main changes.
           git diff --exit-code --no-ext-diff --no-textconv "$SOURCE_CANDIDATE" "$REVIEWED_HEAD" -- cloudflare/src/general-ai-shared-budget.js docs/general-ai-shared-budget-activation.md tests/general-ai-shared-budget.test.mjs
-          echo "Checking correction review and pinned CI runs"
+          phase=test_correction_merge
+          printf 'Continuity verification: %s\n' "$phase"
           gh api "repos/$GITHUB_REPOSITORY/pulls/3396" | jq -e '.merged and .merge_commit_sha=="12d618342aef985c1862eb987fbf95c79c9b8ab6" and .head.sha=="922330ac9dbb089bd8e74b498b962cd8fc7f9e67"' >/dev/null
+          phase=test_correction_exact_head_independent_review
+          printf 'Continuity verification: %s\n' "$phase"
           gh api "repos/$GITHUB_REPOSITORY/pulls/3396/reviews" --paginate | jq -s -e '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id=="922330ac9dbb089bd8e74b498b962cd8fc7f9e67")]|last|.state)=="APPROVED"' >/dev/null
+          phase=source_qualification_runs
+          printf 'Continuity verification: %s\n' "$phase"
           for run in 52499907479 52499907511 52499907485 52499907578 52499907716 52499907478 52499907429 52499907707 52499907434 52499907481 52499907620 52499907420; do
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.head_sha=="922330ac9dbb089bd8e74b498b962cd8fc7f9e67" and .status=="completed" and .conclusion=="success"' >/dev/null
           done
+          phase=reviewed_blob_equivalence
+          printf 'Continuity verification: %s\n' "$phase"
           for path in cloudflare/src/general-ai-shared-budget.js docs/general-ai-shared-budget-activation.md tests/general-ai-shared-budget.test.mjs; do
             test "$(git rev-parse HEAD:"$path")" = "$(git rev-parse "$GITHUB_SHA":"$path")"
           done
-          echo "Checking rollback artifact and live Release 738"
           printf 'CANDIDATE=%s\n' "$CANDIDATE" >> "$GITHUB_ENV"
+          phase=rollback_archive_identity
+          printf 'Continuity verification: %s\n' "$phase"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17939227280" | jq -e '.expired==false and .workflow_run.id==52016956099 and .digest=="sha256:1ea14e0bb9f285fe8e5b07c76f0395337472936b3d1df4c96e9a8a014af725b9"' >/dev/null
+          phase=rollback_archive_integrity
+          printf 'Continuity verification: %s\n' "$phase"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17939227280/zip" > "$RUNNER_TEMP/continuity-739-rollback.zip"
           printf '%s  %s\n' '1ea14e0bb9f285fe8e5b07c76f0395337472936b3d1df4c96e9a8a014af725b9' "$RUNNER_TEMP/continuity-739-rollback.zip" | sha256sum --check
+          phase=live_release_identity
+          printf 'Continuity verification: %s\n' "$phase"
           curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version             | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==738 and .sourceSha==$source' >/dev/null
+          phase=manifest_identity
+          printf 'Continuity verification: %s\n' "$phase"
           jq -e --arg source "$SOURCE_CANDIDATE" '.=={schema:1,release:"production",sequence:739,sourceSha:$source}' release/production.json >/dev/null
+          phase=lock_and_sbom_identity
+          printf 'Continuity verification: %s\n' "$phase"
           printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
