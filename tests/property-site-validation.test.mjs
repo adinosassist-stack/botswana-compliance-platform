@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {validateContractorAssignment as assignment,validateSiteDiary as diary,validateMaterialDelivery as delivery} from "../cloudflare/src/property-site-validation.js";
+test("assignment requires person, project and scope",()=>{assert.equal(assignment({projectId:"p",personId:"c",scope:"Tiling"}).personId,"c");assert.throws(()=>assignment({projectId:"p",scope:"Tiling"}));});
+const entry={projectId:"p",date:"2027-01-02",progress:50,notes:"Tiles installed"};
+test("diary accepts valid progress",()=>assert.equal(diary(entry).progress,50));
+test("diary rejects invalid date or progress",()=>{assert.throws(()=>diary({...entry,date:"2027-02-30"}));assert.throws(()=>diary({...entry,progress:101}));});
+const order={orderLineId:"o",orderedMilli:10000,previouslyReceivedMilli:3000,deliveryMilli:4000};
+test("delivery calculates outstanding quantity",()=>assert.equal(delivery(order).remainingMilli,3000));
+test("delivery rejects excess, zero and fractional quantities",()=>{for(const deliveryMilli of [7001,0,1.5,-1])assert.throws(()=>delivery({...order,deliveryMilli}));});
