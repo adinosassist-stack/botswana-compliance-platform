@@ -39,7 +39,7 @@
     const hero=gate.querySelector(".hero");
     if(!hero)return;
     text(hero.querySelector("h1"),"Run your Botswana business with fewer surprises.");
-    text(hero.querySelector(".hero-grid>div>p"),"One workspace for money, staff, daily operations, CIPA, BURS, licences and business risks—with Thebe AI showing you what needs attention next.");
+    text(hero.querySelector(".hero-grid>div>p"),"One workspace for money, staff, daily operations, CIPA, BURS, licences and business risks—with Naledi showing you what needs attention next.");
 
     const primary=hero.querySelector(".hero-cta .btn.primary, .hero-cta .marketing-start-action");
     if(primary)text(primary,"Start free for 14 days");

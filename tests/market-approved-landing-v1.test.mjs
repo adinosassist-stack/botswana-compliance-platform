@@ -74,3 +74,31 @@ test('quote demo offers neutral free-trial entry only after the last step',()=>{
   nodes.demoNext.listeners.click();assert.equal(demo.open,false);
   trigger.listeners.click();assert.equal(nodes.demoTrial.hidden,true);
 });
+
+test('public homepage identifies the assistant as Naledi without renaming platform routes',()=>{
+  const pages=[
+    'public/home.html',
+    'public/js/market-approved-landing-v1.js',
+    'public/js/market-conversion-v11.js',
+    'public/js/market-product-snapshot-v15.js',
+    'public/js/market-refinement-v21.js',
+    'public/js/market-cro-v18.js',
+    'public/js/market-growth-v20.js'
+  ];
+  for(const path of pages){
+    const content=read(path);
+    assert.doesNotMatch(content,/\b(?:Thebe AI|Ask Thebe|Thebe can|Thebe is designed|Thebe separates|Example questions for Thebe)\b/,path);
+    assert.match(content,/\bNaledi\b/,path);
+  }
+  const home=read('public/home.html');
+  assert.match(home,/<a href="#thebe-ai">Naledi<\/a>/);
+  assert.match(home,/aria-label="Thebe Desk home"/);
+  assert.match(source,/Ask Naledi what needs doing next\./);
+  const edge=Object.fromEntries(blocks.edgeTab[1]);
+  assert.equal(edge['aria-label'],'Open Naledi Dock');
+  assert.equal(edge['aria-controls'],'thebeAiDock');
+  assert.match(source,/open\?'Close Naledi Dock':'Open Naledi Dock'/);
+  assert.match(source,/Pull left or click to open Naledi/);
+  assert.match(read('public/js/market-product-snapshot-v15.js'),/make\("span",null,"Naledi"\)/);
+  assert.match(read('public/js/market-conversion-v11.js'),/make\('div','kicker','Naledi'\)/);
+});

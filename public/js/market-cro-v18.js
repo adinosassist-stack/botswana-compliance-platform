@@ -58,7 +58,7 @@
     const prompts=[...section.querySelectorAll(".ai-prompt")];
     prompts.slice(3).forEach(node=>node.remove());
     const safety=section.querySelector(".ai-safety");
-    if(safety)safety.textContent="Business-aware · role-aware · human-reviewed. Thebe can prepare and suggest; important business decisions remain with people.";
+    if(safety)safety.textContent="Business-aware · role-aware · human-reviewed. Naledi can prepare and suggest; important business decisions remain with people.";
   }
 
   function clarifyPricing(gate){

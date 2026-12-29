@@ -87,7 +87,7 @@
 
     const ai=make("div","snapshot-panel snapshot-ai");
     const aiHead=make("div","snapshot-panel-head");
-    aiHead.append(make("span",null,"Thebe AI"),make("strong",null,"Workspace intelligence"));
+    aiHead.append(make("span",null,"Naledi"),make("strong",null,"Workspace intelligence"));
     const prompt=make("div","snapshot-ai-prompt");
     prompt.append(
       make("span",null,"What needs management attention today?"),
