@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {derivePropertyProjectIdentity as derive} from "../cloudflare/src/property-project-identity.js";
+const ref={tenantId:"t1",quoteId:"q1",revision:2,totalMinor:10000};
+const row={tenant_id:"t1",id:"q1",kind:"quote",status:"issued",revision:2,total_minor:10000};
+const acceptance={tenant_id:"t1",quote_id:"q1",quote_revision:2,total_minor:10000,status:"accepted"};
+test("replay yields same project identity",async()=>{const id=await derive(ref,row,acceptance);assert.match(id,/^prj_[a-f0-9]{64}$/);assert.equal(id,await derive(ref,row,acceptance));});
+test("tenant identities differ",async()=>assert.notEqual(await derive(ref,row,acceptance),await derive({...ref,tenantId:"t2"},{...row,tenant_id:"t2"},{...acceptance,tenant_id:"t2"})));
+test("rejects absent or unaccepted decision",async()=>{await assert.rejects(derive(ref,row,null));await assert.rejects(derive(ref,row,{...acceptance,status:"pending"}));});
+test("rejects mismatched acceptance",async()=>{for(const patch of [{tenant_id:"t2"},{quote_id:"q2"},{quote_revision:3},{total_minor:1}])await assert.rejects(derive(ref,row,{...acceptance,...patch}));});
