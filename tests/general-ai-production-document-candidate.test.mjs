@@ -55,7 +55,9 @@ test("default-off profile refuses stage, core/evidence aliases, misspelled flags
    assert.equal(productionDocumentProfileReady(settings,at),false);
    assert.equal((await f.call({}, {settings})).status,404);
   }
-  assert.equal(productionDocumentProfileReady(f.env,Date.parse("2027-01-01T00:00:00Z")),false);
+  assert.equal(productionDocumentProfileReady(f.env,Date.parse("2027-01-01T00:00:00Z")),true);
+  assert.equal(productionDocumentProfileReady(f.env,Date.parse("2027-01-12T23:59:59.999Z")),true);
+  assert.equal(productionDocumentProfileReady(f.env,Date.parse("2027-01-13T00:00:00Z")),false);
   assert.deepEqual(f.calls(),{writes:0,reads:0,renders:0,authReads:0,quotaCalls:0});
  }finally{f.sql.close()}
 });
