@@ -7,8 +7,9 @@ import {DatabaseSync} from "node:sqlite";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {unstable_splitSqlQuery} from "wrangler";
-import {createProductionDocumentSource,PRODUCTION_PDF_ORIGIN,PRODUCTION_PDF_PATH,PRODUCTION_EXPORT_BUCKET} from "../cloudflare/src/ai-export-production-draft-source.js";
-import {handleProductionDraftPdf} from "../server/ai-export-production-draft-download.js";
+import {createProductionDocumentSource,prepareCompatibleStagingDocumentAuthoring,PRODUCTION_PDF_ORIGIN,PRODUCTION_PDF_PATH,PRODUCTION_EXPORT_BUCKET} from "../cloudflare/src/ai-export-production-draft-source.js";
+import {handleCompatibleStagingDraftPdf,handleProductionDraftPdf} from "../server/ai-export-production-draft-download.js";
+import {COMPATIBLE_STAGING_ORIGIN,COMPATIBLE_STAGING_PDF_PATH,COMPATIBLE_STAGING_DATABASE,COMPATIBLE_STAGING_BUCKET} from "../cloudflare/src/ai-export-compatible-staging-context.js";
 import {checkpointProductionDocumentErasure} from "../cloudflare/src/ai-export-production-erasure.js";
 import {sweepProductionDocumentRetention} from "../cloudflare/src/ai-export-production-retention.js";
 import {PDFDocument} from "pdf-lib";
@@ -165,6 +166,60 @@ async function qualify(db,bucket,t){
  await bucket.delete(otherKey);
  assert.equal((await bucket.list()).objects.length,0);
 }
+async function qualifyCompatibleStaging(db,bucket){
+ const now=Date.parse("2026-12-26T20:00:00Z");
+ const clock=()=>now;
+ const synthetic={...owner,tenant_id:"synthetic-compatible-tenant",user_id:"synthetic-compatible-owner",email:"pdf-tester@thebe.invalid"};
+ let current=synthetic;
+ const readCurrentAuth=async()=>current;
+ const authDb={prepare(){throw Error("auth/budget D1 must not store documents")}};
+ const env={APP_ENV:"staging",PUBLIC_ORIGIN:COMPATIBLE_STAGING_ORIGIN,
+  DOCK_STAGING_PROVIDER:"openai-document",DOCK_DOCUMENT_WINDOW_DEADLINE:String(now+480000),
+  DOCK_RESEARCH_FIXTURE_USER_ID:synthetic.user_id,DOCK_RESEARCH_FIXTURE_TENANT_ID:synthetic.tenant_id,
+  AI_EXPORT_STAGING_DATABASE_ID:COMPATIBLE_STAGING_DATABASE,AI_EXPORT_STAGING_BUCKET:COMPATIBLE_STAGING_BUCKET,
+  THEBE_AI_COMPATIBLE_STAGING_PDF_ENABLED:"true",THEBE_GENERAL_AI_ENABLED:"true",
+  THEBE_GENERAL_AI_DOCUMENTS_ENABLED:"true",THEBE_GENERAL_AI_RESEARCH_ENABLED:"false",
+  THEBE_AI_STAGING_PERSISTED_DRAFTS_ENABLED:"true",THEBE_AI_STAGING_PDF_DOWNLOAD_ENABLED:"true",
+  THEBE_AI_BUDGET_ENFORCEMENT_ENABLED:"true",THEBE_AI_BUDGET_RESERVATION_MICRO_USD:"100000",
+  THEBE_GENERAL_AI_MODEL_PROVIDER:"openai",THEBE_GENERAL_AI_MODEL:"gpt-4.1-mini-2025-04-14",
+  OPENAI_API_KEY:"synthetic-never-invoke",DB:authDb,AI_BUDGET_DB:authDb,AI_EXPORT_DB:db,EXPORTS:bucket,
+  GENERAL_AI_RATE_LIMITER:{async limit(){return {success:true}}}};
+ const prepare=(body={documentMode:true},changes={})=>prepareCompatibleStagingDocumentAuthoring({env,auth:synthetic,readCurrentAuth,clock,body,...changes});
+ for(const changed of [
+  {THEBE_AI_COMPATIBLE_STAGING_PDF_ENABLED:"false"},{APP_ENV:"production"},{PUBLIC_ORIGIN:PRODUCTION_PDF_ORIGIN},
+  {AI_EXPORT_STAGING_DATABASE_ID:id},{AI_EXPORT_STAGING_BUCKET:PRODUCTION_EXPORT_BUCKET},
+  {EVIDENCE:{}},{AI_EXPORT_DB:authDb},{THEBE_AI_BUDGET_ENFORCEMENT_ENABLED:"false"},
+  {DOCK_DOCUMENT_WINDOW_DEADLINE:String(now)},{DOCK_DOCUMENT_WINDOW_DEADLINE:String(now+601000)}
+ ]){
+  assert.equal((await prepare(undefined,{env:{...env,...changed}})).status,404);
+ }
+ assert.equal((await prepare(undefined,{auth:{...synthetic,email:"real@example.com"}})).status,403);
+ assert.equal((await prepare({documentMode:true,previousDocument:model})).status,400);
+ const original=await prepare();
+ assert.equal(original.ok,true);
+ const ref=await original.source.save(model);
+ const revised=await prepare({documentMode:true,previousDraft:ref});
+ assert.equal(revised.previousDocument.title,model.title);
+ const revisedRef=await revised.source.save({...model,title:"Synthetic revision"},ref);
+ assert.equal(revisedRef.conversationId,ref.conversationId);
+ const call=(origin=COMPATIBLE_STAGING_ORIGIN,path=COMPATIBLE_STAGING_PDF_PATH,csrf=synthetic.csrf_token)=>
+  handleCompatibleStagingDraftPdf({env,clock,authenticate:readCurrentAuth,
+   request:new Request(origin+path,{method:"POST",headers:{origin,"x-csrf-token":csrf,"content-type":"application/json"},body:JSON.stringify(revisedRef)})});
+ assert.equal((await call(PRODUCTION_PDF_ORIGIN,PRODUCTION_PDF_PATH)).status,404);
+ assert.equal((await call(undefined,undefined,"wrong")).status,403);
+ const pdf=await call();
+ assert.equal(pdf.status,200);
+ assert.ok((await PDFDocument.load(await pdf.arrayBuffer())).getPageCount()>0);
+ assert.equal((await bucket.list()).objects.length,0);
+ assert.equal((await db.prepare("SELECT count(*) AS n FROM ai_document_export_jobs").first()).n,0);
+ current={...synthetic,tenant_id:foreign.tenant_id};
+ assert.equal((await call()).status,403);
+ current=synthetic;
+ await db.prepare("DELETE FROM ai_document_drafts WHERE tenant_id=? AND actor_id=?").bind(synthetic.tenant_id,synthetic.user_id).run();
+ await db.prepare("DELETE FROM ai_document_export_quota WHERE tenant_id=? AND actor_id=?").bind(synthetic.tenant_id,synthetic.user_id).run();
+ assert.equal((await call()).status,404);
+}
+
 test("exact candidate schema and private-store lifecycle using offline SQLite and R2 fixture",async t=>{
  const sql=new DatabaseSync(":memory:"),objects=new Map();
  const db={prepare(query){const stmt=sql.prepare(query);const build=(args=[])=>({
@@ -174,7 +229,7 @@ test("exact candidate schema and private-store lifecycle using offline SQLite an
  const bucket={async put(key,value,opts={}){const bytes=typeof value==="string"?new TextEncoder().encode(value):new Uint8Array(value);objects.set(key,{key,bytes,customMetadata:opts.customMetadata??{}})},
   async head(key){return objects.get(key)??null},async get(key){const row=objects.get(key);return row?{...row,size:row.bytes.byteLength,arrayBuffer:async()=>row.bytes.buffer.slice(row.bytes.byteOffset,row.bytes.byteOffset+row.bytes.byteLength)}:null},
   async delete(key){objects.delete(key)},async list({prefix="",limit=1000}={}){const rows=[...objects.values()].filter(x=>x.key.startsWith(prefix));return {objects:rows.slice(0,limit),truncated:rows.length>limit}}};
- try{await qualify(db,bucket,t)}finally{sql.close()}
+ try{await qualify(db,bucket,t);await qualifyCompatibleStaging(db,bucket)}finally{sql.close()}
 });
 test("same exact qualification in disposable workerd D1/R2 emulation (offline CI gate)",{skip:process.env.THEBE_EXPORT_LOCAL_WORKER_QUALIFICATION!=="1",timeout:120000},async t=>{
  const {Miniflare,convertV4MiniflareOptions}=await import("miniflare");
@@ -182,5 +237,9 @@ test("same exact qualification in disposable workerd D1/R2 emulation (offline CI
   compatibilityDate:"2026-09-03",d1Databases:{AI_EXPORT_DB:"synthetic-local-export-db"},r2Buckets:{EXPORTS:"synthetic-local-export-bucket"}});
  opts.telemetry={enabled:false};
  const mf=new Miniflare(opts);
- try{await qualify(await mf.getD1Database("AI_EXPORT_DB"),await mf.getR2Bucket("EXPORTS"),t)}finally{await mf.dispose()}
+ try{
+  const db=await mf.getD1Database("AI_EXPORT_DB"),bucket=await mf.getR2Bucket("EXPORTS");
+  await qualify(db,bucket,t);
+  await qualifyCompatibleStaging(db,bucket);
+ }finally{await mf.dispose()}
 });

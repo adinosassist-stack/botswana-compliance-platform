@@ -2,6 +2,10 @@ name: AI export download revocation qualification
 on:
   pull_request:
     paths:
+      - 'shared/ai-document-model.js'
+      - 'server/ai-document-export-model.js'
+      - 'server/ai-export-authorized-message-loader.js'
+      - 'tests/ai-export-authorized-message-loader.test.mjs'
       - 'server/ai-export-revocation-aware-store.js'
       - 'tests/ai-export-revocation-aware-store.test.mjs'
       - '.github/workflows/ai-export-revocation-qualification.yml'

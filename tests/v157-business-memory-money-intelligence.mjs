@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {__businessMemoryTest} from "../cloudflare/src/business-memory.js";
+import {__businessMemoryTest,handleBusinessMemoryRequest} from "../cloudflare/src/business-memory.js";
 import {__moneyIntelligenceTest} from "../cloudflare/src/money-intelligence.js";
 import {__businessContextTest} from "../cloudflare/src/business-context.js";
 
@@ -65,3 +65,11 @@ assert.equal(profile.latest_cloudflare_migration,"072_paye_payment_month_confirm
 assert.equal(profile.business_memory_v157,true);
 assert.equal(profile.money_intelligence_v157,true);
 console.log("v157 Business Memory + Money Intelligence checks passed");
+
+// Reject malformed revision tokens before touching storage; managers cannot write.
+for(const [role,expectedItemId,status,error] of [['owner',{},400,'invalid_expected_memory_item'],['owner','short',400,'invalid_expected_memory_item'],['manager',null,403,'owner_required']]){
+ const response=await handleBusinessMemoryRequest({request:{method:'POST'},url:new URL('https://fixture/api/business-memory'),env:{},auth:{role,tenant_id:'tenant-a',user_id:'user-a'},json:(body,status)=>({body,status}),readJson:async()=>({namespace:'business',key:'goal',value:'test',expectedItemId}),roleAllowed:(actor,...roles)=>roles.includes(actor.role)});
+ assert.equal(response.status,status);assert.equal(response.body.error,error);
+}
+assert.match(memorySource,/value:body\?\.value,id,expectedItemId/);
+assert.match(memorySource,/business_memory_changed"\?409/);

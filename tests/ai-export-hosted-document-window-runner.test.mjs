@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
+import {DATABASE as compatibleDatabase,BUCKET as compatibleBucket} from "../scripts/ai-export-compatible-staging-profile.mjs";
 import {createDocumentWindowStorage,runDocumentWindowLifecycle,selectDocumentWindowTester,createDocumentWindowControlClient} from "../scripts/run-dock-document-browser-window.mjs";
 const tenant="dock-fixture-"+"a".repeat(32)+"-tenant",actor=tenant.replace(/-tenant$/,"-user");
 const database="ee6ddc6b-9de7-43f5-97e8-39442f1d1135",bucketName="bw-ai-exports-staging";
@@ -51,23 +52,29 @@ test("partial activation still attempts both rollbacks; a failed cleanup cannot 
   assert.ok(calls.includes("backend"));assert.ok(calls.includes("workspace"));assert.ok(calls.includes("verify-restored"));
  }
 });
-function storageFixture(){
+function storageFixture(profile="legacy"){
  const sql=new DatabaseSync(":memory:");
- for(const name of ["ai-export-d1-schema-candidate.sql","ai-export-staging-draft-schema-candidate.sql"])sql.exec(readFileSync(new URL("../docs/"+name,import.meta.url),"utf8"));
+ const compatible=profile==="compatible";
+ const schema=compatible?["ai-export-production-schema-candidate.sql"]:["ai-export-d1-schema-candidate.sql","ai-export-staging-draft-schema-candidate.sql"];
+ for(const name of schema)sql.exec(readFileSync(new URL("../docs/"+name,import.meta.url),"utf8"));
  const objects=new Set();
  const readApi=async(method,path,body)=>{
-  if(method==="GET")return {result:{uuid:database,name:bucketName}};
+  const expected=compatible?compatibleDatabase:database;
+  assert.ok(path.endsWith("/d1/database/"+expected+(method==="POST"?"/query":"")));
+  if(method==="GET")return {result:{uuid:expected,name:compatible?compatibleBucket:bucketName}};
   return {result:[{success:true,results:sql.prepare(body.sql).all(...body.params)}]};
  };
  const storageApi=async(method,path)=>{
+  assert.ok(path.includes("/r2/buckets/"+(compatible?compatibleBucket:bucketName)+"/"));
   if(path.includes("/domains/managed"))return {result:{enabled:false}};
   if(path.includes("/domains/custom"))return {result:{domains:[]}};
+  assert.equal(compatible,false,"the compatible profile must use R2 binding inventory");
   const prefix=new URL("https://example.invalid"+path).searchParams.get("prefix")??"";
   return {result:[...objects].filter(k=>k.startsWith(prefix)).map(key=>({key}))};
  };
  const db={prepare(query){return {bind(...params){return {run:async()=>({success:true,meta:sql.prepare(query).run(...params)})}}}}};
- const bucket={delete:async key=>objects.delete(key)};
- const storage=createDocumentWindowStorage({readApi,storageApi,db,bucket,tenant,actor});
+ const bucket={delete:async key=>objects.delete(key),list:async({prefix=""}={})=>({objects:[...objects].filter(key=>key.startsWith(prefix)).map(key=>({key})),truncated:false})};
+ const storage=createDocumentWindowStorage({readApi,storageApi,db,bucket,tenant,actor,profile});
  return {sql,objects,storage,readApi,storageApi,db,bucket};
 }
 test("independent inventory verifies same conversation revision, removes scoped draft/job/object and leaves unrelated data untouched",async()=>{
@@ -88,6 +95,44 @@ test("independent inventory verifies same conversation revision, removes scoped 
 test("unexpected scoped R2 key is not deleted and cleanup fails closed",async()=>{
  const {sql,objects,storage}=storageFixture();
  try{objects.add("ai-exports/"+tenant+"/unexpected");await assert.rejects(storage.cleanup(),/scope_conflict/);assert.equal(objects.size,1)}finally{sql.close()}
+});
+
+test("compatible storage verifies exact schema, revisions and quota cleanup while preserving unrelated data",async()=>{
+ const {sql,objects,storage}=storageFixture("compatible");
+ try{
+  await storage.verifyEmpty();
+  const drafts=sql.prepare("INSERT INTO ai_document_drafts VALUES(?,?,?,?,?,'{}',1,2)");
+  drafts.run(tenant,actor,"conv","initial",null);
+  drafts.run(tenant,actor,"conv","revised","initial");
+  assert.deepEqual(await storage.evidence(),{drafts:2,linkedRevisions:1});
+  sql.prepare("INSERT INTO ai_document_export_jobs VALUES(?,?,?,?,?,?,'pdf','proposal','completed',?,1,2)").run("job",tenant,actor,"conv","revised","hash",key);
+  const quota=sql.prepare("INSERT INTO ai_document_export_quota VALUES(?,?,0,1)");
+  quota.run(tenant,actor);
+  quota.run("other","other");
+  sql.prepare("INSERT INTO ai_document_erasure_fences VALUES('other',1)").run();
+  objects.add(key);
+  objects.add("unrelated-object");
+  await assert.rejects(storage.cleanup(),/inventory_not_empty/);
+  assert.deepEqual([...objects],["unrelated-object"]);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM ai_document_drafts").get().n,0);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM ai_document_export_jobs").get().n,0);
+  assert.equal(sql.prepare("SELECT tenant_id FROM ai_document_export_quota").get().tenant_id,"other");
+  assert.equal(sql.prepare("SELECT tenant_id FROM ai_document_erasure_fences").get().tenant_id,"other");
+ }finally{sql.close()}
+});
+test("compatible cleanup refuses schema drift and incomplete object inventory before deleting anything",async()=>{
+ const {sql,objects,storage,bucket}=storageFixture("compatible");
+ try{
+  objects.add(key);
+  sql.prepare("INSERT INTO ai_document_export_quota VALUES(?,?,0,1)").run(tenant,actor);
+  sql.exec("CREATE TABLE unexpected(value)");
+  await assert.rejects(storage.cleanup(),/export_schema_identity/);
+  sql.exec("DROP TABLE unexpected");
+  bucket.list=async()=>({objects:[{key}],truncated:true,cursor:"next"});
+  await assert.rejects(storage.cleanup(),/export_object_inventory_unverified/);
+  assert.deepEqual([...objects],[key]);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM ai_document_export_quota").get().n,1);
+ }finally{sql.close()}
 });
 
 test("exactly one explicit tester is selected from the full verified allowlist, without changing its order or membership",()=>{

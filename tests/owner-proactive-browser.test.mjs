@@ -87,6 +87,14 @@ for(const [name,viewport] of [['desktop',{width:1280,height:900}],['Android emul
   await ctx.addCookies([{name:'bw_session',value:token,url,httpOnly:true}]);
   const page=await ctx.newPage();await ready(page,url);
   await page.getByRole('heading',{name:'Daily business briefing'}).waitFor();
+  const invoicesOnly=page.getByRole('button',{name:'Show overdue invoices',exact:true});
+  await invoicesOnly.click();
+  assert.equal(await invoicesOnly.getAttribute('aria-pressed'),'true');
+  assert.equal(await page.getByRole('heading',{name:'Daily business briefing'}).count(),0);
+  await overdue(page).waitFor();
+  await invoicesOnly.click();
+  assert.equal(await invoicesOnly.getAttribute('aria-pressed'),'false');
+  await page.getByRole('heading',{name:'Daily business briefing'}).waitFor();
   await overdue(page).getByText('Customer communication drafts',{exact:true}).click();
   const draft=overdue(page).getByRole('textbox',{name:'Draft for INV-TEST'});
   await draft.fill('Hello, please let us know when we can expect payment.');

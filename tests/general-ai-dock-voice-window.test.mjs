@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {runDockVoiceWindow, VOICE_WINDOW_MS} from '../scripts/run-dock-voice-window.mjs';
+import {readFileSync} from 'node:fs';
+import {runNativeDockVoiceWindow, verifyVoiceServiceAccess, runDockVoiceWindow, VOICE_WINDOW_MS} from '../scripts/run-dock-voice-window.mjs';
 
 function setup({fail=[],delay=0,abortOnWait=false}={}) {
   const seen=[];
@@ -63,4 +64,71 @@ test('refuses unbounded deadlines and failed fixture preflight before mutations'
   assert.deepEqual(seen,[]);
   await assert.rejects(runDockVoiceWindow(options),/preflight/);
   assert.deepEqual(seen,['preflight']);
+});
+
+test('voice Access preflight uses only the pinned staging asset and service headers',async()=>{
+  const serviceAuth={clientId:'test-id',clientSecret:'test-secret'};
+  let request;
+  await verifyVoiceServiceAccess({serviceAuth,fetchImpl:async(url,opts)=>{
+    request={url,...opts};
+    return new Response(null,{headers:{'content-type':'image/png'}});
+  }});
+  assert.equal(request.url,'https://dock-staging.thebedesk.com/assets/favicon-96.png');
+  assert.equal(request.method,'HEAD');
+  assert.equal(request.redirect,'manual');
+  assert.deepEqual(request.headers,{'CF-Access-Client-Id':'test-id','CF-Access-Client-Secret':'test-secret'});
+  assert.ok(request.signal instanceof AbortSignal);
+});
+test('voice preflight fails closed and keeps credentials and upstream messages out of errors',async()=>{
+  const serviceAuth={clientId:'test-id',clientSecret:'test-secret'};
+  for(const [status,reason] of [[401,'access_denied'],[403,'access_denied'],[302,'access_redirect'],
+    [429,'rate_limited'],[503,'upstream_unavailable'],[200,'asset_unverified'],[0,'transport_unverified']]){
+    await assert.rejects(verifyVoiceServiceAccess({serviceAuth,fetchImpl:async()=>{
+      if(!status)throw Error('test-secret');
+      return new Response('test-secret',{status,headers:{'content-type':'text/html'}});
+    }}),{message:'voice_preflight_'+reason});
+  }
+  await assert.rejects(verifyVoiceServiceAccess({}),/voice_preflight_credentials/);
+});
+test('both private voice modes check service access before starting activation',()=>{
+  const runner=readFileSync(new URL('../scripts/execute-dock-staging-research.mjs',import.meta.url),'utf8');
+  const branch=runner.slice(runner.lastIndexOf('if (voiceDeployment) {'));
+  const check=branch.indexOf('await verifyVoiceServiceAccess({serviceAuth});');
+  assert.ok(check>0 && check<branch.indexOf('if (release735Voice)') && check<branch.indexOf('await runNativeDockVoiceWindow('));
+});
+
+function initialProbe(reason, failures, remaining=300000) {
+  const calls=[];
+  let now=0;
+  const record=name=>async()=>{calls.push(name)};
+  const options={
+    now:()=>now,deadline:remaining,retryInitialVoiceProbe:true,
+    activate:record('activate'),verifyActive:record('verify'),
+    restore:record('restore'),verifyRestored:record('restored'),
+    wait:async ms=>{now+=ms},
+    control:async action=>{
+      calls.push(action);
+      if(action==='absent' && failures-->0)throw Error('voice_control_absent_unverified:'+reason);
+    },
+  };
+  return {options,calls};
+}
+test('one transient unmarked voice 404 rechecks deployed versions before retrying only the initial read',async()=>{
+  const {options,calls}=initialProbe('access_or_control_rejected',1);
+  await runNativeDockVoiceWindow(options);
+  assert.deepEqual(calls,['activate','verify','absent','verify','absent','create','revoke','cleanup','absent','restore','restored']);
+});
+test('persistent 404, explicit denials, short windows and default mode all roll back without creation',async()=>{
+  for(const [reason,remaining,enabled,reads] of [
+    ['access_or_control_rejected',300000,true,2],['access_or_control_rejected',135000,true,1],
+    ['access_or_control_rejected',300000,false,1],['access_denied',300000,true,1],
+    ['scope_rejected',300000,true,1],['body_rejected',300000,true,1],
+  ]){
+    const {options,calls}=initialProbe(reason,2,remaining);
+    options.retryInitialVoiceProbe=enabled;
+    await assert.rejects(runNativeDockVoiceWindow(options),{message:'voice_control_absent_unverified:'+reason});
+    assert.equal(calls.filter(x=>x==='absent').length,reads);
+    assert.ok(!calls.includes('create'));
+    assert.deepEqual(calls.slice(-2),['restore','restored']);
+  }
 });

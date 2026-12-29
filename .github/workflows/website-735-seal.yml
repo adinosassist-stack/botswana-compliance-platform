@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type SEAL_THEBE_WORKSPACE_738_NO_DEPLOY for the workspace and Dock polish release or SEAL_THEBE_735_CONSOLIDATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY
+        description: Type DIAGNOSE_THEBE_CONTINUITY_739_LOCK_NO_DEPLOY for the read-only lock comparison or SEAL_THEBE_CONTINUITY_739_NO_DEPLOY for the continuity-only hotfix or SEAL_THEBE_WORKSPACE_738_NO_DEPLOY for the workspace and Dock polish release or SEAL_THEBE_735_CONSOLIDATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY
         required: true
         type: string
 
@@ -1217,4 +1217,316 @@ jobs:
             dist/bf07-verification/release-provenance.json
             _temp/workspace-738-evidence.json
             _temp/workspace-738-full-audit.json
+          if-no-files-found: error
+
+  seal-continuity-739:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'adinosassist-stack' &&
+      github.triggering_actor == 'adinosassist-stack' &&
+      github.run_attempt == '1' &&
+      (inputs.confirmation == 'SEAL_THEBE_CONTINUITY_739_NO_DEPLOY' || inputs.confirmation == 'DIAGNOSE_THEBE_CONTINUITY_739_LOCK_NO_DEPLOY')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PUBLIC_ORIGIN: https://thebedesk.com
+      BASELINE: 912b7536fccd1d9948fb4e7c95d0453c2dab44e3
+      BASELINE_SOURCE: dedb768d9f38716d4ea6fc0177d6c1d032519509
+      SOURCE_CANDIDATE: 8ceb23dbf11eb0b99781818c6803cf7da5b8e373
+      PINNED_SOURCE: d4afc02d3030482d5badbf2bedf21c66fd84a8d1
+      REVIEWED_HEAD: 1aa406f57dc0ed9a1b0060a165c43eface3b3323
+      MANIFEST_HEAD: b7a5f07e4fe8d543fdec3f7a9d0a0b10e34ad7d1
+      RELEASE_TREE: 95ff59c588668114d6318409a95c5aaebd56962a
+      QUALIFIED_LOCK_SHA: 9fe61453e858063ed2f5d98e8c4acd4304c4c45971151cc255eca270fb7c7c13
+      QUALIFIED_SBOM_SHA: 8d5c89b7e3275834c00231bf27c9d59866f6d2b844f2f5a603b2f77c7ea50b87
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: b7a5f07e4fe8d543fdec3f7a9d0a0b10e34ad7d1
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact reviewed release scope and live rollback baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          phase=repository_and_scope
+          trap 'rc=$?; printf "::error::Continuity verification stopped at %s (line %s, status %s)\n" "$phase" "$LINENO" "$rc"; exit "$rc"' ERR
+          printf 'Continuity verification: %s\n' "$phase"
+          test "$GITHUB_REPOSITORY" = adinosassist-stack/botswana-compliance-platform
+          CANDIDATE="$(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD^{tree})" = "$RELEASE_TREE"
+          test "$(git rev-parse HEAD^1)" = "$PINNED_SOURCE"
+          test "$(git rev-parse "$PINNED_SOURCE^")" = "$SOURCE_CANDIDATE"
+          test "$CANDIDATE" = "$MANIFEST_HEAD"
+          test "$(git rev-parse "$SOURCE_CANDIDATE^")" = "$BASELINE"
+          test "$(git rev-parse "$MANIFEST_HEAD^{tree}")" = "$RELEASE_TREE"
+          diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$PINNED_SOURCE" HEAD)
+          diff -u <(printf 'M\tpackage.json\n') <(git diff --no-renames --name-status "$SOURCE_CANDIDATE" "$PINNED_SOURCE")
+          git diff --no-renames --name-status "$BASELINE" "$SOURCE_CANDIDATE" | diff -u - <(tr '|' '\t' <<'EXPECTED'
+          M|cloudflare/src/general-ai-shared-budget.js
+          M|docs/general-ai-shared-budget-activation.md
+          M|tests/general-ai-shared-budget.test.mjs
+          EXPECTED
+          )
+          phase=protected_main_and_candidate_branch
+          printf 'Continuity verification: %s\n' "$phase"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/candidate%2Fcontinuity-739-exact-pins" --jq .commit.sha)" = "$CANDIDATE"
+          # The protected-main qualification PR reviews the exact manifest/tree pin above.
+          phase=gate_pull_request_identity
+          printf 'Continuity verification: %s\n' "$phase"
+          gate_path=.github/workflows/website-735-seal.yml
+          gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$gate_path")"
+          [[ "$gate_commit" =~ ^[0-9a-f]{40}$ ]]
+          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Qualify exact dependency-pinned continuity release")] | if length==1 then .[0].number else error("exact gate PR not uniquely merged") end')"
+          gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
+          [[ "$gate_head" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse "$gate_head:$gate_path")" = "$(git rev-parse "$GITHUB_SHA:$gate_path")"
+          phase=gate_exact_head_independent_review
+          printf 'Continuity verification: %s\n' "$phase"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr/reviews" --paginate | jq -s -e --arg head "$gate_head" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
+          # Preserve the original qualification review as well as the corrected gate review.
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3397/reviews" --paginate | jq -s -e '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id=="12350e8686104964a89bac4fc138e88b1f824a9c")]|last|.state)=="APPROVED"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3398/reviews" --paginate | jq -s -e '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id=="e506b6a4a6b93914dbd0d21e6cb005e13750f9a4")]|last|.state)=="APPROVED"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3399/reviews" --paginate | jq -s -e '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id=="aead2d9a6199cc7de66cc3af355f6f6cf99d5c99")]|last|.state)=="APPROVED"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3400/reviews" --paginate | jq -s -e '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id=="d321a0847a188f90355239cd387667c20423730a")]|last|.state)=="APPROVED"' >/dev/null
+          phase=dependency_pin_review
+          printf 'Continuity verification: %s\n' "$phase"
+          pin_pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/3401")"
+          jq -e --arg expected "$MANIFEST_HEAD" '.merged and .base.ref=="candidate/continuity-739-pin-review-base" and .head.sha==$expected and (.merge_commit_sha|test("^[a-f0-9]{40}$"))' <<< "$pin_pr" >/dev/null
+          pin_merge="$(jq -r .merge_commit_sha <<< "$pin_pr")"
+          test "$(git rev-parse "$pin_merge^{tree}")" = "$RELEASE_TREE"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3401/reviews" --paginate | jq -s -e --arg head "$MANIFEST_HEAD" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
+          phase=dependency_pin_scope
+          printf 'Continuity verification: %s\n' "$phase"
+          python3 - <<'PY'
+          import json, os, subprocess
+          def doc(ref, path):
+              return json.loads(subprocess.check_output(["git","show",f"{ref}:{path}"]))
+          prior = doc(os.environ["SOURCE_CANDIDATE"], "package.json")
+          candidate = doc("HEAD", "package.json")
+          lock = doc(os.environ["BASELINE"], "package-lock.json")
+          expected = {"@aws-sdk/checksums":"3.1003.0","@aws-sdk/core":"3.982.2","@aws-sdk/credential-provider-env":"3.972.91","@aws-sdk/credential-provider-http":"3.973.2","@aws-sdk/credential-provider-ini":"3.974.2","@aws-sdk/credential-provider-login":"3.973.2","@aws-sdk/credential-provider-node":"3.973.2","@aws-sdk/credential-provider-process":"3.972.91","@aws-sdk/credential-provider-sso":"3.974.2","@aws-sdk/credential-provider-web-identity":"3.973.2","@aws-sdk/nested-clients":"3.998.10","@aws-sdk/signature-v4-multi-region":"3.996.53","@aws-sdk/types":"3.975.2","@aws-sdk/xml-builder":"3.972.45","@smithy/core":"3.43.3","@smithy/signature-v4":"5.7.6","@smithy/types":"4.21.0","get-intrinsic":"1.3.0","iconv-lite":"0.7.3"}
+          expected_overrides = dict(prior["overrides"])
+          assert not (expected.keys() & expected_overrides.keys())
+          for name, version in expected.items():
+              assert lock["packages"]["node_modules/" + name]["version"] == version, name
+              assert name not in prior.get("dependencies", {}) and name not in prior.get("devDependencies", {}), name
+          expected_overrides.update(expected)
+          assert candidate.pop("overrides") == expected_overrides
+          prior.pop("overrides")
+          assert candidate == prior
+          PY
+          phase=source_pull_request_merge
+          printf 'Continuity verification: %s\n' "$phase"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3394" | jq -e --arg head "$REVIEWED_HEAD" '.merged and .base.ref=="main" and .head.sha==$head and .merge_commit_sha=="d59a2a3b2bf549e917ceff50ad7e4047219db98c"' >/dev/null
+          phase=source_exact_head_independent_review
+          printf 'Continuity verification: %s\n' "$phase"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3394/reviews" --paginate | jq -s -e --arg head "$REVIEWED_HEAD" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
+          test "$(git rev-parse "$REVIEWED_HEAD^1")" = "$SOURCE_CANDIDATE"
+          test "$(git rev-parse d59a2a3b2bf549e917ceff50ad7e4047219db98c^2)" = "$REVIEWED_HEAD"
+          # Compare the reviewed content and modes without importing unrelated main changes.
+          git diff --exit-code --no-ext-diff --no-textconv "$SOURCE_CANDIDATE" "$REVIEWED_HEAD" -- cloudflare/src/general-ai-shared-budget.js docs/general-ai-shared-budget-activation.md tests/general-ai-shared-budget.test.mjs
+          phase=test_correction_merge
+          printf 'Continuity verification: %s\n' "$phase"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3396" | jq -e '.merged and .merge_commit_sha=="12d618342aef985c1862eb987fbf95c79c9b8ab6" and .head.sha=="922330ac9dbb089bd8e74b498b962cd8fc7f9e67"' >/dev/null
+          phase=test_correction_exact_head_independent_review
+          printf 'Continuity verification: %s\n' "$phase"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3396/reviews" --paginate | jq -s -e '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id=="922330ac9dbb089bd8e74b498b962cd8fc7f9e67")]|last|.state)=="APPROVED"' >/dev/null
+          phase=source_qualification_runs
+          printf 'Continuity verification: %s\n' "$phase"
+          for run in 52499907479 52499907511 52499907485 52499907578 52499907716 52499907478 52499907429 52499907707 52499907434 52499907481 52499907620 52499907420; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.head_sha=="922330ac9dbb089bd8e74b498b962cd8fc7f9e67" and .status=="completed" and .conclusion=="success"' >/dev/null
+          done
+          phase=reviewed_blob_equivalence
+          printf 'Continuity verification: %s\n' "$phase"
+          for path in cloudflare/src/general-ai-shared-budget.js docs/general-ai-shared-budget-activation.md tests/general-ai-shared-budget.test.mjs; do
+            test "$(git rev-parse HEAD:"$path")" = "$(git rev-parse "$GITHUB_SHA":"$path")"
+          done
+          printf 'CANDIDATE=%s\nGATE_PR=%s\n' "$CANDIDATE" "$gate_pr" >> "$GITHUB_ENV"
+          phase=rollback_archive_identity
+          printf 'Continuity verification: %s\n' "$phase"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17939227280" | jq -e '.expired==false and .workflow_run.id==52016956099 and .digest=="sha256:1ea14e0bb9f285fe8e5b07c76f0395337472936b3d1df4c96e9a8a014af725b9"' >/dev/null
+          phase=rollback_archive_integrity
+          printf 'Continuity verification: %s\n' "$phase"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17939227280/zip" > "$RUNNER_TEMP/continuity-739-rollback.zip"
+          printf '%s  %s\n' '1ea14e0bb9f285fe8e5b07c76f0395337472936b3d1df4c96e9a8a014af725b9' "$RUNNER_TEMP/continuity-739-rollback.zip" | sha256sum --check
+          phase=live_release_identity
+          printf 'Continuity verification: %s\n' "$phase"
+          curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version             | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==738 and .sourceSha==$source' >/dev/null
+          phase=manifest_identity
+          printf 'Continuity verification: %s\n' "$phase"
+          jq -e --arg source "$PINNED_SOURCE" '.=={schema:1,release:"production",sequence:739,sourceSha:$source}' release/production.json >/dev/null
+          phase=lock_and_sbom_identity
+          printf 'Continuity verification: %s\n' "$phase"
+          printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Compare exact clean-registry lock resolution
+        if: inputs.confirmation == 'DIAGNOSE_THEBE_CONTINUITY_739_LOCK_NO_DEPLOY'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          probe="$(mktemp -d "$RUNNER_TEMP/continuity-739-diagnostic.XXXXXX")"
+          export EVIDENCE="$RUNNER_TEMP/continuity-739-lock-diagnostic"
+          mkdir "$EVIDENCE"
+          cp package-lock.json "$EVIDENCE/reviewed-lock.json"
+          cp package.json .npmrc "$probe/"
+          (
+            cd "$probe"
+            export NPM_CONFIG_CACHE="$probe/cache" NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true NPM_CONFIG_FUND=false
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-online --registry=https://registry.npmjs.org/
+            cp package-lock.json "$EVIDENCE/fresh-lock.json"
+          )
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          evidence = Path(os.environ["EVIDENCE"])
+          a, b = ((evidence / (x + "-lock.json")).read_bytes() for x in ("reviewed", "fresh"))
+          sha = lambda raw: hashlib.sha256(raw).hexdigest()
+          assert sha(a) == os.environ["QUALIFIED_LOCK_SHA"]
+          old, new = json.loads(a), json.loads(b)
+          for lock in (old, new):
+              assert lock["lockfileVersion"] == 3
+              for path, row in lock["packages"].items():
+                  if path:
+                      assert row.get("resolved", "").startswith("https://registry.npmjs.org/") and row.get("integrity"), path
+          changes = []
+          for path in sorted(old["packages"].keys() | new["packages"].keys()):
+              x, y = old["packages"].get(path), new["packages"].get(path)
+              if x == y:
+                  continue
+              changes.append({"path": path, "beforeVersion": (x or {}).get("version"),
+                              "afterVersion": (y or {}).get("version"),
+                              "scope": "development-only" if path and all(z.get("dev") is True for z in (x,y) if z is not None) else "production-or-root",
+                              "changedFields": sorted(k for k in (x or {}).keys() | (y or {}).keys() if (x or {}).get(k) != (y or {}).get(k))})
+          report = {"candidate": os.environ["CANDIDATE"], "reviewedSha256": sha(a), "freshSha256": sha(b),
+                    "byteIdentical": a == b, "changes": changes, "topLevelChanges": sorted(k for k in old.keys() | new.keys() if k != "packages" and old.get(k) != new.get(k)),
+                    "sealAuthorized": False, "deploymentAuthorized": False}
+          (evidence / "lock-delta.json").write_text(json.dumps(report, indent=2) + "\n")
+          print("CONTINUITY_LOCK_DELTA " + json.dumps(report))
+          PY
+          for version in reviewed fresh; do
+            cp "$EVIDENCE/$version-lock.json" "$probe/package-lock.json"
+            (
+              cd "$probe"
+              result=0
+              npm audit --package-lock-only --ignore-scripts --include=dev --audit-level=info --no-fund --json --registry=https://registry.npmjs.org/ > "$EVIDENCE/$version-audit.json" || result=$?
+              [[ "$result" == 0 || "$result" == 1 ]]
+              jq -e '.auditReportVersion==2 and .error==null and (.metadata.vulnerabilities.total|type=="number")' "$EVIDENCE/$version-audit.json" >/dev/null
+              cmp package-lock.json "$EVIDENCE/$version-lock.json"
+            )
+          done
+          git diff --exit-code
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always() && inputs.confirmation == 'DIAGNOSE_THEBE_CONTINUITY_739_LOCK_NO_DEPLOY'
+        with:
+          name: continuity-739-lock-diagnostic-${{ github.run_id }}
+          path: ${{ runner.temp }}/continuity-739-lock-diagnostic/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Qualify exact continuity candidate and shared budget offline
+        if: inputs.confirmation == 'SEAL_THEBE_CONTINUITY_739_NO_DEPLOY'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test tests/general-ai-*.test.mjs tests/ai-budget*.test.mjs tests/ai-usage-journal.test.mjs
+          git diff --exit-code
+      - name: Resolve and seal with the existing BF-07 toolchain
+        if: inputs.confirmation == 'SEAL_THEBE_CONTINUITY_739_NO_DEPLOY'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          probe="$(mktemp -d "$RUNNER_TEMP/continuity-739-lock.XXXXXX")"
+          cp package.json .npmrc "$probe/"
+          (
+            cd "$probe"
+            export NPM_CONFIG_CACHE="$probe/cache" NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true NPM_CONFIG_FUND=false
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-online --registry=https://registry.npmjs.org/
+            printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json | sha256sum --check
+          )
+          bash scripts/resolve-bf07.sh
+          printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
+          mkdir -p _temp
+          npm audit --package-lock-only --ignore-scripts --include=dev --audit-level=info --no-fund --json --registry=https://registry.npmjs.org/ > _temp/continuity-739-full-audit.json
+      - name: Verify exact archive delta and record scoped seal evidence
+        if: inputs.confirmation == 'SEAL_THEBE_CONTINUITY_739_NO_DEPLOY'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version             | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==738 and .sourceSha==$source' >/dev/null
+          python3 - <<'PY'
+          import hashlib, io, json, os, subprocess, zipfile
+          from pathlib import Path
+          env = os.environ
+          def sha(b):
+              return hashlib.sha256(b).hexdigest()
+          def files(archive):
+              names = [i.filename for i in archive.infolist() if not i.is_dir()]
+              assert len(names) == len(set(names)) and archive.testzip() is None
+              return {name: archive.read(name) for name in names}
+          base_file = Path(env["RUNNER_TEMP"]) / "continuity-739-rollback.zip"
+          with zipfile.ZipFile(base_file) as outer:
+              name, = [n for n in outer.namelist() if n.endswith("_RELEASE_SEALED.zip")]
+              baseline = outer.read(name)
+              assert sha(baseline) == "5035179fb8550efdb59426a9a2f5bd6762aa167bad4683b9ca03b13c7e886ddd"
+              with zipfile.ZipFile(io.BytesIO(baseline)) as prior:
+                  old = files(prior)
+          archive, = Path("dist").glob("*_RELEASE_SEALED.zip")
+          with zipfile.ZipFile(archive) as sealed:
+              new = files(sealed)
+          scope = set(subprocess.check_output(["git", "diff", "--name-only", env["BASELINE"], "HEAD"], text=True).splitlines())
+          assert old.keys() == new.keys()
+          changed = {p for p in old.keys() | new.keys() if old.get(p) != new.get(p)}
+          assert len(scope) == 5 and scope <= changed <= scope | {"audit-report.json","bf07-evidence.json","bf07-provenance.json"}
+          for name in scope:
+              assert new[name] == subprocess.check_output(["git","show",f"HEAD:{name}"]), name
+          for name, key in [("package-lock.json", "QUALIFIED_LOCK_SHA"), ("sbom.cdx.json", "QUALIFIED_SBOM_SHA")]:
+              assert sha(new[name]) == env[key]
+          full = Path("_temp/continuity-739-full-audit.json").read_bytes()
+          for raw in (new["audit-report.json"], full):
+              audit = json.loads(raw)
+              assert audit["auditReportVersion"] == 2 and audit["vulnerabilities"] == {}
+              assert audit["metadata"]["vulnerabilities"]["total"] == 0
+          sidecar = archive.with_name(archive.name + ".sha256")
+          archive_hash, sidecar_hash = sha(archive.read_bytes()), sha(sidecar.read_bytes())
+          assert sidecar.read_text().split() == [archive_hash, archive.name]
+          provenance = Path("dist/bf07-verification/release-provenance.json").read_bytes()
+          proof = json.loads(provenance)
+          assert proof["sealedArchiveSha256"] == archive_hash and proof["sealedSidecarSha256"] == sidecar_hash
+          Path("_temp/continuity-739-evidence.json").write_text(json.dumps({
+              "schema": 1, "kind": "continuity-739-seal",
+              "baseline": env["BASELINE"], "baselineSource": env["BASELINE_SOURCE"],
+              "sourceCandidate": env["PINNED_SOURCE"], "originalContinuitySource": env["SOURCE_CANDIDATE"], "releaseCandidate": env["CANDIDATE"],
+              "releaseTree": env["RELEASE_TREE"], "approvedSourceScope": sorted(scope),
+              "files": [{"path": name, "sha256": sha(new[name])} for name in sorted(scope)],
+              "baselineSealRun": 52016956099, "baselineSealArtifact": 17939227280,
+              "sourceQualificationRun": 52499907707, "qualificationRun": int(env["GITHUB_RUN_ID"]),
+              "reviewPullRequests": [3394, 3396, 3397, 3398, 3399, 3400, 3401, int(env["GATE_PR"])], "reviewedSourceHead": env["REVIEWED_HEAD"],
+              "liveProviderAcceptance": "not_run", "scope": "pricing-review-continuity-only",
+              "fullAuditSha256": sha(full), "bf07ReleaseProvenanceSha256": sha(provenance),
+              "archive": {"sha256": archive_hash, "sidecarSha256": sidecar_hash, "name": archive.name},
+              "workflow": {k: env[k] for k in ("GITHUB_REPOSITORY","GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT")},
+          }, indent=2) + "\n")
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: inputs.confirmation == 'SEAL_THEBE_CONTINUITY_739_NO_DEPLOY'
+        with:
+          name: continuity-739-seal-${{ env.CANDIDATE }}-${{ github.run_attempt }}
+          path: |
+            dist/*_RELEASE_SEALED.zip
+            dist/*_RELEASE_SEALED.zip.sha256
+            dist/bf07-verification/release-provenance.json
+            _temp/continuity-739-evidence.json
+            _temp/continuity-739-full-audit.json
           if-no-files-found: error

@@ -129,3 +129,23 @@ test("control client diagnoses only fixed status and allowlisted outcomes, never
   await assert.rejects(control("absent"),error=>error.message==="voice_control_absent_unverified:"+expected);
  }
 });
+
+test("native Vendor window uses the bound synthetic session store while voice remains disabled", async () => {
+ const {sql,env,now,deadline,other}=setup();
+ const vendor={...env,THEBE_LIVE_VOICE_ENABLED:"false",DOCK_VOICE_WINDOW_NATIVE:"false",
+  DOCK_STAGING_VOICE_WINDOW_DEADLINE:undefined,DOCK_VENDOR_REHEARSAL_ENABLED:"true",
+  DOCK_VENDOR_WINDOW_NATIVE:"true",DOCK_VENDOR_REHEARSAL_DEADLINE:String(deadline)};
+ try {
+  await mutateVoiceWindow(vendor,"absent",now);
+  await mutateVoiceWindow(vendor,"create",now);
+  assert.equal(sql.prepare("SELECT count(*) n FROM sessions").get().n,1);
+  await assert.rejects(mutateVoiceWindow({...vendor,THEBE_LIVE_VOICE_ENABLED:"true"},"create",now),/scope/);
+  await assert.rejects(mutateVoiceWindow({...vendor,DOCK_VENDOR_WINDOW_NATIVE:"false"},"create",now),/scope/);
+  await assert.rejects(mutateVoiceWindow(vendor,"cleanup",now),/not_expired/);
+  assert.equal((await worker.fetch(new Request(origin+"/app/"),{...vendor,DOCK_VENDOR_REHEARSAL_DEADLINE:String(Date.now()-1)})).status,404);
+  await mutateVoiceWindow(vendor,"revoke",deadline);
+  await mutateVoiceWindow(vendor,"cleanup",deadline);
+  await mutateVoiceWindow(vendor,"absent",deadline);
+  assert.deepEqual(sql.prepare("SELECT id FROM tenants").all().map(x=>x.id),[other]);
+ } finally {sql.close()}
+});

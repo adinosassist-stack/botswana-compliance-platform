@@ -378,3 +378,18 @@ html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-surface="publ
     margin-right:0!important;
   }
 }
+/* Naledi's approved blue-glass orb is the canonical voice mark in both compact
+   Dock and immersive voice. Keep the existing SVG sphere/ribbon and real audio
+   phase events; hide the legacy particle field and center glyph without
+   removing their compatibility nodes or event wiring. */
+#thebeAiDock .thebe-aura-ribbon{display:block!important;width:100%;height:100%;overflow:visible;transform:scale(var(--thebe-audio-scale,1));filter:drop-shadow(0 0 10px #278cff77) drop-shadow(0 0 24px #0864e455);transform-origin:center;transition:transform .12s ease-out}
+#thebeAiDock .thebe-particle-wave,#thebeAiDock .thebe-particle-core,
+#thebeAiDock .thebe-particle-orb:before,#thebeAiDock .thebe-particle-orb:after{display:none!important}
+#thebeAiDock .thebe-aura-surface{transform-origin:120px 120px;transform:rotate(var(--thebe-aura-tilt,0deg)) scale(calc(1 + .08 * var(--thebe-aura-energy,0)));transition:transform .15s ease-out}
+#thebeAiDock .thebe-aura-ribbon-flow{transform-origin:120px 120px;animation:thebe-aura-ribbon-flow 8s ease-in-out infinite}
+#thebeAiDock [data-phase="connecting"] .thebe-aura-ribbon-flow,#thebeAiDock [data-phase="thinking"] .thebe-aura-ribbon-flow{animation-duration:3.8s}
+#thebeAiDock [data-phase="listening"] .thebe-aura-ribbon-flow{animation-duration:2.8s}
+#thebeAiDock [data-phase="speaking"] .thebe-aura-ribbon-flow{animation-duration:1.9s}
+#thebeAiDock :is([data-phase="listening"],[data-phase="speaking"]) .thebe-aura-ribbon{filter:drop-shadow(0 0 16px #398dffbb) drop-shadow(0 0 30px #087bff77)}
+@keyframes thebe-aura-ribbon-flow{0%,100%{transform:rotate(-10deg) scale(1.02) translateY(2px)}50%{transform:rotate(18deg) scale(1.12,.92) translateY(-5px)}}
+@media(prefers-reduced-motion:reduce){#thebeAiDock .thebe-aura-ribbon-flow{animation:none!important;transform:none!important}#thebeAiDock .thebe-aura-ribbon{transition:none!important}}

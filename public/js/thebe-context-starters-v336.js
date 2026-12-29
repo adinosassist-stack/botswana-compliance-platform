@@ -4,8 +4,10 @@
   const RELEASE="20261226-workspace-shortcuts-v336";
   const STARTER_ATTR="data-thebe-context-starter-v336";
   const suggestions=[
-    ["Plan my day","next_actions","Give me a concise, prioritised business plan for today using records you are authorised to use. Distinguish confirmed facts from missing information. Do not execute payments, change records, file or approve obligations, assign work or send communications."],
+    ["Plan my day","next_actions","Give me a concise, prioritised daily business briefing. Check authorised records for overdue invoices, low stock, upcoming renewals and open tasks. Distinguish confirmed facts from unavailable data. Group repeated reminders for the same record and link to workspace views when available. Do not execute payments, change records, file or approve obligations, assign work or send communications."],
     ["Draft an invoice follow-up","ask","Draft an invoice follow-up message for my review. Ask which invoice if it is unclear. Use only authorised records. Do not alter records, send or publish anything."],
+    ["Review reminders","next_actions","Summarise confirmed overdue invoices, low stock and upcoming renewals from authorised workspace records. Group duplicate reminders and say which sources are unavailable. Show dates or quantities only when confirmed. Do not change records or send reminders."],
+    ["Follow up on tasks","next_actions","Summarise open and overdue tasks from authorised workspace records. Show confirmed owners and dates. Ask for clarification when needed. Suggest next actions for my review without assigning, completing or updating tasks."],
     ["Upcoming renewals","ask","Show my upcoming renewals from authorised workspace records. Include confirmed due dates and what to check next. Say if information is missing. Do not renew, submit or change any records."]
   ];
   let group=null,scheduled=false;
@@ -59,7 +61,7 @@
     group.className="thebe-workspace-starters";
     group.dataset.release=RELEASE;
     group.setAttribute("role","group");
-    group.setAttribute("aria-label","Suggested Thebe actions");
+    group.setAttribute("aria-label","Suggested Naledi actions");
     group.append(...suggestions.map(starterButton));
     welcome.append(group);
     apply();

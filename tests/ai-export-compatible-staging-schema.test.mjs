@@ -16,7 +16,8 @@ const sha="a".repeat(40);
 const env={GITHUB_REPOSITORY:"adinosassist-stack/botswana-compliance-platform",GITHUB_REF:"refs/heads/main",GITHUB_EVENT_NAME:"workflow_dispatch",
  GITHUB_ACTOR:"adinosassist-stack",GITHUB_TRIGGERING_ACTOR:"adinosassist-stack",GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"123",
  GITHUB_SHA:sha,EXPECTED_MAIN_SHA:sha,EXPECTED_DATABASE_ID:DATABASE,EXPECTED_SCHEMA_SHA256:SCHEMA_SHA256,
- AUTHORIZATION,RECOVERY_ACCEPTANCE:RECOVERY,AI_EXPORT_STAGING_D1_READ_TOKEN:"synthetic-read",AI_EXPORT_STAGING_D1_WRITE_TOKEN:"synthetic-write"};
+ AUTHORIZATION,RECOVERY_ACCEPTANCE:RECOVERY,AI_EXPORT_STAGING_D1_READ_TOKEN:"synthetic-read",AI_EXPORT_STAGING_D1_WRITE_TOKEN:"synthetic-write",
+ DOCK_STAGING_METADATA_TOKEN:"synthetic-worker-and-bucket",AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN:"synthetic-r2-metadata"};
 
 test("new isolated staging store is explicitly excluded from the production storage gate",()=>{
  const store={prepare(){}},db={prepare(){}},bucket={put(){},get(){},head(){},delete(){},list(){}};
@@ -78,7 +79,7 @@ function isolationFixture(change={}){
    const d1=(name,id)=>({name,type:"d1",id});
    const r2=(name,bucket_name)=>({name,type:"r2_bucket",bucket_name});
    const bindings=name==="bw-compliance-os"?[d1("DB",CORE_DATABASE),r2("EVIDENCE","bw-compliance-evidence")]:
-    name==="bw-dock-private-ai-staging"&&!change.dockAuthOnly?[d1("DB",AUTH_DATABASE),d1("AI_BUDGET_DB",AUTH_DATABASE),
+    name==="bw-dock-private-ai-staging"&&change.legacyDock?[d1("DB",AUTH_DATABASE),d1("AI_BUDGET_DB",AUTH_DATABASE),
      d1("AI_EXPORT_DB",LEGACY_DATABASE),r2("EXPORTS","bw-ai-exports-staging")]:[d1("DB",AUTH_DATABASE)];
    if(change.binding)bindings.push(change.binding);
    if(change.dockBinding&&name==="bw-dock-private-ai-staging")bindings.push(change.dockBinding);
@@ -97,20 +98,16 @@ test("private metadata and all three original active version pins must match",as
   {wrongCore:true},{binding:{type:"d1",id:DATABASE}},{binding:{type:"r2_bucket",bucket_name:BUCKET}}])
   await assert.rejects(()=>verifyCompatibleIsolation(isolationFixture(change).request));
 });
-test("read-only diagnostic requires the pinned Dock version's DB-only storage bindings",async()=>{
- const options={readOnlyDiagnostic:true};
- const verified=isolationFixture({dockAuthOnly:true});
- assert.equal(await verifyCompatibleIsolation(verified.request,undefined,options),true);
- await assert.rejects(()=>verifyCompatibleIsolation(verified.request));
- await assert.rejects(()=>verifyCompatibleIsolation(isolationFixture().request,undefined,options));
+test("compatible staging isolation requires the pinned Dock version's DB-only storage bindings",async()=>{
+ await assert.rejects(()=>verifyCompatibleIsolation(isolationFixture({legacyDock:true}).request));
  for(const dockBinding of [
   {name:"UNEXPECTED_D1",type:"d1",id:AUTH_DATABASE},
   {name:"UNEXPECTED_R2",type:"r2_bucket",bucket_name:"other-private-bucket"},
   {name:"EXPORTS",type:"plain_text"},
   {name:"DB",type:"d1",id:AUTH_DATABASE}
  ]){
-  const f=isolationFixture({dockAuthOnly:true,dockBinding});
-  await assert.rejects(()=>verifyCompatibleIsolation(f.request,undefined,options));
+  const f=isolationFixture({dockBinding});
+  await assert.rejects(()=>verifyCompatibleIsolation(f.request));
  }
 });
 function fixture(t,{occupied=false,badId=false,missingBookmark=false,writeError=false,afterDrift=false}={}){
@@ -252,6 +249,23 @@ test("diagnostic has distinct authorization; no apply, receipt preparation, or i
  assert.equal(f.calls.length,reads);
  assert.equal(f.writes(),0);
 });
+test("prepare and apply reject missing or reused metadata credentials before any remote operation",async t=>{
+ const f=fixture(t);
+ const receipt=await prepareCompatibleSchema(f.options);
+ const reads=f.calls.length;
+ for(const change of [
+  {DOCK_STAGING_METADATA_TOKEN:""},
+  {AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN:""},
+  {AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN:env.DOCK_STAGING_METADATA_TOKEN},
+  {DOCK_STAGING_METADATA_TOKEN:env.AI_EXPORT_STAGING_D1_WRITE_TOKEN}
+ ]){
+  const invalid={...f.options,env:{...env,...change}};
+  await assert.rejects(()=>prepareCompatibleSchema(invalid));
+  await assert.rejects(()=>applyCompatibleSchema({...invalid,receipt}));
+ }
+ assert.equal(f.calls.length,reads);
+ assert.equal(f.writes(),0);
+});
 test("diagnostic identifies each isolated R2 and Worker check with safe status only",async t=>{
  for(const [path,stage] of [
   ["/r2/buckets/"+BUCKET,"r2_bucket_identity"],
@@ -390,8 +404,7 @@ test("compatible staging metadata reads use a distinct protected read-only secre
  assert.equal(compatible.length,3);
  for(const step of compatible){
   assert.ok(step.includes("DOCK_STAGING_METADATA_TOKEN: ${{ secrets.AI_EXPORT_COMPATIBLE_STAGING_METADATA_TOKEN }}"));
-  assert.equal(step.includes("AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN: ${{ secrets.AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN }}"),
-   step.includes(".mjs diagnose"),"the split credential is limited to read-only diagnostic dispatches");
+  assert.ok(step.includes("AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN: ${{ secrets.AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN }}"));
   assert.ok(step.includes("AI_EXPORT_STAGING_D1_READ_TOKEN: ${{ secrets.AI_EXPORT_STAGING_D1_READ_TOKEN }}"));
   assert.ok(step.includes("AI_EXPORT_STAGING_D1_WRITE_TOKEN: ${{ secrets.GENERAL_AI_STAGING_D1_QUALIFICATION_TOKEN }}"));
  }
