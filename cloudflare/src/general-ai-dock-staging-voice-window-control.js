@@ -49,14 +49,36 @@ async function empty(request){
  const reader=request.body.getReader();try{const {done,value}=await reader.read();return done&&!value?.byteLength}
  catch{return false}finally{void reader.cancel().catch(()=>{});reader.releaseLock()}
 }
-export async function handleVoiceWindowControl(request,env,{fetchImpl=fetch}={}){
+// Run-scoped, fixed diagnostic codes only; no token, header, identity or error text.
+let diagnosticDeadline;
+const reportedCodes=new Set();
+function logAuthFailure(code,deadline){
+ if(diagnosticDeadline!==deadline){diagnosticDeadline=deadline;reportedCodes.clear()}
+ if(reportedCodes.has(code))return;
+ reportedCodes.add(code);
+ console.warn("dock_native_voice_auth_diagnostic:"+code);
+}
+export async function handleVoiceWindowControl(request,env,{fetchImpl=fetch,reportAuthFailure=logAuthFailure}={}){
  const action=request.headers.get("x-dock-rehearsal-action");
  if(env?.APP_ENV!=="staging"||request.url!==origin+VOICE_WINDOW_CONTROL_PATH||request.method!=="POST"||
-   request.headers.get("origin")!==origin||!["absent","create","revoke","cleanup"].includes(action)||
-   !same(request.headers.get("x-dock-rehearsal-control"),env.DOCK_VOICE_WINDOW_CONTROL))return deny();
+   request.headers.get("origin")!==origin||!["absent","create","revoke","cleanup"].includes(action))return deny();
+ // Only the existing live voice rehearsal's initial read can produce telemetry;
+ // Vendor, production, mutation and expired-window paths remain silent.
+ const now=Date.now(),active=action==="absent"&&env.DOCK_VOICE_WINDOW_NATIVE==="true"&&
+   env.THEBE_LIVE_VOICE_ENABLED==="true"&&scope(env,now);
+ const report=code=>{
+  if(!active||Date.now()>=active.deadline)return;
+  try{reportAuthFailure(code,active.deadline)}catch{}
+ };
+ if(!same(request.headers.get("x-dock-rehearsal-control"),env.DOCK_VOICE_WINDOW_CONTROL)){
+  if(hex(request.headers.get("x-dock-rehearsal-control"))&&request.headers.has("cf-access-jwt-assertion"))
+   report("control_secret_rejected");
+  return deny();
+ }
  try{
   const gateway=createAccessProtectedGateway({workspaceOrigin:origin,teamOrigin:env.DOCK_STAGING_ACCESS_TEAM_ORIGIN,
    audience:env.DOCK_STAGING_ACCESS_AUD,fetchImpl,
+   onDenied:code=>report(code==="identity_rejected"?"machine_identity_rejected":code),
    authorizeIdentity:claims=>typeof claims.common_name==="string"&&claims.common_name.length>0&&!claims.email,
    forward:async verified=>{
     if(!scope(env,Date.now()))return diagnosed(404,"scope_rejected");
@@ -68,5 +90,5 @@ export async function handleVoiceWindowControl(request,env,{fetchImpl=fetch}={})
     }
    }});
   return await gateway.fetch(request);
- }catch{return deny()}
+ }catch{report("gateway_configuration_rejected");return deny()}
 }
