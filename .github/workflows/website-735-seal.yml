@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type SEAL_THEBE_WORKSPACE_738_NO_DEPLOY for the workspace and Dock polish release or SEAL_THEBE_735_CONSOLIDATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY
+        description: Type SEAL_THEBE_CONTINUITY_739_NO_DEPLOY for the continuity-only hotfix or SEAL_THEBE_WORKSPACE_738_NO_DEPLOY for the workspace and Dock polish release or SEAL_THEBE_735_CONSOLIDATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY
         required: true
         type: string
 
@@ -1217,4 +1217,177 @@ jobs:
             dist/bf07-verification/release-provenance.json
             _temp/workspace-738-evidence.json
             _temp/workspace-738-full-audit.json
+          if-no-files-found: error
+
+  seal-continuity-739:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'adinosassist-stack' &&
+      github.triggering_actor == 'adinosassist-stack' &&
+      github.run_attempt == '1' &&
+      inputs.confirmation == 'SEAL_THEBE_CONTINUITY_739_NO_DEPLOY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PUBLIC_ORIGIN: https://thebedesk.com
+      BASELINE: 912b7536fccd1d9948fb4e7c95d0453c2dab44e3
+      BASELINE_SOURCE: dedb768d9f38716d4ea6fc0177d6c1d032519509
+      SOURCE_CANDIDATE: 8ceb23dbf11eb0b99781818c6803cf7da5b8e373
+      MANIFEST_HEAD: c8da5d89b7f03d4afa74f4c07e9d32c0eb35e036
+      RELEASE_TREE: 1df4dce0fa725d90330b0d67fecdfaf065962add
+      QUALIFIED_LOCK_SHA: 9fe61453e858063ed2f5d98e8c4acd4304c4c45971151cc255eca270fb7c7c13
+      QUALIFIED_SBOM_SHA: 8d5c89b7e3275834c00231bf27c9d59866f6d2b844f2f5a603b2f77c7ea50b87
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: c8da5d89b7f03d4afa74f4c07e9d32c0eb35e036
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact reviewed release scope and live rollback baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = adinosassist-stack/botswana-compliance-platform
+          CANDIDATE="$(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD^{tree})" = "$RELEASE_TREE"
+          test "$(git rev-parse HEAD^1)" = "$SOURCE_CANDIDATE"
+          test "$CANDIDATE" = "$MANIFEST_HEAD"
+          test "$(git rev-parse "$SOURCE_CANDIDATE^")" = "$BASELINE"
+          test "$(git rev-parse "$MANIFEST_HEAD^{tree}")" = "$RELEASE_TREE"
+          diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE_CANDIDATE" HEAD)
+          git diff --no-renames --name-status "$BASELINE" "$SOURCE_CANDIDATE" | diff -u - <(tr '|' '\t' <<'EXPECTED'
+          M|cloudflare/src/general-ai-shared-budget.js
+          M|docs/general-ai-shared-budget-activation.md
+          M|tests/general-ai-shared-budget.test.mjs
+          EXPECTED
+          )
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/candidate%2Fcontinuity-only-after-release-738" --jq .commit.sha)" = "$CANDIDATE"
+          # The protected-main qualification PR reviews the exact manifest/tree pin above.
+          gate_path=.github/workflows/website-735-seal.yml
+          gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$gate_path")"
+          [[ "$gate_commit" =~ ^[0-9a-f]{40}$ ]]
+          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Qualify isolated AI continuity hotfix with existing BF-07 seal")] | if length==1 then .[0].number else error("exact gate PR not uniquely merged") end')"
+          gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
+          [[ "$gate_head" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse "$gate_head:$gate_path")" = "$(git rev-parse "$GITHUB_SHA:$gate_path")"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr/reviews" --paginate | jq -s -e --arg head "$gate_head" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3394" | jq -e '.merged and .merge_commit_sha=="d59a2a3b2bf549e917ceff50ad7e4047219db98c"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3394/reviews" --paginate | jq -s -e --arg head "$SOURCE_CANDIDATE" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3396" | jq -e '.merged and .merge_commit_sha=="12d618342aef985c1862eb987fbf95c79c9b8ab6" and .head.sha=="922330ac9dbb089bd8e74b498b962cd8fc7f9e67"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3396/reviews" --paginate | jq -s -e '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id=="922330ac9dbb089bd8e74b498b962cd8fc7f9e67")]|last|.state)=="APPROVED"' >/dev/null
+          for run in 52499907479 52499907511 52499907485 52499907578 52499907716 52499907478 52499907429 52499907707 52499907434 52499907481 52499907620 52499907420; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.head_sha=="922330ac9dbb089bd8e74b498b962cd8fc7f9e67" and .status=="completed" and .conclusion=="success"' >/dev/null
+          done
+          for path in cloudflare/src/general-ai-shared-budget.js docs/general-ai-shared-budget-activation.md tests/general-ai-shared-budget.test.mjs; do
+            test "$(git rev-parse HEAD:"$path")" = "$(git rev-parse "$GITHUB_SHA":"$path")"
+          done
+          printf 'CANDIDATE=%s\n' "$CANDIDATE" >> "$GITHUB_ENV"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17939227280" | jq -e '.expired==false and .workflow_run.id==52016956099 and .digest=="sha256:1ea14e0bb9f285fe8e5b07c76f0395337472936b3d1df4c96e9a8a014af725b9"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17939227280/zip" > "$RUNNER_TEMP/continuity-739-rollback.zip"
+          printf '%s  %s\n' '1ea14e0bb9f285fe8e5b07c76f0395337472936b3d1df4c96e9a8a014af725b9' "$RUNNER_TEMP/continuity-739-rollback.zip" | sha256sum --check
+          curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version             | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==738 and .sourceSha==$source' >/dev/null
+          jq -e --arg source "$SOURCE_CANDIDATE" '.=={schema:1,release:"production",sequence:739,sourceSha:$source}' release/production.json >/dev/null
+          printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Qualify exact continuity candidate and shared budget offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test tests/general-ai-*.test.mjs tests/ai-budget*.test.mjs tests/ai-usage-journal.test.mjs
+          git diff --exit-code
+      - name: Resolve and seal with the existing BF-07 toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          probe="$(mktemp -d "$RUNNER_TEMP/continuity-739-lock.XXXXXX")"
+          cp package.json .npmrc "$probe/"
+          (
+            cd "$probe"
+            export NPM_CONFIG_CACHE="$probe/cache" NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true NPM_CONFIG_FUND=false
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-online --registry=https://registry.npmjs.org/
+            printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json | sha256sum --check
+          )
+          bash scripts/resolve-bf07.sh
+          printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
+          mkdir -p _temp
+          npm audit --package-lock-only --ignore-scripts --include=dev --audit-level=info --no-fund --json --registry=https://registry.npmjs.org/ > _temp/continuity-739-full-audit.json
+      - name: Verify exact archive delta and record scoped seal evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version             | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==738 and .sourceSha==$source' >/dev/null
+          python3 - <<'PY'
+          import hashlib, io, json, os, subprocess, zipfile
+          from pathlib import Path
+          env = os.environ
+          def sha(b):
+              return hashlib.sha256(b).hexdigest()
+          def files(archive):
+              names = [i.filename for i in archive.infolist() if not i.is_dir()]
+              assert len(names) == len(set(names)) and archive.testzip() is None
+              return {name: archive.read(name) for name in names}
+          base_file = Path(env["RUNNER_TEMP"]) / "continuity-739-rollback.zip"
+          with zipfile.ZipFile(base_file) as outer:
+              name, = [n for n in outer.namelist() if n.endswith("_RELEASE_SEALED.zip")]
+              baseline = outer.read(name)
+              assert sha(baseline) == "5035179fb8550efdb59426a9a2f5bd6762aa167bad4683b9ca03b13c7e886ddd"
+              with zipfile.ZipFile(io.BytesIO(baseline)) as prior:
+                  old = files(prior)
+          archive, = Path("dist").glob("*_RELEASE_SEALED.zip")
+          with zipfile.ZipFile(archive) as sealed:
+              new = files(sealed)
+          scope = set(subprocess.check_output(["git", "diff", "--name-only", env["BASELINE"], "HEAD"], text=True).splitlines())
+          assert old.keys() == new.keys()
+          changed = {p for p in old.keys() | new.keys() if old.get(p) != new.get(p)}
+          assert len(scope) == 4 and scope <= changed <= scope | {"audit-report.json","bf07-evidence.json","bf07-provenance.json"}
+          for name in scope:
+              assert new[name] == subprocess.check_output(["git","show",f"HEAD:{name}"]), name
+          for name, key in [("package-lock.json", "QUALIFIED_LOCK_SHA"), ("sbom.cdx.json", "QUALIFIED_SBOM_SHA")]:
+              assert sha(new[name]) == env[key]
+          full = Path("_temp/continuity-739-full-audit.json").read_bytes()
+          for raw in (new["audit-report.json"], full):
+              audit = json.loads(raw)
+              assert audit["auditReportVersion"] == 2 and audit["vulnerabilities"] == {}
+              assert audit["metadata"]["vulnerabilities"]["total"] == 0
+          sidecar = archive.with_name(archive.name + ".sha256")
+          archive_hash, sidecar_hash = sha(archive.read_bytes()), sha(sidecar.read_bytes())
+          assert sidecar.read_text().split() == [archive_hash, archive.name]
+          provenance = Path("dist/bf07-verification/release-provenance.json").read_bytes()
+          proof = json.loads(provenance)
+          assert proof["sealedArchiveSha256"] == archive_hash and proof["sealedSidecarSha256"] == sidecar_hash
+          Path("_temp/continuity-739-evidence.json").write_text(json.dumps({
+              "schema": 1, "kind": "continuity-739-seal",
+              "baseline": env["BASELINE"], "baselineSource": env["BASELINE_SOURCE"],
+              "sourceCandidate": env["SOURCE_CANDIDATE"], "releaseCandidate": env["CANDIDATE"],
+              "releaseTree": env["RELEASE_TREE"], "approvedSourceScope": sorted(scope),
+              "files": [{"path": name, "sha256": sha(new[name])} for name in sorted(scope)],
+              "baselineSealRun": 52016956099, "baselineSealArtifact": 17939227280,
+              "sourceQualificationRun": 52499907707, "qualificationRun": int(env["GITHUB_RUN_ID"]),
+              "reviewPullRequests": [3394, 3396],
+              "liveProviderAcceptance": "not_run", "scope": "pricing-review-continuity-only",
+              "fullAuditSha256": sha(full), "bf07ReleaseProvenanceSha256": sha(provenance),
+              "archive": {"sha256": archive_hash, "sidecarSha256": sidecar_hash, "name": archive.name},
+              "workflow": {k: env[k] for k in ("GITHUB_REPOSITORY","GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT")},
+          }, indent=2) + "\n")
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: continuity-739-seal-${{ env.CANDIDATE }}-${{ github.run_attempt }}
+          path: |
+            dist/*_RELEASE_SEALED.zip
+            dist/*_RELEASE_SEALED.zip.sha256
+            dist/bf07-verification/release-provenance.json
+            _temp/continuity-739-evidence.json
+            _temp/continuity-739-full-audit.json
           if-no-files-found: error
