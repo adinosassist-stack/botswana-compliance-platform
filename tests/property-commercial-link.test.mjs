@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {validatePropertyQuoteLink as link} from "../cloudflare/src/property-commercial-link.js";
+const ref={tenantId:"t1",quoteId:"q1",revision:2,totalMinor:10000};
+const row={tenant_id:"t1",id:"q1",kind:"quote",status:"issued",revision:2,total_minor:10000};
+test("returns minimal canonical quote reference",()=>assert.deepEqual(link(ref,{...row,banking:"private"}),{quoteId:"q1",revision:2,totalMinor:10000}));
+test("rejects foreign tenant and missing quote",()=>{assert.throws(()=>link(ref,{...row,tenant_id:"t2"}),/quote_not_found/);assert.throws(()=>link(ref,null),/quote_not_found/);});
+test("rejects draft and invoice",()=>{assert.throws(()=>link(ref,{...row,status:"draft"}));assert.throws(()=>link(ref,{...row,kind:"invoice"}));});
+test("rejects stale revision and amount mismatch",()=>{assert.throws(()=>link(ref,{...row,revision:3}));assert.throws(()=>link(ref,{...row,total_minor:9999}));});
+test("rejects invalid references",()=>{assert.throws(()=>link({...ref,totalMinor:0},row));assert.throws(()=>link({...ref,revision:1.5},row));});
