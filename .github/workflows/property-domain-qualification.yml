@@ -19,4 +19,4 @@ jobs:
           node-version: '22'
       - name: Run dedicated Property tests
         run: |
-          node --test tests/property-{estimate-calculation,schedule-validation,site-validation,financial-calculation,selection-validation,handover-validation,domain}.test.mjs
+          node --test tests/property-{estimate-calculation,schedule-validation,site-validation,financial-calculation,selection-validation,handover-validation,domain,commercial-link}.test.mjs
