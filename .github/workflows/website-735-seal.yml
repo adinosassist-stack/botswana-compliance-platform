@@ -1233,15 +1233,16 @@ jobs:
       BASELINE: 912b7536fccd1d9948fb4e7c95d0453c2dab44e3
       BASELINE_SOURCE: dedb768d9f38716d4ea6fc0177d6c1d032519509
       SOURCE_CANDIDATE: 8ceb23dbf11eb0b99781818c6803cf7da5b8e373
+      PINNED_SOURCE: d4afc02d3030482d5badbf2bedf21c66fd84a8d1
       REVIEWED_HEAD: 1aa406f57dc0ed9a1b0060a165c43eface3b3323
-      MANIFEST_HEAD: c8da5d89b7f03d4afa74f4c07e9d32c0eb35e036
-      RELEASE_TREE: 1df4dce0fa725d90330b0d67fecdfaf065962add
+      MANIFEST_HEAD: b7a5f07e4fe8d543fdec3f7a9d0a0b10e34ad7d1
+      RELEASE_TREE: 95ff59c588668114d6318409a95c5aaebd56962a
       QUALIFIED_LOCK_SHA: 9fe61453e858063ed2f5d98e8c4acd4304c4c45971151cc255eca270fb7c7c13
       QUALIFIED_SBOM_SHA: 8d5c89b7e3275834c00231bf27c9d59866f6d2b844f2f5a603b2f77c7ea50b87
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: c8da5d89b7f03d4afa74f4c07e9d32c0eb35e036
+          ref: b7a5f07e4fe8d543fdec3f7a9d0a0b10e34ad7d1
           fetch-depth: 0
           persist-credentials: false
       - name: Verify exact reviewed release scope and live rollback baseline
@@ -1256,11 +1257,13 @@ jobs:
           test "$GITHUB_REPOSITORY" = adinosassist-stack/botswana-compliance-platform
           CANDIDATE="$(git rev-parse HEAD)"
           test "$(git rev-parse HEAD^{tree})" = "$RELEASE_TREE"
-          test "$(git rev-parse HEAD^1)" = "$SOURCE_CANDIDATE"
+          test "$(git rev-parse HEAD^1)" = "$PINNED_SOURCE"
+          test "$(git rev-parse "$PINNED_SOURCE^")" = "$SOURCE_CANDIDATE"
           test "$CANDIDATE" = "$MANIFEST_HEAD"
           test "$(git rev-parse "$SOURCE_CANDIDATE^")" = "$BASELINE"
           test "$(git rev-parse "$MANIFEST_HEAD^{tree}")" = "$RELEASE_TREE"
-          diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE_CANDIDATE" HEAD)
+          diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$PINNED_SOURCE" HEAD)
+          diff -u <(printf 'M\tpackage.json\n') <(git diff --no-renames --name-status "$SOURCE_CANDIDATE" "$PINNED_SOURCE")
           git diff --no-renames --name-status "$BASELINE" "$SOURCE_CANDIDATE" | diff -u - <(tr '|' '\t' <<'EXPECTED'
           M|cloudflare/src/general-ai-shared-budget.js
           M|docs/general-ai-shared-budget-activation.md
@@ -1270,14 +1273,14 @@ jobs:
           phase=protected_main_and_candidate_branch
           printf 'Continuity verification: %s\n' "$phase"
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/candidate%2Fcontinuity-only-after-release-738" --jq .commit.sha)" = "$CANDIDATE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/candidate%2Fcontinuity-739-exact-pins" --jq .commit.sha)" = "$CANDIDATE"
           # The protected-main qualification PR reviews the exact manifest/tree pin above.
           phase=gate_pull_request_identity
           printf 'Continuity verification: %s\n' "$phase"
           gate_path=.github/workflows/website-735-seal.yml
           gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$gate_path")"
           [[ "$gate_commit" =~ ^[0-9a-f]{40}$ ]]
-          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Diagnose Release 739 clean npm lock drift without deployment")] | if length==1 then .[0].number else error("exact gate PR not uniquely merged") end')"
+          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Qualify exact dependency-pinned continuity release")] | if length==1 then .[0].number else error("exact gate PR not uniquely merged") end')"
           gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
           [[ "$gate_head" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse "$gate_head:$gate_path")" = "$(git rev-parse "$GITHUB_SHA:$gate_path")"
@@ -1287,6 +1290,35 @@ jobs:
           # Preserve the original qualification review as well as the corrected gate review.
           gh api "repos/$GITHUB_REPOSITORY/pulls/3397/reviews" --paginate | jq -s -e '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id=="12350e8686104964a89bac4fc138e88b1f824a9c")]|last|.state)=="APPROVED"' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/pulls/3398/reviews" --paginate | jq -s -e '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id=="e506b6a4a6b93914dbd0d21e6cb005e13750f9a4")]|last|.state)=="APPROVED"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3399/reviews" --paginate | jq -s -e '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id=="aead2d9a6199cc7de66cc3af355f6f6cf99d5c99")]|last|.state)=="APPROVED"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3400/reviews" --paginate | jq -s -e '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id=="d321a0847a188f90355239cd387667c20423730a")]|last|.state)=="APPROVED"' >/dev/null
+          phase=dependency_pin_review
+          printf 'Continuity verification: %s\n' "$phase"
+          pin_pr="$(gh api "repos/$GITHUB_REPOSITORY/pulls/3401")"
+          jq -e --arg expected "$MANIFEST_HEAD" '.merged and .base.ref=="candidate/continuity-739-pin-review-base" and .head.sha==$expected and (.merge_commit_sha|test("^[a-f0-9]{40}$"))' <<< "$pin_pr" >/dev/null
+          pin_merge="$(jq -r .merge_commit_sha <<< "$pin_pr")"
+          test "$(git rev-parse "$pin_merge^{tree}")" = "$RELEASE_TREE"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3401/reviews" --paginate | jq -s -e --arg head "$MANIFEST_HEAD" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
+          phase=dependency_pin_scope
+          printf 'Continuity verification: %s\n' "$phase"
+          python3 - <<'PY'
+          import json, os, subprocess
+          def doc(ref, path):
+              return json.loads(subprocess.check_output(["git","show",f"{ref}:{path}"]))
+          prior = doc(os.environ["SOURCE_CANDIDATE"], "package.json")
+          candidate = doc("HEAD", "package.json")
+          lock = doc(os.environ["BASELINE"], "package-lock.json")
+          expected = {"@aws-sdk/checksums":"3.1003.0","@aws-sdk/core":"3.982.2","@aws-sdk/credential-provider-env":"3.972.91","@aws-sdk/credential-provider-http":"3.973.2","@aws-sdk/credential-provider-ini":"3.974.2","@aws-sdk/credential-provider-login":"3.973.2","@aws-sdk/credential-provider-node":"3.973.2","@aws-sdk/credential-provider-process":"3.972.91","@aws-sdk/credential-provider-sso":"3.974.2","@aws-sdk/credential-provider-web-identity":"3.973.2","@aws-sdk/nested-clients":"3.998.10","@aws-sdk/signature-v4-multi-region":"3.996.53","@aws-sdk/types":"3.975.2","@aws-sdk/xml-builder":"3.972.45","@smithy/core":"3.43.3","@smithy/signature-v4":"5.7.6","@smithy/types":"4.21.0","get-intrinsic":"1.3.0","iconv-lite":"0.7.3"}
+          expected_overrides = dict(prior["overrides"])
+          assert not (expected.keys() & expected_overrides.keys())
+          for name, version in expected.items():
+              assert lock["packages"]["node_modules/" + name]["version"] == version, name
+              assert name not in prior.get("dependencies", {}) and name not in prior.get("devDependencies", {}), name
+          expected_overrides.update(expected)
+          assert candidate.pop("overrides") == expected_overrides
+          prior.pop("overrides")
+          assert candidate == prior
+          PY
           phase=source_pull_request_merge
           printf 'Continuity verification: %s\n' "$phase"
           gh api "repos/$GITHUB_REPOSITORY/pulls/3394" | jq -e --arg head "$REVIEWED_HEAD" '.merged and .base.ref=="main" and .head.sha==$head and .merge_commit_sha=="d59a2a3b2bf549e917ceff50ad7e4047219db98c"' >/dev/null
@@ -1313,7 +1345,7 @@ jobs:
           for path in cloudflare/src/general-ai-shared-budget.js docs/general-ai-shared-budget-activation.md tests/general-ai-shared-budget.test.mjs; do
             test "$(git rev-parse HEAD:"$path")" = "$(git rev-parse "$GITHUB_SHA":"$path")"
           done
-          printf 'CANDIDATE=%s\n' "$CANDIDATE" >> "$GITHUB_ENV"
+          printf 'CANDIDATE=%s\nGATE_PR=%s\n' "$CANDIDATE" "$gate_pr" >> "$GITHUB_ENV"
           phase=rollback_archive_identity
           printf 'Continuity verification: %s\n' "$phase"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17939227280" | jq -e '.expired==false and .workflow_run.id==52016956099 and .digest=="sha256:1ea14e0bb9f285fe8e5b07c76f0395337472936b3d1df4c96e9a8a014af725b9"' >/dev/null
@@ -1326,7 +1358,7 @@ jobs:
           curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version             | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==738 and .sourceSha==$source' >/dev/null
           phase=manifest_identity
           printf 'Continuity verification: %s\n' "$phase"
-          jq -e --arg source "$SOURCE_CANDIDATE" '.=={schema:1,release:"production",sequence:739,sourceSha:$source}' release/production.json >/dev/null
+          jq -e --arg source "$PINNED_SOURCE" '.=={schema:1,release:"production",sequence:739,sourceSha:$source}' release/production.json >/dev/null
           phase=lock_and_sbom_identity
           printf 'Continuity verification: %s\n' "$phase"
           printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
@@ -1456,7 +1488,7 @@ jobs:
           scope = set(subprocess.check_output(["git", "diff", "--name-only", env["BASELINE"], "HEAD"], text=True).splitlines())
           assert old.keys() == new.keys()
           changed = {p for p in old.keys() | new.keys() if old.get(p) != new.get(p)}
-          assert len(scope) == 4 and scope <= changed <= scope | {"audit-report.json","bf07-evidence.json","bf07-provenance.json"}
+          assert len(scope) == 5 and scope <= changed <= scope | {"audit-report.json","bf07-evidence.json","bf07-provenance.json"}
           for name in scope:
               assert new[name] == subprocess.check_output(["git","show",f"HEAD:{name}"]), name
           for name, key in [("package-lock.json", "QUALIFIED_LOCK_SHA"), ("sbom.cdx.json", "QUALIFIED_SBOM_SHA")]:
@@ -1475,12 +1507,12 @@ jobs:
           Path("_temp/continuity-739-evidence.json").write_text(json.dumps({
               "schema": 1, "kind": "continuity-739-seal",
               "baseline": env["BASELINE"], "baselineSource": env["BASELINE_SOURCE"],
-              "sourceCandidate": env["SOURCE_CANDIDATE"], "releaseCandidate": env["CANDIDATE"],
+              "sourceCandidate": env["PINNED_SOURCE"], "originalContinuitySource": env["SOURCE_CANDIDATE"], "releaseCandidate": env["CANDIDATE"],
               "releaseTree": env["RELEASE_TREE"], "approvedSourceScope": sorted(scope),
               "files": [{"path": name, "sha256": sha(new[name])} for name in sorted(scope)],
               "baselineSealRun": 52016956099, "baselineSealArtifact": 17939227280,
               "sourceQualificationRun": 52499907707, "qualificationRun": int(env["GITHUB_RUN_ID"]),
-              "reviewPullRequests": [3394, 3396], "reviewedSourceHead": env["REVIEWED_HEAD"],
+              "reviewPullRequests": [3394, 3396, 3397, 3398, 3399, 3400, 3401, int(env["GATE_PR"])], "reviewedSourceHead": env["REVIEWED_HEAD"],
               "liveProviderAcceptance": "not_run", "scope": "pricing-review-continuity-only",
               "fullAuditSha256": sha(full), "bf07ReleaseProvenanceSha256": sha(provenance),
               "archive": {"sha256": archive_hash, "sidecarSha256": sidecar_hash, "name": archive.name},
