@@ -2,7 +2,7 @@
   const answers={
     attention:{title:'What needs my attention before Friday?',items:[['CIPA annual return','due in 21 days'],['Employee record','ID copy missing'],['Gaborone branch licence','expires in 34 days']],note:'Suggested next steps: review the annual return record, request the missing employee document and schedule the licence renewal check.'},
     licences:{title:'Which licences expire next?',items:[['Gaborone branch licence','expires in 34 days'],['Trade licence record','review date in 67 days']],note:'Demo data only. Open the related record in your authenticated workspace before taking action.'},
-    month:{title:'How is the business doing this month?',items:[['Collections','below the demo target'],['Open work','4 follow-ups need an owner'],['People records','1 required document is missing']],note:'Thebe can bring permitted operating context together; financial conclusions still require user review.'},
+    month:{title:'How is the business doing this month?',items:[['Collections','below the demo target'],['Open work','4 follow-ups need an owner'],['People records','1 required document is missing']],note:'Naledi can bring permitted operating context together; financial conclusions still require user review.'},
     tender:{title:'What am I missing for this tender?',items:[['Tax clearance evidence','review current document'],['Employee record','one supporting ID is missing'],['Company profile','available in the demo evidence list']],note:'Use the checklist as preparation support, not as a guarantee of tender eligibility.'}
   };
 
@@ -159,10 +159,10 @@
 
     const copy=make('div','ai-copy');
     copy.append(
-      make('div','kicker','Thebe AI'),
-      make('h2',null,'Ask Thebe what needs attention next.'),
-      make('p',null,'Thebe can use information already available in your permitted workspace to help summarise issues, explain records and suggest practical next steps.'),
-      make('div','ai-safety','Thebe can summarise permitted workspace information, identify missing items and suggest next steps. It does not replace legal, tax or accounting professionals, and high-impact business actions should remain subject to user review and approval.')
+      make('div','kicker','Naledi'),
+      make('h2',null,'Ask Naledi what needs attention next.'),
+      make('p',null,'Naledi can use information already available in your permitted workspace to help summarise issues, explain records and suggest practical next steps.'),
+      make('div','ai-safety','Naledi can summarise permitted workspace information, identify missing items and suggest next steps. It does not replace legal, tax or accounting professionals, and high-impact business actions should remain subject to user review and approval.')
     );
     const prompts=make('div','ai-prompts');
     prompts.setAttribute('aria-label','Illustrative example questions');
