@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {validatePropertySchedule as validate} from "../cloudflare/src/property-schedule-validation.js";
+const a={id:"a",start:"2027-01-01",end:"2027-01-03"};
+const b={id:"b",start:"2027-01-04",end:"2027-01-05",dependencies:["a"]};
+test("accepts sequential tasks",()=>assert.equal(validate([a,b]),true));
+test("rejects impossible dates and reversed dates",()=>{assert.throws(()=>validate([{...a,start:"2027-02-30"}]));assert.throws(()=>validate([{...a,end:"2026-12-31"}]));});
+test("rejects missing, self and duplicate dependencies",()=>{for(const dependencies of [["x"],["b"],["a","a"]])assert.throws(()=>validate([a,{...b,dependencies}]));});
+test("rejects overlaps and duplicate IDs",()=>{assert.throws(()=>validate([a,{...b,start:"2027-01-03"}]));assert.throws(()=>validate([a,a]));});
+test("rejects cycles",()=>assert.throws(()=>validate([{...a,dependencies:["b"]},b])));
