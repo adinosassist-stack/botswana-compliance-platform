@@ -1541,6 +1541,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
+      PUBLIC_ORIGIN: https://thebedesk.com
       BASELINE: b7a5f07e4fe8d543fdec3f7a9d0a0b10e34ad7d1
       BASELINE_SOURCE: d4afc02d3030482d5badbf2bedf21c66fd84a8d1
       SOURCE: 90559853979a4fd33dccf96b09246cf40b7f9dc0
