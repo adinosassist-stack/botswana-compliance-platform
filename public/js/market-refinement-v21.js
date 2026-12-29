@@ -26,7 +26,7 @@
     text(hero.querySelector("h1"),"Run money, people, work and compliance from one intelligent desk.");
     text(
       hero.querySelector(".hero-grid>div:first-child>p"),
-      "Thebe Desk brings the business into one clear operating view, with Thebe AI showing what needs attention next and keeping the evidence behind the work."
+      "Thebe Desk brings the business into one clear operating view, with Naledi showing what needs attention next and keeping the evidence behind the work."
     );
 
     const primary=hero.querySelector(".hero-cta .btn.primary, .hero-cta .marketing-start-action");
@@ -51,7 +51,7 @@
     const section=gate.querySelector("#thebe-ai");
     if(!section)return;
 
-    text(section.querySelector(".kicker"),"Thebe AI");
+    text(section.querySelector(".kicker"),"Naledi");
     text(section.querySelector("h2"),"An AI operator that understands the page you are on.");
     text(
       section.querySelector(".section-head p"),
@@ -119,7 +119,7 @@
     const box=gate.querySelector(".final .cta-box");
     if(!box)return;
     text(box.querySelector("h2"),"Run the business from one desk.");
-    text(box.querySelector("p"),"Money. People. Work. Compliance. Thebe AI helps you see what needs attention next.");
+    text(box.querySelector("p"),"Money. People. Work. Compliance. Naledi helps you see what needs attention next.");
   }
 
   function apply(){
