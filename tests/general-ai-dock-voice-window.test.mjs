@@ -132,3 +132,32 @@ test('persistent 404, explicit denials, short windows and default mode all roll 
     assert.deepEqual(calls.slice(-2),['restore','restored']);
   }
 });
+
+
+test('voice token metadata must bind exact service identity and survive the window plus recovery',async()=>{
+  const {verifyVoiceServiceLifetime}=await import('../scripts/run-dock-voice-window.mjs');
+  const now=1_800_000_000_000,deadline=now+300000,tokenId='12345678-1234-1234-1234-123456789abc';
+  const serviceAuth={tokenId,clientId:'synthetic.access.example',clientSecret:'never-log-this'};
+  const good={id:tokenId,client_id:serviceAuth.clientId,enabled:true,expires_at:new Date(deadline+960001).toISOString()};
+  const check=(patch={})=>verifyVoiceServiceLifetime({serviceAuth,deadline,now:()=>now,api:async(method,path)=>{
+    assert.equal(method,'GET');
+    assert.equal(path,'/accounts/ddd23cab31928a4bb3d4998df9b26d1d/access/service_tokens/'+tokenId);
+    return {success:true,result:{...good,...patch}};
+  }});
+  await check();
+  for(const expires of [now-1,now+160000,deadline,deadline+45000,deadline+960000])
+    await assert.rejects(check({expires_at:new Date(expires).toISOString()}),{message:'voice_preflight_service_lifetime_insufficient'});
+  for(const patch of [{id:'wrong'},{client_id:'wrong'},{enabled:false},{enabled:undefined},{leak_reported_at:'2026-01-01T00:00:00Z'}])
+    await assert.rejects(check(patch),{message:'voice_preflight_service_identity_unverified'});
+  for(const expires_at of [undefined,'not-a-date','forever','2030-02-30T00:00:00Z'])
+    await assert.rejects(check({expires_at}),{message:'voice_preflight_service_expiry_unverified'});
+  for(const api of [async()=>{throw Error('never-log-this')},async()=>({success:false,result:good})])
+    await assert.rejects(verifyVoiceServiceLifetime({serviceAuth,deadline,now:()=>now,api}),{message:'voice_preflight_service_metadata_unavailable'});
+  await assert.rejects(verifyVoiceServiceLifetime({serviceAuth:{...serviceAuth,tokenId:'../other'},deadline,now:()=>now,api:async()=>{throw Error('must not read')}}),{message:'voice_preflight_service_identity_unverified'});
+});
+test('both voice modes check live expiry before activation and fixture creation',()=>{
+  const runner=readFileSync(new URL('../scripts/execute-dock-staging-research.mjs',import.meta.url),'utf8');
+  const branch=runner.slice(runner.lastIndexOf('if (voiceDeployment) {'));
+  const check=branch.indexOf('await verifyVoiceServiceLifetime({api,serviceAuth,deadline});');
+  assert.ok(check>branch.indexOf('const deadline=Date.now()+VOICE_WINDOW_MS;') && check<branch.indexOf('await runNativeDockVoiceWindow('));
+});
