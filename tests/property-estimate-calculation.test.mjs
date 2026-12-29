@@ -8,3 +8,6 @@ test("rejects invalid quantities and rates",()=>{for(const value of [-1,NaN,Infi
 test("rejects overflow and excessive line counts",()=>{assert.throws(()=>calc([line({quantityMilli:Number.MAX_SAFE_INTEGER,rateMinor:Number.MAX_SAFE_INTEGER})]));assert.throws(()=>calc(Array.from({length:501},()=>line())));});
 test("ignores client supplied amounts and freezes result",()=>{const result=calc([line({amountMinor:1})]);assert.equal(result.subtotalMinor,10000);assert.ok(Object.isFrozen(result.lines[0]));});
 test("rejects unknown kind and empty description",()=>{assert.throws(()=>calc([line({kind:"unknown"})]));assert.throws(()=>calc([line({description:" "})]));});
+test("rejects sparse arrays and zero quantities",()=>{assert.throws(()=>calc(new Array(2)));assert.throws(()=>calc([line({quantityMilli:0})]));});
+test("rejects subtotal overflow even when individual lines fit",()=>{assert.throws(()=>calc([line({rateMinor:Number.MAX_SAFE_INTEGER}),line({rateMinor:1})]));});
+test("accepts explicit zero rate and preserves integer rounding",()=>{assert.equal(calc([line({rateMinor:0}),line({quantityMilli:333,rateMinor:100})]).subtotalMinor,33);});
