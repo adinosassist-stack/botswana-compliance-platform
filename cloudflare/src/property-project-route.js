@@ -1,0 +1,46 @@
+// Source-only edge adapter: default off and restricted to one configured pilot tenant.
+import {createPropertyProjectRepository} from './property-project-repository.js';
+import {createPropertyProject} from './property-project-service.js';
+const json=(data,status=200)=>Response.json(data,{status,headers:{'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
+const root='/api/property/projects';
+const errors=new Map([['invalid_evidence_reference',400],['invalid_quote_reference',400],['invalid_cursor',400],['forbidden',403],['quote_not_found',404],['issued_quote_required',409],['quote_snapshot_conflict',409],['accepted_quote_required',409],['acceptance_conflict',409],['project_conflict',409]]);
+async function body(req,fields){
+ if(req.headers.get('content-type')?.split(';')[0].trim()!=='application/json')throw Error('json_required');
+ const reader=req.body?.getReader();if(!reader)throw Error('invalid_json');
+ let size=0;const chunks=[];
+ try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>4096)throw Error('body_too_large');chunks.push(value);}}
+ finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+ const bytes=new Uint8Array(size);let pos=0;for(const c of chunks){bytes.set(c,pos);pos+=c.length;}
+ let data;try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw Error('invalid_json');}
+ if(!data||typeof data!=='object'||Array.isArray(data)||Object.keys(data).length!==fields.length||!fields.every(k=>Object.hasOwn(data,k)))throw Error('invalid_fields');
+ return data;
+}
+export async function handlePropertyProjectRoute({request,logicalPath,env,fetchSession}={}){
+ const url=new URL(request.url),path=logicalPath||url.pathname;
+ if(path!==root&&path!==root+'/acceptance')return null;
+ if(env?.PROPERTY_PROJECTS_ENABLED!=='true'||env?.QUOTATION_COMMERCIAL_ENABLED!=='true')return json({error:'property_projects_disabled'},404);
+ if(!request.headers.get('cookie')?.trim()||typeof fetchSession!=='function')return json({error:'unauthenticated'},401);
+ try{
+  const headers=new Headers();for(const key of ['cookie','origin']){const value=request.headers.get(key);if(value!==null)headers.set(key,value)}
+  const session=await fetchSession(new Request(new URL('/__thebe_api/auth/me',url),{headers}));
+  if(!session.ok)return json({error:'unauthenticated'},401);
+  const identity=await session.json(),user=identity?.user;
+  if(!user?.id||!user?.tenantId)return json({error:'unauthenticated'},401);
+  if(user.role!=='owner'||user.onboardingComplete!==true||identity.landingPath||!env.THEBE_PROPERTY_PREVIEW_TENANT_ID||user.tenantId!==env.THEBE_PROPERTY_PREVIEW_TENANT_ID)return json({error:'forbidden'},403);
+  if(request.method!=='POST'&&!(request.method==='GET'&&path===root))return json({error:'method_not_allowed'},405);
+  if(request.method==='POST'&&(request.headers.get('origin')!==url.origin||!identity.csrfToken||request.headers.get('x-csrf-token')!==identity.csrfToken))return json({error:'mutation_denied'},403);
+  const auth={tenant_id:user.tenantId,user_id:user.id,role:user.role},repository=createPropertyProjectRepository(env,auth);
+  if(request.method==='GET')return json({ok:true,...await repository.listProjects(url.searchParams.get('after')??'')});
+  const fields=['quoteId','revision','totalMinor'];
+  if(path===root+'/acceptance'){
+   const data=await body(request,[...fields,'evidenceRef']);
+   return json({ok:true,...await repository.recordAcceptance(data,data.evidenceRef)});
+  }
+  const reference=await body(request,fields);
+  return json({ok:true,project:await createPropertyProject({auth,reference,repository})});
+ }catch(e){
+  const message=e?.message;
+  const status=errors.get(message)||new Map([['json_required',415],['invalid_json',400],['invalid_fields',400],['body_too_large',413]]).get(message);
+  return status?json({error:message},status):json({error:'property_storage_unavailable'},503);
+ }
+}

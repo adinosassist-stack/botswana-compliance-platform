@@ -1,0 +1,33 @@
+-- Source candidate only: no remote application or activation.
+-- Requires canonical quotation tables and existing sealed audit infrastructure.
+CREATE TABLE property_proposal_decisions (
+ tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+ quote_id TEXT NOT NULL, quote_revision INTEGER NOT NULL CHECK(quote_revision>0),
+ total_minor INTEGER NOT NULL CHECK(total_minor>0),
+ quote_digest TEXT NOT NULL CHECK(length(quote_digest)=64 AND quote_digest NOT GLOB '*[^0-9a-f]*'),
+ status TEXT NOT NULL CHECK(status='accepted'),
+ evidence_ref TEXT NOT NULL CHECK(length(evidence_ref) BETWEEN 1 AND 90),
+ confirmed_by TEXT NOT NULL, confirmed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(tenant_id,quote_id,quote_revision),
+ FOREIGN KEY(tenant_id,quote_id) REFERENCES quotation_commercial_documents(tenant_id,id) ON DELETE CASCADE
+);
+CREATE TABLE property_projects (
+ tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+ id TEXT NOT NULL, quote_id TEXT NOT NULL, quote_revision INTEGER NOT NULL,
+ total_minor INTEGER NOT NULL CHECK(total_minor>0),
+ status TEXT NOT NULL DEFAULT 'planned' CHECK(status IN ('planned','active','on_hold','practical_completion','closed','cancelled')),
+ revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0),
+ created_by TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(tenant_id,id), UNIQUE(tenant_id,quote_id,quote_revision),
+ FOREIGN KEY(tenant_id,quote_id,quote_revision) REFERENCES property_proposal_decisions(tenant_id,quote_id,quote_revision) ON DELETE CASCADE
+);
+CREATE TRIGGER property_decision_immutable BEFORE UPDATE ON property_proposal_decisions
+ BEGIN SELECT RAISE(ABORT,'property_decision_immutable'); END;
+CREATE TRIGGER property_decision_no_delete BEFORE DELETE ON property_proposal_decisions
+ WHEN EXISTS(SELECT 1 FROM tenants WHERE id=OLD.tenant_id)
+ BEGIN SELECT RAISE(ABORT,'property_decision_immutable'); END;
+CREATE TRIGGER property_project_source_immutable BEFORE UPDATE OF tenant_id,id,quote_id,quote_revision,total_minor,created_by,created_at ON property_projects
+ BEGIN SELECT RAISE(ABORT,'property_project_source_immutable'); END;
+CREATE TRIGGER property_project_no_delete BEFORE DELETE ON property_projects
+ WHEN EXISTS(SELECT 1 FROM tenants WHERE id=OLD.tenant_id)
+ BEGIN SELECT RAISE(ABORT,'property_project_source_immutable'); END;
