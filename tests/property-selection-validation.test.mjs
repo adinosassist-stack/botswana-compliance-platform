@@ -1,0 +1,10 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {validateFinishSelection as selection,calculateVariation as variation} from "../cloudflare/src/property-selection-validation.js";
+const finish={projectId:"p",room:"Kitchen",category:"Floor",specification:"600 x 600 porcelain",reference:"SKU-1"};
+const change={contractMinor:100000,deltaMinor:5000,proposalRevisionId:"r1",scope:"Additional tiling"};
+test("validates room finish",()=>assert.equal(selection(finish).room,"Kitchen"));
+test("rejects incomplete specifications",()=>assert.throws(()=>selection({...finish,specification:""})));
+test("calculates additions and deductions",()=>{assert.equal(variation(change).proposedContractMinor,105000);assert.equal(variation({...change,deltaMinor:-5000}).proposedContractMinor,95000);});
+test("rejects negative revised contracts and overflow",()=>{assert.throws(()=>variation({...change,deltaMinor:-100001}));assert.throws(()=>variation({...change,contractMinor:Number.MAX_SAFE_INTEGER}));});
+test("requires exact revision reference and ignores claimed approval",()=>{assert.throws(()=>variation({...change,proposalRevisionId:""}));assert.equal(variation({...change,approved:true}).approved,undefined);});
