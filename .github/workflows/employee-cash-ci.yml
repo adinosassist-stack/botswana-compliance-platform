@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'cloudflare/src/owner-proactive-attention.js'
+      - 'cloudflare/src/owner-installation-intelligence.js'
+      - 'cloudflare/src/delivery-installation-reminders.js'
       - 'cloudflare/src/business-memory.js'
       - 'cloudflare/src/owner-operator-api.js'
       - 'cloudflare/src/ai-advisor-context-compaction.js'
@@ -85,7 +87,7 @@ jobs:
       - name: Exercise isolated SQLite schema, access and authorization
         run: |
           node --test tests/employee-owner-staging.test.mjs
-          node --test tests/owner-proactive-attention.test.mjs tests/v329-ai-advisor-context-compaction.mjs tests/v157-business-memory-money-intelligence.mjs tests/v331-business-memory-availability.mjs tests/v82-owner-operator-api.mjs tests/v82-owner-operator-governance.mjs tests/owner-attention-contract.mjs tests/owner-attention-entry-contract.mjs
+          node --test tests/owner-proactive-attention.test.mjs tests/owner-proactive-intelligence.test.mjs tests/delivery-installation-reminders.test.mjs tests/v329-ai-advisor-context-compaction.mjs tests/v157-business-memory-money-intelligence.mjs tests/v331-business-memory-availability.mjs tests/v82-owner-operator-api.mjs tests/v82-owner-operator-governance.mjs tests/owner-attention-contract.mjs tests/owner-attention-entry-contract.mjs
           node --test tests/employee-daily-cash.test.mjs tests/employee-cash.test.mjs tests/employee-cash-portal-history.test.mjs tests/employee-report-submit.test.mjs
           node --test tests/employee-self-service-runtime.test.mjs tests/delivery-installation-reminders.test.mjs tests/employee-workflow-navigation.test.mjs
       - name: Verify Employee and Owner reporting in Chromium

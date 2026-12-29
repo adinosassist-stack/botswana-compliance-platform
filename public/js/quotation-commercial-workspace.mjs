@@ -1,4 +1,4 @@
-import {mountQuotationCustomizablePage} from './quotation-customizable-page.mjs?v=quotation-preview-logo-v1';
+import {mountQuotationCustomizablePage} from './quotation-customizable-page.mjs?v=quotation-mobile-item-row-v1';
 import {quotationCustomSample,quotationDraftAmounts,quotationCustomMoneyCents,validateQuotationCustomPage} from './quotation-customizable-page-model.mjs?v=quotation-combined-717';
 import {prepareDocumentPdf,sharePreparedDocumentPdf} from './essentials-document-share.mjs';
 const node=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n};
@@ -187,14 +187,18 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const data=await response.json();if(disposed)throw Error('Workspace closed.');if(!response.ok)throw Object.assign(Error(messages[data.error]||'The action could not be completed. Check your details and retry.'),{code:data.error,invoiceId:data.invoiceId});return data;
  }
  async function run(fn){if(busy||disposed)return;const returnFocus=document.activeElement;let errorFocus;busy=true;editorHost.inert=true;for(const b of row.querySelectorAll('button'))b.disabled=true;try{await fn()}catch(e){notice(e.message);errorFocus=e.field}finally{busy=false;editorHost.inert=false;if(!disposed){paint();const target=errorFocus||returnFocus;if(target?.isConnected&&!target.disabled)target.focus()}}}
+ const hasBankingDefaults=banking=>['bankName','accountHolder','accountNumber','branch'].every(key=>typeof banking?.[key]==='string'&&banking[key].trim().length>0);
  const newButton=button(documents,'New quotation',()=>run(async()=>{
   if(editor&&!await confirmAction('Start a new quotation? Save your current edits first.'))return;
-  const banking=await request('banking');openNew(banking.banking);notice('New quotation. Company banking defaults are filled in; document edits do not change those defaults.');
+  const banking=await request('banking');openNew(banking.banking);
+  notice(hasBankingDefaults(banking.banking)
+   ?'New quotation. Saved company banking defaults have been applied; document edits do not change those defaults.'
+   :'New quotation. No company banking defaults saved yet. Add them in Company Settings before issuing.');
  }));
  function openSaved(id){return run(async()=>{
-  if(!id)return;
+  if(typeof id!=='string'||!id||id.length>100)return;
   if(hasUnsavedChanges()&&!await confirmAction('Replace current fields with this saved copy? Unsaved edits will be lost.'))return;
-  open(await request('documents/'+id));savedBrowser.open=false;
+  const saved=await request('documents/'+encodeURIComponent(id));if(disposed)return;open(saved);savedBrowser.open=false;
   notice('Saved '+current.kind+' opened.');
  })}
  const openSavedButton=button(documents,'Open saved',()=>openSaved(selected.value));
@@ -272,14 +276,15 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
    const reader=response.body.getReader(),parts=[];let size=0;
    try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>20*1024*1024)throw Error('PDF exceeds the download limit.');parts.push(value)}}finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
    const blob=new Blob(parts,{type:'application/pdf'});const file=await prepareDocumentPdf({blob,filename:current.number+'.pdf'});
-   if(disposed||current.id!==id)return;clearPdf();prepared=file;pdfUrl=URL.createObjectURL(blob);notice('PDF ready. Tap Share PDF to choose WhatsApp or email, or download it.');
+   if(disposed||current.id!==id)return;clearPdf();prepared=file;pdfUrl=URL.createObjectURL(blob);notice(prepared?'PDF ready. Tap Share PDF to choose WhatsApp or email, or download it.':'PDF ready. Download it and attach it in WhatsApp or email.');
   }catch(error){
    if(controller.signal.aborted)throw Error('PDF preparation timed out. Retry or use Print / Save PDF below.');
    throw error;
   }finally{clearTimeout(timeout)}
  }
  const prepare=button(delivery,'Prepare PDF',()=>run(preparePdf));
- const download=button(delivery,'Download PDF',()=>{if(!pdfUrl)return;const a=node('a');a.href=pdfUrl;a.download=current.number+'.pdf';a.click()});
+ function downloadPdf(){if(!pdfUrl||disposed||busy||current?.status!=='issued')return;const a=node('a');a.href=pdfUrl;a.download=current.number+'.pdf';a.click()}
+ const download=button(delivery,'Download PDF',downloadPdf);
  // The prepared File exists before this user gesture; no asynchronous work
  // precedes navigator.share, preserving Android's transient activation.
  let sharing=false,sendDialog=null;
@@ -298,7 +303,7 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   dialog.style.cssText='max-width:min(440px,calc(100vw - 32px));box-sizing:border-box;padding:20px;border:1px solid #687481;border-radius:12px';
   feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
   send.type=downloadFallback.type=retry.type=printFallback.type=close.type='button';send.disabled=downloadFallback.disabled=true;retry.hidden=printFallback.hidden=true;
-  downloadFallback.addEventListener('click',()=>{if(pdfUrl&&!disposed)download.click()});
+  downloadFallback.addEventListener('click',downloadPdf);
   const finish=()=>{if(sendDialog!==finish)return;sendDialog=null;dialog.close();dialog.remove();if(!disposed&&previous?.isConnected)previous.focus()};
   printFallback.addEventListener('click',()=>{finish();editor?.printDocument()});
   sendDialog=finish;close.addEventListener('click',finish);dialog.addEventListener('cancel',event=>{event.preventDefault();finish()});
@@ -310,11 +315,11 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
   const prepareForSend=()=>run(async()=>{
    feedback.textContent='Preparing your PDF…';send.disabled=downloadFallback.disabled=true;retry.hidden=printFallback.hidden=true;
    try{
-    if(!prepared)await preparePdf();
+    if(!pdfUrl)await preparePdf();
     if(disposed||sendDialog!==finish)return;
-    if(!prepared)throw Error('File sharing is unavailable in this browser. Open this page in Chrome.');
-    feedback.textContent='PDF ready. Choose WhatsApp or email in the share sheet. No device download is required.';
-    send.disabled=false;downloadFallback.disabled=!pdfUrl;send.focus();
+    if(!pdfUrl)throw Error('PDF could not be prepared. Retry or use Print / Save PDF.');
+    feedback.textContent=prepared?'PDF ready. Choose WhatsApp or email in the share sheet. No device download is required.':'PDF ready. Native file sharing is unavailable. Download the PDF and attach it in WhatsApp or email.';
+    send.disabled=!prepared;downloadFallback.disabled=false;(prepared?send:downloadFallback).focus();
    }catch(error){if(!disposed&&sendDialog===finish){feedback.textContent=error.message;retry.hidden=printFallback.hidden=false}}
   });
   retry.addEventListener('click',prepareForSend);
@@ -482,5 +487,5 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const bank=await bankRequest;bankingRevision=bank.revision;for(const [k,v] of Object.entries(bank.banking||{}))if(fields[k])fields[k].value=v;
  busy=false;openNew(bank.banking);notice('Ready. Enter customer details and amounts, then save your quotation.');
  }catch(e){notice(e.message);newButton.disabled=true;saveButton.disabled=true;issueButton.disabled=true;convertButton.disabled=true;prepare.disabled=true;download.disabled=true;share.disabled=true;}
- return {ready:!!editor,destroy(){disposed=true;railObserver?.disconnect();root.style.removeProperty('--qc-shell-header-height');root.style.removeProperty('--qc-action-rail-height');clearTimeout(autosaveTimer);window.removeEventListener('beforeunload',beforeUnload);pendingConfirmation?.(false);sendDialog?.();editor?.destroy();clearPdf();root.replaceChildren();root.classList.remove('quotation-workspace')}};
+ return {ready:!!editor,openSaved,destroy(){disposed=true;railObserver?.disconnect();root.style.removeProperty('--qc-shell-header-height');root.style.removeProperty('--qc-action-rail-height');clearTimeout(autosaveTimer);window.removeEventListener('beforeunload',beforeUnload);pendingConfirmation?.(false);sendDialog?.();editor?.destroy();clearPdf();root.replaceChildren();root.classList.remove('quotation-workspace')}};
 }

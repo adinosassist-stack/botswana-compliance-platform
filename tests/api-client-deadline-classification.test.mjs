@@ -4,11 +4,11 @@ import vm from 'node:vm';
 import test from 'node:test';
 
 const source = readFileSync(new URL('../public/js/api-client.js', import.meta.url), 'utf8');
-function harness(fetchImpl) {
+function harness(fetchImpl, origin = "https://thebedesk.com") {
   const timers = new Map(), logs = [];
   let nextTimer = 0;
   const window = {
-    location: {href: 'https://thebedesk.com/app/', origin: 'https://thebedesk.com'},
+    location: {href: origin + '/app/', origin},
     document: {querySelector: () => ({content: 'production'})},
     crypto: {randomUUID: () => 'test-correlation-id'},
   };
@@ -76,4 +76,21 @@ test('authoritative HTTP errors retain server status and code', async () => {
   }));
   await assert.rejects(h.client.request(target, options), error => error.status === 503 && error.code === 'ai_unavailable');
   assert.equal(h.timers.size, 0);
+});
+
+test("private Dock Vendor reads and writes use the direct staging route only", async () => {
+  const origin = "https://dock-staging.thebedesk.com";
+  const requests = [];
+  const h = harness(async (url, init) => {
+    requests.push([url, init.method]);
+    return new Response('{"ok":true}', {headers: {"content-type": "application/json"}});
+  }, origin);
+  await h.client.request("/api/vendor/locations");
+  await h.client.request("/api/vendor/locations/shop/events", {
+    method: "POST", body: "{}", idempotencyKey: false
+  });
+  assert.deepEqual(requests, [
+    [origin + "/api/vendor/locations", "GET"],
+    [origin + "/api/vendor/locations/shop/events", "POST"]
+  ]);
 });

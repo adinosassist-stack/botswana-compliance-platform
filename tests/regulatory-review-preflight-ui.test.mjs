@@ -16,7 +16,7 @@ function fakeNode(tag="div"){
     setAttribute(){}
   };
 }
-function harness(preflight){
+function harness(preflight,settings={}){
   const elements=new Map(),requests=[],nodes={};
   const byId=id=>{if(!elements.has(id))elements.set(id,fakeNode());return elements.get(id)};
   for(const id of [
@@ -25,17 +25,19 @@ function harness(preflight){
     "refreshBtn","preflightBtn","preflightStatus","preflightSummary","preflightList"
   ])byId(id);
   const routes={
-    "/api/auth/me":{csrfToken:"example-csrf"},
+    "/api/auth/me":{csrfToken:settings.missingCsrf?"":"example-csrf"},
     "/api/platform/regulatory/status":{role:"reviewer",email:"checker@example.test"},
     "/api/platform/regulatory/readiness":{makerCheckerReady:true,principals:{active:2},sources:{verifiedApproved:0},rules:{published:0},openConflicts:0,blockers:["no_verified_approved_sources"]},
     "/api/platform/regulatory/sources":{items:[]},
-    "/api/platform/regulatory/rules":{items:[]},
+    "/api/platform/regulatory/rules":{items:settings.rules||[]},
     "/api/platform/regulatory/foundation-pack?preflight=1":preflight
   };
   const document={readyState:"complete",getElementById:byId,createElement:fakeNode};
   const window={document,location:{assign:()=>{throw new Error("unexpected redirect")}},
     BW:{api:{createClient:()=>({request:async(path,options={})=>{
       requests.push({path,method:options.method||"GET"});
+      if(settings.failReadback&&requests.some(r=>r.method==='POST')&&path.endsWith('/readiness'))throw Error('readback_unavailable');
+      if(options.method==='POST'&&path.endsWith('/advance'))return {ok:true};
       if(!Object.hasOwn(routes,path))throw new Error(`Unexpected request: ${path}`);
       return routes[path];
     }})}}
@@ -113,4 +115,24 @@ test("existing published 25-day VAT rule appears as a blocker with no action",as
   assert.match(h.byId("preflightList").children[0].children[1].textContent,/Legacy 25-day VAT blocker/);
   assert.equal(h.byId("preflightSummary").children.length,5);
   assert.ok(h.requests.every(x=>x.method==="GET"));
+});
+
+test("manual regulatory refresh reads each list once",async()=>{
+ const h=harness(sample);await boot(h);const before=h.requests.length;
+ await h.byId("refreshBtn").trigger("click");
+ assert.equal(h.requests.length-before,3);assert.match(h.byId("sessionNotice").textContent,/Live readiness state refreshed/);
+});
+test("missing CSRF prevents opening governed actions",async()=>{
+ const h=harness(sample,{missingCsrf:true});await boot(h);
+ assert.deepEqual(h.requests,[{path:"/api/auth/me",method:"GET"}]);
+ assert.match(h.byId("sessionNotice").textContent,/No governed action is available/);
+});
+test("confirmed rule action survives failed readback and clears stale controls",async()=>{
+ const h=harness(sample,{failReadback:true,rules:[{id:"r1",status:"draft",title:"Draft rule"}]});await boot(h);
+ const walk=n=>[n,...n.children.flatMap(walk)];
+ const button=walk(h.byId("ruleList")).find(n=>n.tagName==="button"&&n.textContent==="Send to review");assert.ok(button);
+ await button.trigger("click");
+ assert.equal(h.requests.filter(x=>x.method==="POST").length,1);
+ assert.match(h.byId("sessionNotice").textContent,/Governed action completed.*Readback is unavailable/);
+ assert.equal(h.byId("sourceList").children.length,0);assert.equal(h.byId("ruleList").children.length,0);
 });

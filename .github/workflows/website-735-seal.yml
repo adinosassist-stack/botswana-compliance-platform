@@ -1,0 +1,1220 @@
+name: Thebe scoped BF-07 seals (735 and 738)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type SEAL_THEBE_WORKSPACE_738_NO_DEPLOY for the workspace and Dock polish release or SEAL_THEBE_735_CONSOLIDATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+jobs:
+  seal:
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1' && inputs.confirmation == 'SEAL_THEBE_735_CONSOLIDATED_NO_DEPLOY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PUBLIC_ORIGIN: https://thebedesk.com
+      BASELINE: 8c84db5ce99f2e6cd6b72b85eb8bc1dfe2839819
+      BASELINE_SOURCE: 60028650076e5a2cc715f4b7090087f57c4fcb45
+      WEBSITE_SOURCE: 1842a4ee3df504e38cf343197d22526b1ebf28a8
+      SOURCE_CANDIDATE: c6f717280cb8f2b94c39ded78c027227a12120a3
+      REVIEWED_REMEDIATION_HEAD: fd7c973b88245b53695418cc07789ada13e8ae23
+      REVIEWED_HEAD: 20d19a9a0a9900734da1a38ffc86969a33e8935c
+      WEBSITE_MANIFEST: 5ba16cf892e537f2869349760ee491bec4304694
+      WEBSITE_MANIFEST_HEAD: d18a1724d9722bee2c365cc43cff5a34f04ac48c
+      REMEDIATED_MANIFEST: 77c3cd7376e235383c3732b7317112fd9ade4ecc
+      PINNED_SOURCE: bb0dbcc5a16c9e72ac0149c2cbf4b04bbe74678c
+      REVIEWED_PIN_HEAD: bce1a35d38522f05afb42fb332ebb35786f1fc83
+      PRE_CONSOLIDATED_CANDIDATE: 06d9fe44b30f98c08c7e07cfde10a88d87da0bdc
+      WORKSPACE_MAIN_HEAD: 1f3d0b02f6fe9f5cff1cf8b6b8d88f9b9c0db217
+      WORKSPACE_MAIN_MERGE: 2f7ffbc90aa005e0d510fcd526a4462e4c14d6b1
+      REVIEWED_CONSOLIDATED_HEAD: cb4e290ac8df573363cff2bb51330b85e882c29c
+      CONSOLIDATED_SOURCE: 0f0d4c2f422739f5839d0609621b9b1f83c2b2ee
+      REVIEWED_CONSOLIDATED_MANIFEST_HEAD: 19e2b5a0c0b50000b2923a3e533e21f9100efa74
+      CANDIDATE: efff98eaeaff7d517cfe2aac60ae974774663344
+      REVIEWED_FINAL_MANIFEST_HEAD: 9a0e68bfd6b1ac074872f0deb97bd2842302ab1b
+      REVIEWED_MANIFEST_HEAD: 842d0feb090b9e00e69b94800c951911060d55d5
+      QUALIFIED_LOCK_SHA: 9fe61453e858063ed2f5d98e8c4acd4304c4c45971151cc255eca270fb7c7c13
+      QUALIFIED_SBOM_SHA: 8d5c89b7e3275834c00231bf27c9d59866f6d2b844f2f5a603b2f77c7ea50b87
+      MAIN_REVIEWED_HEAD: 64c4417e5a54070b7acd7a8a7a1e2b7e59038c4d
+      MAIN_REVIEWED_MERGE: 450ee5a1cfd975485d0b3b8b8e913557d3d314ef
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact reviewed scope, source and manifest ancestry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse HEAD^1)" = "$CONSOLIDATED_SOURCE"
+          test "$(git rev-parse HEAD^2)" = "$REVIEWED_CONSOLIDATED_MANIFEST_HEAD"
+          test "$(git rev-parse HEAD^{tree})" = "$(git rev-parse "$REVIEWED_CONSOLIDATED_MANIFEST_HEAD^{tree}")"
+          for pair in "$WEBSITE_SOURCE:$BASELINE:$REVIEWED_HEAD" "$WEBSITE_MANIFEST:$WEBSITE_SOURCE:$WEBSITE_MANIFEST_HEAD" "$SOURCE_CANDIDATE:$WEBSITE_MANIFEST:$REVIEWED_REMEDIATION_HEAD" "$REMEDIATED_MANIFEST:$SOURCE_CANDIDATE:$REVIEWED_MANIFEST_HEAD" "$PINNED_SOURCE:$REMEDIATED_MANIFEST:$REVIEWED_PIN_HEAD" "$PRE_CONSOLIDATED_CANDIDATE:$PINNED_SOURCE:$REVIEWED_FINAL_MANIFEST_HEAD" "$CONSOLIDATED_SOURCE:$PRE_CONSOLIDATED_CANDIDATE:$REVIEWED_CONSOLIDATED_HEAD"; do
+            IFS=: read -r merge parent head <<< "$pair"
+            test "$(git rev-parse "$merge^1")" = "$parent"
+            test "$(git rev-parse "$merge^2")" = "$head"
+            test "$(git rev-parse "$merge^{tree}")" = "$(git rev-parse "$head^{tree}")"
+          done
+          diff -u <(printf 'M\tpublic/assets/market-approved-landing-v1.css\nM\tpublic/js/market-approved-landing-v1.js\nM\tpublic/js/reporter-link-redirect.js\nM\ttests/market-approved-landing-v1.test.mjs\n') <(git diff --no-renames --name-status "$BASELINE" "$WEBSITE_SOURCE")
+          diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$WEBSITE_SOURCE" "$WEBSITE_MANIFEST")
+          diff -u <(printf 'M\t%s\n' .github/workflows/deploy-production.yml .github/workflows/evaluation-lane.yml RELEASE_PROFILE.json cloudflare/deploy-free.sh docs/corporate-assets-build-input-receipt.md docs/corporate-assets-compiled-artifact-dryrun.md docs/customer-quotation-private-offline-bundle-handoff.md package-lock.json package.json sbom.cdx.json scripts/corporate-assets-build-input-receipt.mjs scripts/corporate-assets-compiled-artifact-dryrun.mjs scripts/corporate-assets-compiled-reproducibility.mjs scripts/customer-quotation-private-offline-bundle-receipt.mjs scripts/dependency-policy.mjs tests/agent-cost-d1-transport.mjs tests/corporate-assets-build-input-receipt.test.mjs tests/corporate-assets-compiled-reproducibility.test.mjs tests/customer-quotation-private-offline-bundle-receipt.test.mjs tests/v78-12149-deployment-preview-csp-adversarial.mjs tests/v78-thebe-desk-deployment-closure-adversarial.mjs) <(git diff --no-renames --name-status "$WEBSITE_MANIFEST" "$SOURCE_CANDIDATE")
+          diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE_CANDIDATE" "$REMEDIATED_MANIFEST")
+          diff -u <(printf 'M\tpackage.json\nM\tscripts/dependency-policy.mjs\n') <(git diff --no-renames --name-status "$REMEDIATED_MANIFEST" "$PINNED_SOURCE")
+          diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$PINNED_SOURCE" "$PRE_CONSOLIDATED_CANDIDATE")
+          diff -u <(printf '%s\n' $'M\tpackage.json' $'M\tpublic/assets/workspace-visual-consistency-v319.css' $'A\tpublic/js/owner-workspace-circular-v3.mjs' $'M\tpublic/js/quotation-commercial-workspace.mjs' $'M\tpublic/js/thebe-context-starters-v336.js' $'M\tpublic/js/workspace-readiness-v305.js' $'M\tscripts/dependency-policy.mjs' $'M\ttests/quotation-commercial-browser.test.mjs' $'A\ttests/release-735-quotation-startup.test.mjs' $'M\ttests/v251-workspace-visual-consistency-v319-static.mjs' $'M\ttests/v252-thebe-context-starters-v336-static.mjs') <(git diff --no-renames --name-status "$PRE_CONSOLIDATED_CANDIDATE" "$CONSOLIDATED_SOURCE")
+          diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$CONSOLIDATED_SOURCE" "$CANDIDATE")
+          for path in public/assets/workspace-visual-consistency-v319.css public/js/owner-workspace-circular-v3.mjs public/js/thebe-context-starters-v336.js public/js/workspace-readiness-v305.js tests/release-735-quotation-startup.test.mjs tests/v251-workspace-visual-consistency-v319-static.mjs tests/v252-thebe-context-starters-v336-static.mjs; do
+            test "$(git rev-parse "$WORKSPACE_MAIN_HEAD:$path")" = "$(git rev-parse "$CONSOLIDATED_SOURCE:$path")"
+          done
+          for path in public/assets/workspace-visual-consistency-v319.css public/js/owner-workspace-circular-v3.mjs public/js/quotation-commercial-workspace.mjs public/js/thebe-context-starters-v336.js public/js/workspace-readiness-v305.js tests/quotation-commercial-browser.test.mjs tests/release-735-quotation-startup.test.mjs tests/v251-workspace-visual-consistency-v319-static.mjs tests/v252-thebe-context-starters-v336-static.mjs; do
+            test "$(git rev-parse "$WORKSPACE_MAIN_HEAD:$path")" = "$(git rev-parse "$WORKSPACE_MAIN_MERGE:$path")"
+          done
+          for path in public/assets/market-approved-landing-v1.css public/js/market-approved-landing-v1.js public/js/reporter-link-redirect.js tests/market-approved-landing-v1.test.mjs; do
+            test "$(git rev-parse "$MAIN_REVIEWED_HEAD:$path")" = "$(git rev-parse "$SOURCE_CANDIDATE:$path")"
+          done
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          for pair in "3311:$MAIN_REVIEWED_MERGE:$MAIN_REVIEWED_HEAD" "3312:$WEBSITE_SOURCE:$REVIEWED_HEAD" "3313:$WEBSITE_MANIFEST:$WEBSITE_MANIFEST_HEAD" "3320:$SOURCE_CANDIDATE:$REVIEWED_REMEDIATION_HEAD" "3321:$REMEDIATED_MANIFEST:$REVIEWED_MANIFEST_HEAD" "3324:$PINNED_SOURCE:$REVIEWED_PIN_HEAD" "3325:$PRE_CONSOLIDATED_CANDIDATE:$REVIEWED_FINAL_MANIFEST_HEAD" "3328:$WORKSPACE_MAIN_MERGE:$WORKSPACE_MAIN_HEAD" "3330:$CONSOLIDATED_SOURCE:$REVIEWED_CONSOLIDATED_HEAD" "3331:$CANDIDATE:$REVIEWED_CONSOLIDATED_MANIFEST_HEAD"; do
+            IFS=: read -r number merge head <<< "$pair"
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$number" | jq -e --arg merge "$merge" --arg head "$head" '.merged == true and .merge_commit_sha == $merge and .head.sha == $head'
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$number/reviews" | jq -e --arg head "$head" '([.[] | select(.user.login == "thusico" and .user.id == 203964304 and .commit_id == $head)] | last | .state) == "APPROVED"'
+          done
+          for run in 50886340839 50886340846 50886340738 50886340652 50886340754 50886340715 50886340790 50886340719 50886340706 50886340700 50886340713 50886340692; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$MAIN_REVIEWED_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
+          done
+          for run in 51009567903 51009567880 51009567863 51009568010 51009567815 51009568226 51009567928 51009567814 51009567888 51009567870; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
+          done
+          for run in 51010705866 51010705827 51010705846 51010705994 51010706281 51010705815 51010705930 51010705845; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$WEBSITE_MANIFEST_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
+          done
+          for run in 51255613911 51255613947 51255613910 51255613880 51255613954 51255613960 51255613951 51255614073 51255613983 51255613921 51255614081 51255613993 51255614016 51255613943 51255613903 51255613863 51255613831 51255613817; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_REMEDIATION_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
+          done
+          for run in 51256139690 51256139873 51256139743 51256139761 51256139685 51256139686 51256139714 51256139667; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_MANIFEST_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
+          done
+          for run in 51275040574 51275040647 51275040664 51275040517 51275040570 51275040616 51275040596 51275040528 51275040559 51275040612; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_PIN_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
+          done
+          for run in 51378712434 51378712621 51378712413 51378712630 51378712424 51378712529 51378712640 51378712646; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_FINAL_MANIFEST_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
+          done
+          for run in 51668371293 51668371289 51668371393 51668371276 51668371302 51668371311 51668371313 51668371335 51668371421 51668371388 51668371357 51668371315 51668371443 51668371350 51668371345; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$WORKSPACE_MAIN_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
+          done
+          for run in 51670033921 51670033709 51670034045 51670033569 51670033965 51670033822 51670033735 51670033567 51670034017 51670033564 51670033658 51670033623 51670033570 51670033730 51670033968; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_CONSOLIDATED_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
+          done
+          for run in 51670825726 51670825684 51670825704 51670825824 51670825771 51670825844 51670825777 51670825843; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg sha "$REVIEWED_CONSOLIDATED_MANIFEST_HEAD" '.head_sha == $sha and .status == "completed" and .conclusion == "success"'
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51254615456" | jq -e '.head_sha == "ea67ed4f5ad4bf823c4d1a427630c358ba34b73a" and .status == "completed" and .conclusion == "success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51254615456/artifacts" | jq -e 'any(.artifacts[]; .id == 17630057339 and .name == "website-735-toolchain-review-5ba16cf892e537f2869349760ee491bec4304694-1" and .expired == false and .digest == "sha256:c1551268354387b0262eccff927f6d4c5a8d0c8bb704e157d17b8872f2549a25")'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17630057339/zip" > "$RUNNER_TEMP/website-735-qualified.zip"
+          printf '%s  %s\n' 'c1551268354387b0262eccff927f6d4c5a8d0c8bb704e157d17b8872f2549a25' "$RUNNER_TEMP/website-735-qualified.zip" | sha256sum --check
+          printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
+          python3 - <<'PY'
+          import json, os, subprocess, zipfile
+          from pathlib import Path
+          env = os.environ
+          with zipfile.ZipFile(Path(env["RUNNER_TEMP"]) / "website-735-qualified.zip") as archive:
+              for name in ("package.json", "package-lock.json"):
+                  assert archive.namelist().count(name) == 1, name
+              prior_package = subprocess.check_output(["git", "show", f'{env["SOURCE_CANDIDATE"]}:package.json'])
+              assert archive.read("package.json") == prior_package
+              assert archive.read("package-lock.json") == Path("package-lock.json").read_bytes()
+          # Preserve the previous independently reviewed pin and allow only the new exact S3 pin.
+          prior = json.loads(prior_package)
+          pinned = json.loads(subprocess.check_output(["git", "show", f'{env["PINNED_SOURCE"]}:package.json']))
+          candidate = json.loads(Path("package.json").read_bytes())
+          assert "overrides" not in prior
+          assert pinned.pop("overrides") == {"@aws-sdk/token-providers": "3.1195.0"}
+          assert pinned == prior
+          pins = {"@aws-sdk/token-providers": "3.1195.0", "@aws-sdk/middleware-sdk-s3": "3.972.98"}
+          assert candidate.pop("overrides") == pins
+          assert candidate == prior
+          lock = json.loads(Path("package-lock.json").read_bytes())
+          for name, version in pins.items():
+              matches = [row for path, row in lock["packages"].items() if path.endswith("node_modules/" + name)]
+              assert matches and all(row["version"] == version for row in matches), name
+          PY
+          # Verify the release-branch tip and the active release's retained rollback archive.
+          gh api "repos/$GITHUB_REPOSITORY/branches/release%2Fwebsite-735-from-734-20261222" | jq -e --arg sha "$CANDIDATE" '.commit.sha == $sha'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50754194252" | jq -e '.head_sha == "56dd3adfdb8d45674faaae77d0cc6d723cb482f6" and .status == "completed" and .conclusion == "success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50754194252/artifacts" | jq -e 'any(.artifacts[]; .id == 17417637429 and .name == "landing-voice-734-seal-8c84db5ce99f2e6cd6b72b85eb8bc1dfe2839819-1" and .expired == false and .digest == "sha256:b1b81bb0b7d6a2808b3429f15c4affc148aef90e917ff5349685b9a50d2f6343")'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17417637429/zip" > "$RUNNER_TEMP/website-735-baseline.zip"
+          printf '%s  %s\n' 'b1b81bb0b7d6a2808b3429f15c4affc148aef90e917ff5349685b9a50d2f6343' "$RUNNER_TEMP/website-735-baseline.zip" | sha256sum --check
+          curl --fail --silent --show-error --max-time 30 "$PUBLIC_ORIGIN/api/version" > "$RUNNER_TEMP/live.json"
+          python3 - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          env = os.environ
+          for path in ("cloudflare/wrangler.toml", "cloudflare/src/worker.js", "cloudflare/src/production-entry.js"):
+              base = subprocess.check_output(["git", "show", f'{env["BASELINE"]}:{path}'])
+              assert Path(path).read_bytes() == base, path
+          assert json.loads(Path("release/production.json").read_bytes()) == {
+              "schema": 1, "release": "production", "sequence": 735, "sourceSha": env["CONSOLIDATED_SOURCE"]}
+          live = json.loads((Path(env["RUNNER_TEMP"]) / "live.json").read_bytes())
+          assert live.get("ok") is True and live.get("release") == "production"
+          assert live.get("releaseSequence") == 734 and live.get("sourceSha") == env["BASELINE_SOURCE"]
+          PY
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Run existing BF-07 resolver without production credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          # Cheap, fail-closed registry drift preflight before the full BF-07 resolver.
+          probe="$(mktemp -d "$RUNNER_TEMP/website-735-lock-probe.XXXXXX")"
+          cp package.json .npmrc "$probe/"
+          (
+            cd "$probe"
+            export NPM_CONFIG_CACHE="$probe/cache" NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true NPM_CONFIG_FUND=false
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-online --registry=https://registry.npmjs.org/
+            printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json | sha256sum --check
+          )
+          bash scripts/resolve-bf07.sh
+          printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
+          npm audit --package-lock-only --ignore-scripts --include=dev --audit-level=info --no-fund --json --registry=https://registry.npmjs.org/ > "$RUNNER_TEMP/website-735-full-audit.json"
+          printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json | sha256sum --check
+      - name: Bind sealed archive to reviewed configuration and manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          python3 - <<'PY'
+          import hashlib, io, json, os, subprocess, zipfile
+          from pathlib import Path
+          env = os.environ
+          archives, = Path("dist").glob("*_RELEASE_SEALED.zip")
+          sidecar = archives.with_name(archives.name + ".sha256")
+          provenance = Path("dist/bf07-verification/release-provenance.json")
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+          paths = [
+              "public/assets/market-approved-landing-v1.css",
+              "public/js/market-approved-landing-v1.js",
+              "public/js/market-refinement-v21.js",
+              "public/js/market-thebe-gemini-narrow-v274.js",
+              "public/js/reporter-link-redirect.js",
+              "tests/market-approved-landing-v1.test.mjs",
+              "public/js/thebe-live-voice.js",
+              "tests/ai-dock-general-conversation-routing.test.mjs",
+              "tests/ai-dock-voice-start-race.test.mjs",
+              "cloudflare/wrangler.toml",
+              "cloudflare/src/worker.js",
+              "cloudflare/src/production-entry.js",
+              "cloudflare/src/employee-daily-cash.js",
+              "cloudflare/src/employee-self-service.js",
+              "public/js/employee-reporting-portal.js",
+              "public/report/index.html",
+              "release/production.json",
+              "public/js/quotation-commercial-workspace.mjs",
+              "public/js/quotation-customizable-page.mjs",
+          ]
+          paths += [
+              ".github/workflows/deploy-production.yml",
+              ".github/workflows/evaluation-lane.yml",
+              "RELEASE_PROFILE.json",
+              "cloudflare/deploy-free.sh",
+              "docs/corporate-assets-build-input-receipt.md",
+              "docs/corporate-assets-compiled-artifact-dryrun.md",
+              "docs/customer-quotation-private-offline-bundle-handoff.md",
+              "package-lock.json",
+              "package.json",
+              "sbom.cdx.json",
+              "scripts/corporate-assets-build-input-receipt.mjs",
+              "scripts/corporate-assets-compiled-artifact-dryrun.mjs",
+              "scripts/corporate-assets-compiled-reproducibility.mjs",
+              "scripts/customer-quotation-private-offline-bundle-receipt.mjs",
+              "scripts/dependency-policy.mjs",
+              "tests/agent-cost-d1-transport.mjs",
+              "tests/corporate-assets-build-input-receipt.test.mjs",
+              "tests/corporate-assets-compiled-reproducibility.test.mjs",
+              "tests/customer-quotation-private-offline-bundle-receipt.test.mjs",
+              "tests/v78-12149-deployment-preview-csp-adversarial.mjs",
+              "tests/v78-thebe-desk-deployment-closure-adversarial.mjs",
+          ]
+          previous_remediation_paths = paths[-21:]
+          consolidated_paths = [
+              "public/assets/workspace-visual-consistency-v319.css",
+              "public/js/owner-workspace-circular-v3.mjs",
+              "public/js/quotation-commercial-workspace.mjs",
+              "public/js/thebe-context-starters-v336.js",
+              "public/js/workspace-readiness-v305.js",
+              "tests/quotation-commercial-browser.test.mjs",
+              "tests/release-735-quotation-startup.test.mjs",
+              "tests/v251-workspace-visual-consistency-v319-static.mjs",
+              "tests/v252-thebe-context-starters-v336-static.mjs",
+          ]
+          expected_added = {"public/js/owner-workspace-circular-v3.mjs", "tests/release-735-quotation-startup.test.mjs"}
+          paths += [path for path in consolidated_paths if path not in paths]
+          files = []
+          with zipfile.ZipFile(archives) as sealed:
+              for path in paths:
+                  data = subprocess.check_output(["git", "show", f'{env["CANDIDATE"]}:{path}'])
+                  assert sealed.namelist().count(path) == 1 and sealed.read(path) == data, path
+                  files.append({"path": path, "sha256": digest(data)})
+          with zipfile.ZipFile(Path(env["RUNNER_TEMP"]) / "website-735-baseline.zip") as outer:
+              prior_name, = [n for n in outer.namelist() if n.endswith("_RELEASE_SEALED.zip")]
+              prior_archive = outer.read(prior_name)
+              assert digest(prior_archive) == "681b063a6b887e77784a5d207bb5dc39aba1423dcdc4e11be965754a3cd37791"
+              with zipfile.ZipFile(io.BytesIO(prior_archive)) as prior:
+                  old_files = [i for i in prior.infolist() if not i.is_dir()]
+                  assert len({i.filename for i in old_files}) == len(old_files)
+                  old = {i.filename: digest(prior.read(i)) for i in old_files}
+          with zipfile.ZipFile(archives) as sealed:
+              new_files = [i for i in sealed.infolist() if not i.is_dir()]
+              assert len({i.filename for i in new_files}) == len(new_files)
+              new = {i.filename: digest(sealed.read(i)) for i in new_files}
+              production_audit = json.loads(sealed.read("audit-report.json"))
+          full_audit_file = Path(env["RUNNER_TEMP"]) / "website-735-full-audit.json"
+          full_audit = json.loads(full_audit_file.read_bytes())
+          for audit in (production_audit, full_audit):
+              assert audit["auditReportVersion"] == 2 and audit["vulnerabilities"] == {}
+              assert audit["metadata"]["vulnerabilities"] == dict.fromkeys(("info", "low", "moderate", "high", "critical", "total"), 0)
+          assert new["package-lock.json"] == env["QUALIFIED_LOCK_SHA"]
+          assert new["sbom.cdx.json"] == env["QUALIFIED_SBOM_SHA"]
+          expected = {
+              "bf07-provenance.json", "release/production.json",
+              "public/assets/market-approved-landing-v1.css",
+              "public/js/market-approved-landing-v1.js",
+              "public/js/reporter-link-redirect.js",
+              "tests/market-approved-landing-v1.test.mjs",
+          }
+          expected.update(previous_remediation_paths)
+          expected.update(("audit-report.json", "bf07-evidence.json"))
+          expected.update(set(consolidated_paths) - expected_added)
+          assert len(expected) == 36 and len(expected_added) == 2 and not (expected & expected_added)
+          removed = set(old) - set(new)
+          added = set(new) - set(old)
+          changed = {p for p in old.keys() & new.keys() if old[p] != new[p]}
+          unexpected = changed - expected
+          missing = expected - changed
+          unexpected_added = added - expected_added
+          missing_added = expected_added - added
+          if removed or unexpected_added or missing_added or unexpected or missing:
+              # Report only archive paths and SHA-256 values, never file contents.
+              # JSON escapes untrusted path characters before writing to CI logs.
+              report = {
+                  "removed": sorted(removed), "added": sorted(added),
+                  "unexpectedAdded": sorted(unexpected_added), "missingAdded": sorted(missing_added),
+                  "unexpectedChanged": sorted(unexpected),
+                  "expectedButUnchangedOrAbsent": sorted(missing),
+                  "hashes": {p: {"baseline": old.get(p), "candidate": new.get(p)}
+                             for p in sorted(removed | added | unexpected | missing)},
+              }
+              print("ARCHIVE_SCOPE_MISMATCH " + json.dumps(report, sort_keys=True), flush=True)
+          assert not removed and added == expected_added
+          assert changed == expected
+          proof = json.loads(provenance.read_bytes())
+          archive_hash = digest(archives.read_bytes())
+          sidecar_hash = digest(sidecar.read_bytes())
+          assert sidecar.read_text().split() == [archive_hash, archives.name]
+          assert proof["sealedArchiveSha256"] == archive_hash
+          assert proof["sealedSidecarSha256"] == sidecar_hash
+          receipt = {
+              "schema": 1, "kind": "website-735-seal",
+              "baseline": env["BASELINE"], "baselineSource": env["BASELINE_SOURCE"],
+              "sourceCandidate": env["CONSOLIDATED_SOURCE"], "releaseCandidate": env["CANDIDATE"],
+              "previousPinnedSource": env["PINNED_SOURCE"], "previousReleaseCandidate": env["PRE_CONSOLIDATED_CANDIDATE"],
+              "remediationSourceCandidate": env["SOURCE_CANDIDATE"], "remediatedManifestCandidate": env["REMEDIATED_MANIFEST"],
+              "releaseTree": subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip(),
+              "files": files,
+              "sourceReviewCommit": env["REVIEWED_CONSOLIDATED_HEAD"], "previousSourceReviewCommit": env["REVIEWED_PIN_HEAD"],
+              "workspaceMainReviewCommit": env["WORKSPACE_MAIN_HEAD"],
+              "remediationSourceReviewCommit": env["REVIEWED_REMEDIATION_HEAD"],
+              "websiteSourceCandidate": env["WEBSITE_SOURCE"],
+              "websiteManifestCandidate": env["WEBSITE_MANIFEST"],
+              "websiteSourceReviewCommit": env["REVIEWED_HEAD"],
+              "websiteManifestReviewCommit": env["WEBSITE_MANIFEST_HEAD"],
+              "sourceQualificationRuns": [51670033921, 51670033709, 51670034045, 51670033569, 51670033965, 51670033822, 51670033735, 51670033567, 51670034017, 51670033564, 51670033658, 51670033623, 51670033570, 51670033730, 51670033968],
+              "workspaceMainQualificationRuns": [51668371293, 51668371289, 51668371393, 51668371276, 51668371302, 51668371311, 51668371313, 51668371335, 51668371421, 51668371388, 51668371357, 51668371315, 51668371443, 51668371350, 51668371345],
+              "previousSourceQualificationRuns": [51275040574, 51275040647, 51275040664, 51275040517, 51275040570, 51275040616, 51275040596, 51275040528, 51275040559, 51275040612],
+              "manifestQualificationRuns": [51670825726, 51670825684, 51670825704, 51670825824, 51670825771, 51670825844, 51670825777, 51670825843],
+              "previousManifestQualificationRuns": [51378712434, 51378712621, 51378712413, 51378712630, 51378712424, 51378712529, 51378712640, 51378712646],
+              "remediationSourceQualificationRuns": [51255613911, 51255613947, 51255613910, 51255613880, 51255613954, 51255613960, 51255613951, 51255614073, 51255613983, 51255613921, 51255614081, 51255613993, 51255614016, 51255613943, 51255613903, 51255613863, 51255613831, 51255613817],
+              "remediatedManifestQualificationRuns": [51256139690, 51256139873, 51256139743, 51256139761, 51256139685, 51256139686, 51256139714, 51256139667],
+              "toolchainQualificationRun": 51254615456,
+              "toolchainQualificationArtifact": 17630057339,
+              "qualifiedLockSha256": env["QUALIFIED_LOCK_SHA"],
+              "qualifiedSbomSha256": env["QUALIFIED_SBOM_SHA"],
+              "fullAuditSha256": digest(full_audit_file.read_bytes()),
+              "approvedArchiveDelta": sorted(expected), "approvedArchiveAdded": sorted(expected_added),
+              "manifestReviewCommit": env["REVIEWED_CONSOLIDATED_MANIFEST_HEAD"], "previousManifestReviewCommit": env["REVIEWED_FINAL_MANIFEST_HEAD"],
+              "remediatedManifestReviewCommit": env["REVIEWED_MANIFEST_HEAD"],
+              "mainReviewCommit": env["MAIN_REVIEWED_HEAD"],
+              "mainQualificationRuns": [50886340839, 50886340846, 50886340738, 50886340652, 50886340754, 50886340715, 50886340790, 50886340719, 50886340706, 50886340700, 50886340713, 50886340692],
+              "manualAcceptance": "authenticated_workspace_desktop_physical_android_live_voice_performance_not_verified",
+              "reviewPullRequests": [3311, 3312, 3313, 3320, 3321, 3324, 3325, 3328, 3330, 3331],
+              "websiteSourceQualificationRuns": [51009567903, 51009567880, 51009567863, 51009568010, 51009567815, 51009568226, 51009567928, 51009567814, 51009567888, 51009567870],
+              "websiteManifestQualificationRuns": [51010705866, 51010705827, 51010705846, 51010705994, 51010706281, 51010705815, 51010705930, 51010705845],
+              "baselineSealRun": 50754194252, "baselineSealArtifact": 17417637429,
+              "baselineSealArtifactDigest": "sha256:b1b81bb0b7d6a2808b3429f15c4affc148aef90e917ff5349685b9a50d2f6343",
+              "baselineLiveManifestVerified": True,
+              "activeBindingReverificationRequired": True,
+              "workflow": {key: env[key] for key in ("GITHUB_REPOSITORY", "GITHUB_WORKFLOW_REF", "GITHUB_WORKFLOW_SHA", "GITHUB_SHA", "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT")},
+              "archive": {"name": archives.name, "sha256": archive_hash, "sidecarSha256": sidecar_hash},
+              "bf07ReleaseProvenanceSha256": digest(provenance.read_bytes())
+          }
+          (Path(env["RUNNER_TEMP"]) / "website-735-evidence.json").write_text(json.dumps(receipt, indent=2) + "\n")
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: website-735-seal-${{ env.CANDIDATE }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            dist/*_RELEASE_SEALED.zip
+            dist/*_RELEASE_SEALED.zip.sha256
+            dist/bf07-verification/release-provenance.json
+            ${{ runner.temp }}/website-735-evidence.json
+            ${{ runner.temp }}/website-735-full-audit.json
+
+  dependency-diagnostic:
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1' && (inputs.confirmation == 'DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY' || inputs.confirmation == 'VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY' || inputs.confirmation == 'COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      BASELINE: 8c84db5ce99f2e6cd6b72b85eb8bc1dfe2839819
+      CANDIDATE: 5ba16cf892e537f2869349760ee491bec4304694
+      BASELINE_LOCK_SHA: 8b081cbbe0b50d65615981e682ba84b070f67ccd83dc3362a8a1788905c1faa0
+      FAILED_LOCK_SHA: f01f803e016919561744c2daf08a926239bbc72fc3fbd7115a805c529d812165
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify unchanged reviewed dependency inputs and baseline artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/branches/release%2Fwebsite-735-from-734-20261222" | jq -e --arg sha "$CANDIDATE" '.commit.sha == $sha'
+          git diff --exit-code "$BASELINE" "$CANDIDATE" -- package.json package-lock.json .nvmrc .npmrc scripts/resolve-bf07.sh
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50754194252/artifacts" | jq -e 'any(.artifacts[]; .id == 17417637429 and .name == "landing-voice-734-seal-8c84db5ce99f2e6cd6b72b85eb8bc1dfe2839819-1" and .expired == false and .digest == "sha256:b1b81bb0b7d6a2808b3429f15c4affc148aef90e917ff5349685b9a50d2f6343")'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17417637429/zip" > "$RUNNER_TEMP/dep-baseline.zip"
+          printf '%s  %s\n' 'b1b81bb0b7d6a2808b3429f15c4affc148aef90e917ff5349685b9a50d2f6343' "$RUNNER_TEMP/dep-baseline.zip" | sha256sum --check
+          python3 - <<'PY'
+          import hashlib, io, os, zipfile
+          from pathlib import Path
+          env = os.environ
+          tmp = Path(env["RUNNER_TEMP"])
+          with zipfile.ZipFile(tmp / "dep-baseline.zip") as outer:
+              name, = [n for n in outer.namelist() if n.endswith("_RELEASE_SEALED.zip")]
+              archive = outer.read(name)
+              assert hashlib.sha256(archive).hexdigest() == "681b063a6b887e77784a5d207bb5dc39aba1423dcdc4e11be965754a3cd37791"
+              with zipfile.ZipFile(io.BytesIO(archive)) as sealed:
+                  lock = sealed.read("package-lock.json")
+                  assert hashlib.sha256(lock).hexdigest() == env["BASELINE_LOCK_SHA"]
+                  (tmp / "dep-baseline-lock.json").write_bytes(lock)
+          PY
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Resolve lock only in ephemeral runner and report package metadata differences
+        if: inputs.confirmation == 'DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          test "$(node -p 'process.versions.node')" = "$(tr -d '[:space:]v' < .nvmrc)"
+          test "$(npm --version)" = "$(node -p "String(require('./package.json').packageManager||'').replace(/^npm@/,'')")"
+          export NPM_CONFIG_CACHE="$(mktemp -d "$RUNNER_TEMP/bf07-dep-cache.XXXXXX")"
+          export NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+          export NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true NPM_CONFIG_FUND=false
+          trap 'rm -rf "$NPM_CONFIG_CACHE"; rm -f package-lock.json "$RUNNER_TEMP/dep-baseline-lock.json" "$RUNNER_TEMP/dep-baseline.zip"' EXIT
+          test -z "$(find "$NPM_CONFIG_CACHE" -mindepth 1 -print -quit)"
+          npm ping --registry="$NPM_CONFIG_REGISTRY" >/dev/null
+          rm -f package-lock.json
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-online --registry="$NPM_CONFIG_REGISTRY"
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          env = os.environ
+          old_bytes = (Path(env["RUNNER_TEMP"]) / "dep-baseline-lock.json").read_bytes()
+          new_bytes = Path("package-lock.json").read_bytes()
+          old = json.loads(old_bytes)
+          new = json.loads(new_bytes)
+          old_packages, new_packages = old["packages"], new["packages"]
+          assert isinstance(old_packages, dict) and isinstance(new_packages, dict)
+          rows = []
+          for name in sorted(set(old_packages) | set(new_packages)):
+              before, after = old_packages.get(name), new_packages.get(name)
+              if before == after:
+                  continue
+              fields = sorted(k for k in set(before or {}) | set(after or {})
+                              if (before or {}).get(k) != (after or {}).get(k))
+              rows.append({"path": name, "state": "added" if before is None else "removed" if after is None else "changed",
+                           "baselineVersion": (before or {}).get("version"), "candidateVersion": (after or {}).get("version"),
+                           "changedFields": fields,
+                           "integrityChanged": "integrity" in fields})
+          current_hash = hashlib.sha256(new_bytes).hexdigest()
+          print("DEPENDENCY_DIAGNOSTIC " + json.dumps({
+              "baselineLockSha256": hashlib.sha256(old_bytes).hexdigest(),
+              "freshLockSha256": current_hash,
+              "matchesFailedSealLock": current_hash == env["FAILED_LOCK_SHA"],
+              "topLevelChangedFields": sorted(k for k in set(old) | set(new) if k != "packages" and old.get(k) != new.get(k)),
+              "packageDeltaCount": len(rows), "packages": rows,
+              "releaseAuthorized": False,
+          }, sort_keys=True))
+          PY
+      - name: Verify exact registry packages against failed-seal lock digest
+        if: inputs.confirmation == 'VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          test "$(node -p 'process.versions.node')" = "$(tr -d '[:space:]v' < .nvmrc)"
+          test "$(npm --version)" = "$(node -p "String(require('./package.json').packageManager||'').replace(/^npm@/,'')")"
+          export NPM_CONFIG_CACHE="$(mktemp -d "$RUNNER_TEMP/bf07-package-cache.XXXXXX")"
+          export NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+          export NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true
+          trap 'rm -rf "$NPM_CONFIG_CACHE"; rm -f package-lock.json "$RUNNER_TEMP/dep-baseline-lock.json" "$RUNNER_TEMP/dep-baseline.zip" "$RUNNER_TEMP/package-audit.json"' EXIT
+          python3 - <<'PYVERIFY'
+          import base64
+          import copy
+          import difflib
+          import hashlib
+          import io
+          import json
+          import os
+          from pathlib import Path, PurePosixPath
+          import re
+          import tarfile
+          from urllib.parse import quote
+          from urllib.request import build_opener, HTTPRedirectHandler, Request
+
+          EXPECTED = {
+              "@aws-sdk/token-providers": ("3.1194.0", "3.1195.0"),
+              "ip-address": ("10.7.7", "10.7.8"),
+          }
+          REGISTRY = "https://registry.npmjs.org/"
+          MAX_ARCHIVE = 16 * 1024 * 1024
+          MAX_UNPACKED = 64 * 1024 * 1024
+
+
+          class NoRedirect(HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  raise ValueError("Registry redirect refused")
+
+
+          def require(condition, message):
+              if not condition:
+                  raise ValueError(message)
+
+
+          def download(url, limit):
+              require(url.startswith(REGISTRY), "Unexpected registry")
+              opener = build_opener(NoRedirect())
+              with opener.open(Request(url, headers={"Accept": "application/json, application/octet-stream"}), timeout=30) as response:
+                  data = response.read(limit + 1)
+              require(len(data) <= limit, "Registry response exceeds limit")
+              return data
+
+
+          def sha256(data):
+              return hashlib.sha256(data).hexdigest()
+
+
+          def check_archive(data, integrity):
+              require(isinstance(integrity, str) and re.fullmatch(r"sha512-[A-Za-z0-9+/]{86}==", integrity), "Expected SHA-512 SRI")
+              actual = "sha512-" + base64.b64encode(hashlib.sha512(data).digest()).decode("ascii")
+              require(actual == integrity, "Tarball integrity mismatch")
+              files = {}
+              total = 0
+              with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+                  for index, member in enumerate(archive):
+                      require(index < 4096, "Too many archive members")
+                      path = PurePosixPath(member.name)
+                      require(path.parts and path.parts[0] == "package" and ".." not in path.parts and not path.is_absolute(), "Unsafe archive path")
+                      if member.isdir():
+                          continue
+                      require(member.isfile() and len(path.parts) >= 2, "Unexpected non-regular archive member")
+                      key = str(path)
+                      require(key not in files, "Duplicate archive member")
+                      total += member.size
+                      require(total <= MAX_UNPACKED, "Uncompressed package exceeds limit")
+                      data_file = archive.extractfile(member).read()
+                      require(len(data_file) == member.size, "Truncated archive member")
+                      files[key] = data_file
+              require("package/package.json" in files, "Missing package manifest")
+              return files
+
+
+          def registry_package(name, version):
+              metadata = json.loads(download(REGISTRY + quote(name, safe="") + "/" + version, 1024 * 1024))
+              require(metadata["name"] == name and metadata["version"] == version, "Unexpected registry package identity")
+              tarball = REGISTRY + name + "/-/" + name.rsplit("/", 1)[-1] + "-" + version + ".tgz"
+              require(metadata["dist"]["tarball"] == tarball, "Unexpected tarball URL")
+              integrity = metadata["dist"]["integrity"]
+              files = check_archive(download(tarball, MAX_ARCHIVE), integrity)
+              manifest = json.loads(files["package/package.json"])
+              require(manifest["name"] == name and manifest["version"] == version, "Unexpected tarball manifest identity")
+              return {"version": version, "resolved": tarball, "integrity": integrity}, files
+
+
+          def compare_files(before, after):
+              changes = []
+              for path in sorted(set(before) | set(after)):
+                  old, new = before.get(path), after.get(path)
+                  if old == new:
+                      continue
+                  row = {"path": path, "beforeSha256": None if old is None else sha256(old),
+                         "afterSha256": None if new is None else sha256(new)}
+                  if path.endswith((".js", ".cjs", ".mjs", ".ts", ".json", ".md", ".map")):
+                      try:
+                          diff = "".join(difflib.unified_diff(
+                              (old or b"").decode("utf-8").splitlines(keepends=True),
+                              (new or b"").decode("utf-8").splitlines(keepends=True),
+                              fromfile="baseline", tofile="candidate", n=3))
+                          row["diff"] = diff if len(diff) <= 24000 else None
+                          row["diffOmitted"] = len(diff) > 24000
+                      except UnicodeDecodeError:
+                          row["diffOmitted"] = True
+                  else:
+                      row["diffOmitted"] = True
+                  changes.append(row)
+              return changes
+
+
+          def verify(old_bytes, expected_baseline, expected_candidate, fetch=registry_package):
+              require(sha256(old_bytes) == expected_baseline, "Baseline lock digest mismatch")
+              old = json.loads(old_bytes)
+              require((json.dumps(old, ensure_ascii=False, indent=2) + "\n").encode() == old_bytes, "Lock serialization mismatch")
+              candidate = copy.deepcopy(old)
+              rows = []
+              for name, (before_version, after_version) in EXPECTED.items():
+                  key = "node_modules/" + name
+                  previous = old["packages"][key]
+                  require(previous["version"] == before_version, "Unexpected baseline version")
+                  old_dist, old_files = fetch(name, before_version)
+                  require(all(previous[field] == value for field, value in old_dist.items()), "Baseline registry metadata mismatch")
+                  new_dist, new_files = fetch(name, after_version)
+                  candidate["packages"][key].update(new_dist)
+                  rows.append({"package": name, "before": old_dist, "after": new_dist,
+                               "changedFiles": compare_files(old_files, new_files)})
+              result = (json.dumps(candidate, ensure_ascii=False, indent=2) + "\n").encode()
+              actual = sha256(result)
+              require(actual == expected_candidate, "Reconstructed lock does not match failed-seal SHA-256: " + actual)
+              return result, rows
+
+
+          if __name__ == "__main__":
+              tmp = Path(os.environ["RUNNER_TEMP"])
+              result, rows = verify((tmp / "dep-baseline-lock.json").read_bytes(),
+                                    os.environ["BASELINE_LOCK_SHA"], os.environ["FAILED_LOCK_SHA"])
+              Path("package-lock.json").write_bytes(result)
+              report = {"lockSha256": sha256(result), "releaseAuthorized": False, "packages": rows}
+              # JSON escaping prevents filenames or diff text from becoming workflow commands.
+              print("PACKAGE_CONTENT_VERIFICATION " + json.dumps(report, sort_keys=True))
+          PYVERIFY
+          printf '%s  %s\n' "$FAILED_LOCK_SHA" package-lock.json | sha256sum --check
+          audit_status=0
+          npm audit --package-lock-only --ignore-scripts --no-fund --json --registry="$NPM_CONFIG_REGISTRY" > "$RUNNER_TEMP/package-audit.json" || audit_status=$?
+          printf '%s  %s\n' "$FAILED_LOCK_SHA" package-lock.json | sha256sum --check
+          python3 - "$audit_status" <<'PYAUDIT'
+          import json, os, sys
+          from pathlib import Path
+          report = json.loads((Path(os.environ["RUNNER_TEMP"]) / "package-audit.json").read_bytes())
+          summary = report["metadata"]["vulnerabilities"]
+          print("PACKAGE_AUDIT " + json.dumps({"exitStatus": int(sys.argv[1]), "summary": summary, "releaseAuthorized": False}, sort_keys=True))
+          if int(sys.argv[1]) != 0 or summary["total"] != 0 or "error" in report:
+              raise SystemExit("Package audit did not report zero known vulnerabilities")
+          PYAUDIT
+      - name: Compare exact baseline and candidate full and production advisory reports
+        if: inputs.confirmation == 'COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          test "$(node -p 'process.versions.node')" = "$(tr -d '[:space:]v' < .nvmrc)"
+          test "$(npm --version)" = "$(node -p "String(require('./package.json').packageManager||'').replace(/^npm@/,'')")"
+          export NPM_CONFIG_CACHE="$(mktemp -d "$RUNNER_TEMP/bf07-audit-cache.XXXXXX")"
+          export NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+          export NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true
+          trap 'rm -rf "$NPM_CONFIG_CACHE"; rm -f package-lock.json "$RUNNER_TEMP/dep-baseline-lock.json" "$RUNNER_TEMP/dep-baseline.zip" "$RUNNER_TEMP/dep-candidate-lock.json" "$RUNNER_TEMP/audit-evidence.py" "$RUNNER_TEMP"/{baseline,candidate}-{full,production}{,-summary}.json' EXIT
+          cat > "$RUNNER_TEMP/audit-evidence.py" <<'PYCOMPARE'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          REPLACEMENTS = {
+              "node_modules/@aws-sdk/token-providers": ("3.1194.0", "3.1195.0", "https://registry.npmjs.org/@aws-sdk/token-providers/-/token-providers-3.1195.0.tgz", "sha512-pnz9m6Q8Z14ebwEONxa1mbHt/uaYEYlg5Rqp7/LubdGjqsSrGql6y5TNTDNlCnee4eJfcEIPhWI6bQq6XwXZ3g=="),
+              "node_modules/ip-address": ("10.7.7", "10.7.8", "https://registry.npmjs.org/ip-address/-/ip-address-10.7.8.tgz", "sha512-+8FnKCMojco38ZaIPeXH3tuGvPugGeu9qn3047/yst8m7wfd4B9H4rXTi9rD3hRTIQqYEj8EAea0MpBHR0m6Lg=="),
+          }
+
+          def require(condition, message):
+              if not condition:
+                  raise ValueError(message)
+
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+
+          def reconstruct(baseline, baseline_sha, candidate_sha):
+              require(digest(baseline) == baseline_sha, "Baseline lock digest mismatch")
+              lock = json.loads(baseline)
+              for path, (old, new, url, integrity) in REPLACEMENTS.items():
+                  row = lock["packages"][path]
+                  require(row["version"] == old, "Unexpected baseline version")
+                  row.update(version=new, resolved=url, integrity=integrity)
+              result = (json.dumps(lock, ensure_ascii=False, indent=2) + "\n").encode()
+              require(digest(result) == candidate_sha, "Candidate lock digest mismatch")
+              return result
+
+          def summarize(report, status, lock, label, lock_sha):
+              require(status in (0, 1) and "error" not in report, "Audit infrastructure failure")
+              vulnerabilities = report["vulnerabilities"]
+              counts = report["metadata"]["vulnerabilities"]
+              require(isinstance(vulnerabilities, dict) and all(isinstance(counts[k], int) and counts[k] >= 0 for k in ("info", "low", "moderate", "high", "critical", "total")), "Invalid report schema")
+              require(counts["total"] == len(vulnerabilities) == sum(counts[k] for k in ("info", "low", "moderate", "high", "critical")), "Inconsistent audit counts")
+              require((status == 0) == (counts["total"] == 0), "Inconsistent audit status")
+              rows = []
+              for name, vuln in sorted(vulnerabilities.items()):
+                  paths = vuln["nodes"]
+                  require(isinstance(paths, list) and all(p in lock["packages"] for p in paths), "Audit reported unknown lock path")
+                  via = []
+                  for advisory in vuln["via"]:
+                      if isinstance(advisory, str):
+                          via.append({"viaPackage": advisory})
+                      else:
+                          via.append({k: advisory.get(k) for k in ("source", "name", "dependency", "severity", "range", "url", "title")})
+                  rows.append({"name": name, "severity":vuln["severity"],"range":vuln.get("range"),
+                               "nodes":[{"path": p, "version":lock["packages"][p]["version"],"devOnly":lock["packages"][p].get("dev") is True} for p in paths],
+                               "via":via,"fixAvailable":vuln.get("fixAvailable")})
+              return {"label": label,"lockSha256":lock_sha,"exitStatus":status,"summary":counts,"findings":rows,"releaseAuthorized":False}
+
+
+          if __name__ == "__main__":
+              import sys
+              tmp = Path(os.environ["RUNNER_TEMP"])
+              if sys.argv[1] == "reconstruct":
+                  baseline = (tmp / "dep-baseline-lock.json").read_bytes()
+                  candidate = reconstruct(baseline, os.environ["BASELINE_LOCK_SHA"], os.environ["FAILED_LOCK_SHA"])
+                  (tmp / "dep-candidate-lock.json").write_bytes(candidate)
+              else:
+                  label, status, lock_sha = sys.argv[2:]
+                  lock_bytes = Path("package-lock.json").read_bytes()
+                  require(digest(lock_bytes) == lock_sha, "Lock changed during audit")
+                  report = json.loads((tmp / (label + ".json")).read_bytes())
+                  summary = summarize(report, int(status), json.loads(lock_bytes), label, lock_sha)
+                  print("AUDIT_COMPARISON " + json.dumps(summary, sort_keys=True))
+                  (tmp / (label + "-summary.json")).write_text(json.dumps(summary))
+          PYCOMPARE
+          python3 "$RUNNER_TEMP/audit-evidence.py" reconstruct
+          for version in baseline candidate; do
+            expected="$BASELINE_LOCK_SHA"
+            if [[ "$version" == candidate ]]; then expected="$FAILED_LOCK_SHA"; fi
+            cp "$RUNNER_TEMP/dep-$version-lock.json" package-lock.json
+            printf '%s  %s\n' "$expected" package-lock.json | sha256sum --check
+            for scope in full production; do
+              args=(--include=dev)
+              if [[ "$scope" == production ]]; then args=(--omit=dev); fi
+              audit_status=0
+              npm audit --package-lock-only --ignore-scripts --no-fund --audit-level=info --json --registry="$NPM_CONFIG_REGISTRY" "${args[@]}" > "$RUNNER_TEMP/$version-$scope.json" || audit_status=$?
+              python3 "$RUNNER_TEMP/audit-evidence.py" summarize "$version-$scope" "$audit_status" "$expected"
+            done
+          done
+          python3 - <<'PYRESULT'
+          import json, os
+          from pathlib import Path
+          tmp = Path(os.environ["RUNNER_TEMP"])
+          labels = ["baseline-full", "baseline-production", "candidate-full", "candidate-production"]
+          results = {label: json.loads((tmp / (label + "-summary.json")).read_bytes()) for label in labels}
+          print("AUDIT_COMPARISON_COMPLETE " + json.dumps({"summaries": {label: report["summary"] for label, report in results.items()}, "releaseAuthorized": False}, sort_keys=True))
+          if any(report["summary"]["total"] != 0 for report in results.values()):
+              raise SystemExit("One or more advisory reports contain findings; independent review required")
+          PYRESULT
+
+  toolchain-qualification:
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1' && (inputs.confirmation == 'QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      BASELINE: 8c84db5ce99f2e6cd6b72b85eb8bc1dfe2839819
+      CANDIDATE: 5ba16cf892e537f2869349760ee491bec4304694
+      BASELINE_LOCK_SHA: 8b081cbbe0b50d65615981e682ba84b070f67ccd83dc3362a8a1788905c1faa0
+      FAILED_LOCK_SHA: f01f803e016919561744c2daf08a926239bbc72fc3fbd7115a805c529d812165
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify unchanged reviewed dependency inputs and baseline artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/branches/release%2Fwebsite-735-from-734-20261222" | jq -e --arg sha "$CANDIDATE" '.commit.sha == $sha'
+          git diff --exit-code "$BASELINE" "$CANDIDATE" -- package.json package-lock.json .nvmrc .npmrc scripts/resolve-bf07.sh
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50754194252/artifacts" | jq -e 'any(.artifacts[]; .id == 17417637429 and .name == "landing-voice-734-seal-8c84db5ce99f2e6cd6b72b85eb8bc1dfe2839819-1" and .expired == false and .digest == "sha256:b1b81bb0b7d6a2808b3429f15c4affc148aef90e917ff5349685b9a50d2f6343")'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17417637429/zip" > "$RUNNER_TEMP/dep-baseline.zip"
+          printf '%s  %s\n' 'b1b81bb0b7d6a2808b3429f15c4affc148aef90e917ff5349685b9a50d2f6343' "$RUNNER_TEMP/dep-baseline.zip" | sha256sum --check
+          python3 - <<'PY'
+          import hashlib, io, os, zipfile
+          from pathlib import Path
+          env = os.environ
+          tmp = Path(env["RUNNER_TEMP"])
+          with zipfile.ZipFile(tmp / "dep-baseline.zip") as outer:
+              name, = [n for n in outer.namelist() if n.endswith("_RELEASE_SEALED.zip")]
+              archive = outer.read(name)
+              assert hashlib.sha256(archive).hexdigest() == "681b063a6b887e77784a5d207bb5dc39aba1423dcdc4e11be965754a3cd37791"
+              with zipfile.ZipFile(io.BytesIO(archive)) as sealed:
+                  lock = sealed.read("package-lock.json")
+                  assert hashlib.sha256(lock).hexdigest() == env["BASELINE_LOCK_SHA"]
+                  (tmp / "dep-baseline-lock.json").write_bytes(lock)
+          PY
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Qualify exact development toolchain in ephemeral candidate checkout
+        shell: bash
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+          CI: 'true'
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          test "$(node -p 'process.versions.node')" = "$(tr -d '[:space:]v' < .nvmrc)"
+          test "$(npm --version)" = "$(node -p "String(require('./package.json').packageManager||'').replace(/^npm@/,'')")"
+          export NPM_CONFIG_CACHE="$(mktemp -d "$RUNNER_TEMP/bf07-toolchain-cache.XXXXXX")"
+          export NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+          export NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true
+          trap 'rm -rf "$NPM_CONFIG_CACHE" node_modules; rm -f "$RUNNER_TEMP/dep-baseline-lock.json" "$RUNNER_TEMP/dep-baseline.zip" "$RUNNER_TEMP/pre-upgrade-lock.json" "$RUNNER_TEMP/qualify.py"' EXIT
+          cat > "$RUNNER_TEMP/qualify.py" <<'PYQUALIFY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          REPLACEMENTS = {
+              "node_modules/@aws-sdk/token-providers": ("3.1194.0", "3.1195.0", "https://registry.npmjs.org/@aws-sdk/token-providers/-/token-providers-3.1195.0.tgz", "sha512-pnz9m6Q8Z14ebwEONxa1mbHt/uaYEYlg5Rqp7/LubdGjqsSrGql6y5TNTDNlCnee4eJfcEIPhWI6bQq6XwXZ3g=="),
+              "node_modules/ip-address": ("10.7.7", "10.7.8", "https://registry.npmjs.org/ip-address/-/ip-address-10.7.8.tgz", "sha512-+8FnKCMojco38ZaIPeXH3tuGvPugGeu9qn3047/yst8m7wfd4B9H4rXTi9rD3hRTIQqYEj8EAea0MpBHR0m6Lg=="),
+          }
+
+          def require(condition, message):
+              if not condition:
+                  raise ValueError(message)
+
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+
+          def reconstruct(baseline, baseline_sha, candidate_sha):
+              require(digest(baseline) == baseline_sha, "Baseline lock digest mismatch")
+              lock = json.loads(baseline)
+              for path, (old, new, url, integrity) in REPLACEMENTS.items():
+                  row = lock["packages"][path]
+                  require(row["version"] == old, "Unexpected baseline version")
+                  row.update(version=new, resolved=url, integrity=integrity)
+              result = (json.dumps(lock, ensure_ascii=False, indent=2) + "\n").encode()
+              require(digest(result) == candidate_sha, "Candidate lock digest mismatch")
+              return result
+
+
+          def prepare(tmp):
+              old = (tmp / "dep-baseline-lock.json").read_bytes()
+              candidate = reconstruct(old, os.environ["BASELINE_LOCK_SHA"], os.environ["FAILED_LOCK_SHA"])
+              (tmp / "pre-upgrade-lock.json").write_bytes(candidate)
+              Path("package-lock.json").write_bytes(candidate)
+              pkg = Path("package.json")
+              before = pkg.read_text()
+              manifest = json.loads(before)
+              require(manifest.get("devDependencies") == {"wrangler": "4.135.0"}, "Unexpected candidate dev manifest")
+              require(before.count('"wrangler": "4.135.0"') == 1, "Unexpected Wrangler manifest pin")
+              pkg.write_text(before.replace('"wrangler": "4.135.0"', '"wrangler": "4.177.0"'))
+              # Only temporary policy/runbook source; never execute the deploy script.
+              for name, count in (("scripts/dependency-policy.mjs", 2), ("cloudflare/deploy-free.sh", 1)):
+                  path = Path(name)
+                  content = path.read_text()
+                  require(content.count("4.135.0") == count, "Unexpected pin count: " + name)
+                  path.write_text(content.replace("4.135.0", "4.177.0"))
+
+          def scope(old, new):
+              previous, after = old["packages"], new["packages"]
+              def production(rows):
+                  return {p: v for p, v in rows.items() if p and v.get("dev") is not True}
+              require(production(previous) == production(after), "Production lock entries changed")
+              root_before, root_after = dict(previous[""]), dict(after[""])
+              require(root_before.pop("devDependencies") == {"wrangler": "4.135.0"}, "Unexpected baseline root development dependencies")
+              require(root_after.pop("devDependencies") == {"wrangler": "4.177.0"}, "Unexpected candidate root development dependencies")
+              require(root_before == root_after, "Unexpected root lock metadata change")
+              require({k:v for k,v in old.items() if k!="packages"} == {k:v for k,v in new.items() if k!="packages"}, "Unexpected top-level lock metadata change")
+              require(after["node_modules/wrangler"]["version"] == "4.177.0" and after["node_modules/wrangler"].get("dev") is True, "Wrong Wrangler version/scope")
+              rows=[]
+              for p in sorted(set(previous)|set(after)):
+                  if p and previous.get(p) != after.get(p):
+                      rows.append({"path":p,"before":previous.get(p,{}).get("version"),"after":after.get(p,{}).get("version")})
+              return rows
+
+          if __name__ == "__main__":
+              import sys
+              tmp=Path(os.environ["RUNNER_TEMP"])
+              if sys.argv[1]=="prepare":
+                  prepare(tmp)
+              else:
+                  old=(tmp/"pre-upgrade-lock.json").read_bytes()
+                  new=Path("package-lock.json").read_bytes()
+                  changes=scope(json.loads(old),json.loads(new))
+                  report={"beforeSha256":digest(old),"afterSha256":digest(new),"productionEntriesUnchanged":True,
+                          "devDelta":changes,"releaseAuthorized":False}
+                  print("TOOLCHAIN_LOCK_SCOPE "+json.dumps(report,sort_keys=True))
+                  (tmp/"toolchain-lock-scope.json").write_text(json.dumps(report,indent=2)+"\n")
+          PYQUALIFY
+          python3 "$RUNNER_TEMP/qualify.py" prepare
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-online --registry="$NPM_CONFIG_REGISTRY"
+          python3 "$RUNNER_TEMP/qualify.py" scope
+          lock_sha="$(sha256sum package-lock.json | cut -d' ' -f1)"
+          test "$(git diff --name-only | sort)" = "$(printf '%s\n' cloudflare/deploy-free.sh package-lock.json package.json scripts/dependency-policy.mjs | sort)"
+          audit_status=0
+          npm audit --package-lock-only --ignore-scripts --include=dev --audit-level=info --no-fund --json --registry="$NPM_CONFIG_REGISTRY" > "$RUNNER_TEMP/toolchain-audit.json" || audit_status=$?
+          python3 - "$audit_status" <<'PYAUDIT'
+          import json, os, sys
+          from pathlib import Path
+          audit=json.loads((Path(os.environ["RUNNER_TEMP"])/"toolchain-audit.json").read_text())
+          print("TOOLCHAIN_FULL_AUDIT " + json.dumps({"exitStatus":int(sys.argv[1]),"summary":audit.get("metadata",{}).get("vulnerabilities"),"findings":audit.get("vulnerabilities",{}),"error":audit.get("error")}, sort_keys=True))
+          if int(sys.argv[1]) != 0 or "error" in audit or audit["metadata"]["vulnerabilities"]["total"] != 0:
+              raise SystemExit("Full audit failed")
+          PYAUDIT
+          npm ci --ignore-scripts --no-audit --no-fund --prefer-online --registry="$NPM_CONFIG_REGISTRY"
+          test "$(node -p "require('./node_modules/wrangler/package.json').version")" = 4.177.0
+          npm run check:dependency-policy
+          bash -n cloudflare/deploy-free.sh
+          node_modules/.bin/wrangler --version
+          node --test tests/market-approved-landing-v1.test.mjs
+          npm run check
+          printf '%s  %s\n' "$lock_sha" package-lock.json | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/toolchain-review"
+          cp package.json package-lock.json "$RUNNER_TEMP/toolchain-review/"
+          cp "$RUNNER_TEMP/toolchain-lock-scope.json" "$RUNNER_TEMP/toolchain-audit.json" "$RUNNER_TEMP/toolchain-review/"
+          git diff -- cloudflare/deploy-free.sh scripts/dependency-policy.mjs package.json > "$RUNNER_TEMP/toolchain-review/proposed-source.patch"
+          git grep -l -F '4.135.0' -- ':!package-lock.json' > "$RUNNER_TEMP/toolchain-review/remaining-pin-paths.txt" || test "$?" = 1
+          printf '%s\n' 'QUALIFICATION_ONLY_NO_DEPLOYMENT_NO_SEAL' > "$RUNNER_TEMP/toolchain-review/authority.txt"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: website-735-toolchain-review-${{ env.CANDIDATE }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: error
+          path: ${{ runner.temp }}/toolchain-review/
+
+  fresh-lock-diagnostic:
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1' && inputs.confirmation == 'DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      CANDIDATE: 77c3cd7376e235383c3732b7317112fd9ade4ecc
+      QUALIFIED_LOCK_SHA: 9fe61453e858063ed2f5d98e8c4acd4304c4c45971151cc255eca270fb7c7c13
+      QUALIFIED_SBOM_SHA: 8d5c89b7e3275834c00231bf27c9d59866f6d2b844f2f5a603b2f77c7ea50b87
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CANDIDATE }}
+          persist-credentials: false
+      - name: Verify reviewed candidate and retained rollback reference
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/branches/release%2Fwebsite-735-from-734-20261222" | jq -e --arg sha "$CANDIDATE" '.commit.sha == $sha'
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3321" | jq -e --arg sha "$CANDIDATE" '.merged == true and .merge_commit_sha == $sha'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50754194252/artifacts" | jq -e 'any(.artifacts[]; .id == 17417637429 and .expired == false and .digest == "sha256:b1b81bb0b7d6a2808b3429f15c4affc148aef90e917ff5349685b9a50d2f6343")'
+          printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Capture one clean BF-07-equivalent lock resolution and compare
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          evidence="$RUNNER_TEMP/website-735-fresh-lock"
+          mkdir "$evidence"
+          cp package-lock.json "$evidence/reviewed-lock.json"
+          cp package.json "$evidence/package.json"
+          export NPM_CONFIG_CACHE="$(mktemp -d "$RUNNER_TEMP/bf07-fresh-lock-cache.XXXXXX")"
+          export NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+          export NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true NPM_CONFIG_FUND=false
+          trap 'rm -rf "$NPM_CONFIG_CACHE"' EXIT
+          test -z "$(find "$NPM_CONFIG_CACHE" -mindepth 1 -print -quit)"
+          npm ping --registry="$NPM_CONFIG_REGISTRY" >/dev/null
+          rm -rf node_modules
+          rm -f package-lock.json sbom.cdx.json audit-report.json audit-report.json.tmp bf07-evidence.json bf07-provenance.json
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-online --registry="$NPM_CONFIG_REGISTRY"
+          cp package-lock.json "$evidence/fresh-lock.json"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          cmp package.json "$evidence/package.json"
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          evidence = Path(os.environ["RUNNER_TEMP"]) / "website-735-fresh-lock"
+          def digest(data):
+              return hashlib.sha256(data).hexdigest()
+          before = (evidence / "reviewed-lock.json").read_bytes()
+          after = (evidence / "fresh-lock.json").read_bytes()
+          assert digest(before) == os.environ["QUALIFIED_LOCK_SHA"]
+          old, new = json.loads(before), json.loads(after)
+          for lock in (old, new):
+              assert lock["lockfileVersion"] == 3
+              for path, row in lock["packages"].items():
+                  if path:
+                      assert row["resolved"].startswith("https://registry.npmjs.org/") and row.get("integrity"), path
+          rows = []
+          for path in sorted(set(old["packages"]) | set(new["packages"])):
+              a, b = old["packages"].get(path), new["packages"].get(path)
+              if a == b:
+                  continue
+              scope = "development-only" if path and all(r.get("dev") is True for r in (a, b) if r is not None) else "production-or-root"
+              rows.append({"path": path, "scope": scope, "beforeVersion": a.get("version") if a is not None else None,
+                           "afterVersion": b.get("version") if b is not None else None,
+                           "changedFields": sorted(k for k in set(a or {}) | set(b or {}) if (a or {}).get(k) != (b or {}).get(k))})
+          top = sorted(k for k in set(old) | set(new) if k != "packages" and old.get(k) != new.get(k))
+          receipt = {"kind": "fresh-lock-diagnostic", "candidate": os.environ["CANDIDATE"],
+                     "reviewedSha256": digest(before), "freshSha256": digest(after),
+                     "byteIdentical": before == after, "topLevelChanges": top,
+                     "productionOrRootChanges": sum(r["scope"] == "production-or-root" for r in rows),
+                     "developmentOnlyChanges": sum(r["scope"] == "development-only" for r in rows),
+                     "changes": rows, "sealAuthorized": False, "deploymentAuthorized": False}
+          (evidence / "lock-delta.json").write_text(json.dumps(receipt, indent=2) + "\n")
+          print("FRESH_LOCK_DELTA " + json.dumps(receipt, sort_keys=True))
+          PY
+          for version in reviewed fresh; do
+            cp "$evidence/$version-lock.json" package-lock.json
+            for scope in full production; do
+              args=(--include=dev)
+              if [ "$scope" = production ]; then args=(--omit=dev); fi
+              status=0
+              npm audit --package-lock-only --ignore-scripts --audit-level=info --no-fund --json --registry="$NPM_CONFIG_REGISTRY" "${args[@]}" > "$evidence/$version-$scope-audit.json" || status=$?
+              printf '%s\n' "$status" > "$evidence/$version-$scope-exit.txt"
+              cmp package-lock.json "$evidence/$version-lock.json"
+            done
+          done
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          evidence = Path(os.environ["RUNNER_TEMP"]) / "website-735-fresh-lock"
+          results = {}
+          for version in ("reviewed", "fresh"):
+              for scope in ("full", "production"):
+                  key = version + "-" + scope
+                  report = json.loads((evidence / (key + "-audit.json")).read_bytes())
+                  status = int((evidence / (key + "-exit.txt")).read_text())
+                  summary = report["metadata"]["vulnerabilities"]
+                  assert report["auditReportVersion"] == 2 and "error" not in report
+                  assert isinstance(report["vulnerabilities"], dict)
+                  assert (status == 0) == (summary["total"] == 0) and status in (0, 1)
+                  results[key] = {"exit": status, "severityCounts": summary, "affectedPackages": sorted(report["vulnerabilities"])}
+          (evidence / "audit-comparison.json").write_text(json.dumps(results, indent=2) + "\n")
+          print("FRESH_LOCK_AUDITS " + json.dumps(results, sort_keys=True))
+          PY
+          cp "$evidence/fresh-lock.json" package-lock.json
+          npm --version > "$evidence/npm-version.txt"
+          node --version > "$evidence/node-version.txt"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: website-735-fresh-lock-diagnostic-${{ env.CANDIDATE }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 7
+          path: ${{ runner.temp }}/website-735-fresh-lock/
+
+  seal-workspace-738:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'adinosassist-stack' &&
+      github.triggering_actor == 'adinosassist-stack' &&
+      github.run_attempt == '1' &&
+      inputs.confirmation == 'SEAL_THEBE_WORKSPACE_738_NO_DEPLOY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      PUBLIC_ORIGIN: https://thebedesk.com
+      BASELINE: 184524de602c3d630dda8784d0775ab457d10783
+      BASELINE_SOURCE: 992dfaa5ea9db9bda830117f621a021dc2a16912
+      SOURCE_CANDIDATE: dedb768d9f38716d4ea6fc0177d6c1d032519509
+      MANIFEST_HEAD: f19efe8d1e8a382bd1b2cf271aabd13383e61788
+      RELEASE_TREE: 3cbea1f094c0b84a2116e3bb6752dedb3cbef1e7
+      QUALIFIED_LOCK_SHA: 9fe61453e858063ed2f5d98e8c4acd4304c4c45971151cc255eca270fb7c7c13
+      QUALIFIED_SBOM_SHA: 8d5c89b7e3275834c00231bf27c9d59866f6d2b844f2f5a603b2f77c7ea50b87
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: candidate/workspace-dock-polish-on-release-737
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact reviewed release scope and live rollback baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = adinosassist-stack/botswana-compliance-platform
+          CANDIDATE="$(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD^{tree})" = "$RELEASE_TREE"
+          test "$(git rev-parse HEAD^1)" = "$SOURCE_CANDIDATE"
+          test "$(git rev-parse HEAD^2)" = "$MANIFEST_HEAD"
+          test "$(git rev-parse "$SOURCE_CANDIDATE^")" = "$BASELINE"
+          test "$(git rev-parse "$MANIFEST_HEAD^{tree}")" = "$RELEASE_TREE"
+          diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE_CANDIDATE" HEAD)
+          git diff --no-renames --name-status "$BASELINE" "$SOURCE_CANDIDATE" | diff -u - <(tr '|' '\t' <<'EXPECTED'
+          M|public/assets/workspace-visual-consistency-v319.css
+          M|public/js/thebe-context-starters-v336.js
+          M|public/js/thebe-dock-recovery-geometry-v269.js
+          M|public/js/workspace-readiness-v305.js
+          M|tests/dock-chat-home-browser.mjs
+          M|tests/v233-workspace-dock-density-adversarial.mjs
+          M|tests/v251-workspace-visual-consistency-v319-static.mjs
+          M|tests/v252-thebe-context-starters-v336-static.mjs
+          M|tests/workspace-reference-alignment-browser.mjs
+          EXPECTED
+          )
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/candidate%2Fworkspace-dock-polish-on-release-737" --jq .commit.sha)" = "$CANDIDATE"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3353" | jq -e --arg sha "$CANDIDATE" --arg head "$MANIFEST_HEAD" '.merged and .merge_commit_sha==$sha and .head.sha==$head' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3353/reviews" | jq -e --arg head "$MANIFEST_HEAD" '([.[]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3352" | jq -e '.merged and .merge_commit_sha=="af3c7b37746f315791d6ae21db82a19f5e833925" and .head.sha=="38cbb181e5afd2783539e61f1bb9b3df843d6add"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3352/reviews" | jq -e '([.[]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id=="38cbb181e5afd2783539e61f1bb9b3df843d6add")]|last|.state)=="APPROVED"' >/dev/null
+          for run in 52015169297 52015169205 52015169169; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.head_sha=="38cbb181e5afd2783539e61f1bb9b3df843d6add" and .status=="completed" and .conclusion=="success"' >/dev/null
+          done
+          printf 'CANDIDATE=%s\n' "$CANDIDATE" >> "$GITHUB_ENV"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17936023877" | jq -e '.expired==false and .workflow_run.id==52011610257 and .digest=="sha256:5cd4657aac6e663824edb67a48fa46849f064096048773e961138d67119a422a"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17936023877/zip" > "$RUNNER_TEMP/workspace-738-rollback.zip"
+          printf '%s  %s\n' '5cd4657aac6e663824edb67a48fa46849f064096048773e961138d67119a422a' "$RUNNER_TEMP/workspace-738-rollback.zip" | sha256sum --check
+          curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version             | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==737 and .sourceSha==$source' >/dev/null
+          jq -e --arg source "$SOURCE_CANDIDATE" '.=={schema:1,release:"production",sequence:738,sourceSha:$source}' release/production.json >/dev/null
+          printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Qualify the exact workspace candidate in Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          browser_harness="$RUNNER_TEMP/workspace-browser"
+          npm install --prefix "$browser_harness" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          export CODEX_PRIMARY_RUNTIME_NODE_MODULES="$browser_harness/node_modules"
+          export CHROMIUM_EXECUTABLE_PATH="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          node tests/workspace-reference-alignment-browser.mjs
+          node tests/dock-chat-home-browser.mjs
+          node tests/v314-workspace-mobile-readability-browser.mjs
+          node --test tests/v251-workspace-visual-consistency-v319-static.mjs tests/v252-thebe-context-starters-v336-static.mjs tests/v233-workspace-dock-density-adversarial.mjs tests/public-dock-fullscreen-geometry.test.mjs tests/ai-dock-floating-geometry.test.mjs tests/ai-dock-mobile-controls-alignment.test.mjs
+          git diff --exit-code
+      - name: Resolve and seal with the existing BF-07 toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          probe="$(mktemp -d "$RUNNER_TEMP/workspace-738-lock.XXXXXX")"
+          cp package.json .npmrc "$probe/"
+          (
+            cd "$probe"
+            export NPM_CONFIG_CACHE="$probe/cache" NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true NPM_CONFIG_FUND=false
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-online --registry=https://registry.npmjs.org/
+            printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json | sha256sum --check
+          )
+          bash scripts/resolve-bf07.sh
+          printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
+          mkdir -p _temp
+          npm audit --package-lock-only --ignore-scripts --include=dev --audit-level=info --no-fund --json --registry=https://registry.npmjs.org/ > _temp/workspace-738-full-audit.json
+      - name: Verify exact archive delta and record scoped seal evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version             | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==737 and .sourceSha==$source' >/dev/null
+          python3 - <<'PY'
+          import hashlib, io, json, os, subprocess, zipfile
+          from pathlib import Path
+          env = os.environ
+          def sha(b):
+              return hashlib.sha256(b).hexdigest()
+          def files(archive):
+              names = [i.filename for i in archive.infolist() if not i.is_dir()]
+              assert len(names) == len(set(names)) and archive.testzip() is None
+              return {name: archive.read(name) for name in names}
+          base_file = Path(env["RUNNER_TEMP"]) / "workspace-738-rollback.zip"
+          with zipfile.ZipFile(base_file) as outer:
+              name, = [n for n in outer.namelist() if n.endswith("_RELEASE_SEALED.zip")]
+              baseline = outer.read(name)
+              assert sha(baseline) == "e2bb120fd875f7b6d0017285442ee483f0148b36897031664c0f51ca4dd5dcef"
+              with zipfile.ZipFile(io.BytesIO(baseline)) as prior:
+                  old = files(prior)
+          archive, = Path("dist").glob("*_RELEASE_SEALED.zip")
+          with zipfile.ZipFile(archive) as sealed:
+              new = files(sealed)
+          scope = set(subprocess.check_output(["git", "diff", "--name-only", env["BASELINE"], "HEAD"], text=True).splitlines())
+          assert old.keys() == new.keys()
+          changed = {p for p in old.keys() | new.keys() if old.get(p) != new.get(p)}
+          assert len(scope) == 10 and scope <= changed <= scope | {"audit-report.json","bf07-evidence.json","bf07-provenance.json"}
+          for name in scope:
+              assert new[name] == subprocess.check_output(["git","show",f"HEAD:{name}"]), name
+          for name, key in [("package-lock.json", "QUALIFIED_LOCK_SHA"), ("sbom.cdx.json", "QUALIFIED_SBOM_SHA")]:
+              assert sha(new[name]) == env[key]
+          full = Path("_temp/workspace-738-full-audit.json").read_bytes()
+          for raw in (new["audit-report.json"], full):
+              audit = json.loads(raw)
+              assert audit["auditReportVersion"] == 2 and audit["vulnerabilities"] == {}
+              assert audit["metadata"]["vulnerabilities"]["total"] == 0
+          sidecar = archive.with_name(archive.name + ".sha256")
+          archive_hash, sidecar_hash = sha(archive.read_bytes()), sha(sidecar.read_bytes())
+          assert sidecar.read_text().split() == [archive_hash, archive.name]
+          provenance = Path("dist/bf07-verification/release-provenance.json").read_bytes()
+          proof = json.loads(provenance)
+          assert proof["sealedArchiveSha256"] == archive_hash and proof["sealedSidecarSha256"] == sidecar_hash
+          Path("_temp/workspace-738-evidence.json").write_text(json.dumps({
+              "schema": 1, "kind": "workspace-738-seal",
+              "baseline": env["BASELINE"], "baselineSource": env["BASELINE_SOURCE"],
+              "sourceCandidate": env["SOURCE_CANDIDATE"], "releaseCandidate": env["CANDIDATE"],
+              "releaseTree": env["RELEASE_TREE"], "approvedSourceScope": sorted(scope),
+              "files": [{"path": name, "sha256": sha(new[name])} for name in sorted(scope)],
+              "baselineSealRun": 52011610257, "baselineSealArtifact": 17936023877,
+              "sourceQualificationRun": 52015169297, "qualificationRun": int(env["GITHUB_RUN_ID"]),
+              "reviewPullRequests": [3352, 3353],
+              "signedInPrivateVisualAcceptance": "not_run",
+              "fullAuditSha256": sha(full), "bf07ReleaseProvenanceSha256": sha(provenance),
+              "archive": {"sha256": archive_hash, "sidecarSha256": sidecar_hash, "name": archive.name},
+              "workflow": {k: env[k] for k in ("GITHUB_REPOSITORY","GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT")},
+          }, indent=2) + "\n")
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: workspace-738-seal-${{ env.CANDIDATE }}-${{ github.run_attempt }}
+          path: |
+            dist/*_RELEASE_SEALED.zip
+            dist/*_RELEASE_SEALED.zip.sha256
+            dist/bf07-verification/release-provenance.json
+            _temp/workspace-738-evidence.json
+            _temp/workspace-738-full-audit.json
+          if-no-files-found: error

@@ -8,6 +8,27 @@ on:
       - 'cloudflare/wrangler.dock-hosted-staging-*.review.toml'
       - 'scripts/verify-dock-inert-bootstrap.py'
       - 'scripts/build-dock-staging-research-config.py'
+      - 'scripts/dock-hosted-document-activation.mjs'
+      - 'scripts/execute-dock-staging-research.mjs'
+      - 'scripts/run-dock-document-browser-window.mjs'
+      - 'scripts/run-dock-voice-window.mjs'
+      - 'scripts/vendor-dock-fixture.mjs'
+      - 'tests/vendor-dock-profile.py'
+      - 'tests/vendor-dock-*.test.mjs'
+      - 'cloudflare/src/vendor-dock-staging-relay.js'
+      - 'server/dock-voice-control-results.mjs'
+      - 'scripts/qualify-dock-hosted-document-bundles.mjs'
+      - 'scripts/qualify-release-735-staging-assets.py'
+      - 'scripts/prepare-workspace-layout-staging-assets.py'
+      - 'tests/release-735-sealed-assets.test.py'
+      - 'tests/ai-export-hosted-document-window-runner.test.mjs'
+      - 'tests/dock-hosted-document-activation.test.mjs'
+      - 'cloudflare/src/ai-export-staging-*.js'
+      - 'server/ai-export-*.js'
+      - 'server/assets/ai-pdf-*.js'
+      - 'shared/ai-document-model.js'
+      - 'package.json'
+      - 'package-lock.json'
       - 'scripts/dock-hosted-ingress-guard.mjs'
       - 'scripts/dock-provision-inert-resources.mjs'
       - 'docs/dock-hosted-staging-provisioning.md'
@@ -18,6 +39,12 @@ on:
       - 'cloudflare/wrangler.dock-research-workspace-offline.toml'
       - 'tests/general-ai-*.test.mjs'
   workflow_dispatch:
+    inputs:
+      release_735_confirmation:
+        description: Optional QUALIFY_RELEASE_735_BROWSER_OFFLINE or QUALIFY_RELEASE_735_STAGING_ASSETS_OFFLINE (no hosted staging activation)
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -52,6 +79,8 @@ jobs:
           assert v['AGENT_BOUNDED_TASK_EXECUTION_ENABLED']=='0'
           assert v['AI_FEATURES_DEFAULT']=='off'
           PY
+      - run: python3 tests/vendor-dock-profile.py
+      - run: node --test tests/vendor-dock-*.test.mjs
       - name: Verify review profile isolation
         run: |
           python3 - <<'PY'
@@ -99,6 +128,10 @@ jobs:
             python3 scripts/build-dock-staging-research-config.py "$role" 0123456789abcdef0123456789abcdef > "$config"
             npx --no-install wrangler deploy --dry-run --config "$config" --outdir "$temp_dir/bundle-$role"
           done
+      - name: Qualify exact hosted document version-upload bundles offline
+        run: node scripts/qualify-dock-hosted-document-bundles.mjs
+      - name: Verify redacted hosted activation and lifecycle regressions
+        run: node --test tests/dock-hosted-document-activation.test.mjs tests/ai-export-hosted-document-window-runner.test.mjs
       - run: python3 tests/general-ai-staging-session-contract.py
       - run: python3 tests/dock-hosted-staging-auth-contract.py
       - run: python3 scripts/verify-dock-inert-bootstrap.py
@@ -120,3 +153,260 @@ jobs:
           path: dock-preflight/
           if-no-files-found: error
           retention-days: 7
+
+  # The sealed candidate predates the current hosted Dock time-window controls.
+  # This is synthetic browser qualification only; never deploy the old staging wrapper.
+  release-735-sealed-browser-qualification:
+    if: >-
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.base_ref == 'main' &&
+       github.head_ref == 'candidate/release-735-private-acceptance-20261224') ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main' &&
+       github.actor == 'adinosassist-stack' &&
+       github.triggering_actor == 'adinosassist-stack' &&
+       github.run_attempt == '1' &&
+       inputs.release_735_confirmation == 'QUALIFY_RELEASE_735_BROWSER_OFFLINE')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    env:
+      RELEASE_735: efff98eaeaff7d517cfe2aac60ae974774663344
+      RELEASE_TREE: 516bb6c7349ed2ade794e5a3a24c43115094e781
+      RELEASE_SOURCE: 0f0d4c2f422739f5839d0609621b9b1f83c2b2ee
+      SEAL_RUN: '51673596120'
+      SEAL_ARTIFACT: '17804197899'
+      SEAL_WORKFLOW_SHA: 43e4cfa6d9fc66d82e6c430fff39bc864fb21d9e
+      SEAL_OUTER_SHA: 545177d081ca1b7351132c6c58fb0fec768ef2293f7e704360d36e3a879cd97b
+      SEAL_INNER_SHA: b1d561ab13a92f42ee988329edd537253b53b9488f8bdf2b5db941f8bfcdb9da
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: efff98eaeaff7d517cfe2aac60ae974774663344
+          persist-credentials: false
+      - name: Verify exact seal artifact and independently reviewed source bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = adinosassist-stack/botswana-compliance-platform
+          test "$(git rev-parse HEAD)" = "$RELEASE_735"
+          test "$(git rev-parse HEAD^{tree})" = "$RELEASE_TREE"
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          base="https://api.github.com/repos/$GITHUB_REPOSITORY/actions"
+          for endpoint in "runs/$SEAL_RUN" "artifacts/$SEAL_ARTIFACT"; do
+            curl --fail --silent --show-error --max-time 60 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$base/$endpoint" > "$temp/${endpoint%%/*}.json"
+          done
+          python3 - "$temp" <<'PY'
+          import json, os, pathlib, sys
+          root=pathlib.Path(sys.argv[1]); env=os.environ
+          r=json.loads((root/'runs.json').read_text())
+          a=json.loads((root/'artifacts.json').read_text())
+          assert r['id']==int(env['SEAL_RUN']) and r['status']=='completed' and r['conclusion']=='success'
+          assert r['head_sha']==env['SEAL_WORKFLOW_SHA'] and r['run_attempt']==1 and r['event']=='workflow_dispatch'
+          assert a['id']==int(env['SEAL_ARTIFACT']) and not a['expired'] and a['workflow_run']['id']==r['id']
+          assert a['digest']=='sha256:'+env['SEAL_OUTER_SHA']
+          assert a['name']=='website-735-seal-'+env['RELEASE_735']+'-1'
+          PY
+          curl --fail --silent --show-error --location --max-time 120 -H "Authorization: Bearer $GH_TOKEN" "$base/artifacts/$SEAL_ARTIFACT/zip" > "$temp/seal.zip"
+          printf '%s  %s\n' "$SEAL_OUTER_SHA" "$temp/seal.zip" | sha256sum -c -
+          python3 - "$temp/seal.zip" <<'PY'
+          import hashlib, io, json, os, pathlib, sys, zipfile
+          sha=lambda b:hashlib.sha256(b).hexdigest()
+          env=os.environ
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert z.testzip() is None and len(z.namelist())==len(set(z.namelist()))
+              e=json.loads(z.read('_temp/website-735-evidence.json'))
+              assert e['releaseCandidate']==env['RELEASE_735'] and e['releaseTree']==env['RELEASE_TREE'] and e['sourceCandidate']==env['RELEASE_SOURCE']
+              assert e['workflow']['GITHUB_RUN_ID']==env['SEAL_RUN'] and e['workflow']['GITHUB_RUN_ATTEMPT']=='1'
+              assert e['archive']['sha256']==env['SEAL_INNER_SHA']
+              n=[n for n in z.namelist() if n.endswith('RELEASE_SEALED.zip')]
+              assert len(n)==1
+              b=z.read(n[0]); assert sha(b)==env['SEAL_INNER_SHA']==z.read(n[0]+'.sha256').decode().split()[0]
+              audit=z.read('_temp/website-735-full-audit.json')
+              assert sha(audit)==e['fullAuditSha256'] and json.loads(audit)['metadata']['vulnerabilities']['total']==0
+              with zipfile.ZipFile(io.BytesIO(b)) as inner:
+                  assert inner.testzip() is None and len(inner.namelist())==len(set(inner.namelist()))
+                  assert json.loads(inner.read('release/production.json'))=={'schema':1,'release':'production','sequence':735,'sourceSha':env['RELEASE_SOURCE']}
+                  assert len(e['files'])==48 and len({f['path'] for f in e['files']})==48
+                  for f in e['files']:
+                      p=pathlib.PurePosixPath(f['path'])
+                      assert not p.is_absolute() and '..' not in p.parts
+                      assert sha(pathlib.Path(p).read_bytes())==f['sha256']==sha(inner.read(str(p))), str(p)
+                  for p in ('package-lock.json','sbom.cdx.json'):
+                      assert sha(pathlib.Path(p).read_bytes())==sha(inner.read(p))
+          print('RELEASE_735_EXACT_ARTIFACT_SOURCE_BINDING_PASS')
+          PY
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install locked dependencies and isolated Chromium test harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/release735-browser" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -x "$chrome"
+          "$chrome" --version
+          printf 'CHROMIUM_EXECUTABLE_PATH=%s\nQUOTATION_CHROMIUM_EXECUTABLE=%s\n' "$chrome" "$chrome" >> "$GITHUB_ENV"
+          printf 'CODEX_PRIMARY_RUNTIME_NODE_MODULES=%s/node_modules\nQUOTATION_BROWSER_ENGINE_ROOT=%s\n' "$RUNNER_TEMP/release735-browser" "$RUNNER_TEMP/release735-browser" >> "$GITHUB_ENV"
+      - name: Workspace and Dock browser fixtures, navigation and simulated mobile
+        run: |
+          set -euo pipefail
+          node tests/workspace-dock-cascade-browser.mjs
+          node tests/workspace-navigation-scheduler-browser.mjs
+          node tests/v314-workspace-mobile-readability-browser.mjs
+          node tests/v317-workspace-control-polish-browser.mjs
+          node --test tests/v251-workspace-visual-consistency-v319-static.mjs tests/v252-thebe-context-starters-v336-static.mjs tests/public-dock-fullscreen-geometry.test.mjs tests/ai-dock-floating-geometry.test.mjs tests/ai-dock-mobile-controls-alignment.test.mjs tests/ai-dock-voice-context-navigation.test.mjs tests/ai-dock-voice-overlay-keyboard.test.mjs tests/ai-dock-voice-start-race.test.mjs
+      - name: Synthetic quotation startup, API ordering, persistence, conversion and mobile browser
+        run: |
+          set -euo pipefail
+          node --test tests/release-735-quotation-startup.test.mjs tests/quotation-commercial-browser.test.mjs tests/quotation-customizable-page-browser.test.mjs
+          git diff --exit-code
+      - name: Report qualification boundary
+        if: always()
+        shell: bash
+        run: |
+          printf '%s\n' 'Exact Release 735 offline synthetic browser qualification only.' 'Hosted authenticated acceptance, physical Android, live AI voice, measured hosted quotation p50/p95, and staging activation remain UNVERIFIED.' 'No Cloudflare credentials, deployment, schema application or live provider requests.' >> "$GITHUB_STEP_SUMMARY"
+
+  # Qualify the sealed public tree with the current guarded staging workspace.
+  # The sealed Worker entrypoint is never executed or deployed by this job.
+  release-735-sealed-staging-assets:
+    if: >-
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.base_ref == 'main' &&
+       (github.head_ref == 'candidate/release-735-sealed-staging-compatibility-20261224' ||
+        github.head_ref == 'candidate/release-735-native-voice-staging-20261224')) ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main' &&
+       github.actor == 'adinosassist-stack' &&
+       github.triggering_actor == 'adinosassist-stack' &&
+       github.run_attempt == '1' &&
+       inputs.release_735_confirmation == 'QUALIFY_RELEASE_735_STAGING_ASSETS_OFFLINE')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Reject malformed archives and unguarded staging profiles
+        run: python3 tests/release-735-sealed-assets.test.py
+      - name: Verify retained seal and dry-run current timed staging profiles
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = adinosassist-stack/botswana-compliance-platform
+          temp="$(mktemp -d)"
+          trap 'rm -rf "$temp"' EXIT
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51673596120" | jq -e '.id==51673596120 and .head_sha=="43e4cfa6d9fc66d82e6c430fff39bc864fb21d9e" and .status=="completed" and .conclusion=="success" and .run_attempt==1 and .event=="workflow_dispatch"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17804197899" | jq -e '.id==17804197899 and .workflow_run.id==51673596120 and .expired==false and .name=="website-735-seal-efff98eaeaff7d517cfe2aac60ae974774663344-1" and .digest=="sha256:545177d081ca1b7351132c6c58fb0fec768ef2293f7e704360d36e3a879cd97b"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17804197899/zip" > "$temp/seal.zip"
+          env -u GH_TOKEN python3 scripts/qualify-release-735-staging-assets.py "$temp/seal.zip"
+      - name: Retain staging admission, timed voice and cleanup regressions
+        run: node --test tests/general-ai-dock-staging-admission.test.mjs tests/general-ai-dock-staging-voice.test.mjs tests/general-ai-dock-native-voice-control.test.mjs tests/general-ai-dock-staging-document-window-control.test.mjs tests/dock-hosted-document-activation.test.mjs tests/ai-export-hosted-document-window-runner.test.mjs
+
+  workspace-layout-offline:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.base_ref == 'main' &&
+      (github.head_ref == 'candidate/workspace-layout-offline-qualification' ||
+       github.head_ref == 'candidate/workspace-layout-staging-assets')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    env:
+      WORKSPACE_CANDIDATE: 9dd825f8daa7d47d3c3d7da7f77e0a12109ba46f
+      WORKSPACE_TREE: 374ac38b57e8462bb5bc36f4793c35199f770926
+      LIVE_BASELINE: efff98eaeaff7d517cfe2aac60ae974774663344
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 9dd825f8daa7d47d3c3d7da7f77e0a12109ba46f
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify scoped workspace candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$WORKSPACE_CANDIDATE"
+          test "$(git rev-parse HEAD^{tree})" = "$WORKSPACE_TREE"
+          test "$(git rev-parse HEAD^)" = "$LIVE_BASELINE"
+          git diff --check "$LIVE_BASELINE" HEAD
+          git diff --name-only "$LIVE_BASELINE" HEAD | diff -u - <(cat <<'EXPECTED'
+          public/assets/workspace-visual-consistency-v319.css
+          public/js/owner-onboarding-journey-v1.js
+          public/js/owner-workspace-circular-v3.mjs
+          public/js/quotation-commercial-workspace.mjs
+          public/js/quotation-workspace-host.mjs
+          public/js/thebe-dock-recovery-geometry-v269.js
+          public/js/workspace-readiness-v305.js
+          scripts/production-mobile-postdeploy-smoke.mjs
+          tests/quotation-commercial-browser.test.mjs
+          tests/v233-workspace-dock-density-adversarial.mjs
+          tests/v251-workspace-visual-consistency-v319-static.mjs
+          EXPECTED
+          )
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Checkout asset preparation at this reviewed workflow revision
+        if: github.head_ref == 'candidate/workspace-layout-staging-assets'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: workspace-qualification-source
+          persist-credentials: false
+      - name: Verify the public-only staging asset pack
+        if: github.head_ref == 'candidate/workspace-layout-staging-assets'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17804197899/zip" > "$RUNNER_TEMP/workspace-live-735.zip"
+          env -u GH_TOKEN PYTHONDONTWRITEBYTECODE=1 python3 workspace-qualification-source/scripts/prepare-workspace-layout-staging-assets.py             "$RUNNER_TEMP/workspace-live-735.zip" "$RUNNER_TEMP/workspace-layout-public"             | tee "$RUNNER_TEMP/workspace-layout-assets.json"
+          jq -e '.publicFiles == 303 and (.modifiedAssets | length == 7) and .publicTreeSha256 == "60c06b91bbecc29baef01d4cee8b777af8f81eac83d3ce9b576cfb9c57ff43e3"' "$RUNNER_TEMP/workspace-layout-assets.json" >/dev/null
+      - name: Install locked dependencies and isolated browser harness
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/workspace-layout-browser" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -x "$chrome"
+          printf 'CHROMIUM_EXECUTABLE_PATH=%s\nQUOTATION_CHROMIUM_EXECUTABLE=%s\n' "$chrome" "$chrome" >> "$GITHUB_ENV"
+          printf 'CODEX_PRIMARY_RUNTIME_NODE_MODULES=%s/node_modules\nQUOTATION_BROWSER_ENGINE_ROOT=%s\n' "$RUNNER_TEMP/workspace-layout-browser" "$RUNNER_TEMP/workspace-layout-browser" >> "$GITHUB_ENV"
+      - name: Verify workspace, independent Dock and quotation fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/workspace-dock-cascade-browser.mjs
+          node tests/workspace-navigation-scheduler-browser.mjs
+          node tests/v314-workspace-mobile-readability-browser.mjs
+          node tests/v317-workspace-control-polish-browser.mjs
+          node --test tests/v251-workspace-visual-consistency-v319-static.mjs tests/v252-thebe-context-starters-v336-static.mjs tests/v233-workspace-dock-density-adversarial.mjs tests/customer-onboarding-journey-2781.test.mjs tests/public-dock-fullscreen-geometry.test.mjs tests/release-735-quotation-startup.test.mjs tests/quotation-commercial-browser.test.mjs tests/quotation-customizable-page-browser.test.mjs
+          git diff --exit-code
+      - name: Record scope
+        if: always()
+        run: echo 'Synthetic offline workspace qualification only. Signed-in hosted visual acceptance and physical Android remain outstanding.' >> "$GITHUB_STEP_SUMMARY"

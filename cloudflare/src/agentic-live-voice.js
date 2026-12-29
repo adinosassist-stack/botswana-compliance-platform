@@ -1,3 +1,4 @@
+import {previewVendorVoiceCashSale} from "../../server/vendor-retail-store.mjs";
 import {
   authenticate,roleAllowed,originAllowed,csrfAllowed,safeFirst
 } from "./agentic-authority-core.js";
@@ -10,6 +11,7 @@ import {
   thebeLanguageGuidance as sharedLanguageGuidance
 } from "./thebe-language.js";
 import {thebePronunciationGuidance,botswanaNameGuidance} from "./thebe-pronunciation.js";
+import {createNalediPersona} from "./naledi-persona.js";
 
 export const THEBE_LIVE_VOICE_VERSION="2026-09-26.multilingual-v159";
 
@@ -138,7 +140,7 @@ function marketingVoiceAllowed(env){
 
 function instructions(preference={}){
   return [
-    "You are Thebe, the live voice interface for Thebe Desk.",
+    `${createNalediPersona().systemGuidance({language:["tn","setswana","tswana"].includes(String(preference?.primary||"").toLowerCase())?"tn":"en",tone:"casual"})} You are the live voice interface for Thebe Desk.`,
     "Speak calmly, concisely and professionally. Prefer short spoken answers and ask one focused question when the user's intent is unclear.",
     thebePronunciationGuidance(),
     botswanaNameGuidance(),
@@ -147,7 +149,7 @@ function instructions(preference={}){
     "Answer ordinary general-knowledge and conversational questions directly from the voice model when they do not require private workspace data, current business records, governed tools, or an external action. The active Thebe Desk page, including Market, must never restrict the user to page-specific questions.",
     "For current company facts, finance, compliance, operations, customer work, business analysis, or any request that needs Thebe Desk data or tools, call delegate_to_thebe_backend instead of inventing an answer.",
     "If and only if the user explicitly asks to create, add or record an internal task, call delegate_to_thebe_backend with intent prepare_internal_task and a concise structured task. Do not use task preparation for vague follow-up, analysis or suggestions.",
-    "For explicit requests to record a sale, expense or prepare a quotation in Botswana pula, use preview_business_entry. Ask for missing amount or description first, and for a quotation ask for the customer name. Do not guess amounts, dates, tax, or customer identity. Read the preview back in the user’s language. It is not saved, posted, sent or approved; direct the user to the appropriate workspace form to finish.",
+    "For an explicit Vendor Mode cash sale, use preview_business_entry with kind vendor_cash_sale, exact product name or SKU, exact operating location name, quantityMilli (1000 means one unit), the explicitly stated cash amount in thebe, and description. Ask for missing details and do not guess. Only anonymous cash sales are supported. The owner must open Vendor and explicitly confirm after receiving cash; never say that voice posted a sale. For other explicit requests to record a sale, expense or prepare a quotation in Botswana pula, use preview_business_entry. Ask for missing amount or description first, and for a quotation ask for the customer name. Do not guess amounts, dates, tax, or customer identity. Read the preview back in the user’s language. It is not saved, posted, sent or approved; direct the user to the appropriate workspace form to finish.",
     "Preparing an internal task is not approval and is not execution. The owner must separately approve the prepared request in Thebe Desk before guarded execution can be attempted.",
     "The application backend owns business rules, permissions, tenant scope, approvals, tools, audit records and execution.",
     "Never claim a business action succeeded unless a verified backend result explicitly says it succeeded.",
@@ -178,7 +180,7 @@ function delegationTool(){
         businessEntry:{
           type:"object",
           description:"Unsaved Botswana pula preview; amountMinor is the exact stated amount in thebe (P500 = 50000).",
-          properties:{kind:{type:"string",enum:["sale","expense","quotation"]},amountMinor:{type:"integer",minimum:1,maximum:100000000000},description:{type:"string"},customer:{type:"string"}},
+          properties:{kind:{type:"string",enum:["sale","expense","quotation","vendor_cash_sale"]},amountMinor:{type:"integer",minimum:1,maximum:100000000000},description:{type:"string"},customer:{type:"string"},location:{type:"string",description:"Exact operating location for vendor_cash_sale only"},product:{type:"string",description:"Exact product name or SKU for vendor_cash_sale only"},quantityMilli:{type:"integer",minimum:1,maximum:1000000000,description:"Quantity in thousandths for vendor_cash_sale only"}},
           required:["kind","amountMinor","description"],additionalProperties:false
         },
         task:{
@@ -875,6 +877,20 @@ async function delegateBusinessWork({request,env,ctx,auth,coreFetch,taskFetch}){
   }
 
   if(intent===VOICE_INTENT_PREVIEW_BUSINESS_ENTRY){
+    if(body?.businessEntry?.kind==="vendor_cash_sale"){
+      const authority={executionPerformed:false,recordSaved:false,approvalRequired:true,permissionsExpanded:false,runtimeGuardBypassed:false};
+      const failure=content=>json({ok:false,mode:intent,content,authority,toolOutput:{ok:false,content,authority}},200);
+      if(env.THEBE_VENDOR_MODE_ENABLED!=="true"||auth.role!=="owner")return failure("Vendor Mode is not available for this session. No sale was recorded.");
+      try{
+        const requestKey="voice-sale-"+(await sha256Hex(JSON.stringify([auth.tenant_id,auth.user_id,sessionId,delegationId]))).slice(0,48);
+        const vendorPreview=await previewVendorVoiceCashSale({db:env.DB,auth,entry:body.businessEntry,requestKey});
+        const content="Cash sale preview: "+cleanText(vendorPreview.productName,120)+" × "+vendorPreview.quantityMilli/1000+" "+vendorPreview.unit+" at "+cleanText(vendorPreview.locationName,120)+", BWP "+(vendorPreview.amountMinor/100).toFixed(2)+". Open Vendor to review and confirm after receiving the cash. No sale has been saved.";
+        return json({ok:true,mode:intent,content,authority,vendorPreview:{...vendorPreview,expiresAt:Date.now()+300000},toolOutput:{ok:true,content,authority}},200);
+      }catch(error){
+        const message=error?.message==="tender_total_mismatch"?"Cash amount does not match the current catalogue price.":error?.message==="stock_unavailable"?"There is insufficient stock.":"Check the exact product, location, quantity and amount. Vendor may be unavailable.";
+        return failure(message+" No sale was recorded.");
+      }
+    }
     const preview=businessEntryPreview(body?.businessEntry);
     const authority={executionPerformed:false,recordSaved:false,approvalRequired:true,permissionsExpanded:false,runtimeGuardBypassed:false};
     const content=preview?"Unsaved preview only. Confirm the amount and details, then enter them in the relevant workspace form. No sale, expense or quotation was saved or sent.":"The preview details are missing or invalid. Ask for the exact amount, description and customer name for a quotation. Nothing was saved.";

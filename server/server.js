@@ -841,12 +841,12 @@ function seoPublicOrigin(req){
 const SEO_RELEASE_LASTMOD="2026-09-11";
 const SEO_GUIDE_SLUGS=["cipa-compliance-botswana","burs-tax-compliance-botswana","business-licences-botswana","employment-compliance-botswana","tender-readiness-botswana","compliance-evidence-botswana","pricing"];
 function renderSeoIndex(req){
-  const canonical=seoPublicOrigin(req),image=new URL("assets/gaborone-entrepreneurs-v67.webp",canonical).toString(),logo=new URL("assets/thebe-desk-icon-512.png",canonical).toString();
-  return fs.readFileSync(path.join(publicDir,"index.html"),"utf8").replaceAll("__SEO_CANONICAL__",canonical).replaceAll("__SEO_OG_IMAGE__",image).replaceAll("__SEO_LOGO__",logo);
+  const canonical=seoPublicOrigin(req),logo=new URL("assets/thebe-desk-icon-512.png",canonical).toString();
+  return fs.readFileSync(path.join(publicDir,"index.html"),"utf8").replaceAll("__SEO_CANONICAL__",canonical).replaceAll("__SEO_OG_IMAGE__",logo).replaceAll("__SEO_LOGO__",logo);
 }
 function renderSeoGuide(req,slug){
-  const origin=seoPublicOrigin(req),canonical=new URL(`${slug}/`,origin).toString(),image=new URL("assets/gaborone-entrepreneurs-v67.webp",origin).toString(),logo=new URL("assets/thebe-desk-icon-512.png",origin).toString();
-  return fs.readFileSync(path.join(publicDir,slug,"index.html"),"utf8").replaceAll("__SEO_PAGE_URL__",canonical).replaceAll("__SEO_ORIGIN__",origin).replaceAll("__SEO_OG_IMAGE__",image).replaceAll("__SEO_LOGO__",logo);
+  const origin=seoPublicOrigin(req),canonical=new URL(`${slug}/`,origin).toString(),logo=new URL("assets/thebe-desk-icon-512.png",origin).toString();
+  return fs.readFileSync(path.join(publicDir,slug,"index.html"),"utf8").replaceAll("__SEO_PAGE_URL__",canonical).replaceAll("__SEO_ORIGIN__",origin).replaceAll("__SEO_OG_IMAGE__",logo).replaceAll("__SEO_LOGO__",logo);
 }
 app.get("/robots.txt",(req,res)=>{const canonical=seoPublicOrigin(req);res.type("text/plain").set("Cache-Control","public, max-age=3600").send(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /public/\nDisallow: /index.html\nSitemap: ${new URL("sitemap.xml",canonical)}\n`)});
 app.get("/sitemap.xml",(req,res)=>{const origin=seoPublicOrigin(req),urls=[origin,...SEO_GUIDE_SLUGS.map(slug=>new URL(`${slug}/`,origin).toString())];res.type("application/xml").set("Cache-Control","public, max-age=3600").send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(raw=>`<url><loc>${raw.replaceAll("&","&amp;").replaceAll("<","&lt;")}</loc><lastmod>${SEO_RELEASE_LASTMOD}</lastmod></url>`).join("")}</urlset>`)});

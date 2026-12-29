@@ -4,6 +4,7 @@ on:
     paths:
       - 'server/ai-document-renderer.js'
       - 'server/ai-document-export-model.js'
+      - 'shared/ai-document-model.js'
       - 'tests/ai-document-renderer.test.mjs'
       - '.github/workflows/ai-export-renderer-qualification.yml'
 permissions:

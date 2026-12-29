@@ -11,7 +11,9 @@ const database = "workspace-agent-synthetic-local";
 async function bundle(contents) {
   const [{text}] = (await build({
     stdin: {contents, resolveDir: fileURLToPath(new URL("../cloudflare/src/", import.meta.url))},
-    bundle: true, format: "esm", platform: "neutral", external: ["node:*"], write: false,
+    // Resolve the locked PDF renderer and its dependencies to worker-compatible ESM.
+    // Keep the neutral platform and real bundle: never externalize pdf-lib.
+    bundle: true, format: "esm", platform: "neutral", mainFields: ["module", "main"], external: ["node:*"], write: false,
   })).outputFiles;
   return text;
 }

@@ -124,7 +124,7 @@ assert.ok(worker.includes('versioned=html.replace(/src="')&&worker.includes('CLI
 for(const rel of [...domHtml.matchAll(/(?:src|href)="(assets\/[^"?#]+)"/g)].map(m=>m[1]))assert.ok(fs.existsSync(path.join(pub,rel)),"missing local asset: "+rel);
 assert.match(html,/async function runScan\(\)/,"compliance scan button must have an implementation");
 
-assert.ok(html.includes('class="thebe-market-photo"')&&html.includes('src="/assets/gaborone-entrepreneurs-v67.webp"')&&html.includes('width="1536" height="1024"')&&html.includes('class="marketingvisual market-photo-visual"')&&html.includes('overflow:visible!important;background:transparent!important;box-shadow:none!important'),"marketing hero must use the restored Botswana business photo without mascot artwork");
+assert.ok(!html.includes('thebe-market-photo')&&!html.includes('gaborone-entrepreneurs-v67.webp')&&html.includes('class="marketingvisual market-product-visual"')&&html.includes('class="productmock"')&&html.includes('aria-label="Product preview"'),"marketing hero must use the product preview without location photography");
 assert.doesNotMatch(html,/thebe-market-mascot|thebe-mascot-original\.png/,"marketing and workspace shell must remain mascot-free");
 assert.match(html,/data-bw-onclick="openEmployeeReportingAccess\('[^']+'\)"[^>]*>Reporting link<\/button>/,"employee rows must expose a dedicated reporting-link control");
 assert.match(html,/data-bw-onclick="openEmployeeReportingAccess\('\$\{safeId\(e\.id\)\}'\)"/,"employee name/row must bind directly to employee reporting access");

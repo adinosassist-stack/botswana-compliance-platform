@@ -265,7 +265,7 @@
 
   function invoiceRegister(){
     const pageSize=15;
-    let items=[],page=0,loaded=false,pending=false,loadedAt=0;
+    let items=[],page=0,loaded=false,pending=false,loadedAt=0,focusedInvoice=null;
     const search=createElement('input',{attrs:{type:'search','aria-label':'Find invoice',placeholder:'Invoice number or customer'}});
     const filter=createElement('select',{attrs:{'aria-label':'Status'}});
     for(const [value,label] of [['all','All statuses'],['overdue','Overdue'],['open','Open'],['paid','Paid'],['cancelled','Cancelled']]){
@@ -321,7 +321,7 @@
         const state=invoice.lifecycleStatus||invoice.status;
         const statusMatches=scope==='all'||scope==='overdue'&&invoice.overdue===true||
           scope==='open'&&invoice.outstandingMinor>0&&invoice.status==='issued'||scope===state;
-        return statusMatches&&(!q||[invoice.invoiceNumber,invoice.customerName].some(value=>String(value??'').toLowerCase().includes(q)));
+        return (!focusedInvoice||invoice.id===focusedInvoice)&&statusMatches&&(!q||[invoice.invoiceNumber,invoice.customerName].some(value=>String(value??'').toLowerCase().includes(q)));
       });
       const start=page*pageSize,end=Math.min(start+pageSize,matches.length);
       status.textContent=`${matches.length?start+1:0}–${end} of ${matches.length} matches${items.length===100?' in the latest 100 invoices':''}.`;
@@ -344,10 +344,14 @@
       }catch{status.textContent='Invoice register unavailable. Try Refresh invoices.'}
       finally{pending=false;refreshButton.disabled=false}
     }
-    for(const [control,event] of [[search,'input'],[filter,'change']])control.addEventListener(event,()=>{page=0;renderRows()});
+    for(const [control,event] of [[search,'input'],[filter,'change']])control.addEventListener(event,()=>{focusedInvoice=null;page=0;renderRows()});
     previous.addEventListener('click',()=>{page--;renderRows()});
     next.addEventListener('click',()=>{page++;renderRows()});
     refreshButton.addEventListener('click',load);
+    details.addEventListener('thebe:focus-owner-attention-record',event=>{
+      focusedInvoice=event.detail?.id||null;search.value=event.detail?.number||'';filter.value='all';page=0;details.open=true;
+      renderRows();search.focus();details.scrollIntoView({block:'nearest'});
+    });
     details.addEventListener('toggle',()=>{if(details.open&&(!loaded||Date.now()-loadedAt>STALE_AFTER_MS))load()});
     return details;
   }

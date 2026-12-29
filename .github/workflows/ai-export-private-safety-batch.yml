@@ -4,8 +4,23 @@ on:
     paths:
       - 'server/ai-document-export-http.js'
       - 'server/ai-export-*.js'
+      - 'cloudflare/src/ai-export-staging-draft-source.js'
+      - 'cloudflare/src/ai-export-staging-dock-backend.js'
+      - 'cloudflare/src/general-ai-dock-staging-*.js'
+      - 'cloudflare/src/general-ai-dock-workspace-staging-worker.js'
+      - 'scripts/build-dock-staging-research-config.py'
+      - 'scripts/execute-dock-staging-research.mjs'
+      - 'scripts/run-dock-document-browser-window.mjs'
+      - 'scripts/phase0-qa-manifest.mjs'
+      - '.github/workflows/dock-protected-staging-bootstrap.yml'
+      - 'tests/general-ai-dock-staging-relay.test.mjs'
+      - 'tests/general-ai-dock-staging-admission.test.mjs'
+      - 'tests/general-ai-dock-staging-document-window-control.test.mjs'
+      - 'cloudflare/src/general-ai-route.js'
+      - 'public/js/thebe-live-voice.js'
       - 'tests/ai-document-export-http.test.mjs'
       - 'tests/ai-export-*.test.mjs'
+      - 'tests/ai-export-hosted-browser-profile.py'
       - 'docs/ai-export-*.sql'
       - '.github/workflows/ai-export-private-safety-batch.yml'
   workflow_dispatch:
@@ -33,3 +48,29 @@ jobs:
         run: |
           set -euo pipefail
           node --test tests/ai-document-export-http.test.mjs tests/ai-export-r2-binding.test.mjs tests/ai-export-r2-full-stack.test.mjs tests/ai-export-d1-metadata.test.mjs tests/ai-export-d1-sqlite-real.test.mjs tests/ai-export-persistence-composition.test.mjs tests/ai-export-atomic-quota.test.mjs tests/ai-export-staging-retention.test.mjs
+      - name: Install locked dependencies for actual PDF qualification
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Qualify exact production candidate schema and private lifecycle in disposable local D1/R2
+        timeout-minutes: 4
+        env:
+          THEBE_EXPORT_LOCAL_WORKER_QUALIFICATION: '1'
+          WRANGLER_SEND_METRICS: 'false'
+        run: node --test tests/ai-export-production-store-qualification.test.mjs
+      - name: Qualify synthetic private PDF storage roundtrip without remote access
+        run: node --test tests/ai-export-staging-pdf-acceptance.test.mjs
+      - name: Qualify staging-only persisted draft source and chat revisions
+        run: node --test tests/ai-export-staging-draft-source.test.mjs tests/ai-export-staging-draft-download.test.mjs tests/general-ai-route.test.mjs tests/ai-dock-document-authoring.test.mjs
+      - name: Qualify private PDF relay and offline Worker bundle
+        run: |
+          set -euo pipefail
+          node --test tests/general-ai-dock-staging-relay.test.mjs tests/general-ai-dock-staging-admission.test.mjs tests/general-ai-dock-staging-document-window-control.test.mjs tests/ai-export-hosted-document-window-runner.test.mjs
+          python3 scripts/build-dock-staging-research-config.py backend 0123456789abcdef0123456789abcdef --workers-ai --document-exports > "$RUNNER_TEMP/document-exports-backend.json"
+          python3 scripts/build-dock-staging-research-config.py workspace 0123456789abcdef0123456789abcdef --workers-ai --document-exports > "$RUNNER_TEMP/document-exports-workspace.json"
+          WRANGLER_SEND_METRICS=false npx --no-install wrangler deploy --dry-run --config "$RUNNER_TEMP/document-exports-backend.json" --outdir "$RUNNER_TEMP/document-exports-bundle"
+          python3 tests/ai-export-hosted-browser-profile.py
+          python3 scripts/build-dock-staging-research-config.py backend 0123456789abcdef0123456789abcdef --document-exports --hosted-document-browser > "$RUNNER_TEMP/hosted-document-backend.json"
+          python3 scripts/build-dock-staging-research-config.py workspace 0123456789abcdef0123456789abcdef --document-exports --hosted-document-browser --access-team-origin https://example.cloudflareaccess.com --access-audience aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa > "$RUNNER_TEMP/hosted-document-workspace.json"
+          WRANGLER_SEND_METRICS=false npx --no-install wrangler deploy --dry-run --config "$RUNNER_TEMP/hosted-document-backend.json" --outdir "$RUNNER_TEMP/hosted-document-backend-bundle"
+
+          WRANGLER_SEND_METRICS=false npx --no-install wrangler deploy --dry-run --config "$RUNNER_TEMP/hosted-document-workspace.json" --outdir "$RUNNER_TEMP/hosted-document-workspace-bundle"
+          node --check scripts/execute-dock-staging-research.mjs

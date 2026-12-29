@@ -12,13 +12,12 @@
   .marketinggate .hero h1{max-width:580px}
   .marketinggate .hero p{max-width:560px}
   .marketinggate .market-hero-visual{max-width:620px;width:100%;margin-left:auto}
-  .marketinggate .market-hero-photo{aspect-ratio:16/10;border-radius:22px}
 
   .marketinggate .market-hero-visual .product-stage,
   .marketinggate .market-hero-visual .market-product-snapshot-v15{
-    width:82%;
-    max-width:470px;
-    margin:-22px auto 0;
+    width:100%;
+    max-width:none;
+    margin:0;
   }
 
   .marketinggate .hero .control-ribbon{display:none!important}
@@ -27,7 +26,6 @@
 
   .marketinggate #botswana .section-head p{display:none!important}
   .marketinggate #botswana .country-grid{grid-template-columns:1fr!important}
-  .marketinggate #botswana .country-photo{display:none!important}
   .marketinggate #botswana .country-card{width:100%;height:auto}
 
   .marketinggate #pricing .section-head p{display:none!important}

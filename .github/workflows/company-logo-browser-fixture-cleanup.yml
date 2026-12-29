@@ -1,0 +1,70 @@
+name: Company Logo - protected synthetic owner cleanup only
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/company-logo-browser-fixture-cleanup.yml'
+      - 'scripts/company-logo-browser-fixture-cleanup.py'
+      - 'tests/company-logo-browser-fixture-cleanup.test.py'
+  workflow_dispatch:
+    inputs:
+      expected_main_sha:
+        description: Exact reviewed current main SHA
+        required: true
+        type: string
+      authorization:
+        description: Delete only the two pre-seeded synthetic Company Logo owners and their private test data
+        required: true
+        type: choice
+        default: DO_NOT_RUN
+        options:
+          - DO_NOT_RUN
+          - CLEANUP_SYNTHETIC_COMPANY_LOGO_OWNERS_ONLY
+
+permissions:
+  contents: read
+
+concurrency:
+  group: company-logo-private-staging-acceptance
+  cancel-in-progress: false
+
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m py_compile scripts/company-logo-browser-fixture-cleanup.py
+          python3 tests/company-logo-browser-fixture-cleanup.test.py
+
+  cleanup-synthetic-owners:
+    needs: offline
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'adinosassist-stack' &&
+      github.triggering_actor == 'adinosassist-stack' &&
+      github.run_attempt == '1' &&
+      inputs.expected_main_sha == github.sha &&
+      inputs.authorization == 'CLEANUP_SYNTHETIC_COMPANY_LOGO_OWNERS_ONLY'
+    environment: corporate-assets-staging-protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Remove only the two isolated synthetic Company Logo owners
+        env:
+          EXPECTED_MAIN_SHA: ${{ inputs.expected_main_sha }}
+          LOGO_CLEANUP_AUTHORIZATION: ${{ inputs.authorization }}
+          GITHUB_TOKEN: ${{ github.token }}
+          COMPANY_LOGO_STAGING_READ_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_READ_TOKEN }}
+          COMPANY_LOGO_STAGING_ACCESS_DNS_READ_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_ACCESS_DNS_READ_TOKEN }}
+          COMPANY_LOGO_STAGING_D1_WRITE_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_D1_WRITE_TOKEN }}
+          COMPANY_LOGO_STAGING_R2_CLEANUP_TOKEN: ${{ secrets.COMPANY_LOGO_STAGING_R2_CLEANUP_TOKEN }}
+        run: python3 -u scripts/company-logo-browser-fixture-cleanup.py

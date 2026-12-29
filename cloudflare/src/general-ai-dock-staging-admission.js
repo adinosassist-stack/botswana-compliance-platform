@@ -1,5 +1,20 @@
 import {createAccessProtectedGateway} from "../../server/quotation-commercial-staging-gateway.mjs";
 
+import {hostedDocumentWindowOpen, stagingDockCapabilities} from "./general-ai-dock-staging-relay.js";
+
+const hostedMode = env => env?.DOCK_STAGING_PROVIDER === 'openai-document';
+// JWT signature, issuer, audience and expiry are checked by the Access gateway.
+// Only the exact independently configured human tester can redeem the window.
+export function authorizeHostedDocumentTester(env, claims) {
+  const email=env?.DOCK_DOCUMENT_WINDOW_TESTER_EMAIL;
+  return hostedDocumentWindowOpen(env) &&
+    typeof email==='string' && email.length<=254 &&
+    /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(email) &&
+    typeof claims?.email==='string' && claims.email.toLowerCase()===email.toLowerCase() &&
+    typeof claims.sub==='string' && claims.sub.length>0 &&
+    !claims.common_name && !claims.service_token_id;
+}
+
 const rekey = `UPDATE sessions SET token_hash=?
   WHERE token_hash=? AND user_id=? AND tenant_id=? AND role='owner'
     AND expires_at>CURRENT_TIMESTAMP AND expires_at<=datetime('now','+15 minutes')
@@ -26,14 +41,24 @@ export async function exchangeDockStagingInvitation(env, ticket) {
       tenant !== user.replace(/-user$/, '-tenant') ||
       typeof SESSION_SECRET !== 'string' || SESSION_SECRET.length < 32 || !DB) return null;
 
+  const hosted=hostedMode(env);
+  if(hosted && (!stagingDockCapabilities(env) || ticket!==env.DOCK_DOCUMENT_WINDOW_INVITATION)) return null;
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', encoder.encode(SESSION_SECRET),
     {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
   const hash = async value => hex(new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(value))));
   const cookie = hex(crypto.getRandomValues(new Uint8Array(32)));
-  const row = await DB.prepare(rekey).bind(await hash(cookie), await hash(ticket), user, tenant).first();
+  // Hosted windows never extend a synthetic session beyond their deadline.
+  const sql=hosted?rekey.replace("AND EXISTS (","AND expires_at<=datetime(?/1000,'unixepoch') AND EXISTS ("):rekey;
+  const args=[await hash(cookie), await hash(ticket), user, tenant];
+  if(hosted){
+    if(!hostedDocumentWindowOpen(env)) return null;
+    args.push(Number(env.DOCK_DOCUMENT_WINDOW_DEADLINE));
+  }
+  const row = await DB.prepare(sql).bind(...args).first();
   const expiresAt = Date.parse(String(row?.expires_at).replace(' ', 'T') + 'Z');
-  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) return null;
+  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now() ||
+      (hosted&&!hostedDocumentWindowOpen(env))) return null;
   return {cookie, expiresAt};
 }
 
@@ -45,19 +70,29 @@ function respond(body, status, extra = {}) {
   }});
 }
 
-export async function handleDockStagingAdmission(request, env) {
+export async function handleDockStagingAdmission(request, env, {fetchImpl=fetch}={}) {
   const origin = env.DOCK_STAGING_WORKSPACE_ORIGIN;
   if (env.APP_ENV !== 'staging' || env.DOCK_STAGING_ADMISSION_ENABLED !== 'true' ||
       origin !== 'https://dock-staging.thebedesk.com') return respond(null, 404);
+
+  const hosted=hostedMode(env);
+  if(hosted && (!stagingDockCapabilities(env) ||
+      !/^dock-test-[a-f0-9]{64}$/.test(env.DOCK_DOCUMENT_WINDOW_INVITATION??''))) return respond(null,404);
 
   try {
     const gateway = createAccessProtectedGateway({
       workspaceOrigin: origin,
       teamOrigin: env.DOCK_STAGING_ACCESS_TEAM_ORIGIN,
       audience: env.DOCK_STAGING_ACCESS_AUD,
+      fetchImpl,
+      authorizeIdentity: claims => !hosted || authorizeHostedDocumentTester(env,claims),
       forward: async verified => {
+        if(hosted&&!hostedDocumentWindowOpen(env))return respond(null,404);
         if (verified.method === 'GET') {
-          return respond('<!doctype html><title>Dock staging sign-in</title><h1>Dock staging sign-in</h1><form method="post"><label>Invitation <input type="password" name="ticket" required maxlength="74"></label><button>Sign in</button></form>', 200, {
+          const form=hosted
+            ?'<form method="post"><button name="admit" value="1">Sign in to synthetic test account</button></form>'
+            :'<form method="post"><label>Invitation <input type="password" name="ticket" required maxlength="74"></label><button>Sign in</button></form>';
+          return respond('<!doctype html><title>Dock staging sign-in</title><h1>Dock staging sign-in</h1>'+form, 200, {
             'content-type': 'text/html; charset=utf-8',
             'content-security-policy': "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
             'referrer-policy': 'same-origin',
@@ -84,8 +119,12 @@ export async function handleDockStagingAdmission(request, env) {
           await reader.cancel().catch(() => {});
           reader.releaseLock();
         }
-        const tickets = new URLSearchParams(form).getAll('ticket');
-        const session = tickets.length === 1 ? await exchangeDockStagingInvitation(env, tickets[0]) : null;
+        const params=new URLSearchParams(form);
+        const tickets=params.getAll('ticket');
+        const ticket=hosted
+          ?(params.size===1&&params.get('admit')==='1'?env.DOCK_DOCUMENT_WINDOW_INVITATION:null)
+          :(tickets.length===1?tickets[0]:null);
+        const session=ticket?await exchangeDockStagingInvitation(env,ticket):null;
         if (!session) return respond('Invitation invalid or expired.', 401);
         return respond(null, 303, {
           location: '/app/',

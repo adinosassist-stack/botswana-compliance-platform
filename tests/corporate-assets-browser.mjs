@@ -6,7 +6,7 @@ const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES?path.join(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES,'playwright'):'playwright-core');
 const html=readFileSync('public/index.html','utf8');
 const head=html.slice(html.indexOf('<head'),html.indexOf('</head>')+7);
-const fixture='<!doctype html><html>'+head+'<body><section id="appShell" class="shell"><aside id="workspaceSidebar" aria-label="Workspace navigation"><nav class="nav"><button data-view="dashboard">Home</button><button data-view="propertyintelligence">Property</button><button data-view="peopleops">People</button></nav></aside><main id="mainContent" tabindex="-1"><h1 id="pageTitle">Property</h1><section id="propertyintelligence" class="view active"><div class="card">Property workspace</div></section><section id="peopleops" class="view"><div class="card">People workspace</div></section></main></section><script src="/js/corporate-assets.js"></script><link rel="stylesheet" href="/assets/corporate-assets.css"></body></html>';
+const fixture='<!doctype html><html>'+head+'<body><section id="appShell" class="shell"><aside id="workspaceSidebar" aria-label="Workspace navigation"><nav class="nav"><button data-view="dashboard">Home</button><button data-view="propertyintelligence">Property</button><button data-view="peopleops">People</button><button data-view="corporateassets">Corporate assets</button></nav></aside><main id="mainContent" tabindex="-1"><h1 id="pageTitle">Property</h1><section id="propertyintelligence" class="view active"><div class="card">Property workspace</div></section><section id="peopleops" class="view"><div class="card">People workspace</div></section></main></section><script src="/js/corporate-assets.js"></script><link rel="stylesheet" href="/assets/corporate-assets.css"></body></html>';
 const browser=await chromium.launch({headless:true,executablePath:[process.env.CHROMIUM_EXECUTABLE_PATH,'/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium'].filter(Boolean).find(p=>existsSync(p)),args:['--no-sandbox','--disable-dev-shm-usage']});
 try{
  const page=await browser.newPage({viewport:{width:1440,height:960}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -14,7 +14,8 @@ try{
  await page.addInitScript(()=>{
   window.currentUser={id:'owner-a',tenantId:'tenant-a',role:'owner'};window.calls=[];
   window.whenThebeWorkspaceReady=fn=>document.addEventListener('DOMContentLoaded',fn);
-  window.showView=id=>{document.querySelectorAll('.view').forEach(el=>el.classList.toggle('active',el.id===id));document.getElementById('pageTitle').textContent=id==='corporateassets'?'Assets':id;window.dispatchEvent(new CustomEvent('thebe:workspace-view-change',{detail:{id}}))};
+  window.showView=id=>{document.querySelectorAll('.view').forEach(el=>el.classList.toggle('active',el.id===id));document.getElementById('pageTitle').textContent=id==='corporateassets'?'Assets':id;window.dispatchEvent(new CustomEvent('thebe:workspace-view-change',{detail:{id}}));return true};
+  document.addEventListener('DOMContentLoaded',()=>document.querySelectorAll('nav [data-view]').forEach(button=>button.addEventListener('click',()=>window.showView(button.dataset.view))));
   let item={id:'11111111-1111-4111-8111-111111111111',name:'Delivery truck',category:'fleet',branch:'Gaborone',serial:'TR-001',custodian:'Dispatch',acquisition_date:'2026-01-01',acquisition_cost_minor:20000000,book_value_minor:19000000,status:'active',revision:1};
   let serviceSaved=null,offPageAsset=null;
   window.apiJson=async(path,opts={})=>{
@@ -44,9 +45,11 @@ try{
    return {items:[item],summary:{total:1,bookValueMinor:19000000,maintenance:0,due:1,byCategory:[{category:'fleet',count:1}]},nextCursor:null};
   };
  });
- await page.goto('http://localhost/');await page.getByRole('button',{name:'Corporate assets',exact:true}).waitFor();
+ await page.goto('http://localhost/');
+ const assetsNav=page.locator('button.nav-primary[data-view="corporateassets"]');
+ await assetsNav.waitFor();
  assert.equal(await page.evaluate(()=>calls.length),0,'unrelated pages must not load asset records');
- await page.getByRole('button',{name:'Corporate assets',exact:true}).click();await page.getByText('TR-001',{exact:true}).waitFor();
+ await assetsNav.click();await page.getByText('TR-001',{exact:true}).waitFor();
  assert.equal(await page.locator('#corporateassets').evaluate(el=>el.classList.contains('active')),true);
  await page.locator('#corporateassets .asset-distribution .asset-bar').waitFor();
  mkdirSync('test-results',{recursive:true});await page.screenshot({path:'test-results/corporate-assets-desktop.png',fullPage:true,animations:'disabled'});

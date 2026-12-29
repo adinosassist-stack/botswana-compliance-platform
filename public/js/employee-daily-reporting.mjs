@@ -45,7 +45,7 @@ export async function mountEmployeeDailyReporting(host,{api,mode='employee'}={})
   for(const paid of details.reimbursements||[])parent.append(el('p','Reimbursement recorded: '+money(paid.amount_minor)+' · '+paid.paid_on+' · '+paid.payment_reference));
  }
  if(mode==='employee'){
-  let data=initial,lines=[],revision=0,requestKey=null,loading=false;
+  let data=initial,lines=[],revision=0,requestKey=null,loading=false,refreshRequired=false;
   const form=el('form'),date=input('date',initial.reportDate),branch=select([]),work=el('textarea'),note=el('textarea'),counted=input('text');
   work.rows=3;work.maxLength=2000;note.rows=2;note.maxLength=500;counted.inputMode='decimal';counted.required=true;counted.placeholder='0.00';date.required=true;date.max=initial.today;
   const fields=el('div',undefined,'edr-fields');fields.append(field('Report date',date),field('Branch',branch));
@@ -65,11 +65,11 @@ export async function mountEmployeeDailyReporting(host,{api,mode='employee'}={})
    purpose.addEventListener('input',()=>row.purpose=purpose.value);amount.addEventListener('input',()=>{row.amountMinor=minor(amount.value);updateTotals();});reference.addEventListener('input',()=>row.reference=reference.value);job.addEventListener('input',()=>row.jobReference=job.value);
    if(row.kind!=='handover'){const method=select([['cash','Cash'],['bank','Bank transfer'],['mobile','Mobile money']]);method.value=row.method;method.addEventListener('change',()=>{row.method=method.value;updateTotals();});line.append(field('Payment method',method));}
    if(row.kind==='expense'){const category=select(EXPENSE_CATEGORIES.map(x=>[x,x[0].toUpperCase()+x.slice(1)])),paidBy=select([['company','Company'],['personal','Employee — reimbursement claim']]);category.value=row.category;paidBy.value=row.paidBy;category.addEventListener('change',()=>row.category=category.value);paidBy.addEventListener('change',()=>{row.paidBy=paidBy.value;updateTotals();});line.append(field('Expense category',category),field('Paid by',paidBy));}
-   line.append(field(row.kind==='expense'?'Receipt reference':'Payment / handover reference',reference),field('Customer / invoice / job reference',job),button('Remove transaction',()=>{if(busy)return;lines=lines.filter(x=>x.id!==row.id);dirty=true;requestKey=null;renderLines();updateTotals();}));lineHost.append(line);
+   line.append(field(row.kind==='expense'?'Receipt reference':'Payment / handover reference',reference),field('Customer / invoice / job reference',job),button('Remove transaction',()=>{if(busy||loading)return;lines=lines.filter(x=>x.id!==row.id);dirty=true;requestKey=null;renderLines();updateTotals();}));lineHost.append(line);
   }}
   function apply(next){data=next;revision=next.report?.revision||0;lines=structuredClone(next.report?.payload.entries||[]);work.value=next.report?.payload.workSummary||'';note.value=next.report?.payload.note||'';counted.value=next.report?(next.report.counted_minor/100).toFixed(2):'';
    branch.replaceChildren();for(const item of next.assignedLocations){const option=el('option',item.name);option.value=item.id;branch.append(option);}branch.value=next.report?.location_id||next.assignedLocations[0]?.id||'';branch.required=next.assignedLocations.length>0;branch.parentElement.hidden=!next.assignedLocations.length;
-   dirty=false;requestKey=null;renderLines();updateTotals();historyHost.replaceChildren();history(historyHost,next.history);
+   dirty=false;requestKey=null;refreshRequired=false;renderLines();updateTotals();historyHost.replaceChildren();history(historyHost,next.history);
    savedInfo.textContent=next.report?reportStatusLabel(next.report.status)+' · Report '+next.report.id+' · Revision '+revision+(next.report.review_note?' · Owner review: '+next.report.review_note:''):'No report submitted for this date.';
    if(next.reconciliation.openingProvisional)savedInfo.append(el('p','Opening balance is provisional until reconciled by the owner.'));
    const locked=next.report?.status==='approved';for(const n of form.querySelectorAll('input,select,textarea,button'))n.disabled=locked;date.disabled=false;
@@ -79,21 +79,21 @@ export async function mountEmployeeDailyReporting(host,{api,mode='employee'}={})
   date.addEventListener('change',async()=>{
    if(busy){date.value=data.reportDate;return;}
    if(dirty&&!window.confirm('Discard the unsaved changes and open another report date?')){date.value=data.reportDate;return;}
-   const seq=++sequence;loading=true;submit.disabled=true;
+   const seq=++sequence;loading=true;
+   for(const n of form.querySelectorAll('input,select,textarea,button'))n.disabled=true;
    try{const next=await api(base+'?date='+encodeURIComponent(date.value));if(alive()&&seq===sequence){message.textContent='';apply(next);}}
-   catch(e){if(alive()){date.value=data.reportDate;message.textContent=notice(e);}}
-   finally{loading=false;if(alive())submit.disabled=data.report?.status==='approved';}
+   catch(e){if(alive()&&seq===sequence){date.value=data.reportDate;message.textContent=notice(e);}}
+   finally{if(alive()&&seq===sequence){loading=false;for(const n of form.querySelectorAll('input,select,textarea,button'))n.disabled=refreshRequired||data.report?.status==='approved';date.disabled=false;}}
   });
   form.addEventListener('submit',async e=>{
-   e.preventDefault();if(busy||loading)return;busy=true;submit.disabled=true;date.disabled=true;requestKey=requestKey||key();
+   e.preventDefault();if(busy||loading||refreshRequired||data.report?.status==='approved')return;busy=true;submit.disabled=true;date.disabled=true;requestKey=requestKey||key();
    const payload={reportDate:date.value,locationId:branch.value||null,workSummary:work.value,note:note.value,countedMinor:minor(counted.value),entries:structuredClone(lines),expectedRevision:revision,requestKey};
    for(const n of form.querySelectorAll('input,select,textarea,button'))n.disabled=true;message.textContent='Submitting report…';
-   let confirmed=false,refreshFailed=false;
-   try{const saved=await api(base,{method:'POST',csrf:true,body:payload});if(!alive())return;confirmed=true;revision=saved.revision;dirty=false;requestKey=null;message.textContent='Report submitted. Reference '+saved.id+' · Revision '+saved.revision;
+   try{const saved=await api(base,{method:'POST',csrf:true,body:payload});if(!alive())return;revision=saved.revision;dirty=false;requestKey=null;message.textContent='Report submitted. Reference '+saved.id+' · Revision '+saved.revision;
     try{const next=await api(base+'?date='+payload.reportDate);if(alive()){apply(next);message.textContent='Report submitted. Reference '+saved.id+' · Revision '+saved.revision;}}
-    catch{refreshFailed=true;if(alive())message.textContent='Report submitted. Reference '+saved.id+'. History could not reload; reload before making a correction.';}
+    catch{refreshRequired=true;if(alive())message.textContent='Report submitted. Reference '+saved.id+'. History could not reload; reload before making a correction.';}
    }catch(error){if(alive())message.textContent=notice(error);}
-   finally{busy=false;if(alive()){for(const n of form.querySelectorAll('input,select,textarea,button'))n.disabled=refreshFailed||data.report?.status==='approved';date.disabled=false;}}
+   finally{busy=false;if(alive()){for(const n of form.querySelectorAll('input,select,textarea,button'))n.disabled=refreshRequired||data.report?.status==='approved';date.disabled=false;}}
   });
   apply(initial);
  }else{
@@ -119,6 +119,16 @@ export async function mountEmployeeDailyReporting(host,{api,mode='employee'}={})
    try{const next=await api(base+'?date='+date.value+(append&&data.next?'&after='+data.next:''));if(!alive()||seq!==sequence)return;data=next;all=append?[...all,...next.items]:[...next.items];currentDate=next.date;render();message.textContent='Reports loaded.';}
    catch(e){if(alive())message.textContent=notice(e);}finally{if(alive()){loading=false;more.disabled=false;refresh.disabled=false;}}
   }
+  root.addEventListener('thebe:focus-owner-attention-record',async event=>{
+   const record=event.detail;
+   if(record?.source!=='employee_daily_cash_reports'||!record.id||!record.reportDate)return;
+   date.value=record.reportDate;query.value='';status.value='all';branch.value='';exceptions.checked=false;
+   await load(false);
+   if(!alive()||date.value!==record.reportDate)return;
+   const target=[...queue.querySelectorAll('details.edr-report')].find(row=>row.dataset.reportId===record.id);
+   if(target){target.open=true;target.querySelector('summary')?.focus();target.scrollIntoView({block:'nearest'});}
+   else{date.focus();message.textContent='The selected report is outside the records shown. Load more employees to review it.';}
+  });
   function render(){
    const names=[...new Set(all.flatMap(r=>r.location_name?[r.location_name]:(r.assignedBranches||[])).filter(Boolean))].sort(),selected=branch.value;branch.replaceChildren();for(const [value,label] of [['','All branches'],...names.map(n=>[n,n])]){const o=el('option',label);o.value=value;branch.append(o);}branch.value=names.includes(selected)?selected:'';
    const isException=r=>r.status==='missing'||r.status==='returned'||r.varianceMinor!==0||r.warnings?.length||r.opening_provisional;
@@ -127,7 +137,7 @@ export async function mountEmployeeDailyReporting(host,{api,mode='employee'}={})
    const sum=key=>visible.reduce((n,r)=>n+(r.totals?.[key]||0),0);summary(amounts,[['Employees shown',String(visible.length)],['Not submitted',String(visible.filter(r=>r.status==='missing').length)],['Funds received — shown reports',money(sum('fundsReceivedMinor'))],['Expenses — shown reports',money(sum('expensesMinor'))],['Cash on hand — shown reports',money(visible.reduce((n,r)=>n+(r.counted_minor||0),0))]]);
    const selectedEmployee=advanceEmployee.value;advanceEmployee.replaceChildren();for(const r of all){const o=el('option',r.employee_name);o.value=r.employee_id;advanceEmployee.append(o);}if(all.some(r=>r.employee_id===selectedEmployee))advanceEmployee.value=selectedEmployee;more.hidden=!data.next;queue.replaceChildren();if(!visible.length)queue.append(el('p','No reports match these filters.'));
    for(const r of visible){
-    const article=el('details',undefined,'edr-report');article.append(el('summary',r.employee_name+' · '+(r.location_name||r.assignedBranches?.join(', ')||'Branch not assigned')+' · '+reportStatusLabel(r.status)+(r.id?' · Cash on hand '+money(r.counted_minor):'')));const detail=el('div',undefined,'edr-detail');article.append(detail);queue.append(article);
+    const article=el('details',undefined,'edr-report');if(r.id)article.dataset.reportId=r.id;article.append(el('summary',r.employee_name+' · '+(r.location_name||r.assignedBranches?.join(', ')||'Branch not assigned')+' · '+reportStatusLabel(r.status)+(r.id?' · Cash on hand '+money(r.counted_minor):'')));const detail=el('div',undefined,'edr-detail');article.append(detail);queue.append(article);
     if(!r.id){detail.append(el('p','Daily report has not been submitted.'));continue;}
     let loaded=false;article.addEventListener('toggle',async()=>{if(!article.open||loaded)return;loaded=true;detail.textContent='Loading report…';
      try{const response=await api(base+'/'+r.id);if(!alive()||!article.isConnected)return;const current=response.report;reportDetail(detail,current,response);

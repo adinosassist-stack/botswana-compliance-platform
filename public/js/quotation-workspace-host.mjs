@@ -39,5 +39,5 @@ export function createQuotationWorkspaceHost({root,getScope,fetchCapability,open
   })();
   pending=work;return work;
  }
- return {open,revoke,destroy(){closed=true;revoke()}};
+ return {open,revoke,openDocument(id){if(scope===getScope())return editor?.openSaved?.(id)},destroy(){closed=true;revoke()}};
 }

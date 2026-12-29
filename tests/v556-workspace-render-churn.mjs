@@ -43,3 +43,23 @@ active=true;callback();callback();assert.equal(reads,1,"one read per actual acti
 missing=true;callback();assert.equal(reads,2,"missing shell is recovered");
 assert.match(owner,/if\(!activated&&!missingShell\)return;/,"unrelated Property DOM changes must not retrigger portfolio reads");
 console.log("PASS: unchanged company renders skip DOM mutation, only one navigation animation, and Property work is view-scoped.");
+
+const clearStart=owner.indexOf("function clearPropertyPortfolioReadState("),clearEnd=owner.indexOf("async function renderPropertyPortfolio(",clearStart);
+assert(clearStart>=0&&clearEnd>clearStart);
+const propNodes=new Map(),propGlobal={__thebePropertyPortfolioImpact:{assetCount:3}};
+let resets=0;
+const propContext=vm.createContext({global:propGlobal,q:id=>{if(!propNodes.has(id))propNodes.set(id,{textContent:"P123",className:"notice good",style:{width:"50%",setProperty(k,v){this[k]=v}}});return propNodes.get(id)},propertyPortfolioCache:{available:true},propertyEvidenceOptions:[{id:"old"}],gaboroneDate:()=>"2026-12-12",propertyPortfolioSetValuationOptions:()=>{resets++}});
+vm.runInContext(owner.slice(clearStart,clearEnd),propContext);
+propContext.clearPropertyPortfolioReadState({resetOptions:false});
+assert.equal(propGlobal.__thebePropertyPortfolioImpact,null);
+assert.equal(propContext.propertyPortfolioCache,null);
+assert.equal(propContext.propertyEvidenceOptions.length,0);
+assert.equal(resets,0,"routine refresh retains selected property while awaiting read");
+for(const id of ["#propertyPortfolioAnnualRent","#propertyPortfolioNoi","#propertyPortfolioRecordedValue","#propertyPortfolioEquity"])assert.equal(propNodes.get(id).textContent,"—");
+assert.equal(propNodes.get("#propertyPortfolioRenewalStatus").textContent,"Property information not verified.");
+propContext.clearPropertyPortfolioReadState();
+assert.equal(resets,1,"unavailable result clears stale property/evidence choices");
+const renderStart=owner.indexOf("async function renderPropertyPortfolio("),renderEnd=owner.indexOf("function valuationServiceMoney",renderStart);
+const portfolioRender=owner.slice(renderStart,renderEnd);
+assert(portfolioRender.indexOf("if(portfolio?.available!==true)")<portfolioRender.indexOf("global.__thebePropertyPortfolioImpact=Object.freeze("),"unavailable records must not publish zero portfolio facts");
+assert.match(portfolioRender,/catch\(error\)\{\s*if\(!current\(\)\)return;\s*clearPropertyPortfolioReadState\(\);/);

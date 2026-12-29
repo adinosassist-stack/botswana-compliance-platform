@@ -1,0 +1,136 @@
+import {setTimeout as sleep} from 'node:timers/promises';
+import {voiceControlFailureKind} from '../server/dock-voice-control-results.mjs';
+
+export const VOICE_WINDOW_MS = 300_000;
+export const MIN_VOICE_WINDOW_REMAINING_MS = 120_000;
+
+// All callbacks are restricted to the verified isolated staging target.
+export async function runDockVoiceWindow({
+  fixture, activate, verifyActive, restore, verifyRestored, deadline,
+  now = Date.now, wait = sleep, signal, report = () => {},
+}) {
+  const remaining = () => deadline - now();
+  if (!Number.isSafeInteger(deadline) || remaining() < MIN_VOICE_WINDOW_REMAINING_MS || remaining() > VOICE_WINDOW_MS) {
+    throw Error('dock_voice_window_deadline_invalid');
+  }
+  await fixture.assertAbsent();
+  signal?.throwIfAborted();
+  let primary;
+  const failures = [];
+  const attempt = async (step, run) => {
+    try { await run(); } catch { failures.push(step); }
+  };
+  try {
+    // Creation may have succeeded despite an ambiguous transport error.
+    await fixture.create();
+    signal?.throwIfAborted();
+    const versions = await activate();
+    await verifyActive(versions);
+    signal?.throwIfAborted();
+    if (remaining() < MIN_VOICE_WINDOW_REMAINING_MS) throw Error('dock_voice_window_too_short');
+    report({phase:'dock_voice_window_open', expiresAt:new Date(deadline).toISOString()});
+    await wait(Math.max(0, remaining()), undefined, {signal});
+  } catch (error) { primary = error; }
+  // Revoke first. Stop new requests through rollback even if revocation fails.
+  await attempt('session_revocation', () => fixture.revoke());
+  await attempt('worker_rollback', restore);
+  // Allow bounded staging route work already in flight to finish before deleting
+  // its audit rows. This is not proof of provider-side WebRTC hangup.
+  await attempt('inflight_drain', () => wait(45_000));
+  await attempt('fixture_cleanup', () => fixture.remove());
+  await attempt('fixture_readback', () => fixture.assertAbsent());
+  await attempt('rollback_readback', verifyRestored);
+  if (failures.length) throw Error('dock_voice_window_cleanup_unverified:' + failures.join(','));
+  if (primary) throw primary;
+  return {ok:true,rollbackVerified:true,syntheticCleanup:true,accessRevoked:true,
+    physicalAndroid:'operator_confirmation_required'};
+}
+
+// Unlike the legacy API-write fixture, this fixed native control is reachable
+// only while the independently approved staging workspace version is active.
+export async function runNativeDockVoiceWindow({
+  control, activate, verifyActive, restore, verifyRestored, deadline,
+  now=Date.now,wait=sleep,signal,report=()=>{},
+}) {
+  const remaining=()=>deadline-now();
+  if(!Number.isSafeInteger(deadline)||remaining()<MIN_VOICE_WINDOW_REMAINING_MS||remaining()>VOICE_WINDOW_MS)
+    throw Error("dock_voice_window_deadline_invalid");
+  let touched=false,primary;const failures=[];
+  const attempt=async(step,fn)=>{try{await fn();return true}catch{failures.push(step);return false}};
+  try{
+    signal?.throwIfAborted();
+    const versions=await activate();await verifyActive(versions);
+    await control("absent");
+    signal?.throwIfAborted();
+    if(remaining()<MIN_VOICE_WINDOW_REMAINING_MS)throw Error("dock_voice_window_too_short");
+    touched=true; // Ambiguous create still requires native cleanup.
+    await control("create");
+    if(remaining()<MIN_VOICE_WINDOW_REMAINING_MS)throw Error("dock_voice_window_too_short");
+    report({phase:"dock_voice_window_open",expiresAt:new Date(deadline).toISOString()});
+    await wait(Math.max(0,remaining()),undefined,{signal});
+  }catch(error){primary=error}
+  if(touched){
+    await attempt("session_revocation",()=>control("revoke"));
+    // Keep machine-only recovery available until all human access is
+    // expired and the bounded in-flight drain has completed.
+    const drained=await attempt("inflight_drain",()=>wait(Math.max(0,remaining())+45000));
+    if(drained){
+      await attempt("fixture_cleanup",()=>control("cleanup"));
+      await attempt("fixture_readback",()=>control("absent"));
+    }
+  }
+  await attempt("worker_rollback",restore);
+  await attempt("rollback_readback",verifyRestored);
+  if(failures.length)throw Error("dock_native_voice_cleanup_unverified:"+failures.join(","));
+  if(primary)throw primary;
+  return {ok:true,rollbackVerified:true,syntheticCleanup:true,accessRevoked:true,physicalAndroid:"operator_confirmation_required"};
+}
+export function createNativeVoiceControlClient({serviceAuth,controlToken,fetchImpl=fetch}){
+  if(!serviceAuth?.clientId||!serviceAuth.clientSecret||! /^[a-f0-9]{64}$/.test(controlToken??""))throw Error("voice_control_credentials");
+  const origin="https://dock-staging.thebedesk.com";
+  return async action=>{
+    if(!["absent","create","revoke","cleanup"].includes(action))throw Error("voice_control_action");
+    const rejected=kind=>Error("voice_control_"+action+"_unverified:"+kind);
+    let result;
+    try{
+      result=await fetchImpl(origin+"/dock-staging/voice-window-control",{method:"POST",redirect:"manual",signal:AbortSignal.timeout(30000),headers:{
+        origin,"CF-Access-Client-Id":serviceAuth.clientId,"CF-Access-Client-Secret":serviceAuth.clientSecret,
+        "x-dock-rehearsal-control":controlToken,"x-dock-rehearsal-action":action}});
+    }catch{throw rejected("transport_unverified")}
+    if(result.status!==200)throw rejected(voiceControlFailureKind(result));
+    try{if((await result.json()).ok!==true)throw Error()}
+    catch{throw rejected("invalid_success_response")}
+  };
+}
+
+/** Fail closed on unexpected uploaded resources before either private voice Worker is deployed. */
+export function verifyNativeVoiceBindings(role, bindings) {
+  if (!['workspace','backend'].includes(role) || !Array.isArray(bindings) ||
+      bindings.some(binding => !binding || typeof binding.name !== 'string') ||
+      new Set(bindings.map(binding=>binding.name)).size !== bindings.length)
+    throw Error('dock_native_voice_binding_inventory_invalid');
+  const databases=bindings.filter(binding=>binding.type==='d1');
+  if (databases.length!==1 || databases[0].name!=='DB' ||
+      databases[0].id!=='c63255cf-c589-4f6b-99c7-2d2e437566b5')
+    throw Error('dock_native_voice_database_binding_mismatch');
+  const services=bindings.filter(binding=>binding.type==='service');
+  if (role==='workspace' ? services.length!==1 || services[0].name!=='STAGING_AI' ||
+      services[0].service!=='bw-dock-private-ai-staging' : services.length!==0)
+    throw Error('dock_native_voice_service_binding_mismatch');
+}
+
+// Exercise the protected origin before activation. This does not replace the
+// signed control checks against the newly activated workspace.
+export async function verifyVoiceServiceAccess({serviceAuth,fetchImpl=fetch}) {
+  if (!serviceAuth?.clientId || !serviceAuth.clientSecret) throw Error('voice_preflight_credentials');
+  let response;
+  try {
+    response=await fetchImpl('https://dock-staging.thebedesk.com/assets/favicon-96.png',{
+      method:'HEAD',redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(10000),
+      headers:{'CF-Access-Client-Id':serviceAuth.clientId,'CF-Access-Client-Secret':serviceAuth.clientSecret},
+    });
+  } catch { throw Error('voice_preflight_transport_unverified'); }
+  if (response.status!==200) throw Error('voice_preflight_'+voiceControlFailureKind(response));
+  if (response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='image/png')
+    throw Error('voice_preflight_asset_unverified');
+}

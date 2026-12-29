@@ -86,6 +86,67 @@
     }
     return global.apiJson(url,options);
   };
+  function nalediMemoryPanel(){
+    const panel=document.createElement("details");panel.id="nalediMemoryCentre";panel.className="owner-panel";
+    panel.append(text("summary","Naledi memory"));
+    const body=document.createElement("div");panel.append(body);
+    let sequence=0,busy=false;
+    const scope=()=>JSON.stringify([global.currentUser?.id||null,global.currentUser?.tenantId||global.currentUser?.tenant_id||null,q("#companySelect")?.value||"",role()]);
+    async function load(){
+      const seq=++sequence,who=scope();
+      const current=()=>seq===sequence&&scope()===who&&canEdit()&&panel.open&&panel.isConnected;
+      body.replaceChildren(text("p","Loading saved business context…","muted"));
+      try{
+        const result=await request("/api/business-memory");if(!current())return;
+        if(!result.available){body.replaceChildren(text("p","Saved memory is unavailable. Reopen to retry."));return;}
+        const supported=new Map([
+          ["business.monthly_revenue_target_bwp","Monthly revenue target (BWP)"],
+          ["finance.minimum_cash_buffer_bwp","Minimum cash buffer (BWP)"],
+          ["finance.monthly_outflows_bwp","Monthly cash outflows (BWP)"],
+          ["finance.monthly_labour_cost_bwp","Monthly labour cost (BWP)"],
+          ["finance.planned_purchase_bwp","Planned purchase amount (BWP)"],
+          ["operations.operating_days_per_month","Operating days per month"],
+          ["sales.same_month_collection_pct","Same-month collection target (%)"],
+          ["business.planned_purchase_label","Planned purchase description"]
+        ]);
+        const rows=(result.items||[]).filter(x=>supported.has(x.namespace+"."+x.key));
+        body.replaceChildren(text("p","Save approved business assumptions used by Thebe business analysis. Values are owner-provided planning assumptions, not verified financial records. Do not enter passwords, personal identifiers or confidential details.","muted"));
+        const status=text("p","");status.setAttribute("role","status");body.append(status);
+        const field=(label,value,max)=>{const wrap=document.createElement("label"),input=document.createElement("input");input.type="text";input.maxLength=max;input.value=value;wrap.append(text("span",label),input);body.append(wrap);return input;};
+        const save=async(namespace,name,value,expectedItemId)=>{
+          if(!current()||busy)return;
+          busy=true;
+          try{await request("/api/business-memory",{method:"POST",body:JSON.stringify({namespace,name,value,expectedItemId})});if(current())await load();}
+          catch{if(current())status.textContent="Save not confirmed. Close and reopen memory to refresh before retrying.";}
+          finally{busy=false;}
+        };
+        for(const row of rows){
+          if(!["string","number"].includes(typeof row.value))continue;
+          const input=field(supported.get(row.namespace+"."+row.key),String(row.value),80);
+          body.append(button("Save changes",()=>{if(row.key==="planned_purchase_label"){if(input.value.trim())void save(row.namespace,row.key,input.value.trim(),row.id);}else{const value=Number(input.value);if(input.value.trim()&&Number.isFinite(value)&&value>=0)void save(row.namespace,row.key,value,row.id);else status.textContent="Enter a valid non-negative number."; }}));
+          body.append(button("Remove memory",async()=>{
+            if(!current()||busy||!global.confirm("Remove this saved business context?"))return;
+            busy=true;try{await request("/api/business-memory/"+encodeURIComponent(row.id),{method:"DELETE"});if(current())await load();}
+            catch{if(current())status.textContent="Removal not confirmed. Reopen to refresh.";}finally{busy=false;}
+          }));
+        }
+        const label=document.createElement("label");label.append(text("span","Add a business assumption"));
+        const select=document.createElement("select");
+        for(const [id,name] of supported){if(rows.some(row=>row.namespace+"."+row.key===id))continue;const option=document.createElement("option");option.value=id;option.textContent=name;select.append(option);}
+        label.append(select);body.append(label);
+        const valueInput=field("Value","",80);
+        body.append(button("Save business assumption",()=>{
+          const [namespace,name]=String(select.value||"").split(".");
+          if(!namespace||!name||!valueInput.value.trim()){status.textContent="Choose an assumption and enter a value.";return;}
+          if(name==="planned_purchase_label")void save(namespace,name,valueInput.value.trim(),null);
+          else{const value=Number(valueInput.value);if(Number.isFinite(value)&&value>=0)void save(namespace,name,value,null);else status.textContent="Enter a valid non-negative number.";}
+        }));
+
+      }catch{if(current())body.replaceChildren(text("p","Saved memory could not be loaded. Reopen to retry."));}
+    }
+    panel.addEventListener("toggle",()=>{if(panel.open&&canEdit())void load();else{sequence++;body.replaceChildren();}});
+    return panel;
+  }
   function internalAutonomyPanel(){
     const panel=document.createElement("details");panel.id="ownerInternalAutonomyPanel";panel.className="owner-panel";
     panel.append(text("summary","Unattended internal work"));
@@ -1168,7 +1229,7 @@
       return;
     }
     agenticAskBusy=true;
-    if(status)status.textContent="Thebe is answering your question…";
+    if(status)status.textContent="Naledi is answering your question…";
     let answered=false;
     try{
       agenticAskResult=await request("/api/ai/advisor",{
@@ -1197,14 +1258,14 @@
 
     const copy=document.createElement("div");
     copy.append(
-      text("b","Ask Thebe"),
+      text("b","Ask Naledi"),
       text("span","Ask a company-specific question or a general question. Company facts stay tenant-scoped; general knowledge is never presented as company data.")
     );
     section.append(copy);
 
     const form=document.createElement("form");
     form.className="owner-inputs-body";
-    form.setAttribute("aria-label","Ask Thebe a question");
+    form.setAttribute("aria-label","Ask Naledi a question");
     const question=document.createElement("textarea");
     question.id="ownerThebeQuestion";
     question.rows=3;
@@ -1214,7 +1275,7 @@
     const submit=document.createElement("button");
     submit.type="submit";
     submit.className="btn";
-    submit.textContent=agenticAskBusy?"Answering…":"Ask Thebe";
+    submit.textContent=agenticAskBusy?"Answering…":"Ask Naledi";
     submit.disabled=agenticAskBusy;
     form.append(question,submit);
     form.addEventListener("submit",event=>{
@@ -1541,9 +1602,9 @@
     agenticHead.className="owner-agentic-head";
     const agenticCopy=document.createElement("div");
     agenticCopy.append(
-      text("div","Thebe AI · Super Agent","section-eyebrow"),
+      text("div","Naledi · Business Assistant","section-eyebrow"),
       text("h4","Ask anything · Observe → reason → recommend → approve → bounded execute"),
-      text("p","Ask Thebe company-specific or general questions in one place. Company answers use tenant-scoped records when relevant; recommendations remain read-only until an existing approval and Runtime Guard path explicitly allows a bounded action.","muted")
+      text("p","Ask Naledi company-specific or general questions in one place. Company answers use tenant-scoped records when relevant; recommendations remain read-only until an existing approval and Runtime Guard path explicitly allows a bounded action.","muted")
     );
     const agenticStatus=text("span","Execution controlled","owner-input-status");
     agenticStatus.id="ownerAgenticStatus";
@@ -3515,6 +3576,16 @@
     }finally{clearTimeout(timer)}
   }
 
+  // One unavailable state for loading, rejected reads, and explicit unavailable responses.
+  function clearPropertyPortfolioReadState({resetOptions=true}={}){
+    propertyPortfolioCache=null;propertyEvidenceOptions=[];global.__thebePropertyPortfolioImpact=null;
+    for(const id of ['propertyPortfolioAssetCount','propertyAssetVisual','propertyPortfolioRecordedValue','propertyValueVisual','propertyPortfolioDebt','propertyPortfolioCoverage','propertyPortfolioAnnualRent','propertyPortfolioNoi','propertyPortfolioEquity','propertyPortfolioNoiYield','propertyEquityLegend','propertyDebtLegend','propertyFlowRent','propertyFlowNoi','propertyFlowYield','propertyCoverageRingValue']){const node=q('#'+id);if(node)node.textContent='—';}
+    for(const id of ['propertyPortfolioRenewalStatus','propertyPortfolioEvidenceStatus']){const node=q('#'+id);if(node){node.className='notice small';node.textContent='Property information not verified.';}}
+    for(const id of ['propertyEquityBar','propertyDebtBar']){const node=q('#'+id);if(node)node.style.width='0%';}
+    const ring=q('#propertyCoverageRing');if(ring)ring.style.setProperty('--coverage','0%');
+    if(resetOptions)propertyPortfolioSetValuationOptions([],gaboroneDate(),[]);
+  }
+
   async function renderPropertyPortfolio(force=false){
     const shell=ensurePropertyPortfolioShell();
     if(!canView())return;
@@ -3522,13 +3593,23 @@
     const seq=++propertyPortfolioSequence, company=q("#companySelect")?.value||"";
     const current=()=>seq===propertyPortfolioSequence&&canView()&&(q("#companySelect")?.value||"")===company;
     propertyPortfolioBusy=true;
+    clearPropertyPortfolioReadState({resetOptions:false});
     const list=q("#propertyPortfolioList");
     if(list)list.replaceChildren(text("div","Reading canonical property records…","muted small"));
     global.dispatchEvent(new Event("thebe:property-portfolio-rendered"));
     try{
       const portfolio=await propertyRead("/api/property/portfolio");
       if(!current())return;
-      propertyEvidenceOptions=[];
+      const set=(id,value)=>{const node=q("#"+id);if(node)node.textContent=value};
+      if(portfolio?.available!==true){
+        clearPropertyPortfolioReadState();
+        if(list){
+          const notice=text("div","Property records are not available yet. Retry the secure portfolio read.","notice bad");
+          list.replaceChildren(notice,button("Retry",()=>void renderPropertyPortfolio(true),"btn soft"));
+        }
+        global.dispatchEvent(new Event("thebe:property-portfolio-rendered"));
+        return;
+      }
       propertyPortfolioCache=portfolio;
       try{global.__thebePropertyPortfolioImpact=Object.freeze({
         assetCount:Number(portfolio.assetCount||0),
@@ -3537,19 +3618,6 @@
         annualRentMinor:(Array.isArray(portfolio.items)?portfolio.items:[]).filter(item=>String(item?.status||"active")==="active").reduce((sum,item)=>sum+Number(item?.annualRentMinor||0),0),
         annualOperatingCostMinor:(Array.isArray(portfolio.items)?portfolio.items:[]).filter(item=>String(item?.status||"active")==="active").reduce((sum,item)=>sum+Number(item?.annualOperatingCostMinor||0),0)
       })}catch{}
-      const set=(id,value)=>{const node=q("#"+id);if(node)node.textContent=value};
-      if(portfolio?.available!==true){
-        set("propertyPortfolioAssetCount","Unavailable");set("propertyAssetVisual","Unavailable");
-        set("propertyPortfolioRecordedValue","—");set("propertyValueVisual","—");
-        set("propertyPortfolioDebt","—");
-        set("propertyPortfolioCoverage","—");
-        if(list){
-          const notice=text("div","Property records are not available yet. Retry the secure portfolio read.","notice bad");
-          list.replaceChildren(notice,button("Retry",()=>void renderPropertyPortfolio(true),"btn soft"));
-        }
-        global.dispatchEvent(new Event("thebe:property-portfolio-rendered"));
-        return;
-      }
       set("propertyPortfolioAssetCount",String(Number(portfolio.assetCount||0)));set("propertyAssetVisual",String(Number(portfolio.assetCount||0)));
       set("propertyPortfolioRecordedValue",propertyPortfolioMoneyMinor(portfolio.recordedProfessionalValueMinor));set("propertyValueVisual",propertyPortfolioMoneyMinor(portfolio.recordedProfessionalValueMinor));
       set("propertyPortfolioDebt",propertyPortfolioMoneyMinor(portfolio.debtBalanceMinor));
@@ -3611,7 +3679,7 @@
       if(current())renderPropertyValuationServices(valuationServices,{sessionAllowed:valuationOperationsStatus?.sessionAllowed===true,professionals:valuationOperationsProfessionals});
     }catch(error){
       if(!current())return;
-      propertyPortfolioCache=null;
+      clearPropertyPortfolioReadState();
       if(list){
         const notice=text("div","Property portfolio unavailable: "+String(error?.message||"secure read failed").slice(0,180)+". No value has been inferred.","notice bad");
         list.replaceChildren(notice,button("Retry",()=>void renderPropertyPortfolio(true),"btn soft"));
@@ -4602,13 +4670,42 @@
       return;
     }
     shell.hidden=false;
+    const oldMemory=q("#nalediMemoryCentre",shell);if(oldMemory?.parentNode)oldMemory.parentNode.removeChild(oldMemory);
+    if(canEdit())shell.prepend(nalediMemoryPanel());
     if(role()!=="owner"){const oldProactive=q("#ownerProactiveAttention",shell);if(oldProactive){oldProactive.replaceChildren();oldProactive.hidden=true;}}
     if(role()==="owner"){
       let proactive=q("#ownerProactiveAttention",shell);
       if(!proactive){proactive=document.createElement("section");proactive.id="ownerProactiveAttention";shell.prepend(proactive);}
       if(!proactive.dataset.loading){
         proactive.dataset.loading="true";
-        void import("./owner-proactive-attention.mjs").then(({mountOwnerProactiveAttention})=>mountOwnerProactiveAttention(proactive,{request,askThebe,getScope:()=>JSON.stringify([global.currentUser?.id||null,global.currentUser?.tenantId||global.currentUser?.tenant_id||null,role()]),navigate:route=>{if(["people","moneyhub","quotations"].includes(route)&&typeof global.showView==="function")global.showView(route);}})).catch(()=>{proactive.textContent="Thebe suggestions are unavailable. Refresh to retry.";}).finally(()=>{proactive.dataset.loading="";});
+        void import("./owner-proactive-attention.mjs").then(({mountOwnerProactiveAttention})=>mountOwnerProactiveAttention(proactive,{request,askThebe,getScope:()=>JSON.stringify([global.currentUser?.id||null,global.currentUser?.tenantId||global.currentUser?.tenant_id||null,role()]),navigate:(route,record)=>{
+          if(route==="vendorretail"){
+            const link=document.querySelector('.nav [data-view="vendorretail"]');
+            if(role()==="owner"&&link&&!link.hidden&&!link.disabled)link.click();
+            return;
+          }
+          if(!["people","moneyhub","quotations","dailyreports"].includes(route)||typeof global.showView!=="function")return;
+          if(route==="dailyreports"&&record){
+            global.dispatchEvent(new CustomEvent("thebe:open-scheduled-job",{detail:{...record,sourceReportId:record.id}}));
+            return;
+          }
+          const view=route==="people"?"peopleops":route;
+          if(global.showView(view)!==true||!record)return;
+          if(route==="quotations")global.dispatchEvent(new CustomEvent("thebe:open-saved-quotation",{detail:record.id}));
+          const targetSelector=route==="moneyhub"?"#moneyhub.active .money-invoices":
+            route==="people"?"#peopleops.active .employee-daily-reporting":"";
+          if(!targetSelector)return;
+          const currentScope=()=>JSON.stringify([global.currentUser?.id,global.currentUser?.tenantId||global.currentUser?.tenant_id,role()]);
+          const scope=currentScope();
+          const started=Date.now();
+          const focusRecord=()=>{
+            if(currentScope()!==scope||!document.getElementById(view)?.classList.contains("active"))return;
+            const target=document.querySelector(targetSelector);
+            if(target)target.dispatchEvent(new CustomEvent("thebe:focus-owner-attention-record",{detail:record}));
+            else if(Date.now()-started<3000)setTimeout(focusRecord,100);
+          };
+          focusRecord();
+        }})).catch(()=>{proactive.textContent="Thebe suggestions are unavailable. Refresh to retry.";}).finally(()=>{proactive.dataset.loading="";});
       }
     }
     // The factual daily brief loads first. Detailed analysis is requested on demand.
@@ -4703,11 +4800,8 @@
       if(event.target?.id==="companySelect"){
         propertyPortfolioSequence++;
         propertyPortfolioBusy=false;
-        propertyPortfolioCache=null;
-        propertyEvidenceOptions=[];
-        global.__thebePropertyPortfolioImpact=null;
         resetPropertyAssetForm();
-        propertyPortfolioSetValuationOptions([],gaboroneDate(),[]);
+        clearPropertyPortfolioReadState();
         q("#propertyPortfolioList")?.replaceChildren();
         q("#propertyValuationServiceList")?.replaceChildren();
         const company=q("#companySelect")?.value||"";
