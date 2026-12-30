@@ -1812,18 +1812,20 @@ jobs:
           gate_path=.github/workflows/website-735-seal.yml
           gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$gate_path")"
           [[ "$gate_commit" =~ ^[0-9a-f]{40}$ ]]
-          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Repair protected Release 741 historical qualification")]|if length==1 then .[0].number else error("exact gate PR not uniquely merged") end')"
+          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Fix Release 741 CI verification after merge")]|if length==1 then .[0].number else error("exact gate PR not uniquely merged") end')"
           gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
           [[ "$gate_head" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse "$gate_head:$gate_path")" = "$(git rev-parse "$GITHUB_SHA:$gate_path")"
           gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr/reviews" --paginate | jq -s -e --arg head "$gate_head" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
           printf 'GATE_PR=%s\n' "$gate_pr" >> "$GITHUB_ENV"
           phase=source_ci
+          # GitHub clears workflow-run pull_requests associations after merge. Bind the
+          # pinned CI runs to exact commits; the merged PR and exact-head review are checked above.
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/52712003748" | jq -e --arg head "$APPROVED_UI_SOURCE" '.head_sha==$head and .head_branch=="candidate/workspace-ui-741" and .event=="workflow_dispatch" and .run_attempt==1 and .path==".github/workflows/workspace-ui-batch.yml" and .status=="completed" and .conclusion=="success"' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/52634859249" | jq -e '.head_sha=="dd7f73e9be0e0f831936e4eba7b22d11da2d87b6" and .head_branch=="main" and .event=="workflow_dispatch" and .run_attempt==1 and .path==".github/workflows/deploy-employee-reporting-release-729.yml" and .status=="completed" and .conclusion=="success"' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52716112754" | jq -e --arg head "$CANDIDATE" '.head_sha==$head and .head_branch=="candidate/workspace-ui-741-regression-repair" and .event=="pull_request" and .run_attempt==1 and .path==".github/workflows/recovery-ci.yml" and any(.pull_requests[]; .number==3417) and .status=="completed" and .conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52716112754" | jq -e --arg head "$CANDIDATE" '.head_sha==$head and .head_branch=="candidate/workspace-ui-741-regression-repair" and .event=="pull_request" and .run_attempt==1 and .path==".github/workflows/recovery-ci.yml" and .status=="completed" and .conclusion=="success"' >/dev/null
           for run in 52716112754 52716112785 52716112771 52716112685 52716112702 52716112690 52716112726 52716112907; do
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg head "$CANDIDATE" '.head_sha==$head and .event=="pull_request" and .run_attempt==1 and any(.pull_requests[]; .number==3417) and .status=="completed" and .conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg head "$CANDIDATE" '.head_sha==$head and .event=="pull_request" and .run_attempt==1 and .status=="completed" and .conclusion=="success"' >/dev/null
           done
           phase=rollback
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18192680010" | jq -e --arg digest "sha256:$ROLLBACK_OUTER" '.expired==false and .workflow_run.id==52631799689 and .digest==$digest' >/dev/null
