@@ -1,8 +1,8 @@
 (()=>{
   "use strict";
 
-  const RELEASE="20261011-owner-ask-control-v320";
-  const FORM_SELECTOR='form[aria-label="Ask Thebe a question"]';
+  const RELEASE="20261230-owner-ask-naledi-control-v320";
+  const FORM_SELECTOR='form[aria-label="Ask Naledi a question"]';
 
   const text=(tag,value,className="")=>{
     const node=document.createElement(tag);
@@ -29,22 +29,22 @@
 
     const copy=document.createElement("div");
     copy.append(
-      text("b","Ask Thebe"),
+      text("b","Ask Naledi"),
       text("span","Ask a company-specific question or a general question. Company facts stay tenant-scoped; general knowledge is never presented as company data.")
     );
 
     const form=document.createElement("form");
-    form.setAttribute("aria-label","Ask Thebe a question");
+    form.setAttribute("aria-label","Ask Naledi a question");
     const question=document.createElement("textarea");
     question.id="ownerThebeQuestion";
     question.rows=3;
     question.maxLength=1000;
     question.placeholder="Example: Why is our cash position different from revenue? Or: What is gross margin?";
-    question.setAttribute("aria-label","Question for Thebe");
+    question.setAttribute("aria-label","Question for Naledi");
     const submit=document.createElement("button");
     submit.type="submit";
     submit.className="btn";
-    submit.textContent="Ask Thebe";
+    submit.textContent="Ask Naledi";
     form.append(question,submit);
 
     section.append(copy,form);

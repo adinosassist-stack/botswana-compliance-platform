@@ -123,6 +123,8 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  await field(page,'Deposit due (P)').fill('2000.00');
  assert.match(await page.locator('.qc-summary dl').innerText(),/P12,000.00/);
  await field(page,'Customer name').fill('Customer A');await field(page,'Phone / WhatsApp number').fill('+267 71234567');await field(page,'Installation/location').fill('Mahalapye');
+ // Pin both sides of the quote/invoice date relationship; Botswana's date can roll over while CI is running.
+ await field(page,'Date (YYYY-MM-DD)').fill('2026-12-01');
  assert.equal(await field(page,'Group').first().isVisible(),false);
  await page.getByRole('button',{name:'Show item options',exact:true}).click();
  assert.equal(await page.getByRole('button',{name:'Hide item options',exact:true}).getAttribute('aria-expanded'),'true');
@@ -147,6 +149,7 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  assert.equal(await other.locator('.qc-bank input[type=password]').inputValue(),'00123456789');
  await other.getByRole('combobox',{name:'Saved quotations and invoices'}).selectOption(savedId);await other.getByRole('button',{name:'Open saved',exact:true}).click();await other.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
  assert.equal(await field(other,'Customer name').inputValue(),'Customer A');
+ assert.equal(await field(other,'Date (YYYY-MM-DD)').inputValue(),'2026-12-01');
  assert.equal(await field(other,'Group').first().isVisible(),false);
  await other.getByRole('button',{name:'Show item options',exact:true}).click();
  assert.equal(await field(other,'Group').first().inputValue(),'Materials');
