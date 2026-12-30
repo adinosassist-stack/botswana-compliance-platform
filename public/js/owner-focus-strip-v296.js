@@ -155,7 +155,7 @@
     const ask=document.createElement("button");
     ask.type="button";
     ask.className="owner-focus-ask";
-    ask.textContent="Ask Thebe";
+    ask.textContent="Ask Naledi";
     ask.addEventListener("click",focusThebe);
     strip.append(intro,metric("Needs action","action"),metric("Approvals","approvals"),metric("Pending outcomes","outcomes"),next,retry,ask);
 

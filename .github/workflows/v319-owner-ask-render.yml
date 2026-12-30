@@ -31,3 +31,4 @@ jobs:
           node --check public/js/workspace-readiness-v305.js
           node --check tests/v319-owner-ask-render-decoupling.mjs
           node tests/v319-owner-ask-render-decoupling.mjs
+          node --test tests/owner-naledi-render-behavior.test.mjs
