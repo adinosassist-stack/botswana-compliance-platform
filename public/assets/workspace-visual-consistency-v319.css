@@ -840,3 +840,28 @@ html body #appShell #ownerProactiveAttention .owner-proactive-unavailable{
   grid-template-areas:"queue" "changes" "reporting" "review"!important;
  }
 }
+
+/* Keep the scrollport's top edge flush with the opaque workspace toolbar.
+   Padding above a sticky child otherwise exposes scrolled content above it. */
+@media screen{
+  html body #appShell #mainContent{padding-block-start:0!important}
+  html body #appShell #mainContent>.top{
+    margin-block-start:0!important;
+    top:0!important;
+    background:#fff!important;
+    backdrop-filter:none!important;
+    isolation:isolate;
+  }
+  html body #appShell #quotations .qc-layout{
+    box-sizing:border-box;
+    min-width:0;
+    padding-inline:clamp(12px,2vw,20px);
+  }
+  html body #appShell #quotations .qc-layout>.qcp-commercial-editor{
+    box-sizing:border-box;
+    min-width:0;
+  }
+  html body #appShell #quotations .qcp-commercial-editor>.qcp-sidebar{
+    overflow:visible;
+  }
+}
