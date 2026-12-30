@@ -66,8 +66,10 @@ jobs:
           node --test tests/delivery-notification-persistence.test.mjs tests/delivery-notification-controls.test.mjs tests/notification-collision-2735.test.mjs tests/ai-dock-general-answer-presentation.test.mjs
       - name: Install pinned browser driver
         run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
+      # Historical proof is specific to this fix's original base. Future UI PRs
+      # retain the current-layout regression suite without expecting a fixed base to fail.
       - name: Verify previous layout reproduces the toolbar gap
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.base.sha == 'e6375f4f8739985caebb7c946049a14aad9fe8a3'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
