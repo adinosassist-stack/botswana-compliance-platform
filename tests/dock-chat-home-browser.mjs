@@ -54,9 +54,9 @@ try{
    const welcome=dock.locator('.thebe-ai-chat-welcome');
    assert(await welcome.isVisible(),'empty chat has a centred welcome');
    if(workspace&&width===1440){
-    const promptButtons=welcome.getByRole('group',{name:'Suggested Thebe actions'}).getByRole('button');
+    const promptButtons=welcome.getByRole('group',{name:'Suggested Naledi actions'}).getByRole('button');
     assert.deepEqual(await promptButtons.allTextContents(),['Plan my day','Draft an invoice follow-up','Upcoming renewals']);
-    const grab=dock.getByRole('separator',{name:'Resize Thebe assistant panel'});
+    const grab=dock.getByRole('separator',{name:'Resize Naledi assistant panel'});
     const handle=await grab.boundingBox();
     assert.ok(handle.height>(await dock.boundingBox()).height-30,'the Dock can resize along its edge');
     const before=(await dock.boundingBox()).width;
@@ -87,7 +87,7 @@ try{
    assert(await dock.locator('.thebe-aura-end').isHidden(),'idle chat hides voice-session stop');
    const form=await dock.locator('.thebe-ai-compose').boundingBox();
    assert(form.y>=0&&form.y+form.height<=height,'composer clears viewport and keyboard');
-   for(const label of ['Open chat menu','Open Thebe voice','Dictate a message']){
+   for(const label of ['Open chat menu','Open Naledi voice','Dictate a message']){
     const target=page.getByRole('button',{name:label,exact:true});
     assert(await target.isVisible(),label+' is visible');
     const box=await target.boundingBox();assert(box.width>=44&&box.height>=44,label+' has a usable target');
@@ -107,7 +107,7 @@ try{
    assert.equal(await more.getByRole('button',{name:'Add files',exact:true}).isVisible(),workspace,'More preserves the file boundary');
    await more.getByRole('button',{name:'Close chat menu',exact:true}).press('Escape');
    assert(await shortcuts.getByRole('button',{name:'More',exact:true}).evaluate(el=>el===document.activeElement),'More restores focus on close');
-   assert(await page.getByRole('button',{name:'Send to Thebe',exact:true}).isVisible(),'typing reveals Send');
+   assert(await page.getByRole('button',{name:'Send to Naledi',exact:true}).isVisible(),'typing reveals Send');
    await page.getByRole('button',{name:'Open chat menu',exact:true}).click();
    const nav=page.getByRole('dialog',{name:'Chat navigation'});
    await nav.getByRole('button',{name:'Find in chat',exact:true}).click();
@@ -122,14 +122,14 @@ try{
    assert(await page.getByRole('button',{name:'Stop dictation',exact:true}).isVisible(),'microphone starts real dictation handler');
    await page.getByRole('button',{name:'Stop dictation',exact:true}).click();
    const voiceCount=await page.evaluate(()=>voiceStarts.length);
-   await page.getByRole('button',{name:'Open Thebe voice',exact:true}).click();
+   await page.getByRole('button',{name:'Open Naledi voice',exact:true}).click();
    await page.waitForFunction(n=>voiceStarts.length===n+1,voiceCount);
    assert(await dock.locator('.thebe-ai-orb-button').isVisible(),'header voice opens existing orb screen');
    assert.equal(await page.evaluate(()=>voiceStarts.at(-1).mode),workspace?'workspace':'marketing');
    await page.getByRole('button',{name:'End voice conversation',exact:true}).click();
    assert.equal(await dock.evaluate(el=>getComputedStyle(el).backgroundColor),expectedCanvas,'ending voice restores the surface-specific chat theme');
    await page.evaluate(()=>window.ThebeAiDock.clear());
-   assert.equal(await input.getAttribute('placeholder'),'Work with Thebe','ending voice restores the chat composer wording');
+   assert.equal(await input.getAttribute('placeholder'),'Work with Naledi','ending voice restores the chat composer wording');
    if(process.env.THEBE_AURA_SCREENSHOT_DIR){
     fs.mkdirSync(process.env.THEBE_AURA_SCREENSHOT_DIR,{recursive:true});
     await page.screenshot({path:path.join(process.env.THEBE_AURA_SCREENSHOT_DIR,`chat-home-${workspace?'workspace':'market'}-${width}x${height}.png`)});
