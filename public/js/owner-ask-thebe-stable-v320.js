@@ -1,7 +1,7 @@
 (()=>{
   "use strict";
 
-  const RELEASE="20261011-owner-ask-control-v320";
+  const RELEASE="20261230-owner-ask-naledi-control-v320";
   const FORM_SELECTOR='form[aria-label="Ask Naledi a question"]';
 
   const text=(tag,value,className="")=>{

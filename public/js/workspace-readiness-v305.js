@@ -110,8 +110,8 @@
 
 (()=>{
   "use strict";
-  const renderRelease="20261011-owner-ask-render-v321";
-  const controlRelease="20261011-owner-ask-control-v320";
+  const renderRelease="20261230-owner-ask-naledi-render-v321";
+  const controlRelease="20261230-owner-ask-naledi-control-v320";
   let requested=false;
   function loadOwnerAsk(){
     if(requested)return;

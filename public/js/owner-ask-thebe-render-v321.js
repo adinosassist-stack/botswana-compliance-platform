@@ -1,7 +1,7 @@
 (()=>{
   "use strict";
 
-  const RELEASE="20261011-owner-ask-render-v321";
+  const RELEASE="20261230-owner-ask-naledi-render-v321";
   let busy=false;
   let creditInitPromise=null;
   const generalAiEnabled=()=>document.querySelector('meta[name="thebe-general-ai-enabled"]')?.content==="true";
