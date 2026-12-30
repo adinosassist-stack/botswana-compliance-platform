@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import test from 'node:test';
 
 const source = readFileSync(new URL('../public/js/api-client.js', import.meta.url), 'utf8');
-function harness(fetchImpl, origin = "https://thebedesk.com") {
+function harness(fetchImpl, origin = "https://thebedesk.com", clientOptions = {}) {
   const timers = new Map(), logs = [];
   let nextTimer = 0;
   const window = {
@@ -13,11 +13,12 @@ function harness(fetchImpl, origin = "https://thebedesk.com") {
     crypto: {randomUUID: () => 'test-correlation-id'},
   };
   vm.runInNewContext(source, {window, URL, Headers, AbortController, FormData,
+    Date: class extends Date {static now(){return 1800000000000;}},
     fetch: fetchImpl, console: {error: (...args) => logs.push(args)},
-    setTimeout: fn => {timers.set(++nextTimer, fn); return nextTimer;},
+    setTimeout: (fn,ms) => {fn.delay=ms; timers.set(++nextTimer, fn); return nextTimer;},
     clearTimeout: id => timers.delete(id),
   });
-  return {client: window.BW.api.createClient({timeoutMs: 18000, retries: 0}), logs,
+  return {client: window.BW.api.createClient({timeoutMs: 18000, retries: 0, ...clientOptions}), logs,
     expire: () => {for (const fn of [...timers.values()]) fn();}, timers};
 }
 const options = {method: 'POST', body: JSON.stringify({question: 'PRIVATE_TEST_PROMPT'}), idempotencyKey: false};
@@ -94,3 +95,18 @@ test("private Dock Vendor reads and writes use the direct staging route only", a
     [origin + "/api/vendor/locations/shop/events", "POST"]
   ]);
 });
+
+for (const timeoutMs of [1200, 60000]) {
+  test(`GET transport budgets honour the per-request ${timeoutMs}ms deadline`, async () => {
+    const h = harness((_url, {signal}) => new Promise((_resolve, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), {once:true});
+    }), 'https://thebedesk.com', {candidateTimeoutMs:120000});
+    const pending = h.client.request('/api/daily-reporting/dashboard?date=2026-12-30', {timeoutMs}).catch(error => error);
+    const budgets = [...h.timers.values()].map(fn => fn.delay);
+    h.expire();
+    const error = await pending;
+    assert.deepEqual(budgets, [timeoutMs, Math.floor(timeoutMs / 3)]);
+    assert.equal(error.code, 'timeout');
+    assert.equal(h.timers.size, 0);
+  });
+}
