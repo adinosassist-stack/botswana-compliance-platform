@@ -19,4 +19,5 @@ jobs:
           node-version-file: '.nvmrc'
       - name: Run dedicated Property tests
         run: |
-          node --test tests/property-{estimate-calculation,schedule-validation,site-validation,financial-calculation,selection-validation,handover-validation,domain,commercial-link,project-identity,project-service,project-repository}.test.mjs
+          node --test tests/property-{estimate-calculation,schedule-validation,site-validation,financial-calculation,selection-validation,handover-validation,domain,commercial-link,project-identity,project-service,project-repository,project-workspace}.test.mjs
+

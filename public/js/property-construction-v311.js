@@ -315,6 +315,103 @@
     renderEstimate(section);
   }
 
+  // Canonical pilot is intentionally separate from the session-only estimator.
+  // No commercial mutations occur on mount, opening, quotation selection or reload.
+  function mountProjectPilot(parent){
+    const panel=document.createElement("details");panel.className="construction-breakdown-v311";
+    const heading=document.createElement("summary");heading.textContent="Saved projects (private pilot)";
+    const note=document.createElement("p");note.textContent="Use an issued quotation and an existing customer acceptance evidence reference. Owner recording is not a verified customer signature.";
+    const actions=document.createElement("div");actions.className="construction-actions-v311";
+    const button=label=>{const b=document.createElement("button");b.type="button";b.className="construction-button-v311";b.textContent=label;return b};
+    const reload=button("Load issued quotations and projects");
+    const fields=document.createElement("div");fields.className="construction-fields-v311";
+    const quoteWrap=document.createElement("label");quoteWrap.className="construction-field-v311";
+    const quoteLabel=document.createElement("span");quoteLabel.textContent="Issued quotation";
+    const select=document.createElement("select");quoteWrap.append(quoteLabel,select);
+    const evidenceWrap=document.createElement("label");evidenceWrap.className="construction-field-v311";
+    const evidenceLabel=document.createElement("span");evidenceLabel.textContent="Acceptance evidence reference";
+    const evidence=document.createElement("input");evidence.type="text";evidence.maxLength=90;evidence.autocomplete="off";evidenceWrap.append(evidenceLabel,evidence);
+    const confirmWrap=document.createElement("label");
+    const confirm=document.createElement("input");confirm.type="checkbox";
+    const confirmLabel=document.createElement("span");confirmLabel.textContent="I confirm the customer accepted this exact issued quotation and I hold supporting evidence.";
+    confirmWrap.append(confirm,confirmLabel);
+    const record=button("Record acceptance"),create=button("Create saved project");
+    const status=document.createElement("p");status.setAttribute("role","status");status.setAttribute("aria-live","polite");
+    const list=document.createElement("ul");
+    fields.append(quoteWrap,evidenceWrap,confirmWrap);actions.append(reload,record,create);panel.append(heading,note,fields,actions,status,list);parent.append(panel);
+    let generation=0,scope=null,quotes=[],busy=false,accepted=null;
+    function clear(){
+      generation++;scope=null;quotes=[];accepted=null;busy=false;
+      select.replaceChildren();evidence.value="";confirm.checked=false;list.replaceChildren();status.textContent="";
+      refresh();
+    }
+    function refresh(){
+      const selected=quotes[Number(select.value)];const valid=!!selected&&scope!==null;
+      reload.disabled=busy;select.disabled=busy||!scope;evidence.disabled=busy||!valid;confirm.disabled=busy||!valid;
+      record.disabled=busy||!valid||!confirm.checked||!/^[A-Za-z0-9_-]{1,90}$/.test(evidence.value);
+      create.disabled=busy||!valid||accepted!==selected;
+    }
+    const exactScope=me=>me?.user?.id&&me?.user?.tenantId&&me.user.role==="owner"&&me.user.onboardingComplete===true&&!me.landingPath&&me.csrfToken?JSON.stringify([me.user.tenantId,me.user.id]):null;
+    async function get(path,options={}){
+      const response=await global.fetch(path,{credentials:"same-origin",cache:"no-store",redirect:"error",...options});
+      if(!response.ok)throw Error(response.status===404?"Private project pilot is not available.":response.status===409?"The quotation or acceptance changed. Reload and review it.":response.status===403||response.status===401?"Session or permission changed. Reload.":"Project service unavailable. Try again.");
+      return response.json();
+    }
+    async function session(expected){
+      const me=await get("/api/auth/me"),key=exactScope(me);
+      if(!key||(expected&&key!==expected))throw Error("Session or permission changed. Reload.");
+      return {key,csrf:me.csrfToken};
+    }
+    function showProjects(data){
+      if(!Array.isArray(data.items))throw Error("Project list unavailable.");
+      list.replaceChildren();
+      for(const p of data.items){
+        if(typeof p.id!=="string"||typeof p.quote_id!=="string"||!Number.isSafeInteger(p.total_minor))continue;
+        const li=document.createElement("li");li.textContent=p.quote_id+" · "+(p.total_minor/100).toFixed(2)+" BWP · "+String(p.status);list.append(li);
+      }
+      if(!data.items.length){const li=document.createElement("li");li.textContent="No saved projects.";list.append(li);}
+      if(data.nextCursor){const li=document.createElement("li");li.textContent="Showing first 50 saved projects.";list.append(li);}
+    }
+    function fail(e,g){if(g!==generation)return;clear();status.textContent=e instanceof Error?e.message:"Project service unavailable.";}
+    reload.addEventListener("click",async()=>{
+      clear();const g=generation;busy=true;refresh();status.textContent="Loading private project records…";
+      try{
+        const me=await session(),projects=await get("/api/property/projects"),documents=await get("/api/quotation/documents");
+        await session(me.key);if(g!==generation||!panel.open)return;
+        if(!Array.isArray(documents.items))throw Error("Issued quotations unavailable.");
+        quotes=documents.items.filter(q=>q.kind==="quote"&&q.status==="issued"&&typeof q.id==="string"&&typeof q.number==="string"&&Number.isSafeInteger(q.revision)&&q.revision>0&&Number.isSafeInteger(q.total_minor)&&q.total_minor>0);
+        scope=me.key;const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Choose issued quotation";select.append(placeholder);
+        quotes.forEach((q,i)=>{const option=document.createElement("option");option.value=String(i+1);option.textContent=q.number+" · "+(q.total_minor/100).toFixed(2)+" BWP · revision "+q.revision;select.append(option)});
+        // Index zero is intentionally not selectable until a quotation is chosen.
+        quotes.unshift(null);select.value="";showProjects(projects);status.textContent=quotes.length>1?"Choose the exact issued quotation.":"No issued quotations found in the recent quotation list.";
+      }catch(e){fail(e,g)}finally{if(g===generation){busy=false;refresh();}}
+    });
+    select.addEventListener("change",()=>{accepted=null;confirm.checked=false;evidence.value="";refresh()});
+    evidence.addEventListener("input",()=>{accepted=null;refresh()});confirm.addEventListener("change",refresh);
+    async function mutate(accept){
+      const selected=quotes[Number(select.value)],g=generation;
+      if(busy||!scope||!selected||(accept?!confirm.checked||!/^[A-Za-z0-9_-]{1,90}$/.test(evidence.value):accepted!==selected))return;
+      busy=true;refresh();
+      const ref={quoteId:selected.id,revision:selected.revision,totalMinor:selected.total_minor};
+      if(accept)ref.evidenceRef=evidence.value;
+      try{
+        const me=await session(scope);if(g!==generation||!panel.open)return;
+        const result=await get("/api/property/projects"+(accept?"/acceptance":""),{method:"POST",headers:{"content-type":"application/json","x-csrf-token":me.csrf},body:JSON.stringify(ref)});
+        await session(me.key);if(g!==generation||!panel.open)return;
+        if(result.ok!==true)throw Error("Project operation not confirmed.");
+        if(accept){if(result.quoteId!==selected.id||result.quoteRevision!==selected.revision||result.totalMinor!==selected.total_minor||result.status!=="accepted"||result.attestation!=="owner_recorded")throw Error("Acceptance response could not be verified.");accepted=selected;status.textContent="Owner acceptance recorded. Create the saved project when ready.";}
+        else{
+          if(!result.project||result.project.quote_id!==selected.id||result.project.quote_revision!==selected.revision||result.project.total_minor!==selected.total_minor)throw Error("Project response could not be verified.");
+          const projects=await get("/api/property/projects");await session(me.key);
+          if(g!==generation||!panel.open)return;showProjects(projects);status.textContent="Saved project confirmed by the server.";accepted=null;
+        }
+      }catch(e){fail(e,g)}finally{if(g===generation){busy=false;refresh();}}
+    }
+    record.addEventListener("click",()=>mutate(true));create.addEventListener("click",()=>mutate(false));
+    panel.addEventListener("toggle",()=>{if(!panel.open)clear()});
+    clear();
+  }
+
   function mountProperty(){
     const view=document.getElementById(PROPERTY_ID);
     if(!view)return false;
@@ -447,7 +544,7 @@
     scheduleHead.append(scheduleTitle,template,addLine);schedule.append(scheduleHead,scheduleNote,table);
     const workflow=document.createElement("div");workflow.className="construction-workflow-v311";
     const workflowTitle=document.createElement("h4");workflowTitle.textContent="Client proposal & project control";
-    const workflowIntro=document.createElement("p");workflowIntro.textContent="Prepare a client proposal, record a decision, then create a local project plan with payment milestones and cost tracking. This preview stores workflow data in this browser session; it is not yet connected to a server-side project API.";
+    const workflowIntro=document.createElement("p");workflowIntro.textContent="Prepare a client proposal, record a decision, then create a local project plan with payment milestones and cost tracking. This planning preview stores workflow data in this browser session. Saved projects use the separate issued-quotation pilot below.";
     const proposalGrid=document.createElement("div");proposalGrid.className="construction-workflow-grid-v311";
     const addWorkflowField=(id,label,type,placeholder)=>{const wrap=document.createElement("label");wrap.className="construction-workflow-field-v311";const caption=document.createElement("span");caption.textContent=label;const input=document.createElement("input");input.id=id;input.type=type||"text";input.placeholder=placeholder||"";wrap.append(caption,input);proposalGrid.append(wrap);return input};
     addWorkflowField("constructionClientNameV311","Client / organisation","text","Client name");
@@ -493,6 +590,7 @@
     convert.addEventListener("click",()=>{const current=values(),result=estimate(current);if(!result){projectMessage.textContent="Complete an estimate first.";return}if(!recordedDecision||recordedDecision.snapshot!==snapshot(current)||recordedDecision.status!=="approved"||current.approvalStatus!=="approved"||recordedDecision.name!==current.approvalName||recordedDecision.date!==current.approvalDate){projectMessage.textContent="Record client approval with representative name and date first.";return}if(convertedSnapshot===recordedDecision.snapshot){projectMessage.textContent="A local project plan already exists for this proposal.";return}convertedSnapshot=recordedDecision.snapshot;document.getElementById("constructionProjectStatusV311").value="draft";projectMessage.textContent="Local project plan draft created. Confirm dates, contractor, scope and payment terms before work starts.";renderCommercial();renderEstimate(section)});
     project.append(projectTitle,projectNote,projectStatusWrap,convert,projectMessage,milestoneTable,paymentSummary,actualWrap,variance);
     workflow.append(workflowTitle,workflowIntro,proposalGrid,proposalActions,preview,approval,project);
+    mountProjectPilot(workflow);
     const results=document.createElement("div");results.className="construction-results-v311";
     const resultHead=document.createElement("div");resultHead.className="construction-result-head-v311";
     const ring=document.createElement("div");ring.className="construction-readiness-ring-v311";ring.setAttribute("role","img");
@@ -592,3 +690,4 @@
   else if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",install,{once:true});
   else install();
 })(window);
+
