@@ -1,10 +1,10 @@
-name: Thebe scoped BF-07 seals (735 through 742)
+name: Thebe scoped BF-07 seals (735 through 743)
 
 on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type SEAL_THEBE_LAUNCH_RECOVERY_742_NO_DEPLOY for the reviewed launch recovery candidate or SEAL_THEBE_WORKSPACE_UI_741_NO_DEPLOY for the reviewed UI candidate or SEAL_THEBE_BRANDING_740_NO_DEPLOY for the branding-only candidate or DIAGNOSE_THEBE_CONTINUITY_739_LOCK_NO_DEPLOY for the read-only lock comparison or SEAL_THEBE_CONTINUITY_739_NO_DEPLOY for the continuity-only hotfix or SEAL_THEBE_WORKSPACE_738_NO_DEPLOY for the workspace and Dock polish release or SEAL_THEBE_735_CONSOLIDATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY
+        description: Type SEAL_THEBE_NALEDI_IDENTITY_743_NO_DEPLOY for the reviewed Naledi identity candidate or SEAL_THEBE_LAUNCH_RECOVERY_742_NO_DEPLOY for the reviewed launch recovery candidate or SEAL_THEBE_WORKSPACE_UI_741_NO_DEPLOY for the reviewed UI candidate or SEAL_THEBE_BRANDING_740_NO_DEPLOY for the branding-only candidate or DIAGNOSE_THEBE_CONTINUITY_739_LOCK_NO_DEPLOY for the read-only lock comparison or SEAL_THEBE_CONTINUITY_739_NO_DEPLOY for the continuity-only hotfix or SEAL_THEBE_WORKSPACE_738_NO_DEPLOY for the workspace and Dock polish release or SEAL_THEBE_735_CONSOLIDATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY
         required: true
         type: string
 
@@ -2147,4 +2147,218 @@ jobs:
             dist/bf07-verification/release-provenance.json
             _temp/launch-recovery-742-evidence.json
             _temp/launch-recovery-742-full-audit.json
+          if-no-files-found: error
+
+  seal-naledi-identity-743:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'adinosassist-stack' &&
+      github.triggering_actor == 'adinosassist-stack' &&
+      github.run_attempt == '1' &&
+      inputs.confirmation == 'SEAL_THEBE_NALEDI_IDENTITY_743_NO_DEPLOY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    concurrency:
+      group: thebe-desk-production
+      cancel-in-progress: false
+    env:
+      PUBLIC_ORIGIN: https://thebedesk.com
+      BASELINE: 66ec7bff4f97ab01922a8f734431c74e544dcc66
+      BASELINE_SOURCE: 6403b2fe1c011ba4a01585fcf8ffba455c160514
+      SOURCE: 892cf0a827af44df88576d073047e426be9d7c33
+      QUALIFIED_CANDIDATE: 0f740596bed7082f34d74b41691b735a486a467f
+      CANDIDATE: 0f740596bed7082f34d74b41691b735a486a467f
+      RELEASE_TREE: ec213444ba91dc3a57d3eb8857b429a2e62f0e73
+      REVIEWED_MAIN_HEAD: 5ba304d23bf96a751c8d3515fa36f730c8dea2f6
+      REVIEWED_MAIN_MERGE: afad5fd17a9e9e09e8950dedb1290be696295362
+      QUALIFIED_LOCK_SHA: 9fe61453e858063ed2f5d98e8c4acd4304c4c45971151cc255eca270fb7c7c13
+      QUALIFIED_SBOM_SHA: 8d5c89b7e3275834c00231bf27c9d59866f6d2b844f2f5a603b2f77c7ea50b87
+      ROLLBACK_OUTER: 32909f716fcd8763d652d6b356b64f7326031d1fbdb7ac1c51b5c0a5a90d7df1
+      ROLLBACK_INNER: c11de7f0a95c29996284a62df3f89bd75f63d77a9d2a1863a504321b32565be6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.CANDIDATE }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact review, lineage, scope and rollback
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          phase=scope
+          trap 'rc=$?; printf "::error::Naledi identity qualification stopped at %s (line %s, status %s)\n" "$phase" "$LINENO" "$rc"; exit "$rc"' ERR
+          test "$GITHUB_REPOSITORY" = adinosassist-stack/botswana-compliance-platform
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          test "$(git rev-parse HEAD^{tree})" = "$RELEASE_TREE"
+          test "$(git rev-parse HEAD^1)" = "$SOURCE"
+          git merge-base --is-ancestor "$BASELINE" "$SOURCE"
+          diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE" HEAD)
+          diff -u <(printf 'M\t.github/workflows/batch-a-customer-launch-acceptance.yml\nM\tcloudflare/src/worker.js\nM\trelease/production.json\nM\ttests/ai-advisor-business-guidance.test.mjs\nM\ttests/manager-invitations-pages.test.mjs\nM\ttests/v116-thebe-super-agent-ask-anything.mjs\n') <(git diff --no-renames --name-status "$BASELINE" HEAD)
+          for path in package.json package-lock.json sbom.cdx.json .npmrc .nvmrc cloudflare/wrangler.toml; do
+            test "$(git rev-parse "$BASELINE:$path")" = "$(git rev-parse "HEAD:$path")"
+          done
+          for path in .github/workflows/batch-a-customer-launch-acceptance.yml tests/ai-advisor-business-guidance.test.mjs tests/manager-invitations-pages.test.mjs tests/v116-thebe-super-agent-ask-anything.mjs; do
+            test "$(git rev-parse "$REVIEWED_MAIN_HEAD:$path")" = "$(git rev-parse "HEAD:$path")"
+          done
+          # Replay only the five reviewed identity substitutions on the live
+          # Worker. Main-only Vendor staging routes must not enter this archive.
+          python3 - <<'VERIFY'
+          import subprocess
+          original=subprocess.check_output(["git","show","66ec7bff4f97ab01922a8f734431c74e544dcc66:cloudflare/src/worker.js"],text=True)
+          edits=[
+            ("You are Thebe, the single governed business super agent for a business operating in","You are Naledi, the single governed business assistant for Thebe Desk, supporting a business operating in"),
+            ("Produce a useful answer for MODE ${mode}. LANGUAGE_POLICY","Identify yourself as Naledi; Thebe Desk is the platform, not your name. Produce a useful answer for MODE ${mode}. LANGUAGE_POLICY"),
+            ("Thebe could not retrieve Finance, Sales, Business Memory and Analytics","Naledi could not retrieve Finance, Sales, Business Memory and Analytics"),
+            ("AI answer service ga e teng jaanong. Thebe ga e kitla","AI answer service ga e teng jaanong. Naledi ga e kitla"),
+            ("The governed AI answer service is unavailable, so Thebe will not","The governed AI answer service is unavailable, so Naledi will not"),
+          ]
+          for before,after in edits:
+              assert original.count(before)==1
+              original=original.replace(before,after)
+          assert original==open("cloudflare/src/worker.js").read()
+          VERIFY
+          phase=branch_and_reviews
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/candidate/naledi-identity-743" --jq .object.sha)" = "$CANDIDATE"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3426" | jq -e --arg head "$REVIEWED_MAIN_HEAD" --arg merge "$REVIEWED_MAIN_MERGE" '.merged and .base.ref=="main" and .head.sha==$head and .merge_commit_sha==$merge' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3427" | jq -e --arg head "$CANDIDATE" '.merged and .base.ref=="review/naledi-identity-743" and .head.sha==$head' >/dev/null
+          for pair in "3426:$REVIEWED_MAIN_HEAD" "3427:$CANDIDATE"; do
+            IFS=: read -r pr head <<< "$pair"
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/reviews" --paginate | jq -s -e --arg head "$head" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
+          done
+          gate_path=.github/workflows/website-735-seal.yml
+          gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$gate_path")"
+          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Prepare protected Release 743 Naledi identity seal")]|if length==1 then .[0].number else error("exact gate PR not uniquely merged") end')"
+          gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
+          [[ "$gate_head" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse "$gate_head:$gate_path")" = "$(git rev-parse "$GITHUB_SHA:$gate_path")"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr/reviews" --paginate | jq -s -e --arg head "$gate_head" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
+          printf 'GATE_PR=%s\n' "$gate_pr" >> "$GITHUB_ENV"
+          phase=source_ci
+          # Exact commits remain authoritative when GitHub clears postmerge PR associations.
+          for run in 52808052669 52808052678 52808052691 52808052721 52808052726 52808052743 52808052755 52808052779 52808052784 52808052806 52808052808 52808052822 52808052835 52808052842 52808052918 52808052956 52808052977 52808053017 52808053025 52808053029 52808053045 52808053204 52808053217; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg head "$CANDIDATE" '.head_sha==$head and .head_branch=="candidate/naledi-identity-743" and .event=="pull_request" and .run_attempt==1 and .status=="completed" and .conclusion=="success"' >/dev/null
+          done
+          for pair in '52808052957:.github/workflows/batch-a-customer-launch-acceptance.yml' '52808052669:.github/workflows/recovery-ci.yml'; do
+            IFS=: read -r run path <<< "$pair"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg path "$path" '.path==$path' >/dev/null
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52801260365" | jq -e '.head_sha=="0f5e1f03ce7b0b36bc7f076a6a6e372b92b9262e" and .head_branch=="main" and .event=="workflow_dispatch" and .run_attempt==1 and .path==".github/workflows/deploy-employee-reporting-release-729.yml" and .status=="completed" and .conclusion=="success"' >/dev/null
+          phase=rollback
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18249728455" | jq -e --arg digest "sha256:$ROLLBACK_OUTER" '.expired==false and .workflow_run.id==52771424212 and .digest==$digest' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18249728455/zip" > "$RUNNER_TEMP/naledi-identity-743-rollback.zip"
+          printf '%s  %s\n' "$ROLLBACK_OUTER" "$RUNNER_TEMP/naledi-identity-743-rollback.zip" | sha256sum --check
+          phase=live_manifest
+          curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==742 and .sourceSha==$source' >/dev/null
+          jq -e --arg source "$SOURCE" '.=={schema:1,release:"production",sequence:743,sourceSha:$source}' release/production.json >/dev/null
+          printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Qualify exact Naledi identity source offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run check:bf07-toolchain
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test tests/ai-advisor-business-guidance.test.mjs tests/naledi-persona.test.mjs tests/manager-invitations-pages.test.mjs
+          node tests/v116-thebe-super-agent-ask-anything.mjs
+          node --test tests/naledi-mobile-launcher.test.mjs tests/ai-dock-voice-context-navigation.test.mjs tests/ai-dock-mobile-controls-alignment.test.mjs tests/ai-dock-voice-overlay-keyboard.test.mjs tests/ai-dock-floating-geometry.test.mjs tests/market-approved-landing-v1.test.mjs tests/workspace-readability.test.mjs tests/ai-dock-advisor-deadline.test.mjs tests/ai-dock-empty-advisor-response.test.mjs tests/general-ai-*.test.mjs tests/ai-budget*.test.mjs tests/ai-usage-journal.test.mjs
+          node tests/v251-workspace-visual-consistency-v319-static.mjs
+          node tests/v163-thebe-dock-release-identity.mjs
+          node tests/v247-pricing-voice-continuity.mjs
+          for path in public/js/market-approved-landing-v1.js public/js/market-conversion-v11.js public/js/market-cro-v18.js public/js/market-growth-v20.js public/js/market-product-snapshot-v15.js public/js/market-refinement-v21.js; do node --check "$path"; done
+          git diff --exit-code
+      - name: Resolve and seal using existing BF-07 toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          probe="$(mktemp -d "$RUNNER_TEMP/naledi-identity-743-lock.XXXXXX")"
+          cp package.json .npmrc "$probe/"
+          (
+            cd "$probe"
+            export NPM_CONFIG_CACHE="$probe/cache" NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true NPM_CONFIG_FUND=false
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-online --registry=https://registry.npmjs.org/
+            printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json | sha256sum --check
+          )
+          bash scripts/resolve-bf07.sh
+          printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
+          mkdir -p _temp
+          npm audit --package-lock-only --ignore-scripts --include=dev --audit-level=info --no-fund --json --registry=https://registry.npmjs.org/ > _temp/naledi-identity-743-full-audit.json
+      - name: Verify sealed archive delta, rollback and provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/candidate/naledi-identity-743" --jq .object.sha)" = "$CANDIDATE"
+          curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==742 and .sourceSha==$source' >/dev/null
+          python3 - <<'PY'
+          import hashlib, io, json, os, stat, subprocess, zipfile
+          from pathlib import Path, PurePosixPath
+          env = os.environ
+          def sha(b): return hashlib.sha256(b).hexdigest()
+          def files(archive):
+              names = [i.filename for i in archive.infolist() if not i.is_dir()]
+              assert len(names) == len(set(names)) and archive.testzip() is None
+              assert all(not stat.S_ISLNK(i.external_attr >> 16) for i in archive.infolist())
+              assert all(not PurePosixPath(n).is_absolute() and ".." not in PurePosixPath(n).parts for n in names)
+              return {n: archive.read(n) for n in names}
+          base_file = Path(env["RUNNER_TEMP"]) / "naledi-identity-743-rollback.zip"
+          assert sha(base_file.read_bytes()) == env["ROLLBACK_OUTER"]
+          with zipfile.ZipFile(base_file) as outer:
+              name, = [n for n in outer.namelist() if n.endswith("_RELEASE_SEALED.zip")]
+              baseline = outer.read(name)
+              assert sha(baseline) == env["ROLLBACK_INNER"]
+              assert outer.read(name+".sha256").decode().split() == [env["ROLLBACK_INNER"],PurePosixPath(name).name]
+              with zipfile.ZipFile(io.BytesIO(baseline)) as prior: old = files(prior)
+          archive, = Path("dist").glob("*_RELEASE_SEALED.zip")
+          with zipfile.ZipFile(archive) as sealed: new = files(sealed)
+          scope = set(subprocess.check_output(["git","diff","--name-only",env["BASELINE"],"HEAD"],text=True).splitlines())
+          added = set()
+          assert set(new) - set(old) == added and not (set(old) - set(new))
+          changed = {p for p in old.keys() | new.keys() if old.get(p) != new.get(p)}
+          assert len(scope) == 6 and scope <= changed <= scope | {"audit-report.json","bf07-evidence.json","bf07-provenance.json"}
+          for name in scope:
+              assert new[name] == subprocess.check_output(["git","show",f"HEAD:{name}"]), name
+          for name,key in [("package-lock.json","QUALIFIED_LOCK_SHA"),("sbom.cdx.json","QUALIFIED_SBOM_SHA")]:
+              assert sha(new[name]) == env[key]
+          full = Path("_temp/naledi-identity-743-full-audit.json").read_bytes()
+          for raw in (new["audit-report.json"],full):
+              audit=json.loads(raw)
+              assert audit["auditReportVersion"]==2 and audit["vulnerabilities"]=={} and audit["metadata"]["vulnerabilities"]["total"]==0
+          sidecar=archive.with_name(archive.name+".sha256")
+          archive_hash,sidecar_hash=sha(archive.read_bytes()),sha(sidecar.read_bytes())
+          assert sidecar.read_text().split()==[archive_hash,archive.name]
+          provenance=Path("dist/bf07-verification/release-provenance.json").read_bytes()
+          proof=json.loads(provenance)
+          assert proof["sealedArchiveSha256"]==archive_hash and proof["sealedSidecarSha256"]==sidecar_hash
+          Path("_temp/naledi-identity-743-evidence.json").write_text(json.dumps({
+              "schema":1,"kind":"naledi-identity-743-seal","baseline":env["BASELINE"],"baselineSource":env["BASELINE_SOURCE"],
+              "sourceCandidate":env["SOURCE"],"releaseCandidate":env["CANDIDATE"],"releaseTree":env["RELEASE_TREE"],
+              "scope":"naledi-identity-only","approvedSourceScope":sorted(scope),
+              "files":[{"path":p,"sha256":sha(new[p])} for p in sorted(scope)],
+              "baselineSealRun":52771424212,"baselineSealArtifact":18249728455,
+              "reviewPullRequests":[3426,3427,int(env["GATE_PR"])],
+              "qualifiedCandidate":env["QUALIFIED_CANDIDATE"],"sourceQualificationRun":52808052957,
+              "candidateQualificationRuns":[52808052669,52808052678,52808052691,52808052721,52808052726,52808052743,52808052755,52808052779,52808052784,52808052806,52808052808,52808052822,52808052835,52808052842,52808052918,52808052956,52808052977,52808053017,52808053025,52808053029,52808053045,52808053204,52808053217],
+              "qualificationRun":int(env["GITHUB_RUN_ID"]),"liveProviderAcceptance":"not_run","hostedVisualAcceptance":"not_run",
+              "fullAuditSha256":sha(full),"bf07ReleaseProvenanceSha256":sha(provenance),
+              "archive":{"sha256":archive_hash,"sidecarSha256":sidecar_hash,"name":archive.name},
+              "workflow":{k:env[k] for k in ("GITHUB_REPOSITORY","GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT")}
+          },indent=2)+"\n")
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: naledi-identity-743-seal-${{ env.CANDIDATE }}-${{ github.run_attempt }}
+          path: |
+            dist/*_RELEASE_SEALED.zip
+            dist/*_RELEASE_SEALED.zip.sha256
+            dist/bf07-verification/release-provenance.json
+            _temp/naledi-identity-743-evidence.json
+            _temp/naledi-identity-743-full-audit.json
           if-no-files-found: error
