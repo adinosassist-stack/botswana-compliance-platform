@@ -78,3 +78,17 @@ test('the mobile side button keeps a 44px target and hides the pill controls',()
   assert.match(section,/background:#0b66d6!important/);
   assert.match(section,/\.thebe-ai-pill-label,\.thebe-ai-pill-dot,\.thebe-ai-pill-mic,\.thebe-ai-pill-handle\)\{\s*display:none!important/);
 });
+
+test('repeated public-edge markers cannot cause a visibility observer loop',()=>{
+  const start=source.indexOf('    let lastMarketEdgeActive=');
+  const end=source.indexOf('    syncVisibility();syncAttention();bindMarketingPrompts();',start);
+  assert.ok(start>=0&&end>start);
+  const document={body:{dataset:{}}};
+  let notify,calls=0;
+  class Observer{constructor(callback){notify=callback}observe(){}}
+  vm.runInNewContext(source.slice(start,end),{document,MutationObserver:Observer,syncVisibility:()=>{calls++}});
+  notify();assert.equal(calls,0);
+  document.body.dataset.marketEdgeActive='1';notify();assert.equal(calls,1);
+  notify();notify();assert.equal(calls,1);
+  delete document.body.dataset.marketEdgeActive;notify();assert.equal(calls,2);
+});

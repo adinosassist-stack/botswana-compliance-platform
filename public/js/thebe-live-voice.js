@@ -3175,7 +3175,13 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     global.visualViewport?.addEventListener("scroll",pillSync,{passive:true});
 
     document.body.append(dock,pill);
-    new MutationObserver(syncVisibility).observe(document.body,{attributes:true,attributeFilter:["data-market-edge-active"]});
+    let lastMarketEdgeActive=document.body.dataset.marketEdgeActive;
+    new MutationObserver(()=>{
+      const next=document.body.dataset.marketEdgeActive;
+      if(next===lastMarketEdgeActive)return;
+      lastMarketEdgeActive=next;
+      syncVisibility();
+    }).observe(document.body,{attributes:true,attributeFilter:["data-market-edge-active"]});
     syncVisibility();syncAttention();bindMarketingPrompts();
 
     const shell=document.getElementById("appShell");
