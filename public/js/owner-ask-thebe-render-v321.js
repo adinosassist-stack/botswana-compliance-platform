@@ -1,7 +1,7 @@
 (()=>{
   "use strict";
 
-  const RELEASE="20261011-owner-ask-render-v321";
+  const RELEASE="20261230-owner-ask-naledi-render-v321";
   let busy=false;
   let creditInitPromise=null;
   const generalAiEnabled=()=>document.querySelector('meta[name="thebe-general-ai-enabled"]')?.content==="true";
@@ -45,7 +45,7 @@
     const mode=String(result.generationMode||(result.verification?"general AI":"governed")).replaceAll("_"," ");
     card.append(
       text("span",`${confidence} confidence · ${mode}`,"owner-agentic-kicker"),
-      text("h4","Thebe"),
+      text("h4","Naledi"),
       text("p",String(result.answer),"owner-agentic-reason")
     );
 
@@ -105,7 +105,7 @@
 
   async function handleAskSubmit(event){
     const form=event.target;
-    if(!(form instanceof HTMLFormElement)||form.getAttribute("aria-label")!=="Ask Thebe a question")return;
+    if(!(form instanceof HTMLFormElement)||form.getAttribute("aria-label")!=="Ask Naledi a question")return;
 
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -115,11 +115,11 @@
     const normalized=String(question?.value||"").trim().replace(/\s+/g," ").slice(0,1000);
     const status=statusNode(form);
     if(normalized.length<3){
-      if(status)status.textContent="Enter a question for Thebe.";
+      if(status)status.textContent="Enter a question for Naledi.";
       return;
     }
     if(typeof window.apiJson!=="function"){
-      if(status)status.textContent="The secure Thebe API transport is not available.";
+      if(status)status.textContent="The secure Naledi connection is not available.";
       return;
     }
 
@@ -132,19 +132,19 @@
       const general=useGeneralAi(normalized);
       if(!general)await ensureAiCreditsReady();
       const answeringStatus=statusNode(form);
-      if(answeringStatus)answeringStatus.textContent="Thebe is answering your question…";
+      if(answeringStatus)answeringStatus.textContent="Naledi is answering your question…";
       const result=general
         ?await window.apiJson("/api/ai/general",{method:"POST",body:JSON.stringify({question:normalized})})
         :await window.apiJson("/api/ai/advisor",{method:"POST",body:JSON.stringify({mode:"ask",question:normalized})});
-      if(!renderAnswer(form,result))throw new Error("Thebe returned no answer.");
+      if(!renderAnswer(form,result))throw new Error("Naledi returned no answer.");
       const refreshedStatus=statusNode(form);
       if(refreshedStatus)refreshedStatus.textContent="Answer ready · no action was executed.";
     }catch(error){
       const refreshedStatus=statusNode(form);
-      if(refreshedStatus)refreshedStatus.textContent=String(error?.message||"Thebe could not answer that question.").slice(0,180);
+      if(refreshedStatus)refreshedStatus.textContent=String(error?.message||"Naledi could not answer that question.").slice(0,180);
     }finally{
       busy=false;
-      if(submit){submit.disabled=false;submit.textContent="Ask Thebe"}
+      if(submit){submit.disabled=false;submit.textContent="Ask Naledi"}
     }
   }
 
