@@ -277,3 +277,18 @@ test('estimate route is scoped and requires CSRF on save; historical revisions r
  assert.equal((await (await call()).json()).items[0].revision,2);
  assert.equal((await call('/est-1?revision=0')).status,400);
 });
+
+test('edge tunnel and shadow transport retain historical revision and pagination query',async t=>{
+ const {handlePropertyProjectRoute}=await import('../cloudflare/src/property-project-route.js');
+ const f=fixture(t),env={...f.env,THEBE_PROPERTY_PREVIEW_TENANT_ID:'a'};
+ await f.repository.saveEstimate('est-1',0,estimateInput);await f.repository.saveEstimate('est-1',1,{...estimateInput,name:'New revision'});
+ await f.repository.saveEstimate('est-2',0,estimateInput);
+ const session={user:{id:'owner-a',tenantId:'a',role:'owner',onboardingComplete:true},csrfToken:'csrf'};
+ const call=(url,logicalPath)=>handlePropertyProjectRoute({request:new Request(url,{headers:{cookie:'s=1'}}),logicalPath,env,fetchSession:async()=>Response.json(session)});
+ const tunnel=(path,query)=>call('https://synthetic.invalid/?'+new URLSearchParams({__thebe_api_path:path,__thebe_api_query:query}),path);
+ const path='/api/property/estimates/est-1';
+ assert.equal((await (await tunnel(path,'revision=1')).json()).estimate.name,estimateInput.name);
+ assert.equal((await (await call('https://synthetic.invalid/__thebe_api/property/estimates/est-1?revision=1',path)).json()).estimate.revision,1);
+ assert.equal((await tunnel(path,'revision=0')).status,400);
+ assert.deepEqual((await (await tunnel('/api/property/estimates','after=est-1')).json()).items.map(i=>i.estimate_id),['est-2']);
+});

@@ -425,6 +425,8 @@
     const estimatePanel=document.createElement("div");estimatePanel.className="construction-project-conversion-v311";estimatePanel.hidden=true;
     const estimateHeading=document.createElement("h5");estimateHeading.textContent="Working estimates";
     const estimateSelect=document.createElement("select"),loadEstimates=button("Load working estimates"),openEstimate=button("Open estimate"),newEstimate=button("New estimate");
+    const historyRevision=document.createElement("input");historyRevision.type="number";historyRevision.min="1";historyRevision.step="1";
+    const viewHistory=button("View historical revision"),returnLatest=button("Return to latest revision"),discardEstimate=button("Discard unsaved estimate changes");
     const estimateName=document.createElement("input");estimateName.type="text";estimateName.maxLength=120;
     const estimateScope=document.createElement("textarea");estimateScope.maxLength=4000;
     const estimateExclusions=document.createElement("textarea");estimateExclusions.maxLength=2000;
@@ -442,8 +444,10 @@
     const lineFields=document.createElement("div");lineFields.className="construction-fields-v311";lineFields.append(opsField("Cost type",lineKind),opsField("Line description",lineDescription),opsField("Unit (e.g. m2)",lineUnit),opsField("Quantity",lineQuantity),opsField("Rate (P)",lineRate));
     const addLine=button("Add estimate line"),saveEstimate=button("Save estimate revision"),linkQuote=button("Link selected issued quotation");
     const estimateResult=document.createElement("p");estimateResult.setAttribute("role","status");
-    estimatePanel.append(estimateHeading,loadEstimates,opsField("Saved estimate",estimateSelect),openEstimate,newEstimate,estimateFields,lineList,lineFields,addLine,saveEstimate,linkQuote,estimateResult);panel.append(estimatePanel);
-    let savedEstimates=[],activeEstimate=null,draftLines=[],estimateDirty=false;
+    estimatePanel.append(estimateHeading,loadEstimates,opsField("Saved estimate",estimateSelect),openEstimate,newEstimate,opsField("Historical revision number",historyRevision),viewHistory,returnLatest,estimateFields,lineList,lineFields,addLine,saveEstimate,discardEstimate,linkQuote,estimateResult);panel.append(estimatePanel);
+    let savedEstimates=[],activeEstimate=null,draftLines=[],estimateDirty=false,historical=false,latestRevision=0;
+    const pendingLine=()=>[lineDescription,lineUnit,lineQuantity,lineRate].some(f=>f.value.trim());
+    const unsaved=()=>estimateDirty||pendingLine();
     const scaled=(raw,places)=>{
       const v=String(raw).trim(),pattern=new RegExp("^(0|[1-9][0-9]*)(?:\\.[0-9]{1,"+places+"})?$");
       if(!pattern.test(v))return null;const [whole,fraction=""]=v.split(".");
@@ -452,7 +456,7 @@
     };
     const cents=v=>(v/100).toFixed(2);
     function clearEstimateEditor(){
-      activeEstimate=null;draftLines=[];estimateDirty=false;estimateName.value="";estimateScope.value="";estimateExclusions.value="";estimateAssumptions.value="";discount.value="0";tax.value="0";
+      activeEstimate=null;draftLines=[];estimateDirty=false;historical=false;latestRevision=0;historyRevision.value="";estimateName.value="";estimateScope.value="";estimateExclusions.value="";estimateAssumptions.value="";discount.value="0";tax.value="0";
       lineDescription.value="";lineUnit.value="";lineQuantity.value="";lineRate.value="";lineList.replaceChildren();estimateResult.textContent="";
     }
     function clearEstimates(){
@@ -461,37 +465,43 @@
     function dirtyEstimate(){estimateDirty=true;estimateResult.textContent="Unsaved changes – save a new revision.";refresh();}
     function lineValid(){const q=scaled(lineQuantity.value,3),r=scaled(lineRate.value,2);return !!lineDescription.value.trim()&&!!lineUnit.value.trim()&&q!==null&&q>0&&r!==null;}
     function refreshEstimates(){
-      estimatePanel.hidden=!scope;const available=!!scope&&!busy,edit=available&&!!activeEstimate;
-      loadEstimates.disabled=!available;newEstimate.disabled=!available;estimateSelect.disabled=!available;openEstimate.disabled=!available||!savedEstimates.some(e=>e.estimate_id===estimateSelect.value);
+      estimatePanel.hidden=!scope;const available=!!scope&&!busy,edit=available&&!!activeEstimate&&!historical;
+      const blocked=unsaved();
+      historyRevision.disabled=!available||blocked||latestRevision<2;historyRevision.max=String(Math.max(1,latestRevision-1));
+      viewHistory.disabled=historyRevision.disabled||!(/^[1-9][0-9]*$/.test(historyRevision.value))||Number(historyRevision.value)>=latestRevision;
+      returnLatest.disabled=!available||blocked||!historical;discardEstimate.disabled=!available||!blocked;
+      loadEstimates.disabled=!available||blocked;newEstimate.disabled=!available||blocked;estimateSelect.disabled=!available||blocked;openEstimate.disabled=!available||blocked||!savedEstimates.some(e=>e.estimate_id===estimateSelect.value);
       for(const field of [estimateName,estimateScope,estimateExclusions,estimateAssumptions,discount,tax,lineKind,lineDescription,lineUnit,lineQuantity,lineRate])field.disabled=!edit;
       addLine.disabled=!edit||!lineValid()||draftLines.length>=100;
       const d=scaled(discount.value,2),t=scaled(tax.value,2);
-      saveEstimate.disabled=!edit||!estimateDirty||!estimateName.value.trim()||!estimateScope.value.trim()||!draftLines.length||d===null||t===null||t>10000;
-      const quote=quotes[Number(select.value)];linkQuote.disabled=!edit||estimateDirty||!activeEstimate?.revision||!quote||quote.total_minor!==activeEstimate.totalMinor;
+      saveEstimate.disabled=!edit||pendingLine()||!estimateDirty||!estimateName.value.trim()||!estimateScope.value.trim()||!draftLines.length||d===null||t===null||t>10000;
+      const quote=quotes[Number(select.value)];linkQuote.disabled=!edit||blocked||!activeEstimate?.revision||!quote||quote.total_minor!==activeEstimate.totalMinor;
     }
     function displayLines(){
       lineList.replaceChildren();
-      draftLines.forEach((l,index)=>{const li=document.createElement("li");li.textContent=l.description+" · "+l.quantityMilli/1000+" "+l.unit+" × "+cents(l.rateMinor)+" BWP";const remove=button("Remove line");remove.addEventListener("click",()=>{if(busy||!activeEstimate)return;draftLines.splice(index,1);displayLines();dirtyEstimate();});li.append(remove);lineList.append(li);});
+      draftLines.forEach((l,index)=>{const li=document.createElement("li");li.textContent=l.description+" · "+l.quantityMilli/1000+" "+l.unit+" × "+cents(l.rateMinor)+" BWP";const remove=button("Remove line");remove.addEventListener("click",()=>{if(busy||!activeEstimate||historical)return;draftLines.splice(index,1);displayLines();dirtyEstimate();});if(!historical)li.append(remove);lineList.append(li);});
     }
     function showEstimateList(data){
       if(data.ok!==true||!Array.isArray(data.items))throw Error("Estimate list unavailable.");
       savedEstimates=data.items.filter(e=>typeof e.estimate_id==="string"&&typeof e.name==="string"&&Number.isSafeInteger(e.revision));
       estimateSelect.replaceChildren(option("","Choose estimate"));for(const e of savedEstimates)estimateSelect.append(option(e.estimate_id,e.name+" · revision "+e.revision));estimateSelect.value="";
     }
-    function showEstimate(e,id){
+    function showEstimate(e,id,history=false){
       if(e?.estimateId!==id||!Number.isSafeInteger(e.revision)||!Array.isArray(e.lines)||!Number.isSafeInteger(e.totalMinor))throw Error("Estimate response could not be verified.");
-      activeEstimate=e;estimateDirty=false;estimateName.value=e.name;estimateScope.value=e.scope;
+      activeEstimate=e;estimateDirty=false;historical=history;if(!history){latestRevision=e.revision;historyRevision.value="";}
+      lineDescription.value="";lineUnit.value="";lineQuantity.value="";lineRate.value="";estimateName.value=e.name;estimateScope.value=e.scope;
       estimateExclusions.value=e.exclusions;estimateAssumptions.value=e.assumptions;discount.value=cents(e.discountMinor);tax.value=cents(e.taxRateBasisPoints);
       draftLines=e.lines.map(l=>({kind:l.kind,description:l.description,unit:l.unit,quantityMilli:l.quantityMilli,rateMinor:l.rateMinor}));displayLines();
-      estimateResult.textContent="Saved revision "+e.revision+" · total "+cents(e.totalMinor)+" BWP.";
+      estimateResult.textContent=(history?"Read-only historical revision ":"Saved revision ")+e.revision+" · total "+cents(e.totalMinor)+" BWP.";
     }
     async function estimateAction(action){
       if(busy||!scope)return;const g=generation;busy=true;refresh();
       try{
         const me=await session(scope);if(g!==generation||!panel.open)return;
-        let result,id=activeEstimate?.estimateId;
+        let result,id=activeEstimate?.estimateId;const requestedRevision=Number(historyRevision.value);
         if(action==="list"){result=await get("/api/property/estimates");}
         if(action==="open"){id=estimateSelect.value;result=await get("/api/property/estimates/"+encodeURIComponent(id));}
+        if(action==="history"||action==="latest"){result=await get("/api/property/estimates/"+encodeURIComponent(id)+(action==="history"?"?revision="+requestedRevision:""));}
         if(action==="save"){
           const content={name:estimateName.value.trim(),scope:estimateScope.value.trim(),exclusions:estimateExclusions.value.trim(),assumptions:estimateAssumptions.value.trim(),lines:draftLines,discountMinor:scaled(discount.value,2),taxRateBasisPoints:scaled(tax.value,2)};
           result=await get("/api/property/estimates/"+encodeURIComponent(id),{method:"POST",headers:{"content-type":"application/json","x-csrf-token":me.csrf},body:JSON.stringify({revision:activeEstimate.revision,content})});
@@ -505,11 +515,17 @@
         if(result?.ok!==true)throw Error("Estimate operation not confirmed.");
         if(action==="list"){showEstimateList(result);estimateResult.textContent="Estimate list loaded.";}
         if(action==="save"&&result.estimate?.revision!==activeEstimate.revision+1)throw Error("Estimate revision could not be verified.");
-        if(action==="open"||action==="save")showEstimate(result.estimate,id);
+        if(action==="history"){if(result.estimate?.revision!==requestedRevision)throw Error("Historical revision could not be verified.");showEstimate(result.estimate,id,true);}
+        if(action==="open"||action==="save"||action==="latest")showEstimate(result.estimate,id);
         if(action==="link")estimateResult.textContent="Exact issued quotation linked. Customer acceptance remains a separate step.";
       }catch(e){fail(e,g)}finally{if(g===generation){busy=false;refresh();}}
     }
-    loadEstimates.addEventListener("click",()=>estimateAction("list"));
+    loadEstimates.addEventListener("click",()=>{if(!loadEstimates.disabled)return estimateAction("list");});
+    historyRevision.addEventListener("input",refresh);
+    viewHistory.addEventListener("click",()=>{if(!viewHistory.disabled)return estimateAction("history");});
+    returnLatest.addEventListener("click",()=>{if(!returnLatest.disabled)return estimateAction("latest");});
+    discardEstimate.addEventListener("click",()=>{if(discardEstimate.disabled)return;clearEstimateEditor();estimateResult.textContent="Unsaved changes discarded. Open a saved estimate to continue.";refresh();});
+    heading.addEventListener("click",event=>{if(panel.open&&unsaved()){event.preventDefault();estimateResult.textContent="Save or discard unsaved changes before closing.";}});
     estimateSelect.addEventListener("change",refresh);
     openEstimate.addEventListener("click",()=>{if(!openEstimate.disabled)return estimateAction("open");});
     newEstimate.addEventListener("click",()=>{if(newEstimate.disabled)return;clearEstimateEditor();activeEstimate={estimateId:global.crypto.randomUUID(),revision:0};estimateDirty=true;estimateResult.textContent="New working estimate – not yet saved.";refresh();});
@@ -526,7 +542,7 @@
     }
     function refresh(){
       const selected=quotes[Number(select.value)];const valid=!!selected&&scope!==null;
-      reload.disabled=busy;select.disabled=busy||!scope;evidence.disabled=busy||!valid;confirm.disabled=busy||!valid;
+      reload.disabled=busy||unsaved();select.disabled=busy||!scope;evidence.disabled=busy||!valid;confirm.disabled=busy||!valid;
       record.disabled=busy||!valid||!confirm.checked||!/^[A-Za-z0-9_-]{1,90}$/.test(evidence.value);
       create.disabled=busy||!valid||accepted!==selected;refreshOperations();refreshEstimates();
     }
@@ -562,7 +578,7 @@
     }
     function fail(e,g){if(g!==generation)return;clear();status.textContent=e instanceof Error?e.message:"Project service unavailable.";}
     reload.addEventListener("click",async()=>{
-      clear();const g=generation;busy=true;refresh();status.textContent="Loading private project records…";
+      if(reload.disabled)return;clear();const g=generation;busy=true;refresh();status.textContent="Loading private project records…";
       try{
         const me=await session(),projects=await get("/api/property/projects"),documents=await get("/api/quotation/documents");
         await session(me.key);if(g!==generation||!panel.open)return;

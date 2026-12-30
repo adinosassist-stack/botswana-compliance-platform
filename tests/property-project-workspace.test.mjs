@@ -11,14 +11,14 @@ class Element{
  replaceChildren(...nodes){this.children=nodes}
  setAttribute(){}
  addEventListener(name,fn){this.events[name]=fn}
- async fire(name){return this.events[name]?.()}
+ async fire(name,event){return this.events[name]?.(event)}
 }
 const walk=(node,test)=>[...(test(node)?[node]:[]),...node.children.flatMap(n=>walk(n,test))];
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 function fixture({pilot=true,existing=false}={}){
  const requests=[],root=new Element('root');let identity={user:{id:'owner-a',tenantId:'a',role:'owner',onboardingComplete:true},csrfToken:'csrf-a'};
  let saved=existing,project={id:"p1",status:"planned",revision:1},schedule={revision:0,projectRevision:null,tasks:[]},diary=[];
- let estimateStored=null;
+ let estimateStored=null;const history=new Map();
  const fetch=async(path,options)=>{
   requests.push({path,options});
   if(path==='/api/auth/me')return Response.json(identity);
@@ -36,19 +36,20 @@ function fixture({pilot=true,existing=false}={}){
    return Response.json({ok:true,project,items:diary,nextCursor:null});
   }
   if(path==='/api/property/estimates')return Response.json({ok:true,items:estimateStored?[{estimate_id:estimateStored.estimateId,name:estimateStored.name,revision:estimateStored.revision}]:[],nextCursor:null});
-  const est=path.match(/^\/api\/property\/estimates\/([^/]+)(?:\/(link))?$/);
+  const est=path.match(/^\/api\/property\/estimates\/([^/?]+)(?:\/(link))?(?:\?revision=([0-9]+))?$/);
   if(est){
-   const [,id,action]=est;
+   const [,id,action,revision]=est;
    if(action==='link'){const b=JSON.parse(options.body);assert.equal(b.revision,estimateStored.revision);return Response.json({ok:true,link:{estimateId:id,...b,status:'linked_not_accepted'}});}
-   if(options.method==='POST'){const b=JSON.parse(options.body);estimateStored={estimateId:id,revision:b.revision+1,...b.content,totalMinor:12345};}
-   return Response.json({ok:true,estimate:estimateStored});
+   if(options.method==='POST'){const b=JSON.parse(options.body);estimateStored={estimateId:id,revision:b.revision+1,...b.content,totalMinor:12345};history.set(estimateStored.revision,estimateStored);}
+   return Response.json({ok:true,estimate:revision?history.get(Number(revision)):estimateStored});
   }
   throw Error('unexpected path');
  };
  const transport=[];
  const centralFetch=async(url,options)=>{
   const parsed=new URL(url);transport.push({pathname:parsed.pathname,logical:parsed.searchParams.get('__thebe_api_path')});
-  const path=parsed.searchParams.get('__thebe_api_path')??parsed.pathname.replace(/^\/__thebe_api(?=\/)/,'/api');
+  const tunnel=parsed.searchParams.get('__thebe_api_path'),query=parsed.searchParams.get('__thebe_api_query');
+  const path=tunnel?tunnel+(query?'?'+query:''):parsed.pathname.replace(/^\/__thebe_api(?=\/)/,'/api')+parsed.search;
   const normalized={...options,method:options.method==='GET'?undefined:options.method,headers:Object.fromEntries(options.headers)};
   return fetch(path,normalized);
  };
@@ -132,4 +133,20 @@ test('working estimate saves integer quantities and minor units, reloads and lin
  await f.find('button','Load working estimates').fire('click');const picker=f.field('Saved estimate');picker.value=picker.children[1].value;await picker.fire('change');await f.find('button','Open estimate').fire('click');assert.equal(f.field('Estimate name').value,'Test build');
  await fill('Scope of work','Changed');assert.equal(link.disabled,true);
  f.changeIdentity();await save.fire('click');assert.equal(f.requests.filter(r=>r.options.method==='POST').length,2);assert.equal(f.field('Estimate name').value,'');
+});
+
+test('dirty drafts block destructive controls; historical revision is read-only and cannot link',async()=>{
+ const f=fixture();f.panel.open=true;await f.load.fire('click');f.select.value='1';await f.select.fire('change');
+ const b=label=>f.find('button',label),fill=async(label,v)=>{const field=f.field(label);field.value=v;await field.fire('input');};
+ await b('New estimate').fire('click');
+ await fill('Estimate name','Original');await fill('Scope of work','Supply materials');await fill('Line description','Materials');await fill('Unit (e.g. m2)','lot');await fill('Quantity','1');await fill('Rate (P)','123.45');await b('Add estimate line').fire('click');
+ assert.equal(f.load.disabled,true);assert.equal(b('New estimate').disabled,true);assert.equal(b('Load working estimates').disabled,true);
+ let prevented=false;await f.find('summary','Saved projects (private pilot)').fire('click',{preventDefault(){prevented=true;}});assert.equal(prevented,true);
+ await f.load.fire('click');assert.equal(f.field('Estimate name').value,'Original');
+ await b('Save estimate revision').fire('click');await fill('Estimate name','Updated');await b('Save estimate revision').fire('click');
+ await fill('Historical revision number','1');await b('View historical revision').fire('click');assert.equal(f.field('Estimate name').value,'Original');assert.equal(f.field('Estimate name').disabled,true);assert.equal(b('Link selected issued quotation').disabled,true);assert.equal(b('Save estimate revision').disabled,true);
+ assert.ok(f.requests.some(r=>r.path.endsWith('?revision=1')));
+ await b('Return to latest revision').fire('click');assert.equal(f.field('Estimate name').value,'Updated');assert.equal(f.field('Estimate name').disabled,false);
+ await fill('Line description','Unadded line');assert.equal(b('New estimate').disabled,true);assert.equal(b('Link selected issued quotation').disabled,true);
+ await b('Discard unsaved estimate changes').fire('click');assert.equal(b('New estimate').disabled,false);assert.equal(f.field('Estimate name').value,'');assert.equal(f.requests.filter(r=>r.options.method==='POST').length,2);
 });

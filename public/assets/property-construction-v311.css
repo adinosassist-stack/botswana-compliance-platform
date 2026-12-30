@@ -61,3 +61,6 @@
   .construction-proposal-preview-v311:not([hidden]),.construction-proposal-preview-v311:not([hidden]) *{visibility:visible!important}
   .construction-proposal-preview-v311:not([hidden]){display:block!important;position:absolute;inset:0 auto auto 0;width:100%;margin:0;border:0;background:#fff;box-shadow:none}
 }
+
+.construction-project-conversion-v311 .construction-field-v311 textarea{display:block;width:100%;min-width:0;max-width:100%;min-height:84px;resize:vertical;border:1px solid #d8dee8;border-radius:12px;background:#fff;padding:10px 12px;color:#111827;font:inherit}
+.construction-project-conversion-v311 .construction-field-v311 textarea:disabled{background:#f1f5f9;color:#475569}
