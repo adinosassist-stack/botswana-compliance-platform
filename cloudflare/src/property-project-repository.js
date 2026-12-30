@@ -3,6 +3,7 @@ import {validatePropertyQuoteLink} from './property-commercial-link.js';
 import {derivePropertyProjectIdentity} from './property-project-identity.js';
 import {validatePropertySchedule} from './property-schedule-validation.js';
 import {validateSiteDiary} from './property-site-validation.js';
+import {normalizePropertyEstimate,assertEstimateQuoteParity} from './property-estimate-revision.js';
 
 const id=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,90}$/.test(v);
 const eligibleOwner="EXISTS(SELECT 1 FROM memberships WHERE tenant_id=? AND user_id=? AND role='owner' AND status='active') AND NOT EXISTS(SELECT 1 FROM deletion_requests WHERE tenant_id=? AND status IN ('approved','processing','failed','blocked'))";
@@ -139,5 +140,51 @@ export function createPropertyProjectRepository(env,auth){
   const rows=await db.prepare('SELECT id,diary_date,progress,notes FROM property_project_diary_entries WHERE tenant_id=? AND project_id=? AND id>? AND '+eligibleOwner+' ORDER BY id LIMIT 51').bind(tenant,projectId,after,...scope).all();
   return {project:p,items:rows.results.slice(0,50).map(diaryResponse),nextCursor:rows.results.length>50?rows.results[49].id:null};
  }
- return Object.freeze({readQuote,readAcceptance,recordAcceptance,createWithAuditAtomically,listProjects,readSchedule,saveSchedule,transitionProject,addDiary,listDiary});
+ const estimateAt=(estimateId,revision)=>first('SELECT estimate_id,revision,content_json,total_minor,content_digest FROM property_estimate_revisions WHERE tenant_id=? AND estimate_id=? AND revision=? AND '+eligibleOwner,tenant,estimateId,revision,...scope);
+ const latestEstimate=estimateId=>first('SELECT estimate_id,revision,content_json,total_minor,content_digest FROM property_estimate_revisions WHERE tenant_id=? AND estimate_id=? AND '+eligibleOwner+' ORDER BY revision DESC LIMIT 1',tenant,estimateId,...scope);
+ const estimateResponse=r=>({estimateId:r.estimate_id,revision:r.revision,...JSON.parse(r.content_json)});
+ async function readEstimate(estimateId,revision=null){
+  if(!id(estimateId)||revision!==null&&(!rev(revision)||revision<1))throw Error('invalid_estimate');
+  await owner();const row=revision===null?await latestEstimate(estimateId):await estimateAt(estimateId,revision);
+  if(!row)throw Error('estimate_not_found');return estimateResponse(row);
+ }
+ async function listEstimates(after=''){
+  if(after!==''&&!id(after))throw Error('invalid_cursor');await owner();
+  const rows=await db.prepare(`SELECT e.estimate_id,e.revision,e.total_minor,json_extract(e.content_json,'$.name') AS name
+   FROM property_estimate_revisions e WHERE e.tenant_id=? AND e.estimate_id>? AND e.revision=(SELECT MAX(r.revision) FROM property_estimate_revisions r WHERE r.tenant_id=e.tenant_id AND r.estimate_id=e.estimate_id)
+   AND ${eligibleOwner} ORDER BY e.estimate_id LIMIT 51`).bind(tenant,after,...scope).all();
+  return {items:rows.results.slice(0,50),nextCursor:rows.results.length>50?rows.results[49].estimate_id:null};
+ }
+ async function saveEstimate(estimateId,revision,input){
+  if(!id(estimateId)||!rev(revision))throw Error('invalid_estimate');
+  const normalized=normalizePropertyEstimate(input),next=revision+1,digest=await digestText(['property-estimate-v1',estimateId,next,normalized]);
+  await owner();
+  const prior=await estimateAt(estimateId,next);
+  if(prior){if(prior.content_digest!==digest||(await latestEstimate(estimateId))?.revision!==next)throw Error('estimate_revision_conflict');return estimateResponse(prior)}
+  const mutation=db.prepare(`INSERT INTO property_estimate_revisions(tenant_id,estimate_id,revision,content_json,total_minor,content_digest,created_by)
+   SELECT ?,?,?,?,?,?,? WHERE COALESCE((SELECT MAX(revision) FROM property_estimate_revisions WHERE tenant_id=? AND estimate_id=?),0)=? AND ${eligibleOwner}
+   ON CONFLICT(tenant_id,estimate_id,revision) DO NOTHING`).bind(tenant,estimateId,next,JSON.stringify(normalized),normalized.totalMinor,digest,actor,tenant,estimateId,revision,...scope);
+  await appendSealedAuditEvent(env,{tenantId:tenant,actorUserId:actor,eventType:'PROPERTY_ESTIMATE_REVISION_SAVED',entityType:'property_estimate',entityId:estimateId,eventData:{revision:next,totalMinor:normalized.totalMinor,contentDigest:digest},mutation});
+  const written=await estimateAt(estimateId,next);if(!written||written.content_digest!==digest)throw Error('estimate_revision_conflict');return estimateResponse(written);
+ }
+ const readEstimateLink=(estimateId,revision)=>first('SELECT estimate_id,estimate_revision,quote_id,quote_revision,quote_digest FROM property_estimate_quote_links WHERE tenant_id=? AND estimate_id=? AND estimate_revision=? AND '+eligibleOwner,tenant,estimateId,revision,...scope);
+ async function linkEstimate(estimateId,{revision,quoteId,quoteRevision,totalMinor}){
+  if(!id(estimateId)||!rev(revision)||revision<1)throw Error('invalid_estimate');
+  await owner();
+  const e=await latestEstimate(estimateId);if(!e)throw Error('estimate_not_found');if(e.revision!==revision)throw Error('estimate_revision_conflict');
+  const q=await readQuote(tenant,quoteId);validatePropertyQuoteLink({tenantId:tenant,quoteId,revision:quoteRevision,totalMinor},q);
+  if(e.total_minor!==q.total_minor)throw Error('estimate_quote_mismatch');
+  let document;try{document=JSON.parse(q.document_json)}catch{throw Error('estimate_quote_mismatch')}
+  assertEstimateQuoteParity(JSON.parse(e.content_json),document);
+  const digest=await digestQuote(q);
+  const mutation=db.prepare(`INSERT INTO property_estimate_quote_links(tenant_id,estimate_id,estimate_revision,quote_id,quote_revision,quote_digest,created_by)
+   SELECT e.tenant_id,e.estimate_id,e.revision,q.id,q.revision,?,? FROM property_estimate_revisions e JOIN quotation_commercial_documents q ON e.tenant_id=q.tenant_id
+   WHERE e.tenant_id=? AND e.estimate_id=? AND e.revision=? AND e.content_digest=? AND e.revision=(SELECT MAX(r.revision) FROM property_estimate_revisions r WHERE r.tenant_id=e.tenant_id AND r.estimate_id=e.estimate_id)
+    AND q.id=? AND q.kind='quote' AND q.status='issued' AND q.revision=? AND q.total_minor=e.total_minor AND q.number=? AND q.document_json=? AND q.schedule_json=? AND ${eligibleOwner}
+   ON CONFLICT DO NOTHING`).bind(digest,actor,tenant,estimateId,revision,e.content_digest,q.id,q.revision,q.number,q.document_json,q.schedule_json,...scope);
+  await appendSealedAuditEvent(env,{tenantId:tenant,actorUserId:actor,eventType:'PROPERTY_ESTIMATE_QUOTE_LINKED',entityType:'property_estimate',entityId:estimateId,eventData:{revision,quoteId,quoteRevision,quoteDigest:digest},mutation});
+  const link=await readEstimateLink(estimateId,revision);if(!link||link.quote_id!==quoteId||link.quote_revision!==quoteRevision||link.quote_digest!==digest)throw Error('estimate_link_conflict');
+  return {estimateId,revision,quoteId,quoteRevision,totalMinor,status:'linked_not_accepted'};
+ }
+ return Object.freeze({readQuote,readAcceptance,recordAcceptance,createWithAuditAtomically,listProjects,readSchedule,saveSchedule,transitionProject,addDiary,listDiary,readEstimate,listEstimates,saveEstimate,linkEstimate});
 }

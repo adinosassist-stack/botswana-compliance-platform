@@ -422,22 +422,125 @@
     addTask.addEventListener("click",()=>{if(addTask.disabled)return;const task={id:global.crypto.randomUUID(),title:taskTitle.value.trim(),start:taskStart.value,end:taskEnd.value,dependencies:taskAfter.value?[taskAfter.value]:[]};return projectOperation("schedule",{revision:currentSchedule.revision,projectRevision:activeProject.revision,tasks:[...currentSchedule.tasks,task]});});
     addEntry.addEventListener("click",()=>{if(addEntry.disabled)return;return projectOperation("diary",{entryId:global.crypto.randomUUID(),projectRevision:activeProject.revision,date:diaryDate.value,progress:Number(diaryProgress.value),notes:diaryNotes.value.trim()});});
 
+    const estimatePanel=document.createElement("div");estimatePanel.className="construction-project-conversion-v311";estimatePanel.hidden=true;
+    const estimateHeading=document.createElement("h5");estimateHeading.textContent="Working estimates";
+    const estimateSelect=document.createElement("select"),loadEstimates=button("Load working estimates"),openEstimate=button("Open estimate"),newEstimate=button("New estimate");
+    const estimateName=document.createElement("input");estimateName.type="text";estimateName.maxLength=120;
+    const estimateScope=document.createElement("textarea");estimateScope.maxLength=4000;
+    const estimateExclusions=document.createElement("textarea");estimateExclusions.maxLength=2000;
+    const estimateAssumptions=document.createElement("textarea");estimateAssumptions.maxLength=2000;
+    const discount=document.createElement("input");discount.type="text";discount.inputMode="decimal";discount.value="0";
+    const tax=document.createElement("input");tax.type="text";tax.inputMode="decimal";tax.value="0";
+    const estimateFields=document.createElement("div");estimateFields.className="construction-fields-v311";
+    estimateFields.append(opsField("Estimate name",estimateName),opsField("Scope of work",estimateScope),opsField("Exclusions",estimateExclusions),opsField("Assumptions",estimateAssumptions),opsField("Discount (P)",discount),opsField("Tax rate (%)",tax));
+    const lineList=document.createElement("ul");
+    const lineKind=document.createElement("select");lineKind.append(option("material","Material"),option("labour","Labour"),option("other","Other"));lineKind.value="material";
+    const lineDescription=document.createElement("input");lineDescription.type="text";lineDescription.maxLength=240;
+    const lineUnit=document.createElement("input");lineUnit.type="text";lineUnit.maxLength=20;
+    const lineQuantity=document.createElement("input");lineQuantity.type="text";lineQuantity.inputMode="decimal";
+    const lineRate=document.createElement("input");lineRate.type="text";lineRate.inputMode="decimal";
+    const lineFields=document.createElement("div");lineFields.className="construction-fields-v311";lineFields.append(opsField("Cost type",lineKind),opsField("Line description",lineDescription),opsField("Unit (e.g. m2)",lineUnit),opsField("Quantity",lineQuantity),opsField("Rate (P)",lineRate));
+    const addLine=button("Add estimate line"),saveEstimate=button("Save estimate revision"),linkQuote=button("Link selected issued quotation");
+    const estimateResult=document.createElement("p");estimateResult.setAttribute("role","status");
+    estimatePanel.append(estimateHeading,loadEstimates,opsField("Saved estimate",estimateSelect),openEstimate,newEstimate,estimateFields,lineList,lineFields,addLine,saveEstimate,linkQuote,estimateResult);panel.append(estimatePanel);
+    let savedEstimates=[],activeEstimate=null,draftLines=[],estimateDirty=false;
+    const scaled=(raw,places)=>{
+      const v=String(raw).trim(),pattern=new RegExp("^(0|[1-9][0-9]*)(?:\\.[0-9]{1,"+places+"})?$");
+      if(!pattern.test(v))return null;const [whole,fraction=""]=v.split(".");
+      const value=Number(whole)*10**places+Number(fraction.padEnd(places,"0"));
+      return Number.isSafeInteger(value)?value:null;
+    };
+    const cents=v=>(v/100).toFixed(2);
+    function clearEstimateEditor(){
+      activeEstimate=null;draftLines=[];estimateDirty=false;estimateName.value="";estimateScope.value="";estimateExclusions.value="";estimateAssumptions.value="";discount.value="0";tax.value="0";
+      lineDescription.value="";lineUnit.value="";lineQuantity.value="";lineRate.value="";lineList.replaceChildren();estimateResult.textContent="";
+    }
+    function clearEstimates(){
+      clearEstimateEditor();savedEstimates=[];estimateSelect.replaceChildren();estimatePanel.hidden=true;
+    }
+    function dirtyEstimate(){estimateDirty=true;estimateResult.textContent="Unsaved changes – save a new revision.";refresh();}
+    function lineValid(){const q=scaled(lineQuantity.value,3),r=scaled(lineRate.value,2);return !!lineDescription.value.trim()&&!!lineUnit.value.trim()&&q!==null&&q>0&&r!==null;}
+    function refreshEstimates(){
+      estimatePanel.hidden=!scope;const available=!!scope&&!busy,edit=available&&!!activeEstimate;
+      loadEstimates.disabled=!available;newEstimate.disabled=!available;estimateSelect.disabled=!available;openEstimate.disabled=!available||!savedEstimates.some(e=>e.estimate_id===estimateSelect.value);
+      for(const field of [estimateName,estimateScope,estimateExclusions,estimateAssumptions,discount,tax,lineKind,lineDescription,lineUnit,lineQuantity,lineRate])field.disabled=!edit;
+      addLine.disabled=!edit||!lineValid()||draftLines.length>=100;
+      const d=scaled(discount.value,2),t=scaled(tax.value,2);
+      saveEstimate.disabled=!edit||!estimateDirty||!estimateName.value.trim()||!estimateScope.value.trim()||!draftLines.length||d===null||t===null||t>10000;
+      const quote=quotes[Number(select.value)];linkQuote.disabled=!edit||estimateDirty||!activeEstimate?.revision||!quote||quote.total_minor!==activeEstimate.totalMinor;
+    }
+    function displayLines(){
+      lineList.replaceChildren();
+      draftLines.forEach((l,index)=>{const li=document.createElement("li");li.textContent=l.description+" · "+l.quantityMilli/1000+" "+l.unit+" × "+cents(l.rateMinor)+" BWP";const remove=button("Remove line");remove.addEventListener("click",()=>{if(busy||!activeEstimate)return;draftLines.splice(index,1);displayLines();dirtyEstimate();});li.append(remove);lineList.append(li);});
+    }
+    function showEstimateList(data){
+      if(data.ok!==true||!Array.isArray(data.items))throw Error("Estimate list unavailable.");
+      savedEstimates=data.items.filter(e=>typeof e.estimate_id==="string"&&typeof e.name==="string"&&Number.isSafeInteger(e.revision));
+      estimateSelect.replaceChildren(option("","Choose estimate"));for(const e of savedEstimates)estimateSelect.append(option(e.estimate_id,e.name+" · revision "+e.revision));estimateSelect.value="";
+    }
+    function showEstimate(e,id){
+      if(e?.estimateId!==id||!Number.isSafeInteger(e.revision)||!Array.isArray(e.lines)||!Number.isSafeInteger(e.totalMinor))throw Error("Estimate response could not be verified.");
+      activeEstimate=e;estimateDirty=false;estimateName.value=e.name;estimateScope.value=e.scope;
+      estimateExclusions.value=e.exclusions;estimateAssumptions.value=e.assumptions;discount.value=cents(e.discountMinor);tax.value=cents(e.taxRateBasisPoints);
+      draftLines=e.lines.map(l=>({kind:l.kind,description:l.description,unit:l.unit,quantityMilli:l.quantityMilli,rateMinor:l.rateMinor}));displayLines();
+      estimateResult.textContent="Saved revision "+e.revision+" · total "+cents(e.totalMinor)+" BWP.";
+    }
+    async function estimateAction(action){
+      if(busy||!scope)return;const g=generation;busy=true;refresh();
+      try{
+        const me=await session(scope);if(g!==generation||!panel.open)return;
+        let result,id=activeEstimate?.estimateId;
+        if(action==="list"){result=await get("/api/property/estimates");}
+        if(action==="open"){id=estimateSelect.value;result=await get("/api/property/estimates/"+encodeURIComponent(id));}
+        if(action==="save"){
+          const content={name:estimateName.value.trim(),scope:estimateScope.value.trim(),exclusions:estimateExclusions.value.trim(),assumptions:estimateAssumptions.value.trim(),lines:draftLines,discountMinor:scaled(discount.value,2),taxRateBasisPoints:scaled(tax.value,2)};
+          result=await get("/api/property/estimates/"+encodeURIComponent(id),{method:"POST",headers:{"content-type":"application/json","x-csrf-token":me.csrf},body:JSON.stringify({revision:activeEstimate.revision,content})});
+        }
+        if(action==="link"){
+          const q=quotes[Number(select.value)];
+          result=await get("/api/property/estimates/"+encodeURIComponent(id)+"/link",{method:"POST",headers:{"content-type":"application/json","x-csrf-token":me.csrf},body:JSON.stringify({revision:activeEstimate.revision,quoteId:q.id,quoteRevision:q.revision,totalMinor:q.total_minor})});
+          if(result?.link?.estimateId!==id||result.link.quoteId!==q.id||result.link.revision!==activeEstimate.revision||result.link.quoteRevision!==q.revision||result.link.status!=="linked_not_accepted")throw Error("Quotation link could not be verified.");
+        }
+        await session(me.key);if(g!==generation||!panel.open)return;
+        if(result?.ok!==true)throw Error("Estimate operation not confirmed.");
+        if(action==="list"){showEstimateList(result);estimateResult.textContent="Estimate list loaded.";}
+        if(action==="save"&&result.estimate?.revision!==activeEstimate.revision+1)throw Error("Estimate revision could not be verified.");
+        if(action==="open"||action==="save")showEstimate(result.estimate,id);
+        if(action==="link")estimateResult.textContent="Exact issued quotation linked. Customer acceptance remains a separate step.";
+      }catch(e){fail(e,g)}finally{if(g===generation){busy=false;refresh();}}
+    }
+    loadEstimates.addEventListener("click",()=>estimateAction("list"));
+    estimateSelect.addEventListener("change",refresh);
+    openEstimate.addEventListener("click",()=>{if(!openEstimate.disabled)return estimateAction("open");});
+    newEstimate.addEventListener("click",()=>{if(newEstimate.disabled)return;clearEstimateEditor();activeEstimate={estimateId:global.crypto.randomUUID(),revision:0};estimateDirty=true;estimateResult.textContent="New working estimate – not yet saved.";refresh();});
+    for(const field of [estimateName,estimateScope,estimateExclusions,estimateAssumptions,discount,tax])field.addEventListener("input",dirtyEstimate);
+    for(const field of [lineKind,lineDescription,lineUnit,lineQuantity,lineRate])field.addEventListener("input",refresh);
+    addLine.addEventListener("click",()=>{if(addLine.disabled)return;draftLines.push({kind:lineKind.value,description:lineDescription.value.trim(),unit:lineUnit.value.trim(),quantityMilli:scaled(lineQuantity.value,3),rateMinor:scaled(lineRate.value,2)});lineDescription.value="";lineUnit.value="";lineQuantity.value="";lineRate.value="";displayLines();dirtyEstimate();});
+    saveEstimate.addEventListener("click",()=>{if(!saveEstimate.disabled)return estimateAction("save");});
+    linkQuote.addEventListener("click",()=>{if(!linkQuote.disabled)return estimateAction("link");});
+
     function clear(){
       generation++;scope=null;quotes=[];accepted=null;busy=false;
-      select.replaceChildren();evidence.value="";confirm.checked=false;list.replaceChildren();status.textContent="";clearOperations(true);
+      select.replaceChildren();evidence.value="";confirm.checked=false;list.replaceChildren();status.textContent="";clearOperations(true);clearEstimates();
       refresh();
     }
     function refresh(){
       const selected=quotes[Number(select.value)];const valid=!!selected&&scope!==null;
       reload.disabled=busy;select.disabled=busy||!scope;evidence.disabled=busy||!valid;confirm.disabled=busy||!valid;
       record.disabled=busy||!valid||!confirm.checked||!/^[A-Za-z0-9_-]{1,90}$/.test(evidence.value);
-      create.disabled=busy||!valid||accepted!==selected;refreshOperations();
+      create.disabled=busy||!valid||accepted!==selected;refreshOperations();refreshEstimates();
     }
     const exactScope=me=>me?.user?.id&&me?.user?.tenantId&&me.user.role==="owner"&&me.user.onboardingComplete===true&&!me.landingPath&&me.csrfToken?JSON.stringify([me.user.tenantId,me.user.id]):null;
+    let propertyApi=null;
     async function get(path,options={}){
-      const response=await global.fetch(path,{credentials:"same-origin",cache:"no-store",redirect:"error",...options});
-      if(!response.ok)throw Error(response.status===404?"Private project pilot is not available.":response.status===409?"The record changed or cannot be updated. Reload and review it.":response.status===403||response.status===401?"Session or permission changed. Reload.":"Project service unavailable. Reload and verify records before submitting again.");
-      return response.json();
+      if(!propertyApi){
+        if(typeof global.BW?.api?.createClient!=="function")throw Error("Project service is not available. Reload the workspace.");
+        propertyApi=global.BW.api.createClient({retries:0});
+      }
+      try{return await propertyApi.request(path,{cache:"no-store",...options});}
+      catch(error){
+        throw Error(error?.status===404||error?.code==="api_transport_unavailable"?"Private project pilot is not available.":error?.status===409?"The record changed or cannot be updated. Reload and review it.":error?.status===403||error?.status===401?"Session or permission changed. Reload.":"Project service unavailable. Reload and verify records before submitting again.");
+      }
     }
     async function session(expected){
       const me=await get("/api/auth/me"),key=exactScope(me);

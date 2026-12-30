@@ -213,3 +213,67 @@ test('project operational history cannot be deleted independently and cascades o
  assert.equal(f.count('property_project_diary_entries'),0);assert.equal(f.count('property_project_schedule_revisions'),0);
  assert.deepEqual(f.sql.prepare('PRAGMA foreign_key_check').all(),[]);
 });
+
+const estimateInput={name:'House renovation',scope:'Tile kitchen',exclusions:'Electrical work',assumptions:'Client provides access',lines:[{kind:'labour',description:'Install tiles',unit:'m2',quantityMilli:2000,rateMinor:1000}],discountMinor:0,taxRateBasisPoints:1400};
+function addMatchingQuote(f,{id='match',tenant='a',status='issued',total=2280,description='Install tiles',quantity='2',unit='m2'}={}){
+ const document={quoteNumber:'QT-'+id,issueDate:'2027-01-01',customerName:'Synthetic customer',customerPhone:'70000000',location:'Test location',discount:'0.00',items:[{description,quantity,unitPrice:'10.00',unit}],taxRate:'14.00',copy:{},termsText:'Synthetic terms'};
+ f.sql.prepare("INSERT INTO quotation_commercial_documents(tenant_id,id,kind,status,revision,document_json,total_minor,number,updated_by) VALUES(?,?,'quote',?,3,?,?,?,'owner')").run(tenant,id,status,JSON.stringify(document),total,status==='issued'?'QT-'+id:null);
+}
+test('estimate revisions calculate exact BWP amounts and retain immutable history',async t=>{
+ const f=fixture(t),a=await f.repository.saveEstimate('est-1',0,estimateInput);
+ assert.equal(a.totalMinor,2280);assert.equal(a.taxMinor,280);assert.equal(a.revision,1);
+ assert.deepEqual(await f.repository.saveEstimate('est-1',0,estimateInput),a);assert.equal(f.count('audit_events'),1);
+ const b=await f.repository.saveEstimate('est-1',1,{...estimateInput,discountMinor:100});assert.equal(b.totalMinor,2166);
+ assert.deepEqual(await f.repository.readEstimate('est-1',1),a);assert.equal((await f.repository.readEstimate('est-1')).revision,2);
+ assert.equal((await f.repository.listEstimates()).items.length,1);assert.equal((await f.repository.listEstimates()).items[0].revision,2);
+ assert.throws(()=>f.sql.exec("UPDATE property_estimate_revisions SET total_minor=0"),/immutable/);
+ assert.equal(f.count('audit_events'),2);
+});
+test('estimates reject stale competing revisions, malformed values and cross-tenant access',async t=>{
+ const f=fixture(t);await f.repository.saveEstimate('est-1',0,estimateInput);
+ await assert.rejects(f.repository.saveEstimate('est-1',0,{...estimateInput,name:'Different'}),/estimate_revision_conflict/);
+ await assert.rejects(f.repository.saveEstimate('est-1',1,{...estimateInput,totalMinor:1}),/invalid_estimate/);
+ await assert.rejects(f.repository.saveEstimate('est-1',1,{...estimateInput,discountMinor:9999}),/invalid_estimate/);
+ const results=await Promise.allSettled([f.repository.saveEstimate('est-1',1,{...estimateInput,name:'First'}),f.repository.saveEstimate('est-1',1,{...estimateInput,name:'Second'})]);
+ assert.equal(results.filter(x=>x.status==='fulfilled').length,1);assert.equal(f.count('property_estimate_revisions'),2);
+ const other=createPropertyProjectRepository(f.env,{tenant_id:'b',user_id:'owner-b',role:'owner'});
+ await assert.rejects(other.readEstimate('est-1'),/estimate_not_found/);assert.equal((await other.listEstimates()).items.length,0);
+});
+test('only exact current estimate and issued canonical quotation lines and totals may link',async t=>{
+ const f=fixture(t);await f.repository.saveEstimate('est-1',0,estimateInput);addMatchingQuote(f);
+ const input={revision:1,quoteId:'match',quoteRevision:3,totalMinor:2280};
+ const linked=await f.repository.linkEstimate('est-1',input);assert.equal(linked.status,'linked_not_accepted');
+ assert.deepEqual(await f.repository.linkEstimate('est-1',input),linked);
+ assert.equal(f.count('property_estimate_quote_links'),1);assert.equal(f.count('property_proposal_decisions'),0);assert.equal(f.count('property_projects'),0);
+ await f.repository.saveEstimate('est-2',0,estimateInput);
+ await assert.rejects(f.repository.linkEstimate('est-2',input),/estimate_link_conflict/);
+ addMatchingQuote(f,{id:'wrong',description:'Different'});await assert.rejects(f.repository.linkEstimate('est-2',{...input,quoteId:'wrong'}),/estimate_quote_mismatch/);
+ addMatchingQuote(f,{id:'draft',status:'draft'});await assert.rejects(f.repository.linkEstimate('est-2',{...input,quoteId:'draft'}),/issued_quote_required/);
+ addMatchingQuote(f,{id:'foreign-match',tenant:'b'});await assert.rejects(f.repository.linkEstimate('est-2',{...input,quoteId:'foreign-match'}),/quote_not_found/);
+ await f.repository.saveEstimate('est-2',1,estimateInput);await assert.rejects(f.repository.linkEstimate('est-2',input),/estimate_revision_conflict/);
+ assert.equal(f.count('property_estimate_quote_links'),1);
+});
+test('estimate calculation preserves fractional quantities but does not falsely link an unrepresentable quote',async t=>{
+ const f=fixture(t),a=await f.repository.saveEstimate('fractional',0,{...estimateInput,lines:[{...estimateInput.lines[0],quantityMilli:1500}],taxRateBasisPoints:0});
+ assert.equal(a.totalMinor,1500);addMatchingQuote(f,{id:'fraction',total:1500,quantity:'1'});
+ await assert.rejects(f.repository.linkEstimate('fractional',{revision:1,quoteId:'fraction',quoteRevision:3,totalMinor:1500}),/estimate_quote_mismatch/);
+});
+test('sealed audit failure aborts estimate revision and exact quotation link',async t=>{
+ const f=fixture(t);await f.repository.saveEstimate('est-1',0,estimateInput);addMatchingQuote(f);
+ f.sql.exec("CREATE TRIGGER fail_estimate_audit BEFORE INSERT ON audit_events WHEN NEW.event_type IN ('PROPERTY_ESTIMATE_REVISION_SAVED','PROPERTY_ESTIMATE_QUOTE_LINKED') BEGIN SELECT RAISE(ABORT,'test audit failure'); END");
+ await assert.rejects(f.repository.saveEstimate('est-1',1,estimateInput),/audit_write_failed/);
+ await assert.rejects(f.repository.linkEstimate('est-1',{revision:1,quoteId:'match',quoteRevision:3,totalMinor:2280}),/audit_write_failed/);
+ assert.equal(f.count('property_estimate_revisions'),1);assert.equal(f.count('property_estimate_quote_links'),0);assert.equal(f.count('audit_events'),1);
+});
+test('estimate route is scoped and requires CSRF on save; historical revisions remain available',async t=>{
+ const {handlePropertyProjectRoute}=await import('../cloudflare/src/property-project-route.js');
+ const f=fixture(t),env={...f.env,THEBE_PROPERTY_PREVIEW_TENANT_ID:'a'};
+ const session={user:{id:'owner-a',tenantId:'a',role:'owner',onboardingComplete:true},csrfToken:'csrf'};
+ const call=(suffix='',method='GET',payload=null,csrf='csrf')=>handlePropertyProjectRoute({request:new Request('https://synthetic.invalid/api/property/estimates'+suffix,{method,headers:{cookie:'s=1',origin:'https://synthetic.invalid','x-csrf-token':csrf,'content-type':'application/json'},...(payload?{body:JSON.stringify(payload)}:{})}),env,fetchSession:async()=>Response.json(session)});
+ assert.equal((await call('/est-1','POST',{revision:0,content:estimateInput},'bad')).status,403);
+ assert.equal((await call('/est-1','POST',{revision:0,content:estimateInput})).status,200);
+ assert.equal((await call('/est-1','POST',{revision:1,content:estimateInput})).status,200);
+ assert.equal((await (await call('/est-1?revision=1')).json()).estimate.revision,1);
+ assert.equal((await (await call()).json()).items[0].revision,2);
+ assert.equal((await call('/est-1?revision=0')).status,400);
+});

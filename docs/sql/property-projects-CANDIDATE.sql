@@ -61,3 +61,33 @@ CREATE TRIGGER property_diary_immutable BEFORE UPDATE ON property_project_diary_
 CREATE TRIGGER property_diary_no_delete BEFORE DELETE ON property_project_diary_entries
  WHEN EXISTS(SELECT 1 FROM tenants WHERE id=OLD.tenant_id)
  BEGIN SELECT RAISE(ABORT,'property_diary_immutable'); END;
+
+-- Working estimates are separate from the canonical customer-issued quotation.
+CREATE TABLE property_estimate_revisions (
+ tenant_id TEXT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+ estimate_id TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision>0),
+ content_json TEXT NOT NULL CHECK(json_valid(content_json) AND json_type(content_json)='object'),
+ total_minor INTEGER NOT NULL CHECK(total_minor>=0),
+ content_digest TEXT NOT NULL CHECK(length(content_digest)=64 AND content_digest NOT GLOB '*[^0-9a-f]*'),
+ created_by TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(tenant_id,estimate_id,revision)
+);
+CREATE TABLE property_estimate_quote_links (
+ tenant_id TEXT NOT NULL, estimate_id TEXT NOT NULL, estimate_revision INTEGER NOT NULL,
+ quote_id TEXT NOT NULL, quote_revision INTEGER NOT NULL CHECK(quote_revision>0),
+ quote_digest TEXT NOT NULL CHECK(length(quote_digest)=64 AND quote_digest NOT GLOB '*[^0-9a-f]*'),
+ created_by TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(tenant_id,estimate_id,estimate_revision), UNIQUE(tenant_id,quote_id,quote_revision),
+ FOREIGN KEY(tenant_id,estimate_id,estimate_revision) REFERENCES property_estimate_revisions(tenant_id,estimate_id,revision) ON DELETE CASCADE,
+ FOREIGN KEY(tenant_id,quote_id) REFERENCES quotation_commercial_documents(tenant_id,id) ON DELETE CASCADE
+);
+CREATE TRIGGER property_estimate_immutable BEFORE UPDATE ON property_estimate_revisions
+ BEGIN SELECT RAISE(ABORT,'property_estimate_immutable'); END;
+CREATE TRIGGER property_estimate_no_delete BEFORE DELETE ON property_estimate_revisions
+ WHEN EXISTS(SELECT 1 FROM tenants WHERE id=OLD.tenant_id)
+ BEGIN SELECT RAISE(ABORT,'property_estimate_immutable'); END;
+CREATE TRIGGER property_estimate_link_immutable BEFORE UPDATE ON property_estimate_quote_links
+ BEGIN SELECT RAISE(ABORT,'property_estimate_link_immutable'); END;
+CREATE TRIGGER property_estimate_link_no_delete BEFORE DELETE ON property_estimate_quote_links
+ WHEN EXISTS(SELECT 1 FROM tenants WHERE id=OLD.tenant_id)
+ BEGIN SELECT RAISE(ABORT,'property_estimate_link_immutable'); END;

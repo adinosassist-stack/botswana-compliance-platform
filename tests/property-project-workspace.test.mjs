@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {webcrypto} from 'node:crypto';
 const source=readFileSync(new URL('../public/js/property-construction-v311.js',import.meta.url),'utf8');
+const apiSource=readFileSync(new URL('../public/js/api-client.js',import.meta.url),'utf8');
 class Element{
  constructor(tag){this.tagName=tag;this.children=[];this.events={};this.value='';this.checked=false;this.open=false;this.disabled=false;this.textContent=''}
  append(...nodes){this.children.push(...nodes)}
@@ -17,6 +18,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
 function fixture({pilot=true,existing=false}={}){
  const requests=[],root=new Element('root');let identity={user:{id:'owner-a',tenantId:'a',role:'owner',onboardingComplete:true},csrfToken:'csrf-a'};
  let saved=existing,project={id:"p1",status:"planned",revision:1},schedule={revision:0,projectRevision:null,tasks:[]},diary=[];
+ let estimateStored=null;
  const fetch=async(path,options)=>{
   requests.push({path,options});
   if(path==='/api/auth/me')return Response.json(identity);
@@ -33,15 +35,31 @@ function fixture({pilot=true,existing=false}={}){
    if(options.method==='POST'){const d=JSON.parse(options.body);assert.equal(d.projectRevision,project.revision);diary.push({id:d.entryId,date:d.date,progress:d.progress,notes:d.notes});return Response.json({ok:true,entry:diary.at(-1)})}
    return Response.json({ok:true,project,items:diary,nextCursor:null});
   }
+  if(path==='/api/property/estimates')return Response.json({ok:true,items:estimateStored?[{estimate_id:estimateStored.estimateId,name:estimateStored.name,revision:estimateStored.revision}]:[],nextCursor:null});
+  const est=path.match(/^\/api\/property\/estimates\/([^/]+)(?:\/(link))?$/);
+  if(est){
+   const [,id,action]=est;
+   if(action==='link'){const b=JSON.parse(options.body);assert.equal(b.revision,estimateStored.revision);return Response.json({ok:true,link:{estimateId:id,...b,status:'linked_not_accepted'}});}
+   if(options.method==='POST'){const b=JSON.parse(options.body);estimateStored={estimateId:id,revision:b.revision+1,...b.content,totalMinor:12345};}
+   return Response.json({ok:true,estimate:estimateStored});
+  }
   throw Error('unexpected path');
  };
- const sandbox={window:{fetch,crypto:webcrypto,whenThebeWorkspaceReady(){}},document:{createElement:tag=>new Element(tag)},Intl,console};
+ const transport=[];
+ const centralFetch=async(url,options)=>{
+  const parsed=new URL(url);transport.push({pathname:parsed.pathname,logical:parsed.searchParams.get('__thebe_api_path')});
+  const path=parsed.searchParams.get('__thebe_api_path')??parsed.pathname.replace(/^\/__thebe_api(?=\/)/,'/api');
+  const normalized={...options,method:options.method==='GET'?undefined:options.method,headers:Object.fromEntries(options.headers)};
+  return fetch(path,normalized);
+ };
+ const sandbox={window:{location:{href:'https://thebedesk.com/app/',origin:'https://thebedesk.com'},crypto:webcrypto,whenThebeWorkspaceReady(){}},fetch:centralFetch,document:{createElement:tag=>new Element(tag)},Intl,console:{error(){}},URL,Headers,FormData,AbortController,setTimeout,clearTimeout};
+ vm.runInNewContext(apiSource,sandbox);
  // Expose the exact private mounting function solely inside the synthetic test VM.
  vm.runInNewContext(source.replace('  function mountProperty(){','  global.testMount=mountProjectPilot;\n  function mountProperty(){'),sandbox);
  sandbox.window.testMount(root);
  const find=(tag,label)=>walk(root,n=>n.tagName===tag&&(label===undefined||n.textContent===label))[0];
  const panel=find('details'),load=find('button','Load issued quotations and projects'),record=find('button','Record acceptance'),create=find('button','Create saved project'),select=find('select'),inputs=walk(root,n=>n.tagName==='input');
- return {requests,panel,load,record,create,select,evidence:inputs[0],confirm:inputs[1],root,find,field:label=>walk(root,n=>n.tagName==="label"&&n.children[0]?.textContent===label)[0]?.children[1],changeIdentity:()=>{identity={user:{id:'owner-b',tenantId:'b',role:'owner',onboardingComplete:true},csrfToken:'csrf-b'}}};
+ return {transport,requests,panel,load,record,create,select,evidence:inputs[0],confirm:inputs[1],root,find,field:label=>walk(root,n=>n.tagName==="label"&&n.children[0]?.textContent===label)[0]?.children[1],changeIdentity:()=>{identity={user:{id:'owner-b',tenantId:'b',role:'owner',onboardingComplete:true},csrfToken:'csrf-b'}}};
 }
 test('mount and opening never call the server; disabled pilot does not fetch quotations',async()=>{
  const f=fixture({pilot:false});assert.equal(f.requests.length,0);
@@ -91,4 +109,27 @@ test('scope change before project mutation clears details and sends no operation
  const reason=f.field('Reason for status change');reason.value='Site ready';await reason.fire('input');f.changeIdentity();
  await f.find('button','Start project').fire('click');
  assert.equal(f.requests.some(r=>r.options.method==='POST'),false);assert.equal(reason.value,'');assert.equal(project.children.length,0);
+});
+
+test('property uses the real centralized transport and never invokes a direct window fetch',async()=>{
+ const f=fixture({existing:true});f.panel.open=true;await f.load.fire('click');
+ assert.ok(f.transport.some(x=>x.logical==='/api/property/projects'||x.pathname==='/__thebe_api/property/projects'||x.pathname==='/api/property/projects'));
+ const call=f.requests.find(x=>x.path==='/api/property/projects');assert.equal(call.options.credentials,'same-origin');assert.equal(call.options.redirect,'error');assert.ok(call.options.headers['x-client-request-id']);
+ assert.doesNotMatch(source,/\bfetch\s*\(/);
+});
+
+test('working estimate saves integer quantities and minor units, reloads and links without acceptance',async()=>{
+ const f=fixture();f.panel.open=true;await f.load.fire('click');f.select.value='1';await f.select.fire('change');
+ await f.find('button','New estimate').fire('click');
+ const fill=async(label,value)=>{const field=f.field(label);field.value=value;await field.fire('input');};
+ await fill('Estimate name','Test build');await fill('Scope of work','Supply materials');await fill('Line description','Materials');await fill('Unit (e.g. m2)','lot');await fill('Quantity','1');await fill('Rate (P)','123.45');
+ const add=f.find('button','Add estimate line'),save=f.find('button','Save estimate revision'),link=f.find('button','Link selected issued quotation');
+ assert.equal(add.disabled,false);await add.fire('click');assert.equal(save.disabled,false);assert.equal(link.disabled,true);
+ await save.fire('click');const post=f.requests.find(r=>r.options.method==='POST');const b=JSON.parse(post.options.body);
+ assert.equal(b.revision,0);assert.equal(b.content.lines[0].quantityMilli,1000);assert.equal(b.content.lines[0].rateMinor,12345);assert.equal(post.options.headers['x-csrf-token'],'csrf-a');
+ assert.equal(link.disabled,false);await link.fire('click');assert.equal(f.requests.filter(r=>r.options.method==='POST').length,2);
+ assert.ok(f.requests.some(r=>r.path.endsWith('/link')));assert.equal(f.create.disabled,true);assert.equal(f.requests.some(r=>r.path.endsWith('/acceptance')),false);
+ await f.find('button','Load working estimates').fire('click');const picker=f.field('Saved estimate');picker.value=picker.children[1].value;await picker.fire('change');await f.find('button','Open estimate').fire('click');assert.equal(f.field('Estimate name').value,'Test build');
+ await fill('Scope of work','Changed');assert.equal(link.disabled,true);
+ f.changeIdentity();await save.fire('click');assert.equal(f.requests.filter(r=>r.options.method==='POST').length,2);assert.equal(f.field('Estimate name').value,'');
 });
