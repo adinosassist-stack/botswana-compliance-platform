@@ -77,6 +77,9 @@ jobs:
           set -euo pipefail
           npm ci --ignore-scripts --no-audit --no-fund
 
+      - name: Launch reporting recovery and API deadline regressions
+        run: node --test tests/daily-report-money-recovery.test.mjs tests/api-client-deadline-classification.test.mjs
+
       - name: V81 recovery boundary
         run: npm run test:recovery-v81-sites
 
