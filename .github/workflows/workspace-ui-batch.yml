@@ -8,6 +8,7 @@ on:
       - 'public/js/owner-command-centre.js'
       - 'tests/workspace-readability.test.mjs'
       - 'tests/workspace-readability-browser.mjs'
+      - 'tests/workspace-scroll-containment-browser.mjs'
       - 'public/home.html'
       - 'public/js/market-approved-landing-v1.js'
       - 'public/js/reporter-link-redirect.js'
@@ -65,12 +66,28 @@ jobs:
           node --test tests/delivery-notification-persistence.test.mjs tests/delivery-notification-controls.test.mjs tests/notification-collision-2735.test.mjs tests/ai-dock-general-answer-presentation.test.mjs
       - name: Install pinned browser driver
         run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
+      # Historical proof is specific to this fix's original base. Future UI PRs
+      # retain the current-layout regression suite without expecting a fixed base to fail.
+      - name: Verify previous layout reproduces the toolbar gap
+        if: github.event_name == 'pull_request' && github.event.pull_request.base.sha == 'e6375f4f8739985caebb7c946049a14aad9fe8a3'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git show "$BASE_SHA:public/assets/workspace-visual-consistency-v319.css" > "$RUNNER_TEMP/workspace-layout-before.css"
+          if WORKSPACE_LAYOUT_CSS_PATH="$RUNNER_TEMP/workspace-layout-before.css" node tests/workspace-scroll-containment-browser.mjs > "$RUNNER_TEMP/workspace-layout-before.log" 2>&1; then
+            echo 'Expected previous layout to expose the toolbar gap' >&2
+            exit 1
+          fi
+          grep -F 'scrollport leaves no exposed strip above toolbar' "$RUNNER_TEMP/workspace-layout-before.log"
       - name: Verify integrated desktop and mobile behavior
         run: |
           failed=0
           for check in \
             tests/market-photo-hero-browser.mjs \
             tests/workspace-readability-browser.mjs \
+            tests/workspace-scroll-containment-browser.mjs \
             tests/dock-composer-browser.mjs \
             tests/dock-chat-navigation-browser.mjs \
             tests/v292-dock-visual-contract-browser.mjs \
