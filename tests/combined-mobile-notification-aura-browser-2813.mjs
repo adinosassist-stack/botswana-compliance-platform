@@ -103,29 +103,16 @@ try {
       const pillOpen=pill.locator(".thebe-ai-pill-open");
       const pillMic=pill.locator(".thebe-ai-pill-mic");
       const handle=pill.locator(".thebe-ai-pill-handle");
-      for(const button of [pillOpen,pillMic,handle]){
-        const box=await button.boundingBox();
-        assert(box&&box.width>=44&&box.height>=44,
-          "Independent mobile pill control has at least 44px target "+label);
-      }
-      // The voice shortcut invokes the existing orb handler; prevent any actual
-      // microphone start in the synthetic fixture by intercepting the orb event.
-      await page.evaluate(()=>{
-        window.__syntheticVoiceShortcut=0;
-        window.__blockVoiceStart=event=>{
-          window.__syntheticVoiceShortcut++;
-          event.stopImmediatePropagation();
-        };
-        document.querySelector(".thebe-ai-orb-button").addEventListener("click",window.__blockVoiceStart,true);
-      });
-      await pillMic.click();
-      assert.equal(await page.evaluate(()=>window.__syntheticVoiceShortcut),1,
-        "Pill mic routes to governed voice control, without requesting real microphone "+label);
-      await handle.focus();
-      await page.keyboard.press("Alt+ArrowLeft");
-      assert(await page.evaluate(()=>Boolean(localStorage.getItem("thebe-ai-pill-position-v1"))),
-        "Handle keyboard movement stores device-local preference "+label);
-      await pillOpen.click();
+      const sideTarget=await pillOpen.boundingBox();
+      assert(sideTarget&&sideTarget.width>=44&&sideTarget.height>=44,
+        "Mobile side button has at least 44px target "+label);
+      assert.equal(await pill.getAttribute("data-launcher"),"side","Mobile uses one side button "+label);
+      assert.equal(await pillOpen.getAttribute("aria-label"),"Open Naledi chat","Side button has its assistant name "+label);
+      assert(await pillMic.isHidden()&&await handle.isHidden(),"Obsolete pill microphone and drag controls are hidden "+label);
+      assert(Math.abs(sideTarget.x+sideTarget.width-width)<=1,"Side button stays on the right edge "+label);
+      assert.equal(await pill.evaluate(el=>getComputedStyle(el).backgroundColor),"rgb(11, 102, 214)","Side button is blue "+label);
+      await pillOpen.focus();
+      await page.keyboard.press("Enter");
       await dock.waitFor({state:"visible"});
       assert.equal(await bell.isVisible(),false,"Bell yields to open mobile AI conversation "+label);
       assert.equal(await dock.getAttribute("data-expanded"),"true",
@@ -149,7 +136,6 @@ try {
       assert(await dock.locator(".thebe-aura-turn").count()>0,
         "Fullscreen conversation has visible turns "+label);
       await page.evaluate(()=>{
-        document.querySelector(".thebe-ai-orb-button").removeEventListener("click",window.__blockVoiceStart,true);
         window.ThebeLiveVoice={status:()=>({state:"idle"}),start:async()=>{},stop:()=>{}};
       });
       await dock.getByRole("button",{name:"Open Thebe voice",exact:true}).click();
@@ -172,5 +158,5 @@ try {
       assert.deepEqual(errors,[],"No combined UI browser errors "+label);
     }finally{await page.close();}
   }
-  console.log("PASS COMBINED MOBILE QA: synthetic notification / AI pill / Aura / bottom navigation coexistence at 320, 390, 768 and landscape. NOT physical Android acceptance.");
+  console.log("PASS COMBINED MOBILE QA: synthetic notification / Naledi side button / Aura / bottom navigation coexistence at 320, 390, 768 and landscape. NOT physical Android acceptance.");
 }finally{await browser.close();}

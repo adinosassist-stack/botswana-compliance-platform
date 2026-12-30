@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 
 const production=fs.readFileSync(new URL('../cloudflare/src/production-entry.js',import.meta.url),'utf8');
 const runtime=fs.readFileSync(new URL('../public/js/thebe-live-voice.js',import.meta.url),'utf8');
@@ -56,7 +57,22 @@ assert(runtime.includes('Math.abs((orbRect?.width||0)-82)<=1'),'V208 must reject
 assert(runtime.includes('setCriticalStyle(orbButton,{"width":"82px"'),'V208 must repair the workspace orb back to 82px during emergency presentation recovery');
 assert(runtime.includes('function dockShouldYield()'),'V201 must explicitly yield the fixed dock on protected Billing views');
 assert(runtime.includes('subscription|payment plan'),'V201 Billing yield must cover billing, subscription and payment-plan context');
-assert(runtime.includes('pill.hidden=!visible||!isCollapsed||yielded'),'V201 must hide the collapsed pill while Billing owns the interaction surface');
+const launcherStart=runtime.indexOf('  function syncLauncherPresentation(');
+const launcherEnd=runtime.indexOf('  function syncVisibility(){',launcherStart);
+assert(launcherStart>=0&&launcherEnd>launcherStart,'launcher visibility has a bounded presentation entry point');
+const launcherStyles=new Map();
+const launcher={hidden:false,dataset:{},style:{setProperty:(key,value)=>launcherStyles.set(key,value),removeProperty:key=>launcherStyles.delete(key)}};
+const syncLauncher=vm.runInNewContext(runtime.slice(launcherStart,launcherEnd)+';syncLauncherPresentation',{
+  pill:launcher,document:{body:{dataset:{}},querySelector:()=>null}
+});
+for(const mobile of [true,false]){
+  syncLauncher(mobile,'workspace',true,true,true);
+  assert.equal(launcher.hidden,true,'Billing yield hides the launcher on every viewport');
+  assert.equal(launcherStyles.get('display'),'none','Billing yield cannot be overridden by base display rules');
+  syncLauncher(mobile,'workspace',true,true,false);
+  assert.equal(launcher.hidden,false,'leaving Billing restores the collapsed launcher');
+  assert.equal(launcherStyles.get('display'),'inline-flex','restored launcher remains operable');
+}
 assert(runtime.includes('const syncAfterWorkspaceViewChange=()=>'),'V205 must own a deterministic post-navigation dock recovery path');
 assert(runtime.includes('new MutationObserver(scheduleWorkspaceViewSync)'),'View changes must schedule dock recovery');
 assert.match(runtime,/global\.requestAnimationFrame\(\(\)=>\{\s*workspaceViewSyncPending=false;\s*syncAfterWorkspaceViewChange\(\);/,'Scheduled view changes must retain full dock recovery');
@@ -70,7 +86,7 @@ assert(runtime.includes('global.addEventListener("thebe:workspace-view-change"')
 assert(runtime.includes('global.requestAnimationFrame?.(()=>global.requestAnimationFrame?.(()=>{recoverVisibility();recoverDockPresentation()}))'),'V205 explicit view recovery must wait two animation frames so rendered geometry is authoritative');
 assert(!runtime.includes('Math.round(rect.left+20)'),'V200 must remove the self-chasing main-column dock anchor');
 assert(runtime.includes('?{"left":workspaceDockLeftPx()+"px"'),'V191 emergency recovery must still restore the resolved workspace lower-left position');
-assert(runtime.includes('pill.style.setProperty("display",visible&&isCollapsed&&!yielded?"inline-flex":"none","important")'),'V207 must keep mobile minimise/reopen usable while suppressing the pill on yielded Billing views');
+assert(runtime.includes('syncLauncherPresentation(mobile,surface,visible,isCollapsed,yielded);'),'visibility synchronization delegates the current Billing yield to the checked launcher entry point');
 assert(runtime.includes('const STORE_KEY="thebe_ai_dock_collapsed_v5";'),'V191 must not inherit the pre-floating collapse preference');
 const dockCss=fs.readFileSync(new URL('../public/assets/thebe-ai-dock.css',import.meta.url),'utf8');
 assert(dockCss.includes('V209 workspace quickbar safe lane'),'V209 must reserve a dedicated safe lane for workspace quick actions');
@@ -98,8 +114,8 @@ assert(!dockCss.includes('V198 workspace occlusion closure'),'V199 must remove t
 assert(dockCss.includes('[data-keyboard="true"]')&&dockCss.includes('bottom:max(8px,var(--thebe-keyboard-inset,0px))!important'),'V191 must let the mobile dock clear the on-screen keyboard');
 assert(dockCss.includes('left:var(--thebe-workspace-left,20px)!important'),'V191 desktop CSS must consume the dynamic workspace-left coordinate');
 assert(runtime.includes('attentionButton.hidden=surfaceMode()!=="workspace"||count===0'),'V191 must hide the blank attention control when there are no alerts');
-assert(runtime.includes('modeRail.setAttribute("aria-label","Thebe response mode");modeRail.setAttribute("role","group")'),'V191 must expose the response-mode controls as one accessible group');
-assert(runtime.includes('quick.setAttribute("role","group");quick.setAttribute("aria-label","Suggested Thebe actions")'),'V191 must expose suggested actions as one accessible group');
+assert(runtime.includes('modeRail.setAttribute("aria-label","Naledi response mode");modeRail.setAttribute("role","group")'),'V191 must expose the response-mode controls as one accessible group');
+assert(runtime.includes('quick.setAttribute("role","group");quick.setAttribute("aria-label","Suggested Naledi actions")'),'V191 must expose suggested actions as one accessible group');
 assert(dockCss.includes('left:var(--thebe-workspace-left,20px)!important')&&dockCss.includes('bottom:22px!important'),'V191 CSS must keep the desktop dock inset from the resolved workspace lower-left edge');
 assert(dockCss.includes('.thebe-ai-context-bar')&&dockCss.includes('.thebe-ai-mode-rail'),'V191 must visibly render context and response-mode controls');
 assert(dockCss.includes('background:#07131f'),'V191 must replace the full-blue sidebar treatment with the reviewed deep-navy command surface');
@@ -142,7 +158,7 @@ assert(fullUser.includes("/^[0-9]{8}[A-Za-z0-9._-]{1,48}$/"),'full-user syntheti
 assert(!fullUser.includes("/^\\d{8}[a-z]$/"),'full-user synthetic must not regress to the obsolete date-plus-letter dock token parser');
 assert(fullUser.includes("const audio=document.querySelector('#thebeAiDock .thebe-ai-conversation-voice')"),'production lifecycle must inspect the current unified composer voice button');
 assert(fullUser.includes("publicDock.audioCount===1&&publicDock.legacyAudioCount===0"),'production lifecycle must reject duplicate voice controls');
-assert(fullUser.includes("publicDock.audioLabel==='Start voice conversation with Thebe'"),'production lifecycle must require the current accessible voice label');
+assert(fullUser.includes("publicDock.audioLabel==='Start voice conversation with Naledi'"),'production lifecycle must require the current accessible voice label');
 assert(fullUser.includes("publicVoice.isHidden()&&await publicSend.isVisible()")&&fullUser.includes("publicIdleMic.isVisible()&&await publicSend.isHidden()"),'production lifecycle must verify typing and clearing switch between voice and Send');
 assert(fullUser.includes("!publicDock.lightComposer||publicDock.headerVoiceVisible"),'production lifecycle must verify that the light Dock exposes its header voice action');
 assert(fullUser.includes("const publicIdleMic=usesDictation?page.locator('#thebeAiDock .thebe-ai-dictate'):publicVoice"),'production lifecycle must check the composer control appropriate to the browser');

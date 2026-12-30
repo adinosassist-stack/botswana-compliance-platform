@@ -64,7 +64,7 @@ try{
  assert((await page.locator('.property-calculator-v224').boundingBox()).width<=680,'Property calculator stays compact after native view reactivation without invoking legacy repair');
  await page.setViewportSize({width:1440,height:960});
  if(process.env.THEBE_SCREENSHOT_DIR){fs.mkdirSync(process.env.THEBE_SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.THEBE_SCREENSHOT_DIR,'dock-desktop.png')})}
- await page.getByRole('button',{name:'Expand Thebe panel',exact:true}).click();
+ await page.getByRole('button',{name:'Expand Naledi panel',exact:true}).click();
  for(const width of [1440,1200,1199,1024]){
   await page.setViewportSize({width,height:960});
   await page.waitForFunction(()=>{
@@ -75,7 +75,7 @@ try{
    'fullscreen does not reserve a workspace rail');
  }
  await page.setViewportSize({width:1440,height:960});
- await page.getByRole('button',{name:'Minimise Thebe dock',exact:true}).click();
+ await page.getByRole('button',{name:'Minimise Naledi dock',exact:true}).click();
  await page.locator('#thebeAiDockPill .thebe-ai-pill-open').click();
  await page.waitForFunction(()=>{
   const dock=document.getElementById('thebeAiDock').getBoundingClientRect();
@@ -139,12 +139,12 @@ try{
  await page.locator('#thebeAiDockPill .thebe-ai-pill-open').click();
  await page.waitForFunction(()=>document.getElementById('thebeAiDock').dataset.expanded==='true');
  assert(await page.locator('#thebeAiDock').isVisible(),'mobile launcher opens Aura conversation');
- assert(await page.getByRole('button',{name:'Restore Thebe panel',exact:true}).isVisible(),'Aura retains the restore control in the production stylesheet cascade');
+ assert(await page.getByRole('button',{name:'Restore Naledi panel',exact:true}).isVisible(),'Aura retains the restore control in the production stylesheet cascade');
  for(const selector of ['.thebe-ai-header-voice','.thebe-ai-minimize','.thebe-ai-expand']){
   const r=await page.locator(selector).boundingBox();
   assert(r&&r.width>=44&&r.height>=44&&r.x>=0&&r.x+r.width<=390,'Aura header controls remain accessible in the production stylesheet cascade');
  }
- await page.getByRole('button',{name:'Minimise Thebe dock'}).click();assert(!(await page.locator('#thebeAiDock').isVisible()),'mobile conversation closes');
+ await page.getByRole('button',{name:'Minimise Naledi dock'}).click();assert(!(await page.locator('#thebeAiDock').isVisible()),'mobile conversation closes');
  await page.setViewportSize({width:1440,height:960});await page.goto('http://localhost/public-page');await page.waitForSelector('#thebeAiDock');
  const publicGeometry=await page.evaluate(()=>{const m=document.querySelector('#marketingGate main'),d=document.getElementById('thebeAiDock').getBoundingClientRect();return {padding:Number.parseFloat(getComputedStyle(m).paddingRight),mainRight:m.getBoundingClientRect().right,dockLeft:d.left}});
  assert.equal(publicGeometry.padding,0,'public content must reserve the dock lane only once');

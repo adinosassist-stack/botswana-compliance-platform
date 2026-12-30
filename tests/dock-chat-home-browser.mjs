@@ -48,7 +48,7 @@ try{
   for(const [width,height] of [[1440,960],[1100,900],[768,900],[390,844],[320,640],[390,430]]){
    await page.setViewportSize({width,height});
    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-   if(await dock.isHidden())await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
+   if(await dock.isHidden())await page.getByRole('button',{name:'Open Naledi chat',exact:true}).click();
    const expectedCanvas=workspace?'rgb(32, 33, 36)':'rgb(248, 248, 248)';
    await page.waitForFunction(color=>getComputedStyle(document.querySelector('#thebeAiDock')).backgroundColor===color,expectedCanvas);
    const welcome=dock.locator('.thebe-ai-chat-welcome');
@@ -72,12 +72,12 @@ try{
     const after=(await dock.boundingBox()).width;
     assert.ok(after>before+25,`drag should grow the Dock from ${before}px, got ${after}px`);
     assert.equal(await page.evaluate(()=>Number(localStorage.getItem('thebe:workspace-dock:width:v1'))),after);
-    await page.getByRole('button',{name:'Minimise Thebe dock',exact:true}).click();
+    await page.getByRole('button',{name:'Minimise Naledi dock',exact:true}).click();
     assert.equal(await dock.isVisible(),false);
     const pill=page.locator('#thebeAiDockPill');
     assert.equal(await pill.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(11, 102, 214)');
     assert.ok(Math.abs((await pill.boundingBox()).x+(await pill.boundingBox()).width-width)<1,'blue launcher docks to the right edge');
-    await pill.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
+    await pill.getByRole('button',{name:'Open Naledi chat',exact:true}).click();
     assert.equal((await dock.boundingBox()).width,after,'reopening restores the width');
    }
    assert.match(await dock.locator('.thebe-ai-chat-greeting').innerText(),/^Happy |^Hello,/);
@@ -93,15 +93,15 @@ try{
     const box=await target.boundingBox();assert(box.width>=44&&box.height>=44,label+' has a usable target');
    }
    assert.equal(await dock.locator('.thebe-ai-attach').isVisible(),workspace,'attachments retain workspace boundary');
-   const shortcuts=page.getByRole('navigation',{name:'Thebe navigation'});
-   assert.equal(await shortcuts.getByRole('button').count(),3,'only Home, Thebe AI and More are shown');
+   const shortcuts=page.getByRole('navigation',{name:'Naledi navigation'});
+   assert.equal(await shortcuts.getByRole('button').count(),3,'only Home, Naledi and More are shown');
    await input.fill('Keep my draft');
    await shortcuts.getByRole('button',{name:'Home',exact:true}).click();
    assert.equal(await input.inputValue(),'Keep my draft','Home preserves the draft');
    assert(await welcome.isVisible());
-   await shortcuts.getByRole('button',{name:'Thebe AI',exact:true}).click();
+   await shortcuts.getByRole('button',{name:'Naledi',exact:true}).click();
    assert.equal(await input.inputValue(),'Keep my draft','AI restores the same draft');
-   assert.equal(await shortcuts.getByRole('button',{name:'Thebe AI',exact:true}).getAttribute('aria-pressed'),'true');
+   assert.equal(await shortcuts.getByRole('button',{name:'Naledi',exact:true}).getAttribute('aria-pressed'),'true');
    await shortcuts.getByRole('button',{name:'More',exact:true}).click();
    const more=page.getByRole('dialog',{name:'Chat navigation'});
    assert.equal(await more.getByRole('button',{name:'Add files',exact:true}).isVisible(),workspace,'More preserves the file boundary');
@@ -111,7 +111,7 @@ try{
    await page.getByRole('button',{name:'Open chat menu',exact:true}).click();
    const nav=page.getByRole('dialog',{name:'Chat navigation'});
    await nav.getByRole('button',{name:'Find in chat',exact:true}).click();
-   assert(await page.getByRole('searchbox',{name:'Search this Thebe conversation'}).isVisible(),'menu opens functional chat search');
+   assert(await page.getByRole('searchbox',{name:'Search this Naledi conversation'}).isVisible(),'menu opens functional chat search');
    assert.equal(await input.inputValue(),'Keep my draft');
    await page.getByRole('button',{name:'Close conversation search',exact:true}).click();
    await page.getByRole('button',{name:'Open chat menu',exact:true}).click();

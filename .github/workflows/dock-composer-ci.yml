@@ -24,6 +24,8 @@ on:
       - 'tests/dock-composer-focus-browser.mjs'
       - 'tests/dock-chat-home-browser.mjs'
       - 'tests/dock-chat-navigation-browser.mjs'
+      - 'tests/naledi-mobile-launcher.test.mjs'
+      - 'tests/ai-dock-voice-context-navigation.test.mjs'
       - 'tests/advisor-attachments-integration.mjs'
       - 'tests/v292-dock-visual-contract-browser.mjs'
       - 'tests/public-dock-width-contract.mjs'
