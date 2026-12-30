@@ -4,7 +4,7 @@ import {planGeneralAiRequest} from "./general-ai-research-policy.js";
 import {createGeneralAiModelProvider,createWorkersAiGeneralModelProvider,createOpenAiResearchProvider,generalAiModelReady,generalAiResearchProviderReady} from "./general-ai-model-provider.js";
 import {createGeneralAiSearchProvider} from "./general-ai-search-provider.js";
 import {reserveAiBudget} from "./ai-budget-reservation.js";
-import {requiresGeneralAiSharedBudget,generalAiBudgetProfileReady,reserveGeneralAiSharedBudget,settleGeneralAiSharedBudget} from "./general-ai-shared-budget.js";
+import {requiresGeneralAiSharedBudget,generalAiBudgetProfileReady,generalAiLunaSettlementReady,GENERAL_AI_LUNA_MODEL,reserveGeneralAiSharedBudget,settleGeneralAiSharedBudget} from "./general-ai-shared-budget.js";
 import {recordAiUsage} from "./ai-usage-journal.js";
 import {validateAiDocumentModel} from "../../shared/ai-document-model.js";
 import {prepareProductionDocumentAuthoring,prepareCompatibleStagingDocumentAuthoring} from "./ai-export-production-draft-source.js";
@@ -52,7 +52,7 @@ export async function handleGeneralAiRoute({request,path,env,auth,readCurrentAut
   const productionDocument=documentMode&&(env?.APP_ENV==="production"||allowedOrigin==="https://thebedesk.com");
   const compatibleStagingDocument=documentMode&&compatibleStagingPdfRequested(env);
   const boundedPdfDocument=productionDocument||compatibleStagingDocument;
-  if(boundedPdfDocument&&planned.researchRequested)return reply({error:"document_live_research_disabled"},403);
+  if((boundedPdfDocument||documentMode&&env.THEBE_GENERAL_AI_MODEL===GENERAL_AI_LUNA_MODEL)&&planned.researchRequested)return reply({error:"document_live_research_disabled"},403);
   let conversationHistory=[];
   let previousDocument=null, draftSource=null, previousDraft=null;
   if(boundedPdfDocument){
@@ -100,6 +100,9 @@ export async function handleGeneralAiRoute({request,path,env,auth,readCurrentAut
   if(guarded&&(!env.AI_BUDGET_DB?.prepare||!Number.isSafeInteger(amount)||amount<=0))
     return reply({error:"ai_budget_unavailable"},503);
   if(!generalAiModelReady(env,allowedOrigin))return reply({error:"model_unavailable"},503);
+  const sharedBudget=requiresGeneralAiSharedBudget(env,allowedOrigin);
+  if(sharedBudget&&(!generalAiBudgetProfileReady(env)||!await generalAiLunaSettlementReady(env)))
+    return reply({error:"ai_shared_budget_unavailable"},503);
   let model,nativeResearch,sharedUsage=null,sharedUsageEvents=0;
   const options={
     apiKey:env.OPENAI_API_KEY,model:env.THEBE_GENERAL_AI_MODEL,
@@ -127,14 +130,13 @@ export async function handleGeneralAiRoute({request,path,env,auth,readCurrentAut
       });
     }catch{return reply({error:"ai_budget_denied"},429)}
   }
-  const sharedBudget=requiresGeneralAiSharedBudget(env,allowedOrigin);
-  if(sharedBudget&&!generalAiBudgetProfileReady(env))return reply({error:"ai_shared_budget_unavailable"},503);
+
   const sharedRequestId=sharedBudget?crypto.randomUUID():null;
   const sharedKind=planned.researchRequested?"research":"chat";
   if(sharedBudget){
     try{
       await reserveGeneralAiSharedBudget(env.DB,{
-        requestId:sharedRequestId,kind:sharedKind
+        requestId:sharedRequestId,kind:sharedKind,model:env.THEBE_GENERAL_AI_MODEL
       });
     }catch{return reply({error:"ai_shared_budget_denied",notice:"The shared monthly AI budget is unavailable or exhausted."},429)}
   }
