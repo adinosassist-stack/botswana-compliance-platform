@@ -128,9 +128,9 @@
       error.name="AbortError";
       return error;
     }
-    async function probeIdempotentTransports(logicalTarget,fetchOptions,method,headers,signal,requestId){
+    async function probeIdempotentTransports(logicalTarget,fetchOptions,method,headers,signal,requestId,requestTimeoutMs){
       let firstNetworkError=null;
-      const candidates=transportCandidates(logicalTarget),deadline=Date.now()+Math.max(1,Number(timeoutMs)||1);
+      const candidates=transportCandidates(logicalTarget),deadline=Date.now()+requestTimeoutMs;
       for(let index=0;index<candidates.length;index++){
         if(signal?.aborted)throw parentAbortError(signal);
         const candidate=candidates[index],remaining=Math.max(0,deadline-Date.now()),candidatesLeft=candidates.length-index;
@@ -239,7 +239,7 @@
         try{
           let result;
           if(idempotent){
-            result=await probeIdempotentTransports(logicalTarget,fetchOptions,method,headers,controller.signal,requestId);
+            result=await probeIdempotentTransports(logicalTarget,fetchOptions,method,headers,controller.signal,requestId,requestTimeoutMs);
           }else{
             if(authCredentialMutation)await probeAuthMutationTransport(logicalTarget,fetchOptions,method,headers,controller.signal,requestId);
             result=await fetchApi(transportApiUrl(logicalTarget,preferredTransport),fetchOptions,method,headers,controller.signal);
