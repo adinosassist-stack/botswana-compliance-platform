@@ -132,3 +132,84 @@ test('production edge dispatches only the default-off Property pilot adapter usi
  assert.match(entry,/handlePropertyProjectRoute\(\{request,logicalPath:logicalRequestPath\(request\),env,fetchSession:inner=>worker\.fetch\(inner,env,ctx\)\}\)/);
  assert.match(entry,/if\(propertyProject\)return propertyProject/);
 });
+
+const tasks=[{id:'prep',title:'Prepare site',start:'2027-01-04',end:'2027-01-05',dependencies:[]},{id:'build',title:'Build',start:'2027-01-06',end:'2027-01-12',dependencies:['prep']}];
+async function saved(f){await f.repository.recordAcceptance(ref,'e1');return f.create();}
+test('schedule revisions are durable, immutable, idempotent and exact-revision constrained',async t=>{
+ const f=fixture(t),p=await saved(f);
+ assert.equal((await f.repository.readSchedule(p.id)).schedule.revision,0);
+ const request={revision:0,projectRevision:1,tasks};
+ const a=await f.repository.saveSchedule(p.id,request),b=await f.repository.saveSchedule(p.id,request);
+ assert.deepEqual(a,b);assert.deepEqual(a.tasks,tasks);assert.equal(a.revision,1);
+ assert.equal(f.count('property_project_schedule_revisions'),1);assert.equal(f.count('audit_events'),3);
+ await assert.rejects(f.repository.saveSchedule(p.id,{...request,tasks:[{...tasks[0],title:'changed'}]}),/schedule_revision_conflict/);
+ const c=await f.repository.saveSchedule(p.id,{revision:1,projectRevision:1,tasks:[tasks[0]]});assert.equal(c.revision,2);
+ assert.equal((await f.repository.readSchedule(p.id)).schedule.tasks.length,1);
+ assert.throws(()=>f.sql.exec('UPDATE property_project_schedule_revisions SET tasks_json=\'[]\''),/immutable/);
+ assert.equal(f.count('audit_events'),4);
+});
+test('schedule rejects unknown dependencies, stale project revision, foreign project and concurrent divergent writes',async t=>{
+ const f=fixture(t),p=await saved(f);
+ await assert.rejects(f.repository.saveSchedule(p.id,{revision:0,projectRevision:1,tasks:[{...tasks[0],dependencies:['missing']}]}),/invalid_schedule/);
+ await assert.rejects(f.repository.saveSchedule(p.id,{revision:0,projectRevision:2,tasks}),/project_revision_conflict/);
+ const other=createPropertyProjectRepository(f.env,{tenant_id:'b',user_id:'owner-b',role:'owner'});
+ await assert.rejects(other.readSchedule(p.id),/project_not_found/);
+ const results=await Promise.allSettled([f.repository.saveSchedule(p.id,{revision:0,projectRevision:1,tasks}),f.repository.saveSchedule(p.id,{revision:0,projectRevision:1,tasks:[tasks[0]]})]);
+ assert.equal(results.filter(x=>x.status==='fulfilled').length,1);assert.equal(f.count('property_project_schedule_revisions'),1);assert.equal(f.count('audit_events'),3);
+});
+test('owner status transitions preserve revision and block unqualified completion',async t=>{
+ const f=fixture(t),p=await saved(f);
+ await assert.rejects(f.repository.transitionProject(p.id,{revision:1,status:'closed',reason:'Finish'}),/invalid_project_transition/);
+ const active=await f.repository.transitionProject(p.id,{revision:1,status:'active',reason:'Site ready'});assert.equal(active.revision,2);
+ await assert.rejects(f.repository.transitionProject(p.id,{revision:1,status:'on_hold',reason:'Old request'}),/project_revision_conflict/);
+ const paused=await f.repository.transitionProject(p.id,{revision:2,status:'on_hold',reason:'Weather'});assert.equal(paused.status,'on_hold');
+ assert.equal((await f.repository.listProjects()).items[0].revision,3);assert.equal(f.count('audit_events'),4);
+});
+test('site diary append is tenant scoped, replay safe, private and restricted to active or on-hold projects',async t=>{
+ const f=fixture(t),p=await saved(f);
+ const entry={entryId:'entry-1',projectRevision:1,date:'2027-01-04',progress:20,notes:'Foundation prepared'};
+ await assert.rejects(f.repository.addDiary(p.id,entry),/project_revision_conflict/);
+ await f.repository.transitionProject(p.id,{revision:1,status:'active',reason:'Site ready'});
+ const input={...entry,projectRevision:2};
+ const a=await f.repository.addDiary(p.id,input),b=await f.repository.addDiary(p.id,input);assert.deepEqual(a,b);
+ await assert.rejects(f.repository.addDiary(p.id,{...input,notes:'Changed'}),/diary_conflict/);
+ await assert.rejects(f.repository.addDiary(p.id,{...input,entryId:'invalid',date:'2027-02-30'}),/invalid_diary/);
+ const list=await f.repository.listDiary(p.id);assert.equal(list.items.length,1);assert.equal(list.items[0].notes,input.notes);
+ const other=createPropertyProjectRepository(f.env,{tenant_id:'b',user_id:'owner-b',role:'owner'});
+ await assert.rejects(other.listDiary(p.id),/project_not_found/);
+ const log=f.sql.prepare("SELECT event_data FROM audit_events WHERE event_type='PROPERTY_SITE_DIARY_ADDED'").get();assert.ok(!log.event_data.includes(input.notes));assert.equal(f.count('audit_events'),4);
+});
+test('audit failure rolls back the schedule revision, diary append and status change',async t=>{
+ const f=fixture(t),p=await saved(f);
+ await f.repository.transitionProject(p.id,{revision:1,status:'active',reason:'Site ready'});
+ f.sql.exec("CREATE TRIGGER fail_ops_audit BEFORE INSERT ON audit_events WHEN NEW.event_type IN ('PROPERTY_SCHEDULE_SAVED','PROPERTY_SITE_DIARY_ADDED','PROPERTY_PROJECT_STATUS_CHANGED') BEGIN SELECT RAISE(ABORT,'test audit failure'); END");
+ await assert.rejects(f.repository.saveSchedule(p.id,{revision:0,projectRevision:2,tasks}),/audit_write_failed/);
+ await assert.rejects(f.repository.addDiary(p.id,{entryId:'e1',projectRevision:2,date:'2027-01-04',progress:10,notes:'Progress'}),/audit_write_failed/);
+ await assert.rejects(f.repository.transitionProject(p.id,{revision:2,status:'on_hold',reason:'Hold'}),/audit_write_failed/);
+ assert.equal(f.count('property_project_schedule_revisions'),0);assert.equal(f.count('property_project_diary_entries'),0);assert.equal((await f.repository.listProjects()).items[0].status,'active');assert.equal(f.count('audit_events'),3);
+});
+test('operation routes use the same owner/CSRF gate and exact payloads',async t=>{
+ const {handlePropertyProjectRoute}=await import('../cloudflare/src/property-project-route.js');
+ const f=fixture(t),p=await saved(f),env={...f.env,THEBE_PROPERTY_PREVIEW_TENANT_ID:'a'};
+ const session={user:{id:'owner-a',tenantId:'a',role:'owner',onboardingComplete:true},csrfToken:'csrf'};
+ const call=(suffix,method='GET',payload=null,csrf='csrf')=>handlePropertyProjectRoute({request:new Request('https://synthetic.invalid/api/property/projects/'+p.id+'/'+suffix,{method,headers:{cookie:'s=1',origin:'https://synthetic.invalid','x-csrf-token':csrf,'content-type':'application/json'},...(payload?{body:JSON.stringify(payload)}:{})}),env,fetchSession:async()=>Response.json(session)});
+ assert.equal((await call('schedule','POST',{revision:0,projectRevision:1,tasks},'wrong')).status,403);
+ assert.equal((await call('schedule','POST',{revision:0,projectRevision:1,tasks,tenantId:'b'})).status,400);
+ assert.equal((await call('schedule','POST',{revision:0,projectRevision:1,tasks})).status,200);
+ assert.equal((await (await call('schedule')).json()).schedule.revision,1);
+ assert.equal((await call('status','POST',{revision:1,status:'active',reason:'Start'})).status,200);
+ assert.equal((await call('diary','POST',{entryId:'d1',projectRevision:2,date:'2027-01-04',progress:10,notes:'Progress'})).status,200);
+ assert.equal((await (await call('diary')).json()).items[0].id,'d1');
+ assert.equal((await call('status')).status,405);
+});
+test('project operational history cannot be deleted independently and cascades only on tenant teardown',async t=>{
+ const f=fixture(t),p=await saved(f);
+ await f.repository.saveSchedule(p.id,{revision:0,projectRevision:1,tasks});
+ await f.repository.transitionProject(p.id,{revision:1,status:'active',reason:'Start'});
+ await f.repository.addDiary(p.id,{entryId:'d1',projectRevision:2,date:'2027-01-04',progress:10,notes:'Progress'});
+ assert.throws(()=>f.sql.exec('DELETE FROM property_project_schedule_revisions'),/immutable/);
+ assert.throws(()=>f.sql.exec('DELETE FROM property_project_diary_entries'),/immutable/);
+ f.sql.exec("DELETE FROM tenants WHERE id='a'");
+ assert.equal(f.count('property_project_diary_entries'),0);assert.equal(f.count('property_project_schedule_revisions'),0);
+ assert.deepEqual(f.sql.prepare('PRAGMA foreign_key_check').all(),[]);
+});

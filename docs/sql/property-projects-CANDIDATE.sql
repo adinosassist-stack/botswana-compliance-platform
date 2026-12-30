@@ -31,3 +31,33 @@ CREATE TRIGGER property_project_source_immutable BEFORE UPDATE OF tenant_id,id,q
 CREATE TRIGGER property_project_no_delete BEFORE DELETE ON property_projects
  WHEN EXISTS(SELECT 1 FROM tenants WHERE id=OLD.tenant_id)
  BEGIN SELECT RAISE(ABORT,'property_project_source_immutable'); END;
+
+-- Immutable operational history. No parallel employee, finance or audit records.
+CREATE TABLE property_project_schedule_revisions (
+ tenant_id TEXT NOT NULL, project_id TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision>0),
+ project_revision INTEGER NOT NULL CHECK(project_revision>0),
+ tasks_json TEXT NOT NULL CHECK(json_valid(tasks_json) AND json_type(tasks_json)='array'),
+ content_digest TEXT NOT NULL CHECK(length(content_digest)=64 AND content_digest NOT GLOB '*[^0-9a-f]*'),
+ created_by TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(tenant_id,project_id,revision),
+ FOREIGN KEY(tenant_id,project_id) REFERENCES property_projects(tenant_id,id) ON DELETE CASCADE
+);
+CREATE TABLE property_project_diary_entries (
+ tenant_id TEXT NOT NULL, project_id TEXT NOT NULL, id TEXT NOT NULL,
+ diary_date TEXT NOT NULL, progress INTEGER NOT NULL CHECK(progress BETWEEN 0 AND 100),
+ notes TEXT NOT NULL CHECK(length(notes) BETWEEN 1 AND 4000),
+ content_digest TEXT NOT NULL CHECK(length(content_digest)=64 AND content_digest NOT GLOB '*[^0-9a-f]*'),
+ created_by TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(tenant_id,project_id,id),
+ FOREIGN KEY(tenant_id,project_id) REFERENCES property_projects(tenant_id,id) ON DELETE CASCADE
+);
+CREATE TRIGGER property_schedule_immutable BEFORE UPDATE ON property_project_schedule_revisions
+ BEGIN SELECT RAISE(ABORT,'property_schedule_immutable'); END;
+CREATE TRIGGER property_schedule_no_delete BEFORE DELETE ON property_project_schedule_revisions
+ WHEN EXISTS(SELECT 1 FROM tenants WHERE id=OLD.tenant_id)
+ BEGIN SELECT RAISE(ABORT,'property_schedule_immutable'); END;
+CREATE TRIGGER property_diary_immutable BEFORE UPDATE ON property_project_diary_entries
+ BEGIN SELECT RAISE(ABORT,'property_diary_immutable'); END;
+CREATE TRIGGER property_diary_no_delete BEFORE DELETE ON property_project_diary_entries
+ WHEN EXISTS(SELECT 1 FROM tenants WHERE id=OLD.tenant_id)
+ BEGIN SELECT RAISE(ABORT,'property_diary_immutable'); END;

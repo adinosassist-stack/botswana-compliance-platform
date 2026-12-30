@@ -340,21 +340,103 @@
     const list=document.createElement("ul");
     fields.append(quoteWrap,evidenceWrap,confirmWrap);actions.append(reload,record,create);panel.append(heading,note,fields,actions,status,list);parent.append(panel);
     let generation=0,scope=null,quotes=[],busy=false,accepted=null;
+    const operations=document.createElement("div");operations.className="construction-project-conversion-v311";operations.hidden=true;
+    const operationsTitle=document.createElement("h5");operationsTitle.textContent="Manage a saved project";
+    function opsField(label,control){
+      const wrap=document.createElement("label");wrap.className="construction-field-v311";
+      const caption=document.createElement("span");caption.textContent=label;wrap.append(caption,control);return wrap;
+    }
+    const projectSelect=document.createElement("select"),openProject=button("Open project");
+    const currentStatus=document.createElement("p");currentStatus.setAttribute("aria-live","polite");
+    const reason=document.createElement("input");reason.type="text";reason.maxLength=400;
+    const changeStatus=button("Start / resume / pause");
+    const scheduleTitle=document.createElement("h5");scheduleTitle.textContent="Schedule";
+    const taskList=document.createElement("ul");
+    const taskTitle=document.createElement("input");taskTitle.type="text";taskTitle.maxLength=160;
+    const taskStart=document.createElement("input");taskStart.type="date";
+    const taskEnd=document.createElement("input");taskEnd.type="date";
+    const taskAfter=document.createElement("select");
+    const addTask=button("Add scheduled task");
+    const diaryTitle=document.createElement("h5");diaryTitle.textContent="Site diary";
+    const diaryList=document.createElement("ul");
+    const diaryDate=document.createElement("input");diaryDate.type="date";
+    const diaryProgress=document.createElement("input");diaryProgress.type="number";diaryProgress.min="0";diaryProgress.max="100";diaryProgress.step="1";
+    const diaryNotes=document.createElement("textarea");diaryNotes.maxLength=4000;
+    const addEntry=button("Save diary entry");
+    const scheduleFields=document.createElement("div");scheduleFields.className="construction-fields-v311";scheduleFields.append(opsField("Task name",taskTitle),opsField("Start date",taskStart),opsField("End date",taskEnd),opsField("After task (optional)",taskAfter));
+    const diaryFields=document.createElement("div");diaryFields.className="construction-fields-v311";diaryFields.append(opsField("Report date",diaryDate),opsField("Progress (%)",diaryProgress),opsField("Site notes",diaryNotes));
+    operations.append(operationsTitle,opsField("Saved project",projectSelect),openProject,currentStatus,opsField("Reason for status change",reason),changeStatus,scheduleTitle,taskList,scheduleFields,addTask,diaryTitle,diaryList,diaryFields,addEntry);panel.append(operations);
+    let savedProjects=[],activeProject=null,currentSchedule=null;
+    const option=(value,label)=>{const o=document.createElement("option");o.value=value;o.textContent=label;return o};
+    function clearOperations(all=false){
+      activeProject=null;currentSchedule=null;currentStatus.textContent="";
+      reason.value="";taskTitle.value="";taskStart.value="";taskEnd.value="";taskAfter.replaceChildren();taskList.replaceChildren();
+      diaryDate.value="";diaryProgress.value="";diaryNotes.value="";diaryList.replaceChildren();
+      if(all){savedProjects=[];projectSelect.replaceChildren();operations.hidden=true;}
+    }
+    function refreshOperations(){
+      const valid=!!activeProject&&!!scope&&!busy;
+      projectSelect.disabled=!scope||busy;openProject.disabled=!scope||busy||!savedProjects.some(p=>p.id===projectSelect.value);
+      reason.disabled=!valid;changeStatus.disabled=!valid||!reason.value.trim()||!["planned","active","on_hold"].includes(activeProject?.status);
+      changeStatus.textContent=activeProject?.status==="active"?"Pause project":activeProject?.status==="on_hold"?"Resume project":"Start project";
+      for(const field of [taskTitle,taskStart,taskEnd,taskAfter])field.disabled=!valid||!currentSchedule;
+      addTask.disabled=!valid||!currentSchedule||!taskTitle.value.trim()||!taskStart.value||!taskEnd.value||taskStart.value>taskEnd.value||currentSchedule.tasks.length>=100;
+      const diaryAllowed=valid&&["active","on_hold"].includes(activeProject?.status);
+      for(const field of [diaryDate,diaryProgress,diaryNotes])field.disabled=!diaryAllowed;
+      addEntry.disabled=!diaryAllowed||!diaryDate.value||diaryProgress.value===""||!Number.isInteger(Number(diaryProgress.value))||Number(diaryProgress.value)<0||Number(diaryProgress.value)>100||!diaryNotes.value.trim();
+    }
+    function renderOperations(schedule,diary,projectId){
+      if(schedule.ok!==true||diary.ok!==true||schedule.project?.id!==projectId||diary.project?.id!==projectId||schedule.project.revision!==diary.project.revision||schedule.project.status!==diary.project.status||!Array.isArray(schedule.schedule?.tasks)||!Array.isArray(diary.items))throw Error("Project details changed. Reload and review.");
+      activeProject=schedule.project;currentSchedule=schedule.schedule;
+      currentStatus.textContent="Status: "+String(activeProject.status).replaceAll("_"," ")+" · project revision "+activeProject.revision;
+      taskList.replaceChildren();taskAfter.replaceChildren(option("","No dependency"));
+      for(const t of currentSchedule.tasks){const li=document.createElement("li");li.textContent=t.title+" · "+t.start+" to "+t.end;taskList.append(li);taskAfter.append(option(t.id,t.title));}
+      taskAfter.value="";if(!currentSchedule.tasks.length){const li=document.createElement("li");li.textContent="No scheduled tasks.";taskList.append(li);}
+      diaryList.replaceChildren();for(const d of diary.items){const li=document.createElement("li");li.textContent=d.date+" · "+d.progress+"% · "+d.notes;diaryList.append(li);}
+      if(!diary.items.length){const li=document.createElement("li");li.textContent="No diary entries.";diaryList.append(li);}
+      if(diary.nextCursor){const li=document.createElement("li");li.textContent="Showing first 50 diary entries.";diaryList.append(li);}
+    }
+    async function projectOperation(kind,payload){
+      const projectId=projectSelect.value,g=generation;if(busy||!scope||!savedProjects.some(p=>p.id===projectId))return;
+      busy=true;refresh();
+      try{
+        const me=await session(scope);if(g!==generation||!panel.open)return;
+        const base="/api/property/projects/"+encodeURIComponent(projectId);
+        if(kind){
+          const result=await get(base+"/"+kind,{method:"POST",headers:{"content-type":"application/json","x-csrf-token":me.csrf},body:JSON.stringify(payload)});
+          if(result.ok!==true)throw Error("Project operation not confirmed.");
+        }
+        const schedule=await get(base+"/schedule"),diary=await get(base+"/diary");await session(me.key);
+        if(g!==generation||!panel.open||projectSelect.value!==projectId)return;
+        renderOperations(schedule,diary,projectId);
+        if(kind==="status")reason.value="";
+        if(kind==="schedule"){taskTitle.value="";taskStart.value="";taskEnd.value="";}
+        if(kind==="diary"){diaryDate.value="";diaryProgress.value="";diaryNotes.value="";}
+        status.textContent=kind?"Project update confirmed by the server.":"Saved project loaded.";
+      }catch(e){fail(e,g)}finally{if(g===generation){busy=false;refresh();}}
+    }
+    projectSelect.addEventListener("change",()=>{clearOperations();refresh()});
+    openProject.addEventListener("click",()=>projectOperation());
+    for(const field of [reason,taskTitle,taskStart,taskEnd,taskAfter,diaryDate,diaryProgress,diaryNotes]){field.addEventListener("input",refresh);field.addEventListener("change",refresh);}
+    changeStatus.addEventListener("click",()=>{if(changeStatus.disabled)return;return projectOperation("status",{revision:activeProject.revision,status:activeProject.status==="active"?"on_hold":"active",reason:reason.value.trim()});});
+    addTask.addEventListener("click",()=>{if(addTask.disabled)return;const task={id:global.crypto.randomUUID(),title:taskTitle.value.trim(),start:taskStart.value,end:taskEnd.value,dependencies:taskAfter.value?[taskAfter.value]:[]};return projectOperation("schedule",{revision:currentSchedule.revision,projectRevision:activeProject.revision,tasks:[...currentSchedule.tasks,task]});});
+    addEntry.addEventListener("click",()=>{if(addEntry.disabled)return;return projectOperation("diary",{entryId:global.crypto.randomUUID(),projectRevision:activeProject.revision,date:diaryDate.value,progress:Number(diaryProgress.value),notes:diaryNotes.value.trim()});});
+
     function clear(){
       generation++;scope=null;quotes=[];accepted=null;busy=false;
-      select.replaceChildren();evidence.value="";confirm.checked=false;list.replaceChildren();status.textContent="";
+      select.replaceChildren();evidence.value="";confirm.checked=false;list.replaceChildren();status.textContent="";clearOperations(true);
       refresh();
     }
     function refresh(){
       const selected=quotes[Number(select.value)];const valid=!!selected&&scope!==null;
       reload.disabled=busy;select.disabled=busy||!scope;evidence.disabled=busy||!valid;confirm.disabled=busy||!valid;
       record.disabled=busy||!valid||!confirm.checked||!/^[A-Za-z0-9_-]{1,90}$/.test(evidence.value);
-      create.disabled=busy||!valid||accepted!==selected;
+      create.disabled=busy||!valid||accepted!==selected;refreshOperations();
     }
     const exactScope=me=>me?.user?.id&&me?.user?.tenantId&&me.user.role==="owner"&&me.user.onboardingComplete===true&&!me.landingPath&&me.csrfToken?JSON.stringify([me.user.tenantId,me.user.id]):null;
     async function get(path,options={}){
       const response=await global.fetch(path,{credentials:"same-origin",cache:"no-store",redirect:"error",...options});
-      if(!response.ok)throw Error(response.status===404?"Private project pilot is not available.":response.status===409?"The quotation or acceptance changed. Reload and review it.":response.status===403||response.status===401?"Session or permission changed. Reload.":"Project service unavailable. Try again.");
+      if(!response.ok)throw Error(response.status===404?"Private project pilot is not available.":response.status===409?"The record changed or cannot be updated. Reload and review it.":response.status===403||response.status===401?"Session or permission changed. Reload.":"Project service unavailable. Reload and verify records before submitting again.");
       return response.json();
     }
     async function session(expected){
@@ -364,11 +446,14 @@
     }
     function showProjects(data){
       if(!Array.isArray(data.items))throw Error("Project list unavailable.");
-      list.replaceChildren();
+      list.replaceChildren();clearOperations(true);projectSelect.append(option("","Choose a saved project"));
       for(const p of data.items){
         if(typeof p.id!=="string"||typeof p.quote_id!=="string"||!Number.isSafeInteger(p.total_minor))continue;
-        const li=document.createElement("li");li.textContent=p.quote_id+" · "+(p.total_minor/100).toFixed(2)+" BWP · "+String(p.status);list.append(li);
+        const reference=quotes.find(q=>q?.id===p.quote_id)?.number||p.quote_id;
+        savedProjects.push(p);projectSelect.append(option(p.id,reference+" · "+String(p.status).replaceAll("_"," ")));
+        const li=document.createElement("li");li.textContent=reference+" · "+(p.total_minor/100).toFixed(2)+" BWP · "+String(p.status);list.append(li);
       }
+      operations.hidden=savedProjects.length===0;projectSelect.value="";
       if(!data.items.length){const li=document.createElement("li");li.textContent="No saved projects.";list.append(li);}
       if(data.nextCursor){const li=document.createElement("li");li.textContent="Showing first 50 saved projects.";list.append(li);}
     }
@@ -690,4 +775,3 @@
   else if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",install,{once:true});
   else install();
 })(window);
-
