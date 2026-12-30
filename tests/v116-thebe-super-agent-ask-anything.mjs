@@ -16,6 +16,10 @@ assert.match(worker,/The governed AI answer service is unavailable/);
 
 assert.match(owner,/Naledi · Business Assistant/);
 assert.match(owner,/Ask Naledi/);
+assert.match(owner,/Ask Naledi a question/);
+assert.match(owner,/Question for Naledi/);
+assert.match(owner,/Naledi is answering your question/);
+assert.doesNotMatch(owner,/Question for Thebe|Thebe is answering your question/);
 assert.match(owner,/ownerThebeQuestion/);
 assert.match(owner,/\/api\/ai\/advisor/);
 assert.match(owner,/mode:"ask"/);
