@@ -1757,9 +1757,10 @@ jobs:
       PUBLIC_ORIGIN: https://thebedesk.com
       BASELINE: 208fcc6a02a4149e3f5340378053a596360c89f3
       BASELINE_SOURCE: 90559853979a4fd33dccf96b09246cf40b7f9dc0
-      SOURCE: fe6246101f78e048e14fbd933267f139f1ade56d
-      CANDIDATE: 44c0ca4764a307b7143338e8815442e5a3942edd
-      RELEASE_TREE: be1997180d2f0bdb3004e8d0e5f20f2d17f769ca
+      SOURCE: 5561fcbd2da8d409a65257b892ea79aebfdc36f0
+      APPROVED_UI_SOURCE: fe6246101f78e048e14fbd933267f139f1ade56d
+      CANDIDATE: 0523fae449de6914c5145930182483dc94c9a67f
+      RELEASE_TREE: ea276203d36e72e266a63d51cbc3cedcd434b59f
       REVIEWED_MAIN_HEAD: 17c6b84f98516c5747cb230f40bc935d74c1de30
       REVIEWED_MAIN_MERGE: 0369053c3d4625fd2c7a9c0d71cedd457d957b0a
       REVIEWED_ISOLATED_MERGE: 1c79c7d02b788a3f61068a718fe1ba116fad5741
@@ -1785,39 +1786,45 @@ jobs:
           test "$(git rev-parse HEAD)" = "$CANDIDATE"
           test "$(git rev-parse HEAD^{tree})" = "$RELEASE_TREE"
           test "$(git rev-parse HEAD^1)" = "$SOURCE"
-          test "$(git rev-parse "$SOURCE^1")" = a2a099338073fc98ad1409fbd602f2c225f71ef9
-          test "$(git rev-parse "$SOURCE^1^1")" = "$BASELINE"
-          test "$(git rev-parse "$REVIEWED_ISOLATED_MERGE^{tree}")" = "$(git rev-parse "$SOURCE^{tree}")"
-          test "$(git rev-parse "$REVIEWED_ISOLATED_MERGE^2")" = "$SOURCE"
+          git merge-base --is-ancestor "$BASELINE" "$SOURCE"
+          git merge-base --is-ancestor 44c0ca4764a307b7143338e8815442e5a3942edd "$SOURCE"
+          test "$(git rev-parse "$REVIEWED_ISOLATED_MERGE^{tree}")" = "$(git rev-parse "$APPROVED_UI_SOURCE^{tree}")"
+          test "$(git rev-parse "$REVIEWED_ISOLATED_MERGE^2")" = "$APPROVED_UI_SOURCE"
           test "$(git rev-parse "$REVIEWED_MAIN_MERGE^2")" = "$REVIEWED_MAIN_HEAD"
           diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE" HEAD)
-          diff -u <(printf 'M\t.github/workflows/dock-composer-ci.yml\nM\t.github/workflows/workspace-ui-batch.yml\nM\tpublic/assets/market-approved-landing-v1.css\nM\tpublic/assets/thebe-ai-immersive-v1.css\nM\tpublic/assets/workspace-visual-consistency-v319.css\nM\tpublic/home.html\nM\tpublic/js/market-approved-landing-v1.js\nM\tpublic/js/owner-command-centre.js\nM\tpublic/js/owner-workspace-circular-v3.mjs\nM\tpublic/js/reporter-link-redirect.js\nM\tpublic/js/thebe-live-voice.js\nM\trelease/production.json\nM\tscripts/production-synthetic-full-user-wrapper.mjs\nM\ttests/ai-dock-voice-context-navigation.test.mjs\nM\ttests/combined-mobile-notification-aura-browser-2813.mjs\nM\ttests/dock-chat-home-browser.mjs\nM\ttests/dock-chat-navigation-browser.mjs\nM\ttests/dock-composer-browser.mjs\nM\ttests/dock-composer-focus-browser.mjs\nM\ttests/market-approved-landing-v1.test.mjs\nA\ttests/market-photo-hero-browser.mjs\nA\ttests/naledi-mobile-launcher.test.mjs\nM\ttests/thebe-aura-fullscreen-browser.mjs\nM\ttests/v101-gpt-live-voice-foundation.mjs\nM\ttests/v113-workspace-people-reporting-hero-adversarial.mjs\nM\ttests/v162-thebe-dock-blue-motion.mjs\nM\ttests/v163-thebe-dock-release-identity.mjs\nM\ttests/v246-spatial-dock-browser.mjs\nM\ttests/v269-emergency-dock-browser.mjs\nM\ttests/v292-dock-visual-contract-browser.mjs\nA\ttests/workspace-readability-browser.mjs\nA\ttests/workspace-readability.test.mjs\n') <(git diff --no-renames --name-status "$BASELINE" HEAD)
+          diff -u <(printf 'M\t.github/workflows/dock-composer-ci.yml\nM\t.github/workflows/workspace-ui-batch.yml\nM\tpublic/assets/market-approved-landing-v1.css\nM\tpublic/assets/thebe-ai-immersive-v1.css\nM\tpublic/assets/workspace-visual-consistency-v319.css\nM\tpublic/home.html\nM\tpublic/js/market-approved-landing-v1.js\nM\tpublic/js/owner-command-centre.js\nM\tpublic/js/owner-workspace-circular-v3.mjs\nM\tpublic/js/reporter-link-redirect.js\nM\tpublic/js/thebe-live-voice.js\nM\trelease/production.json\nM\tscripts/production-synthetic-full-user-wrapper.mjs\nM\ttests/ai-dock-advisor-deadline.test.mjs\nM\ttests/ai-dock-empty-advisor-response.test.mjs\nM\ttests/ai-dock-voice-context-navigation.test.mjs\nM\ttests/combined-mobile-notification-aura-browser-2813.mjs\nM\ttests/dock-chat-home-browser.mjs\nM\ttests/dock-chat-navigation-browser.mjs\nM\ttests/dock-composer-browser.mjs\nM\ttests/dock-composer-focus-browser.mjs\nM\ttests/market-approved-landing-v1.test.mjs\nA\ttests/market-photo-hero-browser.mjs\nA\ttests/naledi-mobile-launcher.test.mjs\nM\ttests/thebe-aura-fullscreen-browser.mjs\nM\ttests/v101-gpt-live-voice-foundation.mjs\nM\ttests/v113-workspace-people-reporting-hero-adversarial.mjs\nM\ttests/v162-thebe-dock-blue-motion.mjs\nM\ttests/v163-thebe-dock-release-identity.mjs\nM\ttests/v246-spatial-dock-browser.mjs\nM\ttests/v247-pricing-voice-continuity.mjs\nM\ttests/v269-emergency-dock-browser.mjs\nM\ttests/v292-dock-visual-contract-browser.mjs\nA\ttests/workspace-readability-browser.mjs\nA\ttests/workspace-readability.test.mjs\n') <(git diff --no-renames --name-status "$BASELINE" HEAD)
           for path in package.json package-lock.json sbom.cdx.json .npmrc .nvmrc cloudflare/wrangler.toml; do
             test "$(git rev-parse "$BASELINE:$path")" = "$(git rev-parse "HEAD:$path")"
           done
+          diff -u <(printf 'M\trelease/production.json\nM\ttests/ai-dock-advisor-deadline.test.mjs\nM\ttests/ai-dock-empty-advisor-response.test.mjs\nM\ttests/v247-pricing-voice-continuity.mjs\n') <(git diff --no-renames --name-status 44c0ca4764a307b7143338e8815442e5a3942edd HEAD)
           phase=branch_and_reviews
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/candidate/workspace-ui-741-manifest" --jq .object.sha)" = "$CANDIDATE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/candidate/workspace-ui-741-regression-repair" --jq .object.sha)" = "$CANDIDATE"
           gh api "repos/$GITHUB_REPOSITORY/pulls/3412" | jq -e --arg head "$REVIEWED_MAIN_HEAD" --arg merge "$REVIEWED_MAIN_MERGE" '.merged and .base.ref=="main" and .head.sha==$head and .merge_commit_sha==$merge' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/pulls/3413" | jq -e '.merged and .head.sha=="a2a099338073fc98ad1409fbd602f2c225f71ef9" and .merge_commit_sha=="30f9f0b55dbd905ae612313b40daca63f54297f0" and .merged_by.login=="thusico" and .merged_by.id==203964304' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/pulls/3414" | jq -e --arg head "$SOURCE" --arg merge "$REVIEWED_ISOLATED_MERGE" '.merged and .base.ref=="candidate/workspace-ui-741-review-base" and .head.sha==$head and .merge_commit_sha==$merge' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/pulls/3415" | jq -e --arg head "$CANDIDATE" '.merged and .base.ref=="candidate/workspace-ui-741-review-base" and .head.sha==$head' >/dev/null
-          for pair in "3412:$REVIEWED_MAIN_HEAD" "3414:$SOURCE" "3415:$CANDIDATE"; do
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3414" | jq -e --arg head "$APPROVED_UI_SOURCE" --arg merge "$REVIEWED_ISOLATED_MERGE" '.merged and .base.ref=="candidate/workspace-ui-741-review-base" and .head.sha==$head and .merge_commit_sha==$merge' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3415" | jq -e --arg head 44c0ca4764a307b7143338e8815442e5a3942edd '.merged and .base.ref=="candidate/workspace-ui-741-review-base" and .head.sha==$head' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3417" | jq -e --arg head "$CANDIDATE" '.merged and .base.ref=="candidate/workspace-ui-741-review-base" and .head.sha==$head' >/dev/null
+          for pair in "3412:$REVIEWED_MAIN_HEAD" "3414:$APPROVED_UI_SOURCE" "3415:44c0ca4764a307b7143338e8815442e5a3942edd" "3417:$CANDIDATE"; do
             IFS=: read -r pr head <<< "$pair"
             gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/reviews" --paginate | jq -s -e --arg head "$head" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
           done
           gate_path=.github/workflows/website-735-seal.yml
           gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$gate_path")"
           [[ "$gate_commit" =~ ^[0-9a-f]{40}$ ]]
-          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Prepare protected workspace UI Release 741 seal")]|if length==1 then .[0].number else error("exact gate PR not uniquely merged") end')"
+          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Repair protected Release 741 historical qualification")]|if length==1 then .[0].number else error("exact gate PR not uniquely merged") end')"
           gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
           [[ "$gate_head" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse "$gate_head:$gate_path")" = "$(git rev-parse "$GITHUB_SHA:$gate_path")"
           gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr/reviews" --paginate | jq -s -e --arg head "$gate_head" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
           printf 'GATE_PR=%s\n' "$gate_pr" >> "$GITHUB_ENV"
           phase=source_ci
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52712003748" | jq -e --arg head "$SOURCE" '.head_sha==$head and .head_branch=="candidate/workspace-ui-741" and .event=="workflow_dispatch" and .run_attempt==1 and .path==".github/workflows/workspace-ui-batch.yml" and .status=="completed" and .conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52712003748" | jq -e --arg head "$APPROVED_UI_SOURCE" '.head_sha==$head and .head_branch=="candidate/workspace-ui-741" and .event=="workflow_dispatch" and .run_attempt==1 and .path==".github/workflows/workspace-ui-batch.yml" and .status=="completed" and .conclusion=="success"' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/52634859249" | jq -e '.head_sha=="dd7f73e9be0e0f831936e4eba7b22d11da2d87b6" and .head_branch=="main" and .event=="workflow_dispatch" and .run_attempt==1 and .path==".github/workflows/deploy-employee-reporting-release-729.yml" and .status=="completed" and .conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52716112754" | jq -e --arg head "$CANDIDATE" '.head_sha==$head and .head_branch=="candidate/workspace-ui-741-regression-repair" and .event=="pull_request" and .run_attempt==1 and .path==".github/workflows/recovery-ci.yml" and any(.pull_requests[]; .number==3417) and .status=="completed" and .conclusion=="success"' >/dev/null
+          for run in 52716112754 52716112785 52716112771 52716112685 52716112702 52716112690 52716112726 52716112907; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg head "$CANDIDATE" '.head_sha==$head and .event=="pull_request" and .run_attempt==1 and any(.pull_requests[]; .number==3417) and .status=="completed" and .conclusion=="success"' >/dev/null
+          done
           phase=rollback
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18192680010" | jq -e --arg digest "sha256:$ROLLBACK_OUTER" '.expired==false and .workflow_run.id==52631799689 and .digest==$digest' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18192680010/zip" > "$RUNNER_TEMP/workspace-ui-741-rollback.zip"
@@ -1836,9 +1843,10 @@ jobs:
           set -euo pipefail
           npm run check:bf07-toolchain
           npm ci --ignore-scripts --no-audit --no-fund
-          node --test tests/naledi-mobile-launcher.test.mjs tests/ai-dock-voice-context-navigation.test.mjs tests/ai-dock-mobile-controls-alignment.test.mjs tests/ai-dock-voice-overlay-keyboard.test.mjs tests/ai-dock-floating-geometry.test.mjs tests/market-approved-landing-v1.test.mjs tests/workspace-readability.test.mjs tests/general-ai-*.test.mjs tests/ai-budget*.test.mjs tests/ai-usage-journal.test.mjs
+          node --test tests/naledi-mobile-launcher.test.mjs tests/ai-dock-voice-context-navigation.test.mjs tests/ai-dock-mobile-controls-alignment.test.mjs tests/ai-dock-voice-overlay-keyboard.test.mjs tests/ai-dock-floating-geometry.test.mjs tests/market-approved-landing-v1.test.mjs tests/workspace-readability.test.mjs tests/ai-dock-advisor-deadline.test.mjs tests/ai-dock-empty-advisor-response.test.mjs tests/general-ai-*.test.mjs tests/ai-budget*.test.mjs tests/ai-usage-journal.test.mjs
           node tests/v251-workspace-visual-consistency-v319-static.mjs
           node tests/v163-thebe-dock-release-identity.mjs
+          node tests/v247-pricing-voice-continuity.mjs
           for path in public/js/market-approved-landing-v1.js public/js/market-conversion-v11.js public/js/market-cro-v18.js public/js/market-growth-v20.js public/js/market-product-snapshot-v15.js public/js/market-refinement-v21.js; do node --check "$path"; done
           git diff --exit-code
       - name: Resolve and seal using existing BF-07 toolchain
@@ -1864,7 +1872,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/candidate/workspace-ui-741-manifest" --jq .object.sha)" = "$CANDIDATE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/candidate/workspace-ui-741-regression-repair" --jq .object.sha)" = "$CANDIDATE"
           curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==740 and .sourceSha==$source' >/dev/null
           python3 - <<'PY'
           import hashlib, io, json, os, stat, subprocess, zipfile
@@ -1891,7 +1899,7 @@ jobs:
           added = {"tests/market-photo-hero-browser.mjs", "tests/naledi-mobile-launcher.test.mjs", "tests/workspace-readability-browser.mjs", "tests/workspace-readability.test.mjs"}
           assert set(new) - set(old) == added and not (set(old) - set(new))
           changed = {p for p in old.keys() | new.keys() if old.get(p) != new.get(p)}
-          assert len(scope) == 32 and scope <= changed <= scope | {"audit-report.json","bf07-evidence.json","bf07-provenance.json"}
+          assert len(scope) == 35 and scope <= changed <= scope | {"audit-report.json","bf07-evidence.json","bf07-provenance.json"}
           for name in scope:
               assert new[name] == subprocess.check_output(["git","show",f"HEAD:{name}"]), name
           for name,key in [("package-lock.json","QUALIFIED_LOCK_SHA"),("sbom.cdx.json","QUALIFIED_SBOM_SHA")]:
@@ -1912,8 +1920,9 @@ jobs:
               "scope":"workspace-ui-only","approvedSourceScope":sorted(scope),
               "files":[{"path":p,"sha256":sha(new[p])} for p in sorted(scope)],
               "baselineSealRun":52631799689,"baselineSealArtifact":18192680010,
-              "reviewPullRequests":[3412,3413,3414,3415,int(env["GATE_PR"])],
-              "sourceQualificationRun":52712003748,
+              "reviewPullRequests":[3412,3413,3414,3415,3417,int(env["GATE_PR"])],
+              "uiQualificationSource":env["APPROVED_UI_SOURCE"],"sourceQualificationRun":52712003748,
+              "repairQualificationRuns":[52716112754, 52716112785, 52716112771, 52716112685, 52716112702, 52716112690, 52716112726, 52716112907],"previousSealAttempt":52714919972,
               "qualificationRun":int(env["GITHUB_RUN_ID"]),"liveProviderAcceptance":"not_run","hostedVisualAcceptance":"not_run",
               "fullAuditSha256":sha(full),"bf07ReleaseProvenanceSha256":sha(provenance),
               "archive":{"sha256":archive_hash,"sidecarSha256":sidecar_hash,"name":archive.name},
