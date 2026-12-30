@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:9fe61453-e858-563e-92f5-d98e8c4acd43",
+  "serialNumber": "urn:uuid:63bf58ef-58ee-5762-ac42-0b8e4a72f846",
   "version": 1,
   "metadata": {
     "component": {
@@ -14,7 +14,7 @@
     "properties": [
       {
         "name": "bw.release.lock.sha256",
-        "value": "9fe61453e858063ed2f5d98e8c4acd4304c4c45971151cc255eca270fb7c7c13"
+        "value": "63bf58ef58ee2762ec420b8e4a72f8461c67e9f2e1651a425de0444f902663b2"
       },
       {
         "name": "bw.release.package-manager",
@@ -4236,13 +4236,13 @@
     {
       "type": "library",
       "name": "ws",
-      "version": "8.23.1",
-      "bom-ref": "pkg:npm/ws@8.23.1",
-      "purl": "pkg:npm/ws@8.23.1",
+      "version": "8.23.2",
+      "bom-ref": "pkg:npm/ws@8.23.2",
+      "purl": "pkg:npm/ws@8.23.2",
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "d6bcd60d237434e8b7b69c201ec404c63591a0a506b630a427681945a691b738582dba0ccad388f698fd3d4ef20a0637edabaa75de0ec8ba1f6436e47ae6663c"
+          "content": "93c65cec7b2aa513876caa501ca2ebc219b10a3b508e29d068cd3ef4a4e632fc25fa42af2ca4b70d95af25870155c7356d15f4968f53d33815c2699c950f55ee"
         }
       ],
       "licenses": [
