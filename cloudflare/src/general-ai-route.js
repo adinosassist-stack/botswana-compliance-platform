@@ -101,7 +101,10 @@ export async function handleGeneralAiRoute({request,path,env,auth,readCurrentAut
     return reply({error:"ai_budget_unavailable"},503);
   if(!generalAiModelReady(env,allowedOrigin))return reply({error:"model_unavailable"},503);
   const sharedBudget=requiresGeneralAiSharedBudget(env,allowedOrigin);
-  if(sharedBudget&&(!generalAiBudgetProfileReady(env)||!await generalAiLunaSettlementReady(env)))
+  // Preserve legacy tenant-budget denial ordering. Only the new profile must
+  // also prove the additive schema before touching either budget.
+  const luna=env.THEBE_GENERAL_AI_MODEL===GENERAL_AI_LUNA_MODEL;
+  if(luna&&(!generalAiBudgetProfileReady(env)||!await generalAiLunaSettlementReady(env)))
     return reply({error:"ai_shared_budget_unavailable"},503);
   let model,nativeResearch,sharedUsage=null,sharedUsageEvents=0;
   const options={
@@ -131,6 +134,7 @@ export async function handleGeneralAiRoute({request,path,env,auth,readCurrentAut
     }catch{return reply({error:"ai_budget_denied"},429)}
   }
 
+  if(sharedBudget&&!luna&&!generalAiBudgetProfileReady(env))return reply({error:"ai_shared_budget_unavailable"},503);
   const sharedRequestId=sharedBudget?crypto.randomUUID():null;
   const sharedKind=planned.researchRequested?"research":"chat";
   if(sharedBudget){
