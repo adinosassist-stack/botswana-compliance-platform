@@ -48,12 +48,16 @@ function ring(doc,{heading,center,caption,percent,primary,secondary,warning}){
     group.append(arc(doc,"owner-v3-ring-secondary",percent,100-percent));
   }
   svg.append(group);graphic.append(svg);
-  const label=element(doc,"div","owner-v3-ring-label");label.append(element(doc,"b","",center),element(doc,"span","",caption));graphic.append(label);
+  const label=element(doc,"div","owner-v3-ring-label");label.append(element(doc,"b","",center));graphic.append(label);
+  const figure=element(doc,"div","owner-v3-ring-figure");
+  const description=element(doc,"span","owner-v3-ring-caption",caption);
+  description.setAttribute("aria-hidden","true");
+  figure.append(graphic,description);
   const labels=element(doc,"div","owner-v3-ring-legend");
   for(const [cls,txt] of [[warning?"warn":"primary",primary],["secondary",secondary]]){
     const row=element(doc,"div","owner-v3-legend-row");row.append(element(doc,"i","owner-v3-legend-dot "+cls),element(doc,"span","",txt));labels.append(row);
   }
-  body.append(graphic,labels);card.append(body);return card;
+  body.append(figure,labels);card.append(body);return card;
 }
 function specs(data){
   const invoice=data.invoices,work=data.work,coverage=data.reporting;

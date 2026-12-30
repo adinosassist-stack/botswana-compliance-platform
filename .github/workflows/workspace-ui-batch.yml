@@ -3,6 +3,11 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'public/assets/workspace-visual-consistency-v319.css'
+      - 'public/js/owner-workspace-circular-v3.mjs'
+      - 'public/js/owner-command-centre.js'
+      - 'tests/workspace-readability.test.mjs'
+      - 'tests/workspace-readability-browser.mjs'
       - 'public/home.html'
       - 'public/js/market-approved-landing-v1.js'
       - 'public/js/reporter-link-redirect.js'
@@ -50,6 +55,8 @@ jobs:
       - name: Verify navigation and Property contracts
         run: |
           node --test tests/market-approved-landing-v1.test.mjs
+          node --test tests/workspace-readability.test.mjs
+          node tests/v251-workspace-visual-consistency-v319-static.mjs
           node tests/public-dock-fullscreen-geometry.test.mjs
           node --check public/js/thebe-live-voice.js
           node --check public/js/workspace-infographics-v309.js
@@ -63,6 +70,7 @@ jobs:
           failed=0
           for check in \
             tests/market-photo-hero-browser.mjs \
+            tests/workspace-readability-browser.mjs \
             tests/dock-composer-browser.mjs \
             tests/dock-chat-navigation-browser.mjs \
             tests/v292-dock-visual-contract-browser.mjs \
