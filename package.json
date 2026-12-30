@@ -130,7 +130,7 @@
     "test:csp-hardening": "node tests/v78-12147-csp-nonce-runtime.mjs",
     "audit:routes": "node scripts/route-security-audit.mjs",
     "test:v78-12148": "node tests/v78-12148-feature-security-csp-route-hardening-adversarial.mjs && node scripts/lint-production.mjs && node scripts/route-security-audit.mjs && node tests/v78-12147-csp-nonce-runtime.mjs && node tests/v78-12147-launch-readiness-runtime.mjs",
-    "check:dependency-policy": "node scripts/dependency-policy.mjs",
+    "check:dependency-policy": "node scripts/dependency-policy.mjs && node --test tests/dependency-policy-guard.test.mjs",
     "test:v78-12149": "node tests/v78-12149-deployment-preview-csp-adversarial.mjs && node tests/v78-12149-auth-input-runtime.mjs && node scripts/dependency-policy.mjs && node tests/v78-12147-csp-nonce-runtime.mjs && node scripts/lint-production.mjs && node scripts/route-security-audit.mjs",
     "check:bundle-budget": "node scripts/bundle-budget.mjs",
     "check:d1-backup-shape": "node scripts/verify-d1-export.mjs cloudflare/schema.sql",
@@ -358,6 +358,11 @@
     "@smithy/signature-v4": "5.7.6",
     "@smithy/types": "4.21.0",
     "get-intrinsic": "1.3.0",
-    "iconv-lite": "0.7.3"
+    "iconv-lite": "0.7.3",
+    "@smithy/credential-provider-imds": "4.6.0",
+    "@smithy/node-http-handler": "4.14.2",
+    "miniflare": {
+      "ws": "8.23.2"
+    }
   }
 }
