@@ -6,6 +6,26 @@ const from=source.indexOf('function aiAdvisorPrompt(');
 const to=source.indexOf('async function runAiAdvisor(',from);
 const prompt=new Function('thebeLanguagePrompt',source.slice(from,to)+';return aiAdvisorPrompt;')(()=> 'English');
 const bundle={context:{market:{country:'Botswana',currency:'BWP',regulatoryPack:'BW'}},serialized:'{"references":[]}'};
+test('every advisor mode identifies Naledi as the assistant and Thebe Desk as the platform',()=>{
+ for(const mode of ['ask','daily_brief','tender_readiness']){
+  const text=prompt(mode,'Please introduce yourself.',bundle);
+  assert.match(text,/^You are Naledi, the single governed business assistant for Thebe Desk/);
+  assert.match(text,/Identify yourself as Naledi; Thebe Desk is the platform, not your name/);
+ }
+});
+const fallbackFrom=source.indexOf('function aiAdvisorFallback(');
+const fallbackTo=source.indexOf('function validateAdvisorConversation(',fallbackFrom);
+const fallback=new Function('deterministicLanguagePolicy','deterministicLanguageNotice',source.slice(fallbackFrom,fallbackTo)+';return aiAdvisorFallback;')(language=>({render:language.render||'english'}),()=> '');
+test('unavailable-context and service messages retain the Naledi identity in both languages',()=>{
+ for(const [availability,render] of [['unavailable','english'],['available','english'],['available','setswana']]){
+  const result=fallback('ask',{context:{risks:[],obligations:[],tenders:[],sources:[],language:{render},contextAvailability:{financeAndBusiness:availability}}});
+  assert.match(result.answer,/Naledi/);
+  assert.doesNotMatch(result.answer,/\bThebe\b/);
+  assert.equal(result.confidence,'low');
+  assert.deepEqual(result.actions,[]);
+  assert.deepEqual(result.sourceRefs,[]);
+ }
+});
 test('advice provider contract asks for useful recommendations without invented company figures',()=>{
  const text=prompt('ask','How can my business improve cash flow?',bundle);
  assert.match(text,/practical recommendation/);

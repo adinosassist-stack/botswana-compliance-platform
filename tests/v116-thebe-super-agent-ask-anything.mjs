@@ -4,7 +4,7 @@ import fs from "node:fs";
 const worker=fs.readFileSync("cloudflare/src/worker.js","utf8");
 const owner=fs.readFileSync("public/js/owner-command-centre.js","utf8");
 
-assert.match(worker,/You are Thebe, the single governed business super agent/);
+assert.match(worker,/You are Naledi, the single governed business assistant for Thebe Desk/);
 assert.match(worker,/mode==="ask"/);
 assert.match(worker,/stable general knowledge and reasoning/);
 assert.match(worker,/Never present general knowledge as a fact about this company/);
@@ -14,8 +14,8 @@ assert.match(worker,/do not claim or imply that the action was executed/);
 assert.match(worker,/general-knowledge answers may use an empty sourceRefs array/);
 assert.match(worker,/The governed AI answer service is unavailable/);
 
-assert.match(owner,/Thebe AI · Super Agent/);
-assert.match(owner,/Ask Thebe/);
+assert.match(owner,/Naledi · Business Assistant/);
+assert.match(owner,/Ask Naledi/);
 assert.match(owner,/ownerThebeQuestion/);
 assert.match(owner,/\/api\/ai\/advisor/);
 assert.match(owner,/mode:"ask"/);
