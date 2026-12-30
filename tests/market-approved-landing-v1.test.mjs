@@ -49,8 +49,23 @@ test("approved content waits for legacy writers and visibly replaces Trust",()=>
   assert.match(source,/section#trust/);
   assert.match(source,/const normalizeTrust=/);
   assert.match(css,/#trust\.batch-trust\{display:block!important\}/);
-  assert.match(loader,/market-approved-landing-v1\.css\?v=3/);
-  assert.match(loader,/market-approved-landing-v1\.js\?v=3/);
+  assert.match(loader,/market-approved-landing-v1\.css\?v=4/);
+  assert.match(loader,/market-approved-landing-v1\.js\?v=4/);
+});
+
+test('market hero removes the demo dashboard and retains the uncropped people photo',()=>{
+  const home=read('public/home.html');
+  assert.doesNotMatch(home,/class="product-stage"/);
+  assert.match(home,/<img class="market-hero-photo" src="\/assets\/gaborone-entrepreneurs-v67\.webp"/);
+  assert.match(home,/alt="Botswana business owners reviewing work together"/);
+  assert.doesNotMatch(loader,/market-product-snapshot-v15\.(?:js|css)/);
+  assert.match(source,/querySelectorAll\("\.market-hero-visual \.product-stage"\)\.forEach\(stage=>stage\.remove\(\)\)/);
+  assert.doesNotMatch(source,/secondary,lead\]|lead\.querySelector/);
+  assert.match(css,/grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\)!important/);
+  assert.match(css,/@container thebe-market \(min-width:900px\)/);
+  assert.match(css,/object-fit:contain!important/);
+  const heroCss=css.slice(css.indexOf('/* Photo-only hero:'),css.indexOf('html body #thebeAiDock[data-market-edge-closed'));
+  assert.doesNotMatch(heroCss,/grid-template-areas:"dashboard"|grid-area:1 \/ 3|repeat\(2,minmax\(0,1fr\)\)/);
 });
 
 test('quote demo offers neutral free-trial entry only after the last step',()=>{

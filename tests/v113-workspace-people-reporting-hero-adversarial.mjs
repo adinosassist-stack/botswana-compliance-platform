@@ -65,7 +65,8 @@ assert.match(runtime,/if\(document\.getElementById\("dailyreports"\)\?\.classLis
 assert.match(runtime,/Retry analytics/);
 assert.match(runtime,/if\(reportingSetupDetails&&!reportingSetupDetails\.open\)reportingSetupDetails\.open=true;/,"People reporting controls must not collapse during async refresh/navigation");
 assert.match(worker,/const \[locRes,accessRes,reportRes,prevRes,exceptionRes\]=await env\.DB\.batch\(\[/,"dashboard analytics must use one D1 batch round-trip");
-assert.doesNotMatch(home,/market-hero-photo|country-photo|gaborone-entrepreneurs-v67\.webp/,"public marketing page must remain free of Botswana stock photography");
+assert.match(home,/class="market-hero-photo"[^>]*gaborone-entrepreneurs-v67\.webp/,"public marketing hero retains the people photo");
+assert.doesNotMatch(home,/class="product-stage"/,"public marketing hero removes the demo workspace snapshot");
 assert.doesNotMatch(home,/market-hero-mascot|thebe-public-mascot|thebe-mascot-original\.png/,"public marketing hero must remain mascot-free");
 assert.doesNotMatch(html,/thebe-market-mascot|thebe-mascot-original\.png/,"app-entry marketing shell must remain mascot-free");
 assert.match(synthetic,/marketing hero composition/,"production browser lifecycle must prove restored-photo mascot-free composition");

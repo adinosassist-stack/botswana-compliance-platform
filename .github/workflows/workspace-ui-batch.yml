@@ -3,6 +3,12 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - 'public/home.html'
+      - 'public/js/market-approved-landing-v1.js'
+      - 'public/js/reporter-link-redirect.js'
+      - 'public/assets/market-approved-landing-v1.css'
+      - 'tests/market-approved-landing-v1.test.mjs'
+      - 'tests/market-photo-hero-browser.mjs'
       - 'public/assets/workspace-ui-consolidation-20261010.css'
       - 'public/assets/property-solid-surfaces-v312.css'
       - 'public/assets/thebe-ai-dock.css'
@@ -43,6 +49,7 @@ jobs:
           package-manager-cache: false
       - name: Verify navigation and Property contracts
         run: |
+          node --test tests/market-approved-landing-v1.test.mjs
           node tests/public-dock-fullscreen-geometry.test.mjs
           node --check public/js/thebe-live-voice.js
           node --check public/js/workspace-infographics-v309.js
@@ -55,6 +62,7 @@ jobs:
         run: |
           failed=0
           for check in \
+            tests/market-photo-hero-browser.mjs \
             tests/dock-composer-browser.mjs \
             tests/dock-chat-navigation-browser.mjs \
             tests/v292-dock-visual-contract-browser.mjs \

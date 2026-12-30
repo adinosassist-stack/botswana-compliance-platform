@@ -23,9 +23,8 @@ function install(){
  const hero=gate.querySelector(".hero"), product=gate.querySelector("#product"), ai=gate.querySelector("#thebe-ai"),
         botswana=gate.querySelector("#botswana"), pricing=gate.querySelector("#pricing"), faq=gate.querySelector("#faq"),
         closing=gate.querySelector(".final"), h1=hero?.querySelector("h1"), p=hero?.querySelector(".hero-grid>div:first-child>p"),
-        secondary=hero?.querySelector(".hero-cta .btn.secondary"),
-        lead=hero?.querySelector(".market-product-snapshot-v15 .snapshot-attention-row");
- if(![hero,product,ai,botswana,pricing,faq,closing,h1,p,secondary,lead].every(Boolean))return false;
+        secondary=hero?.querySelector(".hero-cta .btn.secondary");
+ if(![hero,product,ai,botswana,pricing,faq,closing,h1,p,secondary].every(Boolean))return false;
  const fragments=Object.fromEntries(Object.keys(FRAGMENTS).map(key=>[key,fragment(key)]));
  if(!Object.values(fragments).every(Boolean))return false;
  gate.dataset.marketLandingApproved="1";
@@ -38,9 +37,8 @@ function install(){
  }
  hero.querySelector(".market-africa-note")?.remove();
  secondary.replaceWith(fragments.quoteButton);
- lead.querySelector("b").textContent="Quotation Q-1042";
- lead.querySelector("small").textContent="Ready to invoice";
- lead.querySelector("strong").textContent="Accepted";
+ // Keep the people photo; remove the demo dashboard and its reserved column.
+ hero.querySelectorAll(".market-hero-visual .product-stage").forEach(stage=>stage.remove());
  hero.after(fragments.proof,fragments.problem);
  product.replaceWith(fragments.product);
  ai.before(fragments.whatsapp);
