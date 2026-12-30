@@ -1117,7 +1117,7 @@
     collapsed=(mobile||surfaceMode()==="workspace")?Boolean(next):false;
     safeSessionSet(STORE_KEY,collapsed?"1":"0");
     syncVisibility();
-    if(collapsed)pillOpen?.focus();else openFocus?.focus({preventScroll:true});
+    if(collapsed)(document.body.dataset.marketEdgeActive==="1"?document.querySelector(".preview-edge-tab"):pillOpen)?.focus();else openFocus?.focus({preventScroll:true});
   }
   function clearRoutineWorkspaceInlineGeometry(){
     if(!dock)return;
@@ -1169,6 +1169,20 @@
       part(document.getElementById("companySelect")?.value)
     ]);
   }
+  function syncLauncherPresentation(mobile,surface,visible,isCollapsed,yielded){
+    // The public edge tab already owns opening and closing the dock.
+    const publicEdge=surface==="public"&&document.body.dataset.marketEdgeActive==="1"&&Boolean(document.querySelector(".preview-edge-tab"));
+    const side=mobile&&!publicEdge;
+    pill.dataset.launcher=side?"side":"pill";
+    const show=visible&&isCollapsed&&!yielded&&!publicEdge;
+    pill.hidden=!show;
+    pill.style.setProperty("display",show?"inline-flex":"none","important");
+    if(side){
+      // A saved draggable-pill position must not move the fixed side button.
+      for(const property of ["left","right","top","bottom"])pill.style.removeProperty(property);
+      delete pill.dataset.dragPosition;
+    }
+  }
   function syncVisibility(){
     if(!dock||!pill)return;
     const saved=dock.querySelector(".thebe-ai-saved-threads");
@@ -1186,8 +1200,8 @@
         dock.dataset.expanded="false";
         const expandButton=dock.querySelector(".thebe-ai-expand");
         expandButton?.setAttribute("aria-pressed","false");
-        expandButton?.setAttribute("aria-label","Expand Thebe panel");
-        if(expandButton){expandButton.title="Expand Thebe";expandButton.textContent="⤢";}
+        expandButton?.setAttribute("aria-label","Expand Naledi panel");
+        if(expandButton){expandButton.title="Expand Naledi";expandButton.textContent="⤢";}
       }
     }
     lastDockMobileMode=mobile;
@@ -1197,9 +1211,7 @@
     dock.style.setProperty("display",visible&&!isCollapsed?"flex":"none","important");
     pillOpen?.setAttribute("aria-expanded",String(visible&&!isCollapsed));
     document.body.classList.toggle("thebe-ai-expanded",visible&&!mobile&&dock.dataset.expanded==="true");
-    pill.hidden=!visible||!isCollapsed||yielded;
-    pill.style.setProperty("display",visible&&isCollapsed&&!yielded?"inline-flex":"none","important");
-    if(mobile&&visible&&isCollapsed&&!yielded)global.requestAnimationFrame?.(pillSync);
+    syncLauncherPresentation(mobile,surface,visible,isCollapsed,yielded);
     document.body.classList.toggle("thebe-ai-mobile-open",mobile&&visible&&!isCollapsed);
     dock.dataset.surface=surface;
     pill.dataset.surface=surface;
@@ -1739,7 +1751,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     responseBox.dataset.state=state;
     responseBox.setAttribute("aria-busy",String(state==="thinking"));
     if(state!=="ready")lastAnswer="";
-    responseBox.replaceChildren(el("div","thebe-ai-response-title",state==="thinking"?"Naledi is working":"Thebe"),responseAnswer(message));
+    responseBox.replaceChildren(el("div","thebe-ai-response-title",state==="thinking"?"Naledi is working":"Naledi"),responseAnswer(message));
   }
   function requireAdvisorAnswer(result){
     // A successful transport response is not proof of an actual AI answer.
@@ -1866,7 +1878,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     responseBox.setAttribute("aria-busy","false");
     responseBox.replaceChildren();
     const workspaceResponse=presentation==="workspace";
-    responseBox.append(el("div","thebe-ai-response-title",presentation==="document"?"Naledi document draft":!workspaceResponse?"Thebe":result?.generationMode==="workers_ai"?"Grounded workspace response":"Thebe workspace response"));
+    responseBox.append(el("div","thebe-ai-response-title",presentation==="document"?"Naledi document draft":!workspaceResponse?"Naledi":result?.generationMode==="workers_ai"?"Grounded workspace response":"Naledi workspace response"));
     if(workspaceResponse)appendAdvisorRunSummary(result);
     lastAnswer=cleanMultiline(result?.answer||"No grounded answer was returned.",3200);
     responseBox.append(responseAnswer(lastAnswer));
@@ -1992,7 +2004,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       return "Tender Control tracks bid-specific requirements, mandatory evidence and closing dates. Compliance Passport can share scoped, revocable proof, while remediation and inspection-readiness workflows turn control failures into owned cases and evidence packs.";
     }
     if(/ai|thebe ai|agent|voice|assistant/.test(q)){
-      return "Naledi is the AI assistant inside Thebe Desk. In a signed-in workspace, typed chat and full-screen voice use the same role-aware assistant context: Thebe can explain risks, prepare briefs or plans and route governed work to approval controls, while high-impact actions remain under human control. This public dock is a safe sample and cannot access private workspace data.";
+      return "Naledi is the AI assistant inside Thebe Desk. In a signed-in workspace, typed chat and full-screen voice use the same role-aware assistant context: Naledi can explain risks, prepare briefs or plans and route governed work to approval controls, while high-impact actions remain under human control. This public dock is a safe sample and cannot access private workspace data.";
     }
     if(/account|finance|cash|reconcil|revenue|expense|bookkeep/.test(q)){
       return "Accounting and financial intelligence brings bookkeeping outputs into the management picture so owners can understand revenue, expenses, cash position, payroll and tax readiness. Thebe Desk analyses the business picture without pretending to replace the accounting ledger.";
@@ -2039,7 +2051,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     let suggestions;
     if(surface==="public")suggestions=[
       ["What is Thebe Desk?","A quick introduction","ask","What is Thebe Desk and who is it for?"],
-      ["Explore Naledi","See how it helps","ask","What can Thebe AI do?"],
+      ["Explore Naledi","See how it helps","ask","What can Naledi do?"],
       ["Compare plans","Pricing and trial","ask","What does Thebe Desk cost?"]
     ];
     else if(assistantMode==="goal_plan")suggestions=[
@@ -2342,7 +2354,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
           timeoutMs:45000,signal:controller.signal
         });
         if(runId!==textRunId||controller.signal.aborted||!documentAuthoringAvailable()||requestScope!==currentWorkspaceScope())return;
-        if(result?.ok!==true||!result.document||typeof result.document!=="object")throw new Error("Thebe could not create a valid document. Please retry.");
+        if(result?.ok!==true||!result.document||typeof result.document!=="object")throw new Error("Naledi could not create a valid document. Please retry.");
         activeDocument=result.document;
         activeDraftRef=result.draftRef&&typeof result.draftRef.conversationId==="string"&&typeof result.draftRef.messageId==="string"?{conversationId:result.draftRef.conversationId,messageId:result.draftRef.messageId}:null;
         renderResult(result,"document");
@@ -2433,8 +2445,8 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       };
       const message=error?.status===402
         ?creditMessages[error?.code]||"AI is unavailable under the current allowance. Ask the workspace owner to review the AI balance and cost controls."
-        :clean(error?.message||"Thebe could not complete that workspace review.",320);
-      responseMessage(message||"Thebe could not complete that workspace review.","error");
+        :clean(error?.message||"Naledi could not complete that workspace review.",320);
+      responseMessage(message||"Naledi could not complete that workspace review.","error");
       if(error?.status===402&&commandCentreRole()==="owner"){
         const creditBalance=error?.code==="insufficient_ai_credits";
         const recovery=el("button","thebe-ai-credit-recovery",creditBalance?"Review AI credits":"Review AI limits");
@@ -2520,7 +2532,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     attentionButton.addEventListener("pointerleave",()=>{if(document.activeElement!==attentionButton)setMascotFocus("ambient")});
     attentionButton.addEventListener("click",()=>{openView("workhub");if(mobileDockMode())setCollapsed(true)});
     const minimize=el("button","thebe-ai-icon-btn thebe-ai-minimize","—");
-    minimize.type="button";minimize.setAttribute("aria-label","Minimise Thebe dock");minimize.title="Minimise Thebe";
+    minimize.type="button";minimize.setAttribute("aria-label","Minimise Naledi dock");minimize.title="Minimise Naledi";
     minimize.addEventListener("click",()=>{
       // The public desktop rail cannot collapse; close Aura back to that rail.
       if(surfaceMode()==="public"&&!mobileDockMode())closeVoiceScreen(true);
@@ -2528,13 +2540,13 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       setCollapsed(true);
     });
     const expand=el("button","thebe-ai-icon-btn thebe-ai-expand","⤢");
-    expand.type="button";expand.setAttribute("aria-label","Expand Thebe panel");expand.setAttribute("aria-pressed","false");expand.title="Expand Thebe";
+    expand.type="button";expand.setAttribute("aria-label","Expand Naledi panel");expand.setAttribute("aria-pressed","false");expand.title="Expand Naledi";
     const setExpanded=expanded=>{
       dock.dataset.expanded=String(expanded);
       expand.textContent=expanded?"⤡":"⤢";
       expand.setAttribute("aria-pressed",String(expanded));
-      expand.setAttribute("aria-label",expanded?"Restore Thebe panel":"Maximize Thebe panel");
-      expand.title=expanded?"Restore Thebe panel":"Maximize Thebe panel";
+      expand.setAttribute("aria-label",expanded?"Restore Naledi panel":"Maximize Naledi panel");
+      expand.title=expanded?"Restore Naledi panel":"Maximize Naledi panel";
     };
     expand.addEventListener("click",()=>{
       setExpanded(dock.dataset.expanded!=="true");
@@ -2581,7 +2593,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     contextBar.append(contextLead,explainContext);
 
     modeRail=el("div","thebe-ai-mode-rail");
-    modeRail.setAttribute("aria-label","Thebe response mode");modeRail.setAttribute("role","group");
+    modeRail.setAttribute("aria-label","Naledi response mode");modeRail.setAttribute("role","group");
     for(const [mode,meta] of Object.entries(modeCopy)){
       const button=el("button","thebe-ai-mode-button",meta.label);
       button.type="button";
@@ -2616,7 +2628,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       wave.append(line);
     }
     const core=el("span","thebe-particle-core");
-    // V181: keep the Talk to Thebe voice field character-free. The public mascot now belongs only to the marketing hero.
+    // V181: keep the Talk to Naledi voice field character-free. The public mascot now belongs only to the marketing hero.
     mascot=null;
     // Naledi's approved layered blue-glass sphere. Real audio meter events drive its scale, tilt and glow;
     // the inner ribbons flow at distinct rates for each voice phase.
@@ -2694,7 +2706,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     missionRail=el("div","thebe-ai-mission");
     missionRail.dataset.stage="0";
     missionRail.dataset.tone="neutral";
-    missionRail.setAttribute("aria-label","Thebe governed task progress");
+    missionRail.setAttribute("aria-label","Naledi governed task progress");
     const missionTrack=el("div","thebe-ai-mission-track");
     for(let i=0;i<4;i++)missionTrack.append(el("span","thebe-ai-mission-segment"));
     const missionCopy=el("div","thebe-ai-mission-copy");
@@ -2711,7 +2723,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     voiceCard.append(el("div","thebe-ai-eyebrow","LIVE VOICE"),orbButton,voiceLabel,voiceSub,missionRail,voiceMount,transcriptBox,immersiveWelcome);
 
     quick=el("div","thebe-ai-quick");
-    quick.setAttribute("role","group");quick.setAttribute("aria-label","Suggested Thebe actions");
+    quick.setAttribute("role","group");quick.setAttribute("aria-label","Suggested Naledi actions");
     renderQuickActions(surfaceMode());
 
     responseBox=el("div","thebe-ai-response");responseBox.id="thebeAiDockResponse";responseBox.setAttribute("role","status");responseBox.setAttribute("aria-live","polite");responseBox.setAttribute("aria-busy","false");responseMessage("Ready when you are. Ask about this screen, request a brief, or choose a priority action.");
@@ -2719,7 +2731,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     voiceChatActivity=el("div","thebe-ai-voice-chat-activity");voiceChatActivity.hidden=true;voiceChatActivity.setAttribute("role","log");voiceChatActivity.setAttribute("aria-label","Live voice transcription and history");voiceChatActivity.setAttribute("aria-live","polite");
     conversationHistory=el("div","thebe-aura-history");
     conversationHistory.setAttribute("role","log");
-    conversationHistory.setAttribute("aria-label","Thebe text conversation");
+    conversationHistory.setAttribute("aria-label","Naledi text conversation");
     conversationHistory.setAttribute("aria-relevant","additions text");
     conversationHistory.setAttribute("aria-live","polite");
 
@@ -2735,12 +2747,12 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     const findPanel=el("div","thebe-ai-find-panel");
     findPanel.id="thebeAiFindPanel";findPanel.hidden=true;
     findPanel.setAttribute("role","search");
-    findPanel.setAttribute("aria-label","Find in the current Thebe conversation");
+    findPanel.setAttribute("aria-label","Find in the current Naledi conversation");
     const findInput=el("input","thebe-ai-find-input");
     findInput.type="search";findInput.maxLength=120;
     findInput.autocomplete="off";findInput.spellcheck=false;
     findInput.placeholder="Search this conversation";
-    findInput.setAttribute("aria-label","Search this Thebe conversation");
+    findInput.setAttribute("aria-label","Search this Naledi conversation");
     const findStatus=el("span","thebe-ai-find-status","Enter a word to search this chat");
     findStatus.setAttribute("role","status");findStatus.setAttribute("aria-live","polite");
     const findPrevious=el("button","thebe-ai-find-previous","↑");
@@ -2909,7 +2921,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     latestResponseButton=el("button","thebe-ai-latest-response","Latest response ↓");
     latestResponseButton.type="button";
     latestResponseButton.hidden=true;
-    latestResponseButton.setAttribute("aria-label","Jump to the latest Thebe response");
+    latestResponseButton.setAttribute("aria-label","Jump to the latest Naledi response");
     latestResponseButton.addEventListener("click",()=>{
       autoFollowResponse=true;
       scrollResponseIntoView(true);
@@ -2926,7 +2938,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     conversationVoiceButton=el("button","thebe-ai-composer-action thebe-ai-conversation-voice");
     conversationVoiceButton.type="button";
     conversationVoiceButton.setAttribute("aria-label","Start voice conversation with Naledi");
-    conversationVoiceButton.title="Voice conversation with Thebe";
+    conversationVoiceButton.title="Voice conversation with Naledi";
     const voiceIcon=document.createElementNS(svgNS,"svg");
     voiceIcon.setAttribute("viewBox","0 0 24 24");
     voiceIcon.setAttribute("aria-hidden","true");
@@ -2982,17 +2994,17 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     syncComposerHeight();
     syncComposerState();
 
-    foot=el("div","thebe-ai-foot","Thebe can analyse, brief and prepare next steps. Governed actions remain behind the existing approval controls.");
+    foot=el("div","thebe-ai-foot","Naledi can analyse, brief and prepare next steps. Governed actions remain behind the existing approval controls.");
     const shortcuts=el("nav","thebe-ai-shortcuts");
-    shortcuts.setAttribute("aria-label","Thebe navigation");
+    shortcuts.setAttribute("aria-label","Naledi navigation");
     const home=el("button","thebe-ai-shortcut");home.type="button";home.dataset.destination="home";
     home.setAttribute("aria-label","Home");
     appendControlIcon(home,["M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z"]);
     home.append(el("span","","Home"));
     const ai=el("button","thebe-ai-shortcut");ai.type="button";ai.dataset.destination="ai";
-    ai.setAttribute("aria-label","Thebe AI");
+    ai.setAttribute("aria-label","Naledi");
     appendControlIcon(ai,["M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"]);
-    ai.append(el("span","","Thebe AI"));
+    ai.append(el("span","","Naledi"));
     shortcutMore=el("button","thebe-ai-shortcut");shortcutMore.type="button";
     shortcutMore.setAttribute("aria-label","More");shortcutMore.setAttribute("aria-controls",navigation.id);
     shortcutMore.setAttribute("aria-expanded","false");
@@ -3030,10 +3042,10 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     pill=el("div","thebe-ai-pill");
     pill.id="thebeAiDockPill";pill.hidden=true;
     pill.setAttribute("role","group");
-    pill.setAttribute("aria-label","Thebe AI floating controls");
+    pill.setAttribute("aria-label","Naledi floating controls");
     pillOpen=el("button","thebe-ai-pill-open");
     pillOpen.type="button";pillOpen.setAttribute("aria-controls","thebeAiDock");
-    pillOpen.setAttribute("aria-label","Open Thebe AI chat");
+    pillOpen.setAttribute("aria-label","Open Naledi chat");
     pillLabel=el("span","thebe-ai-pill-label","Naledi");
     pillOpen.append(el("span","thebe-ai-pill-dot"),pillLabel);
     pillOpen.addEventListener("click",()=>{
@@ -3055,8 +3067,8 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     pillMic.addEventListener("click",()=>orbButton.click());
 
     const pillHandle=el("button","thebe-ai-pill-handle");
-    pillHandle.type="button";pillHandle.title="Move Thebe AI";
-    pillHandle.setAttribute("aria-label","Move Thebe AI pill. Drag or press Alt plus arrow keys.");
+    pillHandle.type="button";pillHandle.title="Move Naledi";
+    pillHandle.setAttribute("aria-label","Move Naledi pill. Drag or press Alt plus arrow keys.");
     pillHandle.setAttribute("aria-keyshortcuts","Alt+ArrowLeft Alt+ArrowRight Alt+ArrowUp Alt+ArrowDown");
     pillHandle.textContent="⠿";
     pill.append(pillOpen,pillMic,pillHandle);
@@ -3111,7 +3123,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
          value.x>=0&&value.x<=1&&value.y>=0&&value.y<=1)savedPillPosition=value;
     }catch(_){}
     pillSync=()=>{
-      if(pill.hidden||!mobileDockMode())return;
+      if(pill.hidden||!mobileDockMode()||pill.dataset.launcher==="side")return;
       const b=pillBounds();
       if(savedPillPosition){
         clampPill(b.left+savedPillPosition.x*Math.max(0,b.right-b.left),
@@ -3163,6 +3175,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     global.visualViewport?.addEventListener("scroll",pillSync,{passive:true});
 
     document.body.append(dock,pill);
+    new MutationObserver(syncVisibility).observe(document.body,{attributes:true,attributeFilter:["data-market-edge-active"]});
     syncVisibility();syncAttention();bindMarketingPrompts();
 
     const shell=document.getElementById("appShell");
@@ -3222,8 +3235,8 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
         dock.dataset.expanded="false";
         const expandButton=dock.querySelector(".thebe-ai-expand");
         expandButton?.setAttribute("aria-pressed","false");
-        expandButton?.setAttribute("aria-label","Expand Thebe panel");
-        if(expandButton){expandButton.title="Expand Thebe";expandButton.textContent="⤢";}
+        expandButton?.setAttribute("aria-label","Expand Naledi panel");
+        if(expandButton){expandButton.title="Expand Naledi";expandButton.textContent="⤢";}
         syncVisibility();
       }else setCollapsed(true);
     });
