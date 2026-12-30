@@ -201,7 +201,7 @@ async function runFullUserJourney(credentials){
         lightComposer:audio?.closest('#thebeAiDock')?.dataset.chatStyle==='light',
         dictationSupported:Boolean(globalThis.SpeechRecognition||globalThis.webkitSpeechRecognition),
         dictationVisible:visible(document.querySelector('#thebeAiDock .thebe-ai-dictate[aria-label="Dictate a message"]')),
-        headerVoiceVisible:visible(document.querySelector('#thebeAiDock .thebe-ai-header-voice[aria-label="Open Thebe voice"]')),
+        headerVoiceVisible:visible(document.querySelector('#thebeAiDock .thebe-ai-header-voice[aria-label="Open Naledi voice"]')),
         audioVisible:visible(audio),
         audioCount:document.querySelectorAll('#thebeAiDock .thebe-ai-conversation-voice').length,
         legacyAudioCount:document.querySelectorAll('#thebeAiDock .thebe-ai-audio').length,
@@ -221,7 +221,7 @@ async function runFullUserJourney(credentials){
     const usesDictation=publicDock.lightComposer&&publicDock.dictationSupported;
     const idleMicReady=usesDictation?publicDock.dictationVisible&&!publicDock.audioVisible:publicDock.audioVisible;
     assert(!publicDock.lightComposer||publicDock.headerVoiceVisible,'light public Dock must expose the labelled header voice action');
-    assert(publicDock.voiceCardDisplay==='none'&&idleMicReady&&publicDock.audioCount===1&&publicDock.legacyAudioCount===0&&publicDock.audioLabel==='Start voice conversation with Thebe'&&publicDock.sendHidden&&publicDock.sendDisplay==='none'&&publicDock.composerInputPresent,
+    assert(publicDock.voiceCardDisplay==='none'&&idleMicReady&&publicDock.audioCount===1&&publicDock.legacyAudioCount===0&&publicDock.audioLabel==='Start voice conversation with Naledi'&&publicDock.sendHidden&&publicDock.sendDisplay==='none'&&publicDock.composerInputPresent,
       `Talk to Thebe must expose the current empty-composer mic contract while the legacy voice card stays hidden: ${safe(JSON.stringify(publicDock))}`);
     mark('Thebe desktop persistence',`release=${publicDock.release} full public dock fixed open; composer mic visible with Send hidden; pill/minimise/legacy voice card hidden`);
     assert(!publicDock.attachVisible&&!publicDock.quickVisible,'public composer must hide workspace uploads and retired suggestion row');
@@ -606,8 +606,8 @@ async function runFullUserJourney(credentials){
     assert(v182WorkspaceVisual.mascotImages===0&&v182WorkspaceVisual.mascotSvgs===0,`workspace must not render the mascot: ${safe(JSON.stringify(v182WorkspaceVisual))}`);assert(v182WorkspaceVisual.particleCount===343,'workspace Talk to Thebe must retain the particle voice field with no mascot or decorative character');assert(v182WorkspaceVisual.dockOpen&&v182WorkspaceVisual.propertyLayoutStacked,`Property analysis did not stack cleanly beside the open desktop Thebe dock: ${safe(JSON.stringify(v182WorkspaceVisual))}`);assert(v182WorkspaceVisual.serviceVisible&&v182WorkspaceVisual.serviceBackground==='rgb(247, 251, 255)'&&v182WorkspaceVisual.activePropertyPane==='operations'&&v182WorkspaceVisual.serviceBeforeForms&&v182WorkspaceVisual.requestButtonVisible,`professional valuation service is not visibly promoted ahead of Property setup forms: ${safe(JSON.stringify(v182WorkspaceVisual))}`);mark('V182 live marketing + workspace presentation','restored market photo, mascot removed everywhere, dock-safe Property layout and readable CTA verified');
 
     const workspaceDock=page.locator('#thebeAiDock');
-    const openWorkspaceVoice=workspaceDock.getByRole('button',{name:'Open Thebe voice',exact:true});
-    const workspaceComposer=workspaceDock.getByRole('textbox',{name:'Ask Thebe anything',exact:true});
+    const openWorkspaceVoice=workspaceDock.getByRole('button',{name:'Open Naledi voice',exact:true});
+    const workspaceComposer=workspaceDock.getByRole('textbox',{name:'Ask Naledi anything',exact:true});
     const workspaceOrb=workspaceDock.locator('.thebe-ai-orb-button');
     const endWorkspaceVoice=workspaceDock.getByRole('button',{name:'End voice conversation',exact:true});
     await workspaceComposer.waitFor({state:'visible',timeout:VIEW_TIMEOUT_MS});

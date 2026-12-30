@@ -11,11 +11,11 @@ test('navigation updates both dock and active voice context without touching con
  let context={id:'moneyhub',title:'Money'},surface='workspace';
  const voiceScreen={querySelector:()=>voiceLabel};
  const sync=vm.runInNewContext(body+';syncContextBar',{contextBar:bar,contextLabel:label,activeContext:()=>context,surfaceMode:()=>surface,voiceScreen});
- sync();assert.equal(label.textContent,'Money');assert.equal(bar.dataset.contextId,'moneyhub');assert.equal(voiceLabel.textContent,'Same Thebe AI · Money');
+ sync();assert.equal(label.textContent,'Money');assert.equal(bar.dataset.contextId,'moneyhub');assert.equal(voiceLabel.textContent,'Same Naledi · Money');
  context={id:'peopleops',title:'People'};sync();
- assert.equal(label.textContent,'People');assert.equal(voiceLabel.textContent,'Same Thebe AI · People');
+ assert.equal(label.textContent,'People');assert.equal(voiceLabel.textContent,'Same Naledi · People');
  surface='public';sync();
- assert.equal(label.textContent,'Public preview');assert.equal(voiceLabel.textContent,'Thebe Desk · public voice sample · no workspace data');
+ assert.equal(label.textContent,'Public preview');assert.equal(voiceLabel.textContent,'Thebe Desk · public Naledi voice sample · no workspace data');
  assert.doesNotMatch(body,/(?:clearConversation\(|input\.value\s*=|lastAnswer\s*=|ThebeLiveVoice\?\.stop\?\.\()/);
 });
 test('unmounted voice overlay does not affect context synchronization',()=>{

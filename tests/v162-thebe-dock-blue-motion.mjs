@@ -56,3 +56,5 @@ assert.match(css,/\.thebe-ai-send\{[\s\S]*?width:46px;height:46px/);
 assert.match(css,/\.thebe-ai-quick button\{[\s\S]*?min-height:56px/);
 
 console.log('PASS: V191 preserves character-free Thebe voice, governed mission behavior and canonical CSS-owned workspace geometry.');
+
+assert.doesNotMatch(home,/class="product-stage"/,"marketing hero removes the demo workspace snapshot");

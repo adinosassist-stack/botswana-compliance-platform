@@ -72,7 +72,7 @@ try {
     };
   });
   assert.equal(await page.locator('#thebeAiDock').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(32, 33, 36)','Workspace chat uses the charcoal surface');
-  assert(await page.getByRole('button',{name:'Restore Thebe panel',exact:true}).isVisible(),'fullscreen retains the restore control');
+  assert(await page.getByRole('button',{name:'Restore Naledi panel',exact:true}).isVisible(),'fullscreen retains the restore control');
   assert.equal(await page.locator('.thebe-ai-minimize svg').count(),1,'close is an encoding-independent icon');
   assert.equal(initial.orb,0,'chat home leaves the blue orb to live voice');
   assert(await page.getByRole('button',{name:'Open Thebe voice',exact:true}).isVisible(),'header offers voice');

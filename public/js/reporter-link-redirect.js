@@ -63,13 +63,6 @@
     layout.dataset.marketLayoutV14="1";
     document.head.appendChild(layout);
   }
-  if(!document.querySelector('link[data-market-product-snapshot-v15]')){
-    const snapshot=document.createElement("link");
-    snapshot.rel="stylesheet";
-    snapshot.href="/assets/market-product-snapshot-v15.css?v=20261013a";
-    snapshot.dataset.marketProductSnapshotV15="1";
-    document.head.appendChild(snapshot);
-  }
   if(!document.querySelector('link[data-market-hero-declutter-v17]')){
     const declutter=document.createElement("link");
     declutter.rel="stylesheet";
@@ -143,13 +136,6 @@
     funnel.async=false;
     document.head.appendChild(funnel);
   }
-  if(!document.querySelector('script[data-market-product-snapshot-v15]')){
-    const snapshot=document.createElement("script");
-    snapshot.src="/js/market-product-snapshot-v15.js?v=20261013a";
-    snapshot.dataset.marketProductSnapshotV15="1";
-    snapshot.async=false;
-    document.head.appendChild(snapshot);
-  }
   if(!document.querySelector('script[data-market-cro-v18]')){
     const cro=document.createElement("script");
     cro.src="/js/market-cro-v18.js?v=20261013a";
@@ -173,10 +159,10 @@
   }
   if(!document.querySelector('script[data-market-approved-landing-v1]')){
     const css=document.createElement("link");
-    css.rel="stylesheet";css.href="/assets/market-approved-landing-v1.css?v=3";
+    css.rel="stylesheet";css.href="/assets/market-approved-landing-v1.css?v=4";
     document.head.appendChild(css);
     const landing=document.createElement("script");
-    landing.src="/js/market-approved-landing-v1.js?v=3";
+    landing.src="/js/market-approved-landing-v1.js?v=4";
     landing.dataset.marketApprovedLandingV1="1";
     landing.async=false;
     document.head.appendChild(landing);

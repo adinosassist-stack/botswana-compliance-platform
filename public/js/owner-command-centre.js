@@ -4608,7 +4608,7 @@
       if(!proactive){proactive=document.createElement("section");proactive.id="ownerProactiveAttention";shell.prepend(proactive);}
       if(!proactive.dataset.loading){
         proactive.dataset.loading="true";
-        void import("./owner-proactive-attention.mjs").then(({mountOwnerProactiveAttention})=>mountOwnerProactiveAttention(proactive,{request,askThebe,getScope:()=>JSON.stringify([global.currentUser?.id||null,global.currentUser?.tenantId||global.currentUser?.tenant_id||null,role()]),navigate:route=>{if(["people","moneyhub","quotations"].includes(route)&&typeof global.showView==="function")global.showView(route);}})).catch(()=>{proactive.textContent="Thebe suggestions are unavailable. Refresh to retry.";}).finally(()=>{proactive.dataset.loading="";});
+        void import("./owner-proactive-attention.mjs").then(({mountOwnerProactiveAttention})=>mountOwnerProactiveAttention(proactive,{request,askThebe,getScope:()=>JSON.stringify([global.currentUser?.id||null,global.currentUser?.tenantId||global.currentUser?.tenant_id||null,role()]),navigate:route=>{if(["people","moneyhub","quotations"].includes(route)&&typeof global.showView==="function")global.showView(route);}})).catch(()=>{const message=document.createElement("p");message.className="owner-proactive-unavailable";message.setAttribute("role","status");message.textContent="Naledi suggestions are temporarily unavailable. Refresh to retry.";proactive.replaceChildren(message);}).finally(()=>{proactive.dataset.loading="";});
       }
     }
     // The factual daily brief loads first. Detailed analysis is requested on demand.

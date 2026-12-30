@@ -75,3 +75,5 @@ assert.match(synthetic,/bottom marketing CTA text is not visibly contrasted/,"pr
 assert.match(synthetic,/setViewportSize\(\{width:390,height:844\}\)/,"production browser lifecycle must prove the marketing hero on a phone viewport");
 
 console.log("v113 workspace buttons, people visibility, reporting timeout and mascot-free hero framing: 3-pass PASS");
+
+assert.doesNotMatch(home,/class="product-stage"/,"marketing hero removes the demo workspace snapshot");

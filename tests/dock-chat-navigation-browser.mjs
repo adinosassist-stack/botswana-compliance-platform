@@ -63,13 +63,13 @@ try{
   const dock=page.locator('#thebeAiDock'),menu=page.getByRole('button',{name:'Open chat menu',exact:true});
   await dock.waitFor({state:'attached'});
   await page.waitForFunction(()=>[...document.styleSheets].some(s=>s.href?.includes('thebe-ai-immersive-v1.css')));
-  if(await dock.isHidden())await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
+  if(await dock.isHidden())await page.getByRole('button',{name:'Open Naledi chat',exact:true}).click();
   const input=page.locator('#thebeAiDockInput'),nav=page.getByRole('dialog',{name:'Chat navigation'});
   for(const [width,height] of [[1440,960],[320,900],[390,430],[768,900]]){
    console.log(`Checking ${workspace?"Workspace":"Market"} ${width}×${height}`);
    await page.setViewportSize({width,height});
    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
-   if(await dock.isHidden())await page.getByRole('button',{name:'Open Thebe AI chat',exact:true}).click();
+   if(await dock.isHidden())await page.getByRole('button',{name:'Open Naledi chat',exact:true}).click();
    const expand=dock.locator('.thebe-ai-expand');
    if(await dock.getAttribute('data-expanded')==='true')await expand.click({timeout:3000});
    await expand.waitFor({state:'visible'});
@@ -80,7 +80,7 @@ try{
    await assertComposerContrast(input,'focused compact chat',workspace);
    await expand.click({timeout:3000});
    await page.waitForFunction(()=>{const box=document.querySelector('#thebeAiDock').getBoundingClientRect();return Math.abs(box.width-innerWidth)<2&&Math.abs(box.height-innerHeight)<2});
-   assert.equal(await expand.getAttribute('aria-label'),'Restore Thebe panel');
+   assert.equal(await expand.getAttribute('aria-label'),'Restore Naledi panel');
    assert(await expand.isVisible(),'fullscreen exposes an explicit restore control');
    assert.equal(await input.inputValue(),'Keep this unsent draft','maximizing preserves draft');
    await assertComposerContrast(input,'maximized chat',workspace);
@@ -116,7 +116,7 @@ try{
    assert.equal(await input.inputValue(),'Keep this unsent draft');
    await menu.click();
    await nav.getByRole('button',{name:'Find in chat',exact:true}).click();
-   assert(await nav.isHidden());assert(await page.getByRole('searchbox',{name:'Search this Thebe conversation'}).evaluate(el=>el===document.activeElement));
+   assert(await nav.isHidden());assert(await page.getByRole('searchbox',{name:'Search this Naledi conversation'}).evaluate(el=>el===document.activeElement));
    await page.getByRole('button',{name:'Close conversation search'}).click();
    await menu.click();
    page.once('dialog',d=>d.dismiss());
