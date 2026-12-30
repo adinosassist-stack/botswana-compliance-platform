@@ -393,3 +393,26 @@ html body:not(.thebe-voice-active) #thebeAiDock.thebe-ai-dock[data-surface="publ
 #thebeAiDock :is([data-phase="listening"],[data-phase="speaking"]) .thebe-aura-ribbon{filter:drop-shadow(0 0 16px #398dffbb) drop-shadow(0 0 30px #087bff77)}
 @keyframes thebe-aura-ribbon-flow{0%,100%{transform:rotate(-10deg) scale(1.02) translateY(2px)}50%{transform:rotate(18deg) scale(1.12,.92) translateY(-5px)}}
 @media(prefers-reduced-motion:reduce){#thebeAiDock .thebe-aura-ribbon-flow{animation:none!important;transform:none!important}#thebeAiDock .thebe-aura-ribbon{transition:none!important}}
+
+/* On phones the existing chat launcher becomes a single blue side button.
+   The public landing page uses its own edge tab and hides this fallback. */
+@media(max-width:1023px){
+ html body #thebeAiDockPill[data-launcher="side"]{
+  position:fixed!important;left:auto!important;right:0!important;
+  top:calc(50% - 32px)!important;bottom:auto!important;
+  width:44px!important;min-width:44px!important;max-width:44px!important;
+  height:64px!important;min-height:64px!important;padding:0!important;gap:0!important;
+  border:0!important;border-radius:10px 0 0 10px!important;
+  background:#0b66d6!important;color:#fff!important;box-shadow:none!important;
+ }
+ html body #thebeAiDockPill[data-launcher="side"] .thebe-ai-pill-open{
+  width:44px!important;min-width:44px!important;min-height:64px!important;
+  padding:0!important;border-radius:10px 0 0 10px!important;
+ }
+ html body #thebeAiDockPill[data-launcher="side"] .thebe-ai-pill-open::before{
+  content:"‹";font-size:28px;line-height:1;
+ }
+ html body #thebeAiDockPill[data-launcher="side"] :is(.thebe-ai-pill-label,.thebe-ai-pill-dot,.thebe-ai-pill-mic,.thebe-ai-pill-handle){
+  display:none!important;
+ }
+}

@@ -49,8 +49,23 @@ test("approved content waits for legacy writers and visibly replaces Trust",()=>
   assert.match(source,/section#trust/);
   assert.match(source,/const normalizeTrust=/);
   assert.match(css,/#trust\.batch-trust\{display:block!important\}/);
-  assert.match(loader,/market-approved-landing-v1\.css\?v=3/);
-  assert.match(loader,/market-approved-landing-v1\.js\?v=3/);
+  assert.match(loader,/market-approved-landing-v1\.css\?v=4/);
+  assert.match(loader,/market-approved-landing-v1\.js\?v=4/);
+});
+
+test('market hero removes the demo dashboard and retains the uncropped people photo',()=>{
+  const home=read('public/home.html');
+  assert.doesNotMatch(home,/class="product-stage"/);
+  assert.match(home,/<img class="market-hero-photo" src="\/assets\/gaborone-entrepreneurs-v67\.webp"/);
+  assert.match(home,/alt="Botswana business owners reviewing work together"/);
+  assert.doesNotMatch(loader,/market-product-snapshot-v15\.(?:js|css)/);
+  assert.match(source,/querySelectorAll\("\.market-hero-visual \.product-stage"\)\.forEach\(stage=>stage\.remove\(\)\)/);
+  assert.doesNotMatch(source,/secondary,lead\]|lead\.querySelector/);
+  assert.match(css,/grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\)!important/);
+  assert.match(css,/@container thebe-market \(min-width:900px\)/);
+  assert.match(css,/object-fit:contain!important/);
+  const heroCss=css.slice(css.indexOf('/* Photo-only hero:'),css.indexOf('html body #thebeAiDock[data-market-edge-closed'));
+  assert.doesNotMatch(heroCss,/grid-template-areas:"dashboard"|grid-area:1 \/ 3|repeat\(2,minmax\(0,1fr\)\)/);
 });
 
 test('quote demo offers neutral free-trial entry only after the last step',()=>{
@@ -73,4 +88,32 @@ test('quote demo offers neutral free-trial entry only after the last step',()=>{
   nodes.demoNext.listeners.click();assert.equal(nodes.demoTrial.hidden,false);
   nodes.demoNext.listeners.click();assert.equal(demo.open,false);
   trigger.listeners.click();assert.equal(nodes.demoTrial.hidden,true);
+});
+
+test('public homepage identifies the assistant as Naledi without renaming platform routes',()=>{
+  const pages=[
+    'public/home.html',
+    'public/js/market-approved-landing-v1.js',
+    'public/js/market-conversion-v11.js',
+    'public/js/market-product-snapshot-v15.js',
+    'public/js/market-refinement-v21.js',
+    'public/js/market-cro-v18.js',
+    'public/js/market-growth-v20.js'
+  ];
+  for(const path of pages){
+    const content=read(path);
+    assert.doesNotMatch(content,/\b(?:Thebe AI|Ask Thebe|Thebe can|Thebe is designed|Thebe separates|Example questions for Thebe)\b/,path);
+    assert.match(content,/\bNaledi\b/,path);
+  }
+  const home=read('public/home.html');
+  assert.match(home,/<a href="#thebe-ai">Naledi<\/a>/);
+  assert.match(home,/aria-label="Thebe Desk home"/);
+  assert.match(source,/Ask Naledi what needs doing next\./);
+  const edge=Object.fromEntries(blocks.edgeTab[1]);
+  assert.equal(edge['aria-label'],'Open Naledi Dock');
+  assert.equal(edge['aria-controls'],'thebeAiDock');
+  assert.match(source,/open\?'Close Naledi Dock':'Open Naledi Dock'/);
+  assert.match(source,/Pull left or click to open Naledi/);
+  assert.match(read('public/js/market-product-snapshot-v15.js'),/make\("span",null,"Naledi"\)/);
+  assert.match(read('public/js/market-conversion-v11.js'),/make\('div','kicker','Naledi'\)/);
 });

@@ -89,7 +89,7 @@ try{
   }
 
   await page.setViewportSize({width:1440,height:960});
-  await page.getByRole('button',{name:'Expand Thebe panel',exact:true}).click();
+  await page.getByRole('button',{name:'Expand Naledi panel',exact:true}).click();
   for(const [viewport,expected] of [[1440,344],[1200,344],[1199,324],[1024,324]]){
     await page.setViewportSize({width:viewport,height:960});
     await assertGeometry(expected,`expanded ${viewport}`);

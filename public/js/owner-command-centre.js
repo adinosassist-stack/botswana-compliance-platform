@@ -4705,7 +4705,7 @@
             else if(Date.now()-started<3000)setTimeout(focusRecord,100);
           };
           focusRecord();
-        }})).catch(()=>{proactive.textContent="Thebe suggestions are unavailable. Refresh to retry.";}).finally(()=>{proactive.dataset.loading="";});
+        }})).catch(()=>{const message=document.createElement("p");message.className="owner-proactive-unavailable";message.setAttribute("role","status");message.textContent="Naledi suggestions are temporarily unavailable. Refresh to retry.";proactive.replaceChildren(message);}).finally(()=>{proactive.dataset.loading="";});
       }
     }
     // The factual daily brief loads first. Detailed analysis is requested on demand.

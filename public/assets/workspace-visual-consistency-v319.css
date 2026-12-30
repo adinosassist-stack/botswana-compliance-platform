@@ -470,9 +470,11 @@ html body #thebeAiDock[data-surface="workspace"] .thebe-ai-context-bar{display:n
 #appShell #dashboard .owner-v3-ring-primary{stroke:#0b66d6}
 #appShell #dashboard .owner-v3-ring-warn{stroke:#d6a449}
 #appShell #dashboard .owner-v3-ring-secondary{stroke:#c9ddef}
-#appShell #dashboard .owner-v3-ring-label{position:relative;display:grid;text-align:center;gap:2px;line-height:1.15}
+#appShell #dashboard .owner-v3-ring-figure{display:grid;justify-items:center;gap:6px;min-width:0;width:100%;max-width:110px}
+#appShell #dashboard .owner-v3-ring-caption{font-size:11px;line-height:1.4;color:#42546a;text-align:center;overflow-wrap:anywhere}
+#appShell #dashboard .owner-v3-ring-label{position:absolute;inset:22%;display:grid;place-items:center;text-align:center;line-height:1.15;min-width:0}
 #appShell #dashboard .owner-v3-ring-label b{font-size:20px;font-weight:760;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
-#appShell #dashboard .owner-v3-ring-label span{font-size:9px;color:#687b91}
+#appShell #dashboard .owner-v3-ring-label b{max-width:100%;overflow-wrap:anywhere}
 #appShell #dashboard .owner-v3-ring-legend{min-width:0;display:grid;gap:7px}
 #appShell #dashboard .owner-v3-legend-row{display:flex;align-items:center;gap:6px;font-size:10px;color:#53677e;overflow-wrap:anywhere}
 #appShell #dashboard .owner-v3-legend-dot{height:7px;width:7px;border-radius:50%;background:#0b66d6;flex:none}
@@ -781,4 +783,85 @@ html body #thebeAiDockPill[data-surface="workspace"]:not([hidden]){
 #thebeAiDock[data-surface="workspace"] .thebe-workspace-starters button:focus-visible{
   outline:2px solid #0b66d6;
   outline-offset:2px;
+}
+
+/* Readable controls and content-sized cards from the owner screenshot review. */
+html body #appShell #workspaceSidebar .nav :is(.nav-primary,.nav-secondary).active,
+html body #appShell #workspaceSidebar .nav :is(.nav-primary,.nav-secondary).active:hover{
+ background:#0b66d6!important;color:#fff!important;
+}
+html body #appShell #workspaceSidebar .nav :is(.nav-primary,.nav-secondary).active>span:not(.nav-primary-icon){color:#fff!important}
+html body #appShell #workspaceSidebar .nav :is(.nav-primary,.nav-secondary).active>.nav-primary-icon{
+ background:#fff!important;color:#0b66d6!important;
+}
+html body #appShell #mainContent .btn:not(.alt):not(.soft):not(.danger){background:#0b66d6!important;color:#fff!important;border-color:#0b66d6!important}
+html body #appShell #mainContent .btn:not(.alt):not(.soft):not(.danger):hover{background:#0955b7!important;color:#fff!important}
+html body #appShell #mainContent .btn:not(.alt):not(.soft):not(.danger) :is(span,b,strong,small){color:inherit!important}
+html body #appShell #mainContent .btn.alt{background:#fff!important;color:#253449!important}
+html body #appShell #mainContent .btn.soft{background:#edf5ff!important;color:#0b66d6!important}
+html body #appShell #mainContent .btn.alt:hover{background:#f9fbfd!important;color:#0955b7!important}
+html body #appShell #mainContent .btn.soft:hover{background:#e2efff!important;color:#0b66d6!important}
+
+html body #appShell #dashboard #homeDecisionCenter .daily-brief-grid{
+ grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)!important;
+ grid-template-areas:"queue changes" "reporting review"!important;
+ align-items:start!important;gap:12px!important;
+}
+html body #appShell #dashboard #homeDecisionCenter .daily-brief-side{display:contents!important}
+html body #appShell #dashboard #homeDecisionCenter .home-queue-card{grid-area:queue}
+html body #appShell #dashboard #homeDecisionCenter .daily-change-card{grid-area:changes}
+html body #appShell #dashboard #homeDecisionCenter .daily-brief-side>.home-signal-card:not(.daily-review-card){grid-area:reporting}
+html body #appShell #dashboard #homeDecisionCenter .daily-brief-side>.daily-review-card{grid-area:review}
+html body #appShell #dashboard #homeDecisionCenter .home-signal-card{
+ display:grid!important;grid-template-columns:auto minmax(0,1fr)!important;
+ align-content:start!important;align-items:center!important;gap:5px 12px!important;
+ min-height:0!important;height:auto!important;text-align:left!important;
+}
+html body #appShell #dashboard #homeDecisionCenter .home-signal-card>.home-signal-value{grid-column:1;grid-row:1 / 4;margin:0!important}
+html body #appShell #dashboard #homeDecisionCenter .home-signal-card>:not(.home-signal-value){grid-column:2;margin:0!important;min-width:0}
+html body #appShell #peopleops .people-infographics{align-items:start!important}
+html body #appShell #peopleops .people-info-panel{height:auto!important;min-height:0!important;align-self:start!important}
+html body #appShell #peopleops .people-ring-center{min-width:0;overflow:hidden}
+html body #appShell #peopleops .people-ring-percent{max-width:100%;font-size:24px!important;line-height:1.1!important}
+html body #appShell #peopleops .people-ring-caption{max-width:100%;font-size:11px!important;line-height:1.3!important;white-space:normal;text-align:center}
+html body #appShell #ownerProactiveAttention .owner-proactive-unavailable{
+ display:block;margin:0 0 12px;padding:14px 16px;border-radius:10px;
+ border:1px solid #e3e8ee;background:#f8fafc;color:#253449;font-size:14px;line-height:1.5;overflow-wrap:anywhere;
+}
+@container workspace (max-width:760px){
+ html body #appShell #dashboard #homeDecisionCenter .daily-brief-grid{
+  grid-template-columns:minmax(0,1fr)!important;
+  grid-template-areas:"queue" "changes" "reporting" "review"!important;
+ }
+}
+@media(max-width:760px){
+ html body #appShell #dashboard #homeDecisionCenter .daily-brief-grid{
+  grid-template-columns:minmax(0,1fr)!important;
+  grid-template-areas:"queue" "changes" "reporting" "review"!important;
+ }
+}
+
+/* Keep the scrollport's top edge flush with the opaque workspace toolbar.
+   Padding above a sticky child otherwise exposes scrolled content above it. */
+@media screen{
+  html body #appShell #mainContent{padding-block-start:0!important}
+  html body #appShell #mainContent>.top{
+    margin-block-start:0!important;
+    top:0!important;
+    background:#fff!important;
+    backdrop-filter:none!important;
+    isolation:isolate;
+  }
+  html body #appShell #quotations .qc-layout{
+    box-sizing:border-box;
+    min-width:0;
+    padding-inline:clamp(12px,2vw,20px);
+  }
+  html body #appShell #quotations .qc-layout>.qcp-commercial-editor{
+    box-sizing:border-box;
+    min-width:0;
+  }
+  html body #appShell #quotations .qcp-commercial-editor>.qcp-sidebar{
+    overflow:visible!important;
+  }
 }

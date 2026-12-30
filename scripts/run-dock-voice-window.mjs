@@ -148,3 +148,35 @@ export async function verifyVoiceServiceAccess({serviceAuth,fetchImpl=fetch}) {
   if (response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='image/png')
     throw Error('voice_preflight_asset_unverified');
 }
+
+// The machine credential must survive the entire bounded recovery grace period
+// (15 minutes past the human deadline), plus one minute of clock/transport slack.
+// A successful asset probe alone cannot establish future credential validity.
+export async function verifyVoiceServiceLifetime({api,serviceAuth,deadline,now=Date.now}) {
+  if(typeof api!=='function'||! /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(serviceAuth?.tokenId??'')||
+      typeof serviceAuth.clientId!=='string'||!serviceAuth.clientId)
+    throw Error('voice_preflight_service_identity_unverified');
+  const remaining=()=>deadline-now();
+  if(!Number.isSafeInteger(deadline)||remaining()<MIN_VOICE_WINDOW_REMAINING_MS||remaining()>VOICE_WINDOW_MS)
+    throw Error('dock_voice_window_deadline_invalid');
+  let metadata;
+  try {
+    const response=await api('GET','/accounts/ddd23cab31928a4bb3d4998df9b26d1d/access/service_tokens/'+serviceAuth.tokenId);
+    if(response?.success!==true||!response.result)throw Error();
+    metadata=response.result;
+  }catch{throw Error('voice_preflight_service_metadata_unavailable')}
+  if(metadata.id!==serviceAuth.tokenId||metadata.client_id!==serviceAuth.clientId||
+      metadata.enabled!==true||metadata.leak_reported_at)
+    throw Error('voice_preflight_service_identity_unverified');
+  const raw=metadata.expires_at;
+  if(typeof raw!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(raw))
+    throw Error('voice_preflight_service_expiry_unverified');
+  const expiry=Date.parse(raw);
+  const canonical=raw.includes('.')?raw.replace(/\.(\d{1,3})Z$/,(_,fraction)=>'.'+fraction.padEnd(3,'0')+'Z'):raw.replace(/Z$/,'.000Z');
+  if(!Number.isFinite(expiry)||new Date(expiry).toISOString()!==canonical)
+    throw Error('voice_preflight_service_expiry_unverified');
+  if(expiry<=deadline+960_000)
+    throw Error('voice_preflight_service_lifetime_insufficient');
+  if(remaining()<MIN_VOICE_WINDOW_REMAINING_MS||remaining()>VOICE_WINDOW_MS)
+    throw Error('dock_voice_window_deadline_invalid');
+}

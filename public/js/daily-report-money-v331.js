@@ -13,17 +13,35 @@
     return node;
   };
 
-  async function getDashboard(){
-    const date=document.getElementById("opsReportDate")?.value||new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Gaborone",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-    if(typeof window.apiJson!=="function")throw new Error("Workspace API unavailable");
-    const locationId=document.getElementById("opsLocationFilter")?.value||"";
-    return window.apiJson(`/api/daily-reporting/dashboard?date=${encodeURIComponent(date)}${locationId?"&locationId="+encodeURIComponent(locationId):""}`);
-  }
+  const today=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Gaborone",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+  const companyContext=()=>typeof store!=="undefined"?store.activeCompanyId:null;
+  const roleContext=()=>typeof currentWorkspaceRole==="function"?currentWorkspaceRole():null;
+  const context=()=>({company:companyContext(),role:roleContext(),date:document.getElementById("opsReportDate")?.value||today(),location:document.getElementById("opsLocationFilter")?.value||""});
+  const sameContext=(a,b)=>a.company===b.company&&a.role===b.role&&a.date===b.date&&a.location===b.location;
+  const active=panel=>panel.isConnected&&document.getElementById("dailyreports")?.classList.contains("active");
 
-  async function getFinanceConnections(){
-    if(typeof window.apiJson!=="function")return null;
-    try{return await window.apiJson("/api/finance/connections")}catch{return null}
+  // Bound UI settlement even when an API adapter does not honour cancellation.
+  async function readApi(path,parentSignal,timeoutMs){
+    if(typeof window.apiJson!=="function")throw new Error("Workspace API unavailable. Refresh to retry.");
+    const controller=new AbortController();
+    let timer,onAbort,onParent;
+    const deadline=new Promise((_,reject)=>{
+      onAbort=()=>reject(new Error(parentSignal.aborted?"Revenue request cancelled.":"Reporting request timed out. Refresh to retry."));
+      controller.signal.addEventListener("abort",onAbort,{once:true});
+      onParent=()=>controller.abort();
+      if(parentSignal.aborted)onParent();else parentSignal.addEventListener("abort",onParent,{once:true});
+      timer=setTimeout(()=>controller.abort(),timeoutMs);
+    });
+    try{return await Promise.race([Promise.resolve().then(()=>{
+      if(controller.signal.aborted)throw new Error("Revenue request cancelled.");
+      return window.apiJson(path,{signal:controller.signal,timeoutMs});
+    }),deadline]);}
+    finally{clearTimeout(timer);parentSignal.removeEventListener("abort",onParent);controller.signal.removeEventListener("abort",onAbort);}
   }
+  function getDashboard(scope,signal){
+    return readApi(`/api/daily-reporting/dashboard?date=${encodeURIComponent(scope.date)}${scope.location?"&locationId="+encodeURIComponent(scope.location):""}`,signal,12000);
+  }
+  function getFinanceConnections(signal){return readApi("/api/finance/connections",signal,8000);}
 
   function metricCard(label,value,note,valueAttr,noteAttr="",valueSize="28px"){
     const card=el("div",{class:"metricmini"});
@@ -141,38 +159,47 @@
     if(!overview.total)host.append(el("p",{class:"muted small"},"No submitted reports on the selected date."));
     if(overview.truncated)host.append(el("p",{class:"muted small"},"Showing the first 100 report details; totals include every matching report."));
   }
-  let renderEpoch=0;
-  const companyContext=()=>typeof store!=="undefined"?store.activeCompanyId:null;
-  const roleContext=()=>typeof currentWorkspaceRole==="function"?currentWorkspaceRole():null;
+  let renderEpoch=0,activeController=null;
   async function render(panel=ensurePanel()){
-    if(!panel)return;
-    const epoch=++renderEpoch,company=companyContext(),role=roleContext(),date=document.getElementById("opsReportDate")?.value,location=document.getElementById("opsLocationFilter")?.value;
-    const current=()=>epoch===renderEpoch&&company===companyContext()&&role===roleContext()&&panel.isConnected&&date===document.getElementById("opsReportDate")?.value&&location===document.getElementById("opsLocationFilter")?.value;
-    for(const key of ["total","branches","date","fnb"])panel.querySelector("[data-report-money-"+key+"]").textContent="—";
+    if(!panel||!active(panel))return;
+    activeController?.abort();
+    const controller=new AbortController();activeController=controller;
+    const epoch=++renderEpoch,scope=context();
+    const current=()=>epoch===renderEpoch&&active(panel)&&sameContext(scope,context());
+    const accept=()=>{
+      if(current())return true;
+      // Hydration or a workspace/filter change must not strand the loading UI.
+      // A newer render owns its DOM; only the still-current render may restart.
+      if(epoch===renderEpoch&&active(panel))void render(panel);
+      return false;
+    };
+    panel.setAttribute("aria-busy","true");
+    for(const key of ["total","branches","date"])panel.querySelector("[data-report-money-"+key+"]").textContent="—";
+    panel.querySelector("[data-report-money-fnb]").textContent="Checking…";
     panel.querySelector("[data-report-money-list]").textContent="Loading reported revenue…";
     renderReviewOverview(panel,null);
-    try{
-      const [ops,connections]=await Promise.all([getDashboard(),getFinanceConnections()]);
-      if(!current())return;
-      if(!Array.isArray(ops?.branches)||typeof ops?.totals?.revenue!=="number"||!Number.isFinite(ops.totals.revenue)||!Number.isSafeInteger(ops.locationsReporting))throw Error("Reporting data unavailable");
+    const dashboard=getDashboard(scope,controller.signal).then(ops=>{
+      if(!accept())return;
+      if(!Array.isArray(ops?.branches)||typeof ops?.totals?.revenue!=="number"||!Number.isFinite(ops.totals.revenue)||!Number.isSafeInteger(ops.locationsReporting))throw Error("Reporting data unavailable. Refresh to retry.");
       const total=ops.totals.revenue;
       panel.querySelector("[data-report-money-total]").textContent=money(total);
-      panel.querySelector("[data-report-money-date]").textContent=`Reported for ${ops?.date||"selected date"}`;
-      panel.querySelector("[data-report-money-branches]").textContent=String(ops?.locationsReporting||0);
-      renderBranches(panel,ops?.branches||[],total);
-      if(role==="owner")renderReviewOverview(panel,ops.reviewOverview);
-      const fnbProvider=connections?.providers?.find?.(p=>p.key==="fnb_bw_business");
-      const fnbConnection=connections?.items?.find?.(c=>c.providerKey==="fnb_bw_business"||c.provider_key==="fnb_bw_business");
-      const fnb=panel.querySelector("[data-report-money-fnb]");
-      if(fnbConnection)fnb.textContent=String(fnbConnection.status||"Registered").replaceAll("_"," ");
-      else if(fnbProvider)fnb.textContent="Ready to connect";
-      else fnb.textContent=connections===null?"Unavailable":"Not configured";
-    }catch(error){
-      if(!current())return;
+      panel.querySelector("[data-report-money-date]").textContent=`Reported for ${ops?.date||scope.date}`;
+      panel.querySelector("[data-report-money-branches]").textContent=String(ops.locationsReporting);
+      renderBranches(panel,ops.branches,total);
+      if(scope.role==="owner")renderReviewOverview(panel,ops.reviewOverview);
+    }).catch(()=>{
+      if(!accept())return;
       panel.querySelector("[data-report-money-total]").textContent="Unavailable";
-      const host=panel.querySelector("[data-report-money-list]");
-      if(host)host.textContent=String(error?.message||"Could not load revenue roll-up.");
-    }
+      panel.querySelector("[data-report-money-list]").textContent="Reported revenue could not load. Refresh to retry. Reporting records are unchanged.";
+    }).finally(()=>{if(current())panel.setAttribute("aria-busy","false");});
+    // The optional read-only bank status must never delay reporting totals.
+    const finance=getFinanceConnections(controller.signal).then(connections=>{
+      if(!accept())return;
+      const provider=connections?.providers?.find?.(p=>p.key==="fnb_bw_business");
+      const connection=connections?.items?.find?.(c=>c.providerKey==="fnb_bw_business"||c.provider_key==="fnb_bw_business");
+      panel.querySelector("[data-report-money-fnb]").textContent=connection?String(connection.status||"Registered").replaceAll("_"," "):provider?"Ready to connect":connections===null?"Unavailable":"Not configured";
+    }).catch(()=>{if(accept())panel.querySelector("[data-report-money-fnb]").textContent="Unavailable";});
+    await Promise.all([dashboard,finance]);
   }
 
   function mount(){
@@ -186,6 +213,7 @@
   });
   window.addEventListener("thebe:workspace-view-change",event=>{
     if(event.detail?.id==="dailyreports")mount();
+    else{++renderEpoch;activeController?.abort();}
   });
   if(typeof window.whenThebeWorkspaceReady==="function")window.whenThebeWorkspaceReady(mount);else if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",mount,{once:true});else mount();
   window.ThebeReportMoney=Object.freeze({release:RELEASE,refresh:()=>render(ensurePanel())});
