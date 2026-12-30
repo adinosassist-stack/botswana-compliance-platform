@@ -2421,47 +2421,104 @@ jobs:
         package-manager-cache: false
     - name: Qualify exact Naledi workspace source offline
       shell: bash
-      run: 'set -euo pipefail
-
+      run: |
+        set -euo pipefail
         npm run check:bf07-toolchain
-
         npm ci --ignore-scripts --no-audit --no-fund
-
         node --test tests/owner-naledi-render-behavior.test.mjs tests/general-ai-owner-routing.test.mjs
-
         node tests/v319-owner-ask-render-decoupling.mjs
-
         node tests/v116-owner-retention-loop-adversarial.mjs
-
         node tests/v116-thebe-super-agent-ask-anything.mjs
-
         node --test tests/naledi-persona.test.mjs tests/ai-advisor-business-guidance.test.mjs tests/manager-invitations-pages.test.mjs tests/naledi-mobile-launcher.test.mjs tests/workspace-readability.test.mjs
-
         for path in public/js/owner-ask-thebe-render-v321.js public/js/owner-ask-thebe-stable-v320.js public/js/owner-focus-strip-v296.js public/js/workspace-readiness-v305.js tests/quotation-commercial-browser.test.mjs; do node --check "$path"; done
-
         git diff --exit-code
-
-        '
     - name: Resolve and seal using existing BF-07 toolchain
       shell: bash
-      run: "set -euo pipefail\nprobe=\"$(mktemp -d \"$RUNNER_TEMP/naledi-workspace-744-lock.XXXXXX\")\"\ncp package.json .npmrc \"$probe/\"\n(\n  cd \"$probe\"\n  export NPM_CONFIG_CACHE=\"$probe/cache\" NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true NPM_CONFIG_FUND=false\n  npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-online --registry=https://registry.npmjs.org/\n  printf '%s  %s\\n' \"$QUALIFIED_LOCK_SHA\" package-lock.json | sha256sum --check\n)\nbash scripts/resolve-bf07.sh\nprintf '%s  %s\\n' \"$QUALIFIED_LOCK_SHA\" package-lock.json \"$QUALIFIED_SBOM_SHA\" sbom.cdx.json | sha256sum --check\nmkdir -p _temp\nnpm audit --package-lock-only --ignore-scripts --include=dev --audit-level=info --no-fund --json --registry=https://registry.npmjs.org/ > _temp/naledi-workspace-744-full-audit.json\n"
+      run: |
+        set -euo pipefail
+        probe="$(mktemp -d "$RUNNER_TEMP/naledi-workspace-744-lock.XXXXXX")"
+        cp package.json .npmrc "$probe/"
+        (
+          cd "$probe"
+          export NPM_CONFIG_CACHE="$probe/cache" NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true NPM_CONFIG_FUND=false
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-online --registry=https://registry.npmjs.org/
+          printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json | sha256sum --check
+        )
+        bash scripts/resolve-bf07.sh
+        printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
+        mkdir -p _temp
+        npm audit --package-lock-only --ignore-scripts --include=dev --audit-level=info --no-fund --json --registry=https://registry.npmjs.org/ > _temp/naledi-workspace-744-full-audit.json
     - name: Verify sealed archive delta, rollback and provenance
       env:
         GH_TOKEN: ${{ github.token }}
       shell: bash
-      run: "set -euo pipefail\ntest \"$(gh api \"repos/$GITHUB_REPOSITORY/branches/main\" --jq .commit.sha)\" = \"$GITHUB_SHA\"\ntest \"$(gh api \"repos/$GITHUB_REPOSITORY/git/ref/heads/candidate/naledi-workspace-744-r2\" --jq .object.sha)\" = \"$CANDIDATE\"\ncurl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version | jq -e --arg source \"$BASELINE_SOURCE\" '.ok==true and .release==\"production\" and .releaseSequence==743 and .sourceSha==$source' >/dev/null\npython3 - <<'PY'\nimport hashlib, io, json, os, stat, subprocess, zipfile\nfrom pathlib import Path, PurePosixPath\nenv = os.environ\ndef sha(b): return hashlib.sha256(b).hexdigest()\ndef files(archive):\n    names = [i.filename for i in archive.infolist() if not i.is_dir()]\n    assert len(names) == len(set(names)) and archive.testzip() is None\n    assert all(not stat.S_ISLNK(i.external_attr >> 16) for i in archive.infolist())\n    assert all(not PurePosixPath(n).is_absolute() and \"..\" not in PurePosixPath(n).parts for n in names)\n    return {n: archive.read(n) for n in names}\nbase_file = Path(env[\"RUNNER_TEMP\"]) / \"naledi-workspace-744-rollback.zip\"\nassert sha(base_file.read_bytes()) == env[\"ROLLBACK_OUTER\"]\nwith zipfile.ZipFile(base_file) as outer:\n    name, = [n for n in outer.namelist() if n.endswith(\"_RELEASE_SEALED.zip\")]\n    baseline = outer.read(name)\n    assert sha(baseline) == env[\"ROLLBACK_INNER\"]\n    assert outer.read(name+\".sha256\").decode().split() == [env[\"ROLLBACK_INNER\"],PurePosixPath(name).name]\n    with zipfile.ZipFile(io.BytesIO(baseline)) as prior: old = files(prior)\narchive, = Path(\"dist\").glob(\"*_RELEASE_SEALED.zip\")\nwith zipfile.ZipFile(archive) as sealed: new = files(sealed)\nscope = set(subprocess.check_output([\"git\",\"diff\",\"--name-only\",env[\"BASELINE\"],\"HEAD\"],text=True).splitlines())\nadded = {\"tests/owner-naledi-render-behavior.test.mjs\"}\nassert set(new) - set(old) == added and not (set(old) - set(new))\nchanged = {p for p in old.keys() | new.keys() if old.get(p) != new.get(p)}\nassert len(scope) == 11 and scope <= changed <= scope | {\"audit-report.json\",\"bf07-evidence.json\",\"bf07-provenance.json\"}\nfor name in scope:\n    assert new[name] == subprocess.check_output([\"git\",\"show\",f\"HEAD:{name}\"]), name\nfor name,key in [(\"package-lock.json\",\"QUALIFIED_LOCK_SHA\"),(\"sbom.cdx.json\",\"QUALIFIED_SBOM_SHA\")]:\n    assert sha(new[name]) == env[key]\nfull = Path(\"_temp/naledi-workspace-744-full-audit.json\").read_bytes()\nfor raw in (new[\"audit-report.json\"],full):\n    audit=json.loads(raw)\n    assert audit[\"auditReportVersion\"]==2 and audit[\"vulnerabilities\"]=={} and audit[\"metadata\"][\"vulnerabilities\"][\"total\"]==0\nsidecar=archive.with_name(archive.name+\".sha256\")\narchive_hash,sidecar_hash=sha(archive.read_bytes()),sha(sidecar.read_bytes())\nassert sidecar.read_text().split()==[archive_hash,archive.name]\nprovenance=Path(\"dist/bf07-verification/release-provenance.json\").read_bytes()\nproof=json.loads(provenance)\nassert proof[\"sealedArchiveSha256\"]==archive_hash and proof[\"sealedSidecarSha256\"]==sidecar_hash\nPath(\"_temp/naledi-workspace-744-evidence.json\").write_text(json.dumps({\n    \"schema\":1,\"kind\":\"naledi-workspace-744-seal\",\"baseline\":env[\"BASELINE\"],\"baselineSource\":env[\"BASELINE_SOURCE\"],\n    \"sourceCandidate\":env[\"SOURCE\"],\"releaseCandidate\":env[\"CANDIDATE\"],\"releaseTree\":env[\"RELEASE_TREE\"],\n    \"scope\":\"naledi-workspace-labels-only\",\"approvedSourceScope\":sorted(scope),\n    \"files\":[{\"path\":p,\"sha256\":sha(new[p])} for p in sorted(scope)],\n    \"baselineSealRun\":52830590397,\"baselineSealArtifact\":18274575719,\n              \"reviewPullRequests\":[3432,3434,int(env[\"GATE_PR\"])],\n    \"qualifiedCandidate\":env[\"QUALIFIED_CANDIDATE\"],\"sourceQualificationRun\":52855726096,\n              \"reviewedMainQualificationRuns\":[52854458977, 52854458983, 52854458988, 52854459004, 52854459021, 52854459039, 52854459059, 52854459064, 52854459065, 52854459069, 52854459080, 52854459111, 52854459154, 52854459167, 52854459170, 52854459174, 52854459189, 52854459190, 52854459273, 52854459719],\"candidateQualificationRuns\":[52855725915, 52855725941, 52855725943, 52855725950, 52855725951, 52855725959, 52855725968, 52855725972, 52855725982, 52855725986, 52855726002, 52855726014, 52855726024, 52855726033, 52855726041, 52855726052, 52855726096, 52855726130],\n              \"qualificationRun\":int(env[\"GITHUB_RUN_ID\"]),\"liveProviderAcceptance\":\"not_run\",\"hostedVisualAcceptance\":\"not_run\",\n    \"fullAuditSha256\":sha(full),\"bf07ReleaseProvenanceSha256\":sha(provenance),\n    \"archive\":{\"sha256\":archive_hash,\"sidecarSha256\":sidecar_hash,\"name\":archive.name},\n    \"workflow\":{k:env[k] for k in (\"GITHUB_REPOSITORY\",\"GITHUB_SHA\",\"GITHUB_RUN_ID\",\"GITHUB_RUN_ATTEMPT\")}\n},indent=2)+\"\\n\")\nPY\n"
+      run: |
+        set -euo pipefail
+        test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+        test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/candidate/naledi-workspace-744-r2" --jq .object.sha)" = "$CANDIDATE"
+        curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==743 and .sourceSha==$source' >/dev/null
+        python3 - <<'PY'
+        import hashlib, io, json, os, stat, subprocess, zipfile
+        from pathlib import Path, PurePosixPath
+        env = os.environ
+        def sha(b): return hashlib.sha256(b).hexdigest()
+        def files(archive):
+            names = [i.filename for i in archive.infolist() if not i.is_dir()]
+            assert len(names) == len(set(names)) and archive.testzip() is None
+            assert all(not stat.S_ISLNK(i.external_attr >> 16) for i in archive.infolist())
+            assert all(not PurePosixPath(n).is_absolute() and ".." not in PurePosixPath(n).parts for n in names)
+            return {n: archive.read(n) for n in names}
+        base_file = Path(env["RUNNER_TEMP"]) / "naledi-workspace-744-rollback.zip"
+        assert sha(base_file.read_bytes()) == env["ROLLBACK_OUTER"]
+        with zipfile.ZipFile(base_file) as outer:
+            name, = [n for n in outer.namelist() if n.endswith("_RELEASE_SEALED.zip")]
+            baseline = outer.read(name)
+            assert sha(baseline) == env["ROLLBACK_INNER"]
+            assert outer.read(name+".sha256").decode().split() == [env["ROLLBACK_INNER"],PurePosixPath(name).name]
+            with zipfile.ZipFile(io.BytesIO(baseline)) as prior: old = files(prior)
+        archive, = Path("dist").glob("*_RELEASE_SEALED.zip")
+        with zipfile.ZipFile(archive) as sealed: new = files(sealed)
+        scope = set(subprocess.check_output(["git","diff","--name-only",env["BASELINE"],"HEAD"],text=True).splitlines())
+        added = {"tests/owner-naledi-render-behavior.test.mjs"}
+        assert set(new) - set(old) == added and not (set(old) - set(new))
+        changed = {p for p in old.keys() | new.keys() if old.get(p) != new.get(p)}
+        assert len(scope) == 11 and scope <= changed <= scope | {"audit-report.json","bf07-evidence.json","bf07-provenance.json"}
+        for name in scope:
+            assert new[name] == subprocess.check_output(["git","show",f"HEAD:{name}"]), name
+        for name,key in [("package-lock.json","QUALIFIED_LOCK_SHA"),("sbom.cdx.json","QUALIFIED_SBOM_SHA")]:
+            assert sha(new[name]) == env[key]
+        full = Path("_temp/naledi-workspace-744-full-audit.json").read_bytes()
+        for raw in (new["audit-report.json"],full):
+            audit=json.loads(raw)
+            assert audit["auditReportVersion"]==2 and audit["vulnerabilities"]=={} and audit["metadata"]["vulnerabilities"]["total"]==0
+        sidecar=archive.with_name(archive.name+".sha256")
+        archive_hash,sidecar_hash=sha(archive.read_bytes()),sha(sidecar.read_bytes())
+        assert sidecar.read_text().split()==[archive_hash,archive.name]
+        provenance=Path("dist/bf07-verification/release-provenance.json").read_bytes()
+        proof=json.loads(provenance)
+        assert proof["sealedArchiveSha256"]==archive_hash and proof["sealedSidecarSha256"]==sidecar_hash
+        Path("_temp/naledi-workspace-744-evidence.json").write_text(json.dumps({
+            "schema":1,"kind":"naledi-workspace-744-seal","baseline":env["BASELINE"],"baselineSource":env["BASELINE_SOURCE"],
+            "sourceCandidate":env["SOURCE"],"releaseCandidate":env["CANDIDATE"],"releaseTree":env["RELEASE_TREE"],
+            "scope":"naledi-workspace-labels-only","approvedSourceScope":sorted(scope),
+            "files":[{"path":p,"sha256":sha(new[p])} for p in sorted(scope)],
+            "baselineSealRun":52830590397,"baselineSealArtifact":18274575719,
+                      "reviewPullRequests":[3432,3434,int(env["GATE_PR"])],
+            "qualifiedCandidate":env["QUALIFIED_CANDIDATE"],"sourceQualificationRun":52855726096,
+                      "reviewedMainQualificationRuns":[52854458977, 52854458983, 52854458988, 52854459004, 52854459021, 52854459039, 52854459059, 52854459064, 52854459065, 52854459069, 52854459080, 52854459111, 52854459154, 52854459167, 52854459170, 52854459174, 52854459189, 52854459190, 52854459273, 52854459719],"candidateQualificationRuns":[52855725915, 52855725941, 52855725943, 52855725950, 52855725951, 52855725959, 52855725968, 52855725972, 52855725982, 52855725986, 52855726002, 52855726014, 52855726024, 52855726033, 52855726041, 52855726052, 52855726096, 52855726130],
+                      "qualificationRun":int(env["GITHUB_RUN_ID"]),"liveProviderAcceptance":"not_run","hostedVisualAcceptance":"not_run",
+            "fullAuditSha256":sha(full),"bf07ReleaseProvenanceSha256":sha(provenance),
+            "archive":{"sha256":archive_hash,"sidecarSha256":sidecar_hash,"name":archive.name},
+            "workflow":{k:env[k] for k in ("GITHUB_REPOSITORY","GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT")}
+        },indent=2)+"\n")
+        PY
     - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
         name: naledi-workspace-744-seal-${{ env.CANDIDATE }}-${{ github.run_attempt }}
-        path: 'dist/*_RELEASE_SEALED.zip
-
+        path: |
+          dist/*_RELEASE_SEALED.zip
           dist/*_RELEASE_SEALED.zip.sha256
-
           dist/bf07-verification/release-provenance.json
-
           _temp/naledi-workspace-744-evidence.json
-
           _temp/naledi-workspace-744-full-audit.json
-
-          '
         if-no-files-found: error
