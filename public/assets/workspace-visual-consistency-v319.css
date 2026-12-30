@@ -862,6 +862,6 @@ html body #appShell #ownerProactiveAttention .owner-proactive-unavailable{
     min-width:0;
   }
   html body #appShell #quotations .qcp-commercial-editor>.qcp-sidebar{
-    overflow:visible;
+    overflow:visible!important;
   }
 }
