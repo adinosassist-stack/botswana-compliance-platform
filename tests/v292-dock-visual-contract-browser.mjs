@@ -95,7 +95,7 @@ try{
   const voiceTarget=await page.getByRole('button',{name:'Open Naledi voice',exact:true}).boundingBox();
   assert(voiceTarget.width>=44&&voiceTarget.height>=44,'header voice remains a usable target');
 
-  await page.getByRole('button',{name:'Expand Thebe panel',exact:true}).click();
+  await page.getByRole('button',{name:'Expand Naledi panel',exact:true}).click();
   const expanded=await page.evaluate(()=>{
     const dock=document.getElementById('thebeAiDock');
     const buttons=[...dock.querySelectorAll('.thebe-ai-quick button')];
