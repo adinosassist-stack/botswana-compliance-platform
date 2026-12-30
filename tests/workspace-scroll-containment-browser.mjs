@@ -10,7 +10,7 @@ const commercial=read('public/js/quotation-commercial-workspace.mjs').match(/css
 const editorArray=read('public/js/quotation-customizable-page.mjs').match(/const css=(\[[\s\S]*?\])\.join\(/)[1];
 const editorCss=vm.runInNewContext(editorArray).join('\n');
 const fixture=`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${base}\n${commercial}\n${editorCss}\n${shared}</style>
-<style>body{margin:0}#appShell{display:grid!important}#workspaceSidebar{min-width:0}#mainContent{margin:0!important;min-width:0!important}.view.active{display:block!important}.test-filler{height:1300px}.test-hidden{display:none!important}</style>
+<style>body{margin:0}#appShell{display:grid!important}#workspaceSidebar{min-width:0}#mainContent{margin:0!important;min-width:0!important}.view.active{display:block!important}@media(max-width:1023px){#appShell{display:block!important}#mainContent{width:100%!important}}.test-filler{height:1300px}.test-hidden{display:none!important}</style>
 <div id="appShell" class="shell"><aside id="workspaceSidebar"><nav class="nav"><button>Money</button></nav></aside><main id="mainContent"><div class="top"><div><h2 id="pageTitle">Money</h2></div><div class="actions"><button>Search workspace</button></div></div>
 <section id="moneyhub" class="view active"><div class="hub-hero"><div>Money</div><h2 id="scrollHeading">See the money picture first, then investigate what changed.</h2></div><div class="card">Start with accounts, then record money received and spent.</div><div class="test-filler"></div></section>
 <section id="quotations" class="view active test-hidden"><div class="quotation-workspace"><section class="qcommercial qc-action-rail"><header class="qc-heading"><h1>Quotation</h1><button>Save draft</button></header></section><section class="qcommercial qc-document-controls"><button>New quotation</button></section><div class="qc-layout" data-mode="edit"><section class="qcp-shell qcp-commercial-editor" data-mode="edit"><nav class="qcp-mode"><button aria-pressed="true">Edit</button><button aria-pressed="false">Terms</button></nav><aside class="qcp-sidebar"><details class="qcp-basic" open><summary>Quotation and customer details</summary><div class="qcp-editor-grid">${['Customer name','Phone / WhatsApp number','Installation/location','Quote number','Date','Discount'].map(label=>`<label>${label}<input aria-label="${label}"></label>`).join('')}</div></details><details class="qcp-items" open><summary>Items and prices</summary><label>Industry template<select><option>Choose industry template</option></select></label><button>Add template items</button></details></aside></section><aside class="qcommercial qc-summary"><h2>Quote summary</h2><p>Total P0.00</p></aside></div></div><div class="test-filler"></div></section></main></div>`;
@@ -38,7 +38,7 @@ try{
   });
   assert.ok(quote.inset>=11,`${width}: quotation fields have a readable inset`);
   assert.equal(quote.overflow,'visible',`${width}: quotation editor has no nested clipping scrollport`);
-  assert.ok(quote.panel.scroll<=quote.panel.width+1,`${width}: quotation grid stays inside its container`);
+  assert.ok(quote.panel.scroll<=quote.panel.width+1,`${width}: quotation grid stays inside its container ${JSON.stringify(quote)}`);
   for(const {rect,parent} of quote.inputs)assert.ok(rect.left>=parent.left&&rect.right<=parent.right+1,`${width}: input stays inside quotation layout`);
  }
  console.log('PASS: workspace toolbar occlusion and quotation insets at 1440/1024/768/390/320px. Synthetic Chromium; no customer data.');
