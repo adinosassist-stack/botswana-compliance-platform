@@ -106,8 +106,12 @@ test('owner review overview is staging-gated and cleared before a new scope load
  const js=read('public/js/daily-report-money-v331.js');
  assert.match(worker,/a\.role==="owner"&&managerDailyReviewEnabled\(env\)\?await readOwnerDailyReviewOverview/);
  assert.match(js,/renderReviewOverview\(panel,null\)/);
- assert.match(js,/if\(role==="owner"\)renderReviewOverview\(panel,ops\.reviewOverview\)/);
- assert.match(js,/if\(!current\(\)\)return/);
+ assert.match(js,/const epoch=\+\+renderEpoch,scope=context\(\)/);
+ assert.match(js,/sameContext\(scope,context\(\)\)/);
+ assert.match(js,/if\(scope\.role==="owner"\)renderReviewOverview\(panel,ops\.reviewOverview\)/);
+ assert.match(js,/const current=\(\)=>epoch===renderEpoch&&active\(panel\)&&sameContext\(scope,context\(\)\)/);
+ assert.match(js,/if\(current\(\)\)return true/);
+ assert.match(js,/getDashboard\(scope,controller\.signal\)\.then\(ops=>\{\s*if\(!accept\(\)\)return/);
  assert.match(js,/Correction reason:/);
  assert.match(js,/Current report revision/);
  assert.match(js,/host\.replaceChildren\(\);host\.hidden=true/);
