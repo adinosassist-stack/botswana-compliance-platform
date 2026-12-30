@@ -2165,10 +2165,11 @@ jobs:
       PUBLIC_ORIGIN: https://thebedesk.com
       BASELINE: 66ec7bff4f97ab01922a8f734431c74e544dcc66
       BASELINE_SOURCE: 6403b2fe1c011ba4a01585fcf8ffba455c160514
-      SOURCE: 892cf0a827af44df88576d073047e426be9d7c33
-      QUALIFIED_CANDIDATE: 0f740596bed7082f34d74b41691b735a486a467f
-      CANDIDATE: 0f740596bed7082f34d74b41691b735a486a467f
-      RELEASE_TREE: ec213444ba91dc3a57d3eb8857b429a2e62f0e73
+      SOURCE: 08c3c9587bcfc2dee5fff9606aac3bc1c3f41038
+      PREVIOUS_CANDIDATE: 0f740596bed7082f34d74b41691b735a486a467f
+      QUALIFIED_CANDIDATE: ceb95c4d410a45cae1fe4bbc8955358f996f2260
+      CANDIDATE: ceb95c4d410a45cae1fe4bbc8955358f996f2260
+      RELEASE_TREE: 69e6edf88699729b5194e6c0e67d85da3c29b5cc
       REVIEWED_MAIN_HEAD: 5ba304d23bf96a751c8d3515fa36f730c8dea2f6
       REVIEWED_MAIN_MERGE: afad5fd17a9e9e09e8950dedb1290be696295362
       QUALIFIED_LOCK_SHA: 9fe61453e858063ed2f5d98e8c4acd4304c4c45971151cc255eca270fb7c7c13
@@ -2193,13 +2194,14 @@ jobs:
           test "$(git rev-parse HEAD)" = "$CANDIDATE"
           test "$(git rev-parse HEAD^{tree})" = "$RELEASE_TREE"
           test "$(git rev-parse HEAD^1)" = "$SOURCE"
+          test "$(git rev-parse "$SOURCE^1")" = "$PREVIOUS_CANDIDATE"
           git merge-base --is-ancestor "$BASELINE" "$SOURCE"
           diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE" HEAD)
-          diff -u <(printf 'M\t.github/workflows/batch-a-customer-launch-acceptance.yml\nM\tcloudflare/src/worker.js\nM\trelease/production.json\nM\ttests/ai-advisor-business-guidance.test.mjs\nM\ttests/manager-invitations-pages.test.mjs\nM\ttests/v116-thebe-super-agent-ask-anything.mjs\n') <(git diff --no-renames --name-status "$BASELINE" HEAD)
+          diff -u <(printf 'M\t.github/workflows/batch-a-customer-launch-acceptance.yml\nM\tcloudflare/src/worker.js\nM\tpublic/js/owner-command-centre.js\nM\trelease/production.json\nM\ttests/ai-advisor-business-guidance.test.mjs\nM\ttests/manager-invitations-pages.test.mjs\nM\ttests/v116-thebe-super-agent-ask-anything.mjs\n') <(git diff --no-renames --name-status "$BASELINE" HEAD)
           for path in package.json package-lock.json sbom.cdx.json .npmrc .nvmrc cloudflare/wrangler.toml; do
             test "$(git rev-parse "$BASELINE:$path")" = "$(git rev-parse "HEAD:$path")"
           done
-          for path in .github/workflows/batch-a-customer-launch-acceptance.yml tests/ai-advisor-business-guidance.test.mjs tests/manager-invitations-pages.test.mjs tests/v116-thebe-super-agent-ask-anything.mjs; do
+          for path in .github/workflows/batch-a-customer-launch-acceptance.yml tests/ai-advisor-business-guidance.test.mjs tests/manager-invitations-pages.test.mjs; do
             test "$(git rev-parse "$REVIEWED_MAIN_HEAD:$path")" = "$(git rev-parse "HEAD:$path")"
           done
           # Replay only the five reviewed identity substitutions on the live
@@ -2218,19 +2220,33 @@ jobs:
               assert original.count(before)==1
               original=original.replace(before,after)
           assert original==open("cloudflare/src/worker.js").read()
+          owner=subprocess.check_output(["git","show","66ec7bff4f97ab01922a8f734431c74e544dcc66:public/js/owner-command-centre.js"],text=True)
+          owner_edits=[
+            ('"Ask Thebe"','"Ask Naledi"',2),
+            ('"Ask Thebe a question"','"Ask Naledi a question"',1),
+            ('"Question for Thebe"','"Question for Naledi"',1),
+            ('"Thebe AI · Super Agent"','"Naledi · Business Assistant"',1),
+            ('"Ask Thebe company-specific','"Ask Naledi company-specific',1),
+            ('"Thebe is answering your question…"','"Naledi is answering your question…"',1),
+          ]
+          for before,after,count in owner_edits:
+              assert owner.count(before)==count
+              owner=owner.replace(before,after)
+          assert owner==open("public/js/owner-command-centre.js").read()
           VERIFY
           phase=branch_and_reviews
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/candidate/naledi-identity-743" --jq .object.sha)" = "$CANDIDATE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/candidate/naledi-identity-743-r2" --jq .object.sha)" = "$CANDIDATE"
           gh api "repos/$GITHUB_REPOSITORY/pulls/3426" | jq -e --arg head "$REVIEWED_MAIN_HEAD" --arg merge "$REVIEWED_MAIN_MERGE" '.merged and .base.ref=="main" and .head.sha==$head and .merge_commit_sha==$merge' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/pulls/3427" | jq -e --arg head "$CANDIDATE" '.merged and .base.ref=="review/naledi-identity-743" and .head.sha==$head' >/dev/null
-          for pair in "3426:$REVIEWED_MAIN_HEAD" "3427:$CANDIDATE"; do
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3427" | jq -e --arg head "$PREVIOUS_CANDIDATE" '.merged and .base.ref=="review/naledi-identity-743" and .head.sha==$head' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/3429" | jq -e --arg head "$CANDIDATE" '.merged and .base.ref=="review/naledi-identity-743" and .head.sha==$head' >/dev/null
+          for pair in "3426:$REVIEWED_MAIN_HEAD" "3427:$PREVIOUS_CANDIDATE" "3428:c7f0c4e8bf7a2a29d098747380299c1875512ce7" "3429:$CANDIDATE"; do
             IFS=: read -r pr head <<< "$pair"
             gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/reviews" --paginate | jq -s -e --arg head "$head" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
           done
           gate_path=.github/workflows/website-735-seal.yml
           gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$gate_path")"
-          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Prepare protected Release 743 Naledi identity seal")]|if length==1 then .[0].number else error("exact gate PR not uniquely merged") end')"
+          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Repair Release 743 owner-label qualification")]|if length==1 then .[0].number else error("exact gate PR not uniquely merged") end')"
           gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
           [[ "$gate_head" =~ ^[0-9a-f]{40}$ ]]
           test "$(git rev-parse "$gate_head:$gate_path")" = "$(git rev-parse "$GITHUB_SHA:$gate_path")"
@@ -2238,10 +2254,15 @@ jobs:
           printf 'GATE_PR=%s\n' "$gate_pr" >> "$GITHUB_ENV"
           phase=source_ci
           # Exact commits remain authoritative when GitHub clears postmerge PR associations.
+          # Preserve original source qualification and require fresh acceptance
+          # of the repaired candidate. No skipped or failed run is accepted.
           for run in 52808052669 52808052678 52808052691 52808052721 52808052726 52808052743 52808052755 52808052779 52808052784 52808052806 52808052808 52808052822 52808052835 52808052842 52808052918 52808052956 52808052977 52808053017 52808053025 52808053029 52808053045 52808053204 52808053217; do
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg head "$CANDIDATE" '.head_sha==$head and .head_branch=="candidate/naledi-identity-743" and .event=="pull_request" and .run_attempt==1 and .status=="completed" and .conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg head "$PREVIOUS_CANDIDATE" '.head_sha==$head and .head_branch=="candidate/naledi-identity-743" and .event=="pull_request" and .run_attempt==1 and .status=="completed" and .conclusion=="success"' >/dev/null
           done
-          for pair in '52808052957:.github/workflows/batch-a-customer-launch-acceptance.yml' '52808052669:.github/workflows/recovery-ci.yml'; do
+          for run in 52822263646 52822263683 52822263741 52822263761 52822263770 52822263772 52822263804 52822263813 52822263862 52822263903 52822263917 52822264013 52822264058 52822264089 52822264131; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg head "$CANDIDATE" '.head_sha==$head and .head_branch=="candidate/naledi-identity-743-r2" and .event=="pull_request" and .run_attempt==1 and .status=="completed" and .conclusion=="success"' >/dev/null
+          done
+          for pair in '52822263761:.github/workflows/batch-a-customer-launch-acceptance.yml' '52822263646:.github/workflows/recovery-ci.yml'; do
             IFS=: read -r run path <<< "$pair"
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg path "$path" '.path==$path' >/dev/null
           done
@@ -2295,7 +2316,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/candidate/naledi-identity-743" --jq .object.sha)" = "$CANDIDATE"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/candidate/naledi-identity-743-r2" --jq .object.sha)" = "$CANDIDATE"
           curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==742 and .sourceSha==$source' >/dev/null
           python3 - <<'PY'
           import hashlib, io, json, os, stat, subprocess, zipfile
@@ -2322,7 +2343,7 @@ jobs:
           added = set()
           assert set(new) - set(old) == added and not (set(old) - set(new))
           changed = {p for p in old.keys() | new.keys() if old.get(p) != new.get(p)}
-          assert len(scope) == 6 and scope <= changed <= scope | {"audit-report.json","bf07-evidence.json","bf07-provenance.json"}
+          assert len(scope) == 7 and scope <= changed <= scope | {"audit-report.json","bf07-evidence.json","bf07-provenance.json"}
           for name in scope:
               assert new[name] == subprocess.check_output(["git","show",f"HEAD:{name}"]), name
           for name,key in [("package-lock.json","QUALIFIED_LOCK_SHA"),("sbom.cdx.json","QUALIFIED_SBOM_SHA")]:
@@ -2343,9 +2364,9 @@ jobs:
               "scope":"naledi-identity-only","approvedSourceScope":sorted(scope),
               "files":[{"path":p,"sha256":sha(new[p])} for p in sorted(scope)],
               "baselineSealRun":52771424212,"baselineSealArtifact":18249728455,
-              "reviewPullRequests":[3426,3427,int(env["GATE_PR"])],
-              "qualifiedCandidate":env["QUALIFIED_CANDIDATE"],"sourceQualificationRun":52808052957,
-              "candidateQualificationRuns":[52808052669,52808052678,52808052691,52808052721,52808052726,52808052743,52808052755,52808052779,52808052784,52808052806,52808052808,52808052822,52808052835,52808052842,52808052918,52808052956,52808052977,52808053017,52808053025,52808053029,52808053045,52808053204,52808053217],
+              "reviewPullRequests":[3426,3427,3428,3429,int(env["GATE_PR"])],
+              "qualifiedCandidate":env["QUALIFIED_CANDIDATE"],"sourceQualificationRun":52822263761,"previousSealAttempt":52821300476,"failedDiagnosticRun":52821745482,
+              "candidateQualificationRuns":[52822263646,52822263683,52822263741,52822263761,52822263770,52822263772,52822263804,52822263813,52822263862,52822263903,52822263917,52822264013,52822264058,52822264089,52822264131],"previousCandidate":env["PREVIOUS_CANDIDATE"],"previousCandidateQualificationRuns":[52808052669,52808052678,52808052691,52808052721,52808052726,52808052743,52808052755,52808052779,52808052784,52808052806,52808052808,52808052822,52808052835,52808052842,52808052918,52808052956,52808052977,52808053017,52808053025,52808053029,52808053045,52808053204,52808053217],
               "qualificationRun":int(env["GITHUB_RUN_ID"]),"liveProviderAcceptance":"not_run","hostedVisualAcceptance":"not_run",
               "fullAuditSha256":sha(full),"bf07ReleaseProvenanceSha256":sha(provenance),
               "archive":{"sha256":archive_hash,"sidecarSha256":sidecar_hash,"name":archive.name},
