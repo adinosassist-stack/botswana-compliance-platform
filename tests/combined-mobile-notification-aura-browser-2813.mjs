@@ -138,7 +138,7 @@ try {
       await page.evaluate(()=>{
         window.ThebeLiveVoice={status:()=>({state:"idle"}),start:async()=>{},stop:()=>{}};
       });
-      await dock.getByRole("button",{name:"Open Thebe voice",exact:true}).click();
+      await dock.getByRole("button",{name:"Open Naledi voice",exact:true}).click();
       assert(await dock.locator(".thebe-ai-orb-button").isVisible(),
         "Voice explicitly opens the blue orb "+label);
       await page.evaluate(()=>{

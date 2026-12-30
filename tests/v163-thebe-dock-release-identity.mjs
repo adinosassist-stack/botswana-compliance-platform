@@ -133,7 +133,7 @@ assert(runtime.includes('function syncResponseFollowState()'),'V193 must track w
 assert(runtime.includes('function scrollResponseIntoView(force=false)'),'V193 response reveal must support user-respecting auto-follow');
 assert(runtime.includes('scrollResponseIntoView(true)'),'V193 must force only the initial working-state reveal, then respect user scroll intent');
 assert(runtime.includes('transcriptBox.scrollTop=transcriptBox.scrollHeight'),'V193 must keep the newest live voice transcript line visible');
-assert(runtime.includes('answer.setAttribute("aria-label","Thebe answer. Scroll to read the full response.")'),'V193 long answers must expose their internal scroll region to keyboard users');
+assert(runtime.includes('answer.setAttribute("aria-label","Naledi answer. Scroll to read the full response.")'),'V193 long answers must expose their internal scroll region to keyboard users');
 assert(dockCss.includes('.thebe-ai-response[data-long="true"] .thebe-ai-response-answer'),'V193 must bound long answers inside the response card');
 assert(dockCss.includes('[data-keyboard="true"] :is(.thebe-ai-foot,.thebe-ai-voice-card,.thebe-ai-quick)'),'V193 keyboard-open mode must hide nonessential workspace dock chrome through one grouped selector');
 assert(dockCss.includes('V194 response-race closure'),'V194 must ship the stale-response and latest-result interaction closure');

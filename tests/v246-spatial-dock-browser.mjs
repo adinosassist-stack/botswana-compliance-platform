@@ -37,7 +37,7 @@ try{
   return {orbWidth:orbRect.width,orbHeight:orbRect.height,legacyPresent:Boolean(legacy),legacyDisplay:legacy?getComputedStyle(legacy).display:null,dockClientWidth:dock.clientWidth,dockScrollWidth:dock.scrollWidth,answerClientWidth:answer.clientWidth,answerScrollWidth:answer.scrollWidth,statusClientWidth:status.clientWidth,statusScrollWidth:status.scrollWidth};
  });
  assert.equal(Math.round(compactVoice.orbWidth),0,'chat leaves the orb to the dedicated voice screen');
- const headerVoice=await page.getByRole('button',{name:'Open Thebe voice',exact:true}).boundingBox();
+ const headerVoice=await page.getByRole('button',{name:'Open Naledi voice',exact:true}).boundingBox();
  assert(headerVoice.width>=44&&headerVoice.height>=44,'header keeps an accessible voice entry');
  assert.equal(Math.round(compactVoice.orbHeight),0,'idle chat does not reserve orb height');
  assert(!compactVoice.legacyPresent||compactVoice.legacyDisplay==='none','dock exposes one voice entry point rather than a duplicate legacy button');
@@ -93,7 +93,7 @@ try{
  await page.evaluate(()=>document.getElementById('testBusinessModal').remove());
  // Controlled status boundary: no live service or real microphone access.
  await page.evaluate(()=>{window.mediaRequests=0;window.apiJson=()=>new Promise(resolve=>window.resolveVoiceGate=resolve);navigator.mediaDevices.getUserMedia=async()=>{window.mediaRequests++;throw Error('unexpected microphone acquisition')}});
- await page.getByRole('button',{name:'Open Thebe voice',exact:true}).click();
+ await page.getByRole('button',{name:'Open Naledi voice',exact:true}).click();
  const screen=page.locator('#thebeVoiceScreen');
  const endVoice=page.getByRole('button',{name:'End voice conversation'});
  await endVoice.waitFor({state:'visible'});
