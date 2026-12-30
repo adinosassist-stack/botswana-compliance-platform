@@ -1,7 +1,7 @@
 name: Workspace UI batch
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'review/launch-recovery-742']
     paths:
       - 'public/assets/workspace-visual-consistency-v319.css'
       - 'public/js/owner-workspace-circular-v3.mjs'
