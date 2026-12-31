@@ -27,7 +27,7 @@ for(const [tenant,name] of [["tenant-1","Tenant One"],["tenant-2","Tenant Two"]]
 sqlite.prepare("INSERT INTO users(id,email,display_name) VALUES(?,?,?)").run("owner-1","owner@example.com","Owner");
 sqlite.prepare("INSERT INTO memberships(tenant_id,user_id,role,status) VALUES(?,?,?,?)").run("tenant-1","owner-1","owner","active");
 sqlite.prepare("INSERT INTO sessions(token_hash,user_id,tenant_id,role,csrf_token,expires_at) VALUES(?,?,?,?,?,datetime('now','+1 day'))").run(tokenHash,"owner-1","tenant-1","owner",csrf);
-sqlite.prepare("INSERT INTO subscriptions(tenant_id,plan,status) VALUES(?,?,?)").run("tenant-1","business","active");
+sqlite.prepare("INSERT INTO subscriptions(tenant_id,plan,status,current_period_ends_at) VALUES(?,?,?,datetime('now','+30 days'))").run("tenant-1","business","active");
 sqlite.prepare("INSERT INTO ai_credit_wallets(tenant_id,balance,monthly_allowance) VALUES(?,?,?)").run("tenant-1",100,40);
 const state1={activeCompanyId:"company-1",companies:[{id:"company-1",profile:{industry:"Retail",employees:8,town:"Gaborone",vat:true,paye:true,trade:true,data:true,tender:true,premises:true}}]};
 const state2={activeCompanyId:"company-2",companies:[{id:"company-2",profile:{industry:"OtherTenantSecretIndustry",employees:999,tender:true}}]};

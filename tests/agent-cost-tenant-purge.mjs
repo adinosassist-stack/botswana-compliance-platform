@@ -3,12 +3,13 @@ import {readFileSync} from "node:fs";
 import {DatabaseSync} from "node:sqlite";
 import {installAgentCostTestSchema} from "./helpers/agent-cost-schema.mjs";
 import {reserveAgentCost,settleAgentCost} from "../cloudflare/src/agent-cost-reservations.js";
+import {vendorRetailPurgeStatements} from "../cloudflare/src/vendor-retail-purge.js";
 
 const db=new DatabaseSync(":memory:");
 try{
   installAgentCostTestSchema(db);
   db.exec("INSERT INTO tenants(id,name) VALUES('t1','Purge'),('t2','Keep'); INSERT INTO users(id,email) VALUES('u1','purge@example.test'),('u2','keep@example.test'); INSERT INTO memberships(tenant_id,user_id,role,status) VALUES('t1','u1','owner','active'),('t2','u2','owner','active'); INSERT INTO agent_cost_budgets(tenant_id,agent_id,budget_minor,enabled) VALUES('t1','thebe',100,1),('t2','thebe',100,1)");
-  const DB={prepare(sql){let args=[];return {bind(...v){args=v;return this},first(){return db.prepare(sql).get(...args)},run(){return db.prepare(sql).run(...args)}}},
+  const DB={prepare(sql){let args=[];return {bind(...v){args=v;return this},first(){return db.prepare(sql).get(...args)},all(){return {results:db.prepare(sql).all(...args)}},run(){return db.prepare(sql).run(...args)}}},
     async batch(statements){db.exec("BEGIN IMMEDIATE");try{const result=statements.map(s=>({meta:{changes:Number(s.run().changes)}}));db.exec("COMMIT");return result}catch(e){db.exec("ROLLBACK");throw e}}};
   const env={DB};
   const cost=tenant=>({tenantId:tenant,actorTenantId:tenant,agentId:"thebe",runId:tenant,reservationId:tenant,estimatedCostMinor:10});
@@ -21,8 +22,8 @@ try{
   const finalizer=source.slice(source.indexOf("async function finalizeTenantDeletion("),source.indexOf("async function processDeletionRequest("));
   const activeLegalHold=async(env,tenant)=>env.DB.prepare("SELECT id FROM legal_holds WHERE tenant_id=? AND status='active' AND active=1").bind(tenant).first();
   const releaseClaim=async(env,id,token,status,error)=>env.DB.prepare("UPDATE deletion_requests SET status=?,last_error=?,processing_token=NULL WHERE id=? AND processing_token=?").bind(status,error,id,token).run();
-  const finalize=new Function("activeLegalHold","tenantDeletionFingerprint","releaseTenantDeletionClaim",constants+finalizer+"return finalizeTenantDeletion;")
-    (activeLegalHold,async(_env,tenant)=>'synthetic-fingerprint-'+tenant,releaseClaim);
+  const finalize=new Function("activeLegalHold","tenantDeletionFingerprint","releaseTenantDeletionClaim","vendorRetailPurgeStatements",constants+finalizer+"return finalizeTenantDeletion;")
+    (activeLegalHold,async(_env,tenant)=>'synthetic-fingerprint-'+tenant,releaseClaim,vendorRetailPurgeStatements);
   const dr={id:'dr1',tenant_id:'t1'};
   assert.equal((await finalize(env,dr,'stale-claim')).error,'deletion_claim_lost');
   const before={...db.prepare("SELECT spent_minor,reserved_minor FROM agent_cost_budgets WHERE tenant_id='t2'").get()};

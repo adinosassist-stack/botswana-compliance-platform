@@ -539,6 +539,26 @@ function normalizedCompanyLogoRequest(request){
 // Capability markers are generated from server configuration, never trusted
 // from a cached/static HTML asset. API session, role, CSRF and quota checks remain
 // authoritative on every request; these markers only select the browser route.
+// This is a UI capability, not authorization. The API continues enforcing its
+// own default-off, role, tenant and CSRF gates.
+function injectOwnerAttentionCapabilityMeta(html,env,workspaceSurface,requestUrl){
+ if(typeof html!=="string")return html;
+ const name="thebe-owner-attention-enabled";
+ const output=html.replace(/<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi,tag=>{
+  const match=/\sname\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>]+))/i.exec(tag);
+  return String(match?.[1]??match?.[2]??match?.[3]??"").toLowerCase()===name?"":tag;
+ });
+ if(workspaceSurface!==true||env?.THEBE_PROACTIVE_ALERTS_ENABLED!=="true"||typeof env?.DB?.prepare!=="function")return output;
+ try{
+  const configured=new URL(String(env?.PUBLIC_ORIGIN||env?.PUBLIC_APP_URL||"")),incoming=new URL(requestUrl);
+  if(configured.protocol!=="https:"||incoming.origin!==configured.origin||
+    !["/","/app","/app/"].includes(incoming.pathname)||incoming.searchParams.has("__thebe_api_path"))return output;
+ }catch{return output;}
+ const closing=/<\/head\s*>/i.exec(output);
+ if(!closing)return output;
+ return output.slice(0,closing.index)+'<meta name="'+name+'" content="true">'+output.slice(closing.index);
+}
+
 function injectGeneralAiCapabilityMeta(html,env,workspaceSurface,requestUrl){
  if(typeof html!=="string")return html;
  const names=["thebe-general-ai-enabled","thebe-general-ai-research-enabled","thebe-ai-auto-routing-enabled","thebe-general-ai-documents-enabled","thebe-ai-production-pdf-download-enabled"];
@@ -618,7 +638,12 @@ async function fetchWithTurnstileCspRepair(request,env,ctx){
   const publicSurface=path==="/home"||path==="/home/";
   const workspaceSurface=path==="/"||path==="/app"||path==="/app/";
   const surfaceHtml=workspaceSurface?externalizeWorkspaceViews(externalizeWorkspaceHeadStyles(externalizeWorkspaceRuntime(baseHtml))):baseHtml;
-  const repaired=workspaceSurface?injectOwnerCommandCentreAssets(surfaceHtml):publicSurface?injectPublicThebeAssets(surfaceHtml):surfaceHtml;
+  let repaired=workspaceSurface?injectOwnerCommandCentreAssets(surfaceHtml):publicSurface?injectPublicThebeAssets(surfaceHtml):surfaceHtml;
+  repaired=injectOwnerAttentionCapabilityMeta(repaired,env,workspaceSurface,request.url);
+  if(workspaceSurface&&env?.THEBE_VENDOR_MODE_ENABLED==="true"){
+    if(!repaired.includes("/assets/vendor-retail-panel.css"))repaired=injectBeforeFinalClosingTag(repaired,"head",'<link rel="stylesheet" href="/assets/vendor-retail-panel.css" />\n');
+    if(!repaired.includes("/js/vendor-retail-bootstrap.mjs"))repaired=injectBeforeFinalClosingTag(repaired,"body",'<script type="module" src="/js/vendor-retail-bootstrap.mjs"></script>\n');
+  }
   const canShowCompanyLogo=workspaceSurface&&env?.THEBE_COMPANY_LOGO_ENABLED==="true"&&
     typeof env?.COMPANY_LOGOS?.get==="function"&&
     await companyLogoWorkspaceMemberAllowed(request,env,ctx);

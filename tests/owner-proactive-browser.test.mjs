@@ -2,20 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {join} from 'node:path';
 import {proactiveFixture} from './helpers/owner-proactive-fixture.mjs';
-const {chromium}=createRequire(join(process.env.EMPLOYEE_BROWSER_ENGINE_ROOT||'/opt/codex/cua_node/lib','owner-proactive.cjs'))('playwright');
+const {chromium}=createRequire(join(process.env.EMPLOYEE_BROWSER_ENGINE_ROOT||process.cwd(),'owner-proactive.cjs'))('playwright-core');
+const executablePath=[process.env.EMPLOYEE_CHROMIUM_EXECUTABLE,process.env.CHROMIUM_EXECUTABLE_PATH,'/usr/bin/google-chrome','/usr/bin/google-chrome-stable','/usr/bin/chromium'].filter(Boolean).find(existsSync);
 let browser;
-test.before(async()=>{browser=await chromium.launch({headless:true,...(process.env.EMPLOYEE_CHROMIUM_EXECUTABLE?{executablePath:process.env.EMPLOYEE_CHROMIUM_EXECUTABLE}:{}),args:['--no-sandbox']});});
+test.before(async()=>{browser=await chromium.launch({headless:true,...(executablePath?{executablePath}:{}),args:['--no-sandbox']});});
 test.after(async()=>browser?.close());
-async function site(t,{optIn=false}={}){
+async function site(t,{optIn=false,capability=true}={}){
  const f=proactiveFixture(t);f.invoice({allocated:25000});if(optIn)await f.optIn({topics:['overdue_invoice']});
  const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://fixture').pathname;
   try{
    if(path==='/'){
-    res.setHeader('content-type','text/html');res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/owner-command-centre.css"><style>body{margin:0;padding:12px;font:14px system-ui}main{min-width:0;max-width:1200px;margin:auto}</style><main></main><script type="module">
+    res.setHeader('content-type','text/html');res.end(`<!doctype html>${capability?'<meta name="thebe-owner-attention-enabled" content="true">':''}<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/owner-command-centre.css"><style>body{margin:0;padding:12px;font:14px system-ui}main{min-width:0;max-width:1200px;margin:auto}</style><main></main><script type="module">
 import {mountOwnerProactiveAttention} from '/js/owner-proactive-attention.mjs';
 window.scope='owner-tenant-A';window.discuss=[];window.routes=[];
 window.api=async(path,options={})=>{const r=await fetch(path,options),b=await r.json();if(!r.ok){const e=Error(b.error);e.code=b.error;e.status=r.status;throw e;}return b;};
@@ -76,4 +78,18 @@ test('confirmed suggestion dismissal survives failed readback without stale acti
  await page.unroute(pattern,failRead);
  await page.getByRole('button',{name:'Check business records',exact:true}).click();
  await overdue(page).waitFor();assert.match(await overdue(page).innerText(),/Dismissed/);
+});
+
+test('default-off workspace makes no attention requests or visible outage message across reload',async t=>{
+ const {url}=await site(t,{capability:false});
+ const context=await browser.newContext({viewport:{width:390,height:844}});t.after(()=>context.close());
+ const page=await context.newPage();const calls=[];
+ page.on('request',request=>{if(new URL(request.url()).pathname.startsWith('/api/ai/operator/attention'))calls.push(request.url());});
+ for(let attempt=0;attempt<2;attempt++){
+  if(attempt===0)await page.goto(url);else await page.reload();
+  await page.waitForFunction(()=>window.ready===false);
+  assert.equal(await page.locator('main').isHidden(),true);
+  assert.equal(await page.locator('main').textContent(),'');
+  assert.deepEqual(calls,[]);
+ }
 });

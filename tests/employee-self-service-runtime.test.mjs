@@ -362,14 +362,14 @@ test("direct staff daily reports create and correct canonical records with branc
  const f=fixture(t);
  f.sql.exec(readFileSync(new URL("../cloudflare/migrations/015_v73_daily_operations_reporting.sql",import.meta.url),"utf8"));
  f.sql.exec(readFileSync(new URL("../cloudflare/migrations/040_v78_authorization_reporting_concurrency.sql",import.meta.url),"utf8"));
- f.sql.exec(`CREATE TABLE subscriptions(tenant_id TEXT PRIMARY KEY,plan TEXT,status TEXT,trial_ends_at TEXT,current_period_ends_at TEXT);
+ f.sql.exec(`CREATE TABLE subscriptions(tenant_id TEXT,plan TEXT,status TEXT,trial_ends_at TEXT,current_period_ends_at TEXT);
  CREATE TABLE entitlement_overrides(tenant_id TEXT,feature_key TEXT,enabled INTEGER,limit_value INTEGER,expires_at TEXT);
  CREATE TABLE plan_entitlements(plan TEXT,feature_key TEXT,enabled INTEGER,limit_value INTEGER);
  CREATE TABLE audit_chain_state(tenant_id TEXT PRIMARY KEY,last_event_id TEXT,last_hash TEXT,event_count INTEGER,updated_at TEXT);
  CREATE TABLE audit_events(tenant_id TEXT,actor_user_id TEXT,event_type TEXT,entity_type TEXT,entity_id TEXT,event_data TEXT,occurred_at TEXT,tenant_seq INTEGER,prev_hash TEXT,event_hash TEXT,integrity_version INTEGER,write_source TEXT,UNIQUE(tenant_id,tenant_seq));
  INSERT INTO plan_entitlements VALUES('starter','operating_locations',1,NULL);`);
- // Mirror a newly registered trial instead of relying on a missing subscription row.
- f.sql.prepare("INSERT INTO subscriptions(tenant_id,plan,status,trial_ends_at) VALUES(?,'starter','trialing',datetime('now','+14 days'))").run(IDS.tenantA);
+ // Reporting authorization cases exercise a current trial, as created by signup.
+ f.sql.prepare("INSERT INTO subscriptions VALUES(?,'starter','trialing',datetime('now','+14 days'),NULL)").run(IDS.tenantA);
  f.env.AUDIT_INTEGRITY_SECRET="isolated-synthetic-audit-key";
  const {cookie,csrf}=await inviteAndLogin(f);
  const headers={cookie,"x-staff-csrf":csrf};
