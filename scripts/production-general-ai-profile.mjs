@@ -1,8 +1,11 @@
-// Mirrors the independently approved Release 685 activation. Changes require
+// Retains the Release 685 backend cap and includes the reviewed-release routing
+// activation candidate. Changes require
 // source review and a new exact-SHA production authorization.
 export const GENERAL_AI_PROFILE=Object.freeze({
  THEBE_GENERAL_AI_ENABLED:'true',
  THEBE_GENERAL_AI_RESEARCH_ENABLED:'true',
+ THEBE_GENERAL_AI_UI_ENABLED:'true',
+ THEBE_AI_AUTO_ROUTING_ENABLED:'true',
  THEBE_GENERAL_AI_SHARED_BUDGET_ENABLED:'true',
  THEBE_GENERAL_AI_MONTHLY_BUDGET_MICRO_USD:'10000000',
  THEBE_GENERAL_AI_MODEL:'gpt-4.1-mini-2025-04-14',
