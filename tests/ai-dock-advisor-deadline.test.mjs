@@ -335,7 +335,8 @@ test('late thread readback after scope change cannot restore the old conversatio
 });
 
 test('saved directory operation locks sends, research and text edits before clearing the composer',()=>{
- assert.match(dock,/if\(textBusy\|\|savedThreadBusy\|\|!q.length\)return;/);
+ assert.match(dock,/if\(textBusy\|\|savedThreadBusy\|\|!q.length\|\|mode==="document"\)return;/,
+  "Busy or empty requests and caller-selected private document mode must all fail closed before dispatch.");
  assert.match(dock,/if\(textBusy\|\|savedThreadBusy\|\|\(!clean\(value,MAX_QUESTION\).length&&!files.length\)\)return;stopDictation\(\);input.value=""/);
  assert.match(dock,/if\(!webResearchAvailable\(\)\|\|textBusy\|\|savedThreadBusy\|\|pendingFiles.length\)return;/);
  assert.match(dock,/sendButton.disabled=textBusy\|\|!draft\|\|savedThreadBusy;/);
@@ -343,6 +344,21 @@ test('saved directory operation locks sends, research and text edits before clea
  assert.match(dock,/clearButton.disabled=savedThreadBusy/);
  assert.match(dock,/if\(!input\|\|textBusy\|\|savedThreadBusy\|\|input.value.trim\(\)\|\|pendingFiles.length\)return;/);
  assert.match(dock,/copy.setAttribute\("aria-label","Copy this Naledi answer"\)/);
+});
+
+test('caller-selected document mode cannot enter the real ask dispatcher',async()=>{
+ const from=dock.indexOf('  async function ask(mode,question,files=[])');
+ const end=dock.indexOf('  function quickButton(',from);
+ assert.ok(from>=0&&end>from);
+ const stop=Error('reached scoped dispatch');
+ const create=new Function('clean','MAX_QUESTION','textBusy','savedThreadBusy','shellVisible',
+  dock.slice(from,end)+';return ask;');
+ const make=(textBusy=false,savedThreadBusy=false)=>create((v,n)=>String(v??'').trim().slice(0,n),1000,textBusy,savedThreadBusy,()=>{throw stop});
+ await assert.doesNotReject(()=>make()('document','Draft a letter.'));
+ await assert.doesNotReject(()=>make(true)('ask','Draft a letter.'));
+ await assert.doesNotReject(()=>make(false,true)('ask','Draft a letter.'));
+ await assert.doesNotReject(()=>make()('ask',''));
+ await assert.rejects(()=>make()('ask','Draft a letter.'),e=>e===stop);
 });
 
 test('cancelled older voice starts never clean up a newer session',()=>{
