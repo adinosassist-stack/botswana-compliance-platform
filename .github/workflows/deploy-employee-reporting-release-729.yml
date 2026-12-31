@@ -10,6 +10,7 @@ on:
         options:
           - deploy-744
           - preflight-744
+          - verify-live-744
         default: preflight-744
       expected_sha:
         description: 'Exact sealed candidate SHA for the selected mode'
@@ -30,6 +31,50 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify-live-744:
+    name: Read-only verification of live Release 744
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.mode == 'verify-live-744' &&
+      github.run_attempt == 1 &&
+      github.actor == 'adinosassist-stack' &&
+      github.triggering_actor == 'adinosassist-stack' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify independent review and exact current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SHA" == 96048974ab520e1d6de9cc4c9d5c64720918aee8 ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$GITHUB_SHA" ]]
+          path=scripts/verify-live-release-manifest.py
+          gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$path")"
+          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Fix Release 744 live manifest client")] | if length==1 then .[0].number else error("exact readback PR not uniquely merged") end')"
+          gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
+          [[ "$gate_head" =~ ^[0-9a-f]{40}$ ]]
+          for path in .github/workflows/deploy-employee-reporting-release-729.yml scripts/verify-live-release-manifest.py tests/verify-live-release-manifest.test.py; do
+            [[ "$(git rev-parse "$gate_head:$path")" == "$(git rev-parse "$GITHUB_SHA:$path")" ]]
+          done
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr/reviews" --paginate | jq -s -e --arg head "$gate_head" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
+      - name: Test manifest transport and verify exact live identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/verify-live-release-manifest.test.py
+          python3 scripts/verify-live-release-manifest.py --sequence 744 --source 117322c3beba5ee1956f14ecbd178a01670589ed
+
   preflight-744:
     name: Verify Release 744 seal and rollback archive
     if: >-
