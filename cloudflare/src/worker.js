@@ -571,8 +571,7 @@ async function ensureMonthlyAiGrant(env,tenantId,plan){
   }
 }
 async function currentPlan(env,tenantId){
-  const r=await env.DB.prepare("SELECT plan,status FROM subscriptions WHERE tenant_id=? LIMIT 1").bind(tenantId).first();
-  return r||{plan:"starter",status:"trialing"};
+  return tenantPlan(env,tenantId);
 }
 const AI_CREDIT_COSTS={
   tender_analysis:25,
@@ -1496,8 +1495,13 @@ async function recordReconciliation(env,{order,provider,providerReference=null,p
 
 
 async function tenantPlan(env,tenantId){
-  const row=await env.DB.prepare("SELECT plan,status FROM subscriptions WHERE tenant_id=? LIMIT 1").bind(tenantId).first();
-  return {plan:String(row?.plan||"starter").toLowerCase(),status:String(row?.status||"trialing")};
+  const row=await env.DB.prepare(`SELECT plan,status,trial_ends_at,current_period_ends_at,
+    CASE WHEN status='trialing' AND datetime(trial_ends_at)>datetime('now') THEN 1
+         WHEN status='active' AND datetime(current_period_ends_at)>datetime('now') THEN 1
+         ELSE 0 END AS period_current
+    FROM subscriptions WHERE tenant_id=? LIMIT 1`).bind(tenantId).first();
+  return {plan:String(row?.plan||"starter").toLowerCase(),status:String(row?.status||"trialing"),
+    periodCurrent:Number(row?.period_current)===1,trialEndsAt:row?.trial_ends_at??null,periodEndsAt:row?.current_period_ends_at??null};
 }
 async function entitlement(env,tenantId,featureKey){
   const tp=await tenantPlan(env,tenantId);
@@ -1507,10 +1511,18 @@ async function entitlement(env,tenantId,featureKey){
   if(ov && (!ov.expires_at || new Date(ov.expires_at)>new Date())){
     return {featureKey,plan:tp.plan,enabled:ov.enabled==null?true:Number(ov.enabled)===1,limit:ov.limit_value,source:"override"};
   }
+  // Explicit, independently granted overrides retain their existing expiry and semantics.
+  // A recorded plan alone is not evidence of current subscription access.
+  if(!tp.periodCurrent)return {featureKey,plan:tp.plan,enabled:false,limit:null,source:"subscription_period_inactive"};
   const row=await env.DB.prepare(
     "SELECT enabled,limit_value FROM plan_entitlements WHERE plan=? AND feature_key=? LIMIT 1"
   ).bind(tp.plan,featureKey).first();
   return {featureKey,plan:tp.plan,enabled:Number(row?.enabled||0)===1,limit:row?.limit_value??null,source:"plan"};
+}
+function billingStatusView(plan){
+  const recordedStatus=plan.status;
+  return {plan:plan.plan,status:!plan.periodCurrent&&["active","trialing"].includes(recordedStatus)?"expired":recordedStatus,
+    recorded_status:recordedStatus,periodCurrent:plan.periodCurrent,trial_ends_at:plan.trialEndsAt,current_period_ends_at:plan.periodEndsAt};
 }
 async function requireEntitlement(env,tenantId,featureKey){
   const e=await entitlement(env,tenantId,featureKey);
@@ -6009,7 +6021,7 @@ export default {
         await writeAudit(env,a.tenant_id,a.user_id,"CONTROL_LINEAGE_SNAPSHOT",{controlKey,...result});
         return json({ok:true,...result});
       }
-      if(url.pathname==="/api/billing/status"&&req.method==="GET"){if(!roleAllowed(a,"owner"))return json({error:"forbidden"},403);const r=await env.DB.prepare("SELECT plan,status,trial_ends_at,current_period_ends_at FROM subscriptions WHERE tenant_id=? LIMIT 1").bind(a.tenant_id).first();return json(r||{plan:"business",status:"trialing",trial_ends_at:null,current_period_ends_at:null});}
+      if(url.pathname==="/api/billing/status"&&req.method==="GET"){if(!roleAllowed(a,"owner"))return json({error:"forbidden"},403);return json(billingStatusView(await tenantPlan(env,a.tenant_id)));}
       if(url.pathname==="/api/billing/request-plan"&&req.method==="POST"){if(!roleAllowed(a,"owner"))return json({error:"forbidden"},403);return json({error:"direct_plan_change_disabled_use_verified_checkout"},409);}
       if(url.pathname==="/api/account/delete-request"&&req.method==="POST"){
         // Legacy alias retained only for owner compatibility. Tenant deletion is never a member self-service action.
@@ -6368,7 +6380,7 @@ export default {
         const rows=await env.DB.prepare("SELECT feature_key,enabled,limit_value FROM plan_entitlements WHERE plan=? ORDER BY feature_key").bind(tp.plan).all();
         const overrides=await env.DB.prepare("SELECT feature_key,enabled,limit_value,expires_at,reason FROM entitlement_overrides WHERE tenant_id=?").bind(a.tenant_id).all();
         const usage=await env.DB.prepare("SELECT counter_key,period_key,value FROM tenant_usage_counters WHERE tenant_id=? ORDER BY counter_key,period_key").bind(a.tenant_id).all();
-        return json({plan:tp.plan,status:tp.status,entitlements:rows.results||[],overrides:overrides.results||[],usage:usage.results||[]});
+        return json({plan:tp.plan,status:tp.status,periodCurrent:tp.periodCurrent,entitlements:(rows.results||[]).map(row=>({...row,enabled:tp.periodCurrent?row.enabled:0})),overrides:overrides.results||[],usage:usage.results||[]});
       }
 
 
@@ -8289,7 +8301,7 @@ export default {
         if(!roleAllowed(a,"owner","manager"))return json({error:"forbidden"},403);
         const plan=await currentPlan(env,a.tenant_id);
         await aiWallet(env,a.tenant_id);
-        await ensureMonthlyAiGrant(env,a.tenant_id,plan.plan);
+        if(plan.periodCurrent)await ensureMonthlyAiGrant(env,a.tenant_id,plan.plan);
         const wallet=await aiWallet(env,a.tenant_id);
         const ledger=await env.DB.prepare("SELECT entry_type,credits,feature,reference_id,metadata_json,occurred_at FROM ai_credit_ledger WHERE tenant_id=? ORDER BY occurred_at DESC LIMIT 100").bind(a.tenant_id).all();
         const packs=await env.DB.prepare("SELECT sku,credits,price_bwp FROM ai_credit_packs WHERE active=1 ORDER BY sort_order,credits LIMIT 100").all();

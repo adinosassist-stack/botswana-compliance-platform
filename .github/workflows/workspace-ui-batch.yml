@@ -20,6 +20,7 @@ on:
       - 'public/assets/vendor-retail-panel.css'
       - 'db/drafts/vendor-retail-phase0.sql'
       - 'tests/vendor-*'
+      - 'tests/subscription-period-gate.test.mjs'
       - 'tests/workspace-readability.test.mjs'
       - 'tests/workspace-readability-browser.mjs'
       - 'tests/workspace-scroll-containment-browser.mjs'
@@ -72,6 +73,7 @@ jobs:
           node --test tests/market-approved-landing-v1.test.mjs
           node --test tests/workspace-readability.test.mjs tests/owner-proactive-capability.test.mjs
           node --test tests/vendor-retail-store.test.mjs tests/vendor-sale-preparation.test.mjs tests/vendor-offline-queue.test.mjs tests/vendor-retail-wiring.test.mjs tests/vendor-retail-purge.test.mjs
+          node --test tests/subscription-period-gate.test.mjs
           node tests/v251-workspace-visual-consistency-v319-static.mjs
           node tests/public-dock-fullscreen-geometry.test.mjs
           node --check public/js/thebe-live-voice.js

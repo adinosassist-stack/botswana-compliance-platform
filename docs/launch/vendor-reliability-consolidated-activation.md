@@ -8,6 +8,8 @@ Build on deployed candidate `f7744a0d7f95c0f25ff03cd698e29a6b4e8c020f` (tree `6f
 
 Retain the owner-suggestions capability repair. Disabled suggestions make no transport probes and do not raise a global workspace outage. Preserve Release 746 General AI/research, logos, quotation layout, dependency lock, SBOM, provider model, budget and tenant authorization.
 
+Include the existing consolidated-base subscription-period draft from PR #3457: current trial/paid-period checks for plan-derived grants and monthly allowances, preserving explicit valid overrides. The owner billing display now reports expired for inactive active/trialing periods while retaining the recorded status. Historical payments and period dates are not altered. This remains subject to the draft's operation/read-access policy review and independent release approval; existing sign-in/read availability is not proof of paid entitlement.
+
 Vendor erasure joins the existing legal-hold and deletion-claim coordinator's atomic batch: lines, events, then products. Absent schema keeps the previous deletion path usable; a partial schema blocks deletion completion. Qualify the exact SQL with foreign keys enabled and preserve another tenant's rows.
 
 ## Production schema prerequisite
