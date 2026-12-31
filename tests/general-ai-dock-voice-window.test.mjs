@@ -172,3 +172,23 @@ test('Vendor checks machine access and recovery lifetime before staging mutation
     'Expired or rejected machine credentials must stop before activating either Worker or creating fixtures');
 });
 
+test('automated private exercise runs after fixture creation and before verified cleanup',async()=>{
+  let now=Date.now();const deadline=now+240000,calls=[];
+  const result=await runNativeDockVoiceWindow({deadline,now:()=>now,wait:async ms=>{now+=ms},
+    activate:async()=>{},verifyActive:async()=>{},
+    control:async action=>calls.push(action),
+    exercise:async()=>{calls.push('checkout')},
+    restore:async()=>calls.push('restore'),verifyRestored:async()=>calls.push('restored')});
+  assert.deepEqual(calls,['absent','create','checkout','revoke','cleanup','absent','restore','restored']);
+  assert.equal(result.exercisePassed,true);
+});
+
+test('failed automated checkout still revokes, cleans and restores without retrying checkout',async()=>{
+  let now=Date.now();const deadline=now+240000,calls=[];
+  await assert.rejects(runNativeDockVoiceWindow({deadline,now:()=>now,wait:async ms=>{now+=ms},
+    activate:async()=>{},verifyActive:async()=>{},control:async action=>calls.push(action),
+    exercise:async()=>{calls.push('checkout');throw Error('synthetic_checkout_failed')},
+    restore:async()=>calls.push('restore'),verifyRestored:async()=>calls.push('restored')}),/synthetic_checkout_failed/);
+  assert.deepEqual(calls,['absent','create','checkout','revoke','cleanup','absent','restore','restored']);
+});
+

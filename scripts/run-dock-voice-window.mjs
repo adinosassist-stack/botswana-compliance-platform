@@ -51,6 +51,7 @@ export async function runDockVoiceWindow({
 export async function runNativeDockVoiceWindow({
   control, activate, verifyActive, restore, verifyRestored, deadline,
   now=Date.now,wait=sleep,signal,report=()=>{},retryInitialVoiceProbe=false,
+  exercise,
 }) {
   const remaining=()=>deadline-now();
   if(!Number.isSafeInteger(deadline)||remaining()<MIN_VOICE_WINDOW_REMAINING_MS||remaining()>VOICE_WINDOW_MS)
@@ -81,7 +82,8 @@ export async function runNativeDockVoiceWindow({
     await control("create");
     if(remaining()<MIN_VOICE_WINDOW_REMAINING_MS)throw Error("dock_voice_window_too_short");
     report({phase:"dock_voice_window_open",expiresAt:new Date(deadline).toISOString()});
-    await wait(Math.max(0,remaining()),undefined,{signal});
+    if (exercise) {signal?.throwIfAborted();await exercise();}
+    else await wait(Math.max(0,remaining()),undefined,{signal});
   }catch(error){primary=error}
   if(touched){
     await attempt("session_revocation",()=>control("revoke"));
@@ -97,7 +99,8 @@ export async function runNativeDockVoiceWindow({
   await attempt("rollback_readback",verifyRestored);
   if(failures.length)throw Error("dock_native_voice_cleanup_unverified:"+failures.join(","));
   if(primary)throw primary;
-  return {ok:true,rollbackVerified:true,syntheticCleanup:true,accessRevoked:true,physicalAndroid:"operator_confirmation_required"};
+  return {ok:true,rollbackVerified:true,syntheticCleanup:true,accessRevoked:true,
+    ...(exercise?{exercisePassed:true}:{}),physicalAndroid:"operator_confirmation_required"};
 }
 export function createNativeVoiceControlClient({serviceAuth,controlToken,fetchImpl=fetch}){
   if(!serviceAuth?.clientId||!serviceAuth.clientSecret||! /^[a-f0-9]{64}$/.test(controlToken??""))throw Error("voice_control_credentials");
