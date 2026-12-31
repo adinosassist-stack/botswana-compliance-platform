@@ -64,7 +64,7 @@ const tokenHash=createHmac("sha256",sessionSecret).update(rawSession).digest("he
 runtimeSqlite.prepare("INSERT INTO tenants(id,name) VALUES(?,?)").run("tenant-1","Test Tenant");
 runtimeSqlite.prepare("INSERT INTO users(id,email,display_name) VALUES(?,?,?)").run("owner-1","owner@example.com","Owner");
 runtimeSqlite.prepare("INSERT INTO memberships(tenant_id,user_id,role,status) VALUES(?,?,?,?)").run("tenant-1","owner-1","owner","active");
-runtimeSqlite.prepare("INSERT INTO subscriptions(tenant_id,plan,status) VALUES(?,?,?)").run("tenant-1","business","active");
+runtimeSqlite.prepare("INSERT INTO subscriptions(tenant_id,plan,status,current_period_ends_at) VALUES(?,?,?,datetime('now','+30 days'))").run("tenant-1","business","active");
 runtimeSqlite.prepare("INSERT INTO sessions(token_hash,user_id,tenant_id,role,csrf_token,expires_at) VALUES(?,?,?,?,?,datetime('now','+1 day'))").run(tokenHash,"owner-1","tenant-1","owner",csrf);
 runtimeSqlite.prepare(`INSERT INTO evidence(id,tenant_id,display_name,category,upload_status,scan_status,review_status,scanned_at,reviewed_at,content_sha256)
   VALUES(?,?,?,?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,?)`).run("evidence-1","tenant-1","Current CIPA extract","Corporate","complete","clean","approved","source-sha256");
