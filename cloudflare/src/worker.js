@@ -13,6 +13,8 @@ import {createManagerAccessRequestsHttp} from './manager-access-requests-http.js
 import {advisorProviderInput,advisorProviderOutput} from "./advisor-provider-contract.js";
 import {handlePopHttp} from "./payment-pop-http.js";
 import {handleCorporateAssets} from "./corporate-assets.js";
+import {handleVendorRetailRequest} from "./vendor-retail-http.js";
+import {vendorRetailPurgeStatements} from "./vendor-retail-purge.js";
 import {createAdvisorStageTimer} from './advisor-stage-timing.js';
 import {billingDashboardRows,billingDashboardAggregate} from './billing-dashboard-reads.js';
 import {noteRegistrationCreated} from "./registration-creation-outcome.js";
@@ -3554,10 +3556,11 @@ async function finalizeTenantDeletion(env,dr,claimToken,{evidenceRecords=0,evide
     SELECT 1 FROM memberships other WHERE other.user_id=m.user_id AND other.tenant_id<>m.tenant_id
   )`).bind(dr.tenant_id).first();
   const uniqueUsers=Number(userCount?.c||0);
-  const purgeStatements=TENANT_NON_CASCADE_PURGE_SQL.map(sql=>{
+  const purgeStatements=await vendorRetailPurgeStatements(env.DB,dr.tenant_id);
+  purgeStatements.push(...TENANT_NON_CASCADE_PURGE_SQL.map(sql=>{
     const placeholders=(sql.match(/\?/g)||[]).length;
     return env.DB.prepare(sql).bind(...Array(placeholders).fill(dr.tenant_id));
-  });
+  }));
   purgeStatements.push(
     env.DB.prepare(`INSERT INTO deletion_tombstones(request_id,tenant_fingerprint,purge_version,evidence_records_purged,evidence_objects_purged,orphan_users_purged)
       SELECT ?,?,'v2',?,?,? WHERE EXISTS(SELECT 1 FROM deletion_requests WHERE id=? AND tenant_id=? AND status='processing' AND processing_token=?)`)
@@ -5934,6 +5937,8 @@ export default {
       if(corporateAssetsResponse)return corporateAssetsResponse;
       const propertyPortfolioResponse=await handlePropertyPortfolioRequest({request:req,url,env,auth:a,json,readJson,id,writeAudit,roleAllowed});
       if(propertyPortfolioResponse)return propertyPortfolioResponse;
+      const vendorRetailResponse=await handleVendorRetailRequest({request:req,url,env,auth:a,readJson,mutationAllowed:()=>mutationCsrfOk(req,a)});
+      if(vendorRetailResponse)return vendorRetailResponse;
       const financeResponse=await handleFinanceRequest({request:req,url,env,auth:a,json,readJson,id,writeAudit,roleAllowed,sha256Hex,enqueueTenantAlert,whatsappTemplateAvailable:key=>!!parseWhatsAppTemplateMap(env)[key]});
       if(financeResponse)return financeResponse;
 

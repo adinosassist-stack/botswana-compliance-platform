@@ -640,6 +640,10 @@ async function fetchWithTurnstileCspRepair(request,env,ctx){
   const surfaceHtml=workspaceSurface?externalizeWorkspaceViews(externalizeWorkspaceHeadStyles(externalizeWorkspaceRuntime(baseHtml))):baseHtml;
   let repaired=workspaceSurface?injectOwnerCommandCentreAssets(surfaceHtml):publicSurface?injectPublicThebeAssets(surfaceHtml):surfaceHtml;
   repaired=injectOwnerAttentionCapabilityMeta(repaired,env,workspaceSurface,request.url);
+  if(workspaceSurface&&env?.THEBE_VENDOR_MODE_ENABLED==="true"){
+    if(!repaired.includes("/assets/vendor-retail-panel.css"))repaired=injectBeforeFinalClosingTag(repaired,"head",'<link rel="stylesheet" href="/assets/vendor-retail-panel.css" />\n');
+    if(!repaired.includes("/js/vendor-retail-bootstrap.mjs"))repaired=injectBeforeFinalClosingTag(repaired,"body",'<script type="module" src="/js/vendor-retail-bootstrap.mjs"></script>\n');
+  }
   const canShowCompanyLogo=workspaceSurface&&env?.THEBE_COMPANY_LOGO_ENABLED==="true"&&
     typeof env?.COMPANY_LOGOS?.get==="function"&&
     await companyLogoWorkspaceMemberAllowed(request,env,ctx);
