@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import stat
 import tempfile
+import textwrap
+import shutil
 import unittest
 from unittest.mock import patch
 import warnings
@@ -79,6 +81,28 @@ class SealedArtifacts(unittest.TestCase):
 
     def test_exact_archives(self):
         v.verify(self.old, self.new)
+
+    def test_phase_specific_binding_attestations(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/deploy-employee-reporting-release-729.yml").read_text()
+        extraction = textwrap.dedent(workflow.split("python3 - <<'PYTHON'\n", 1)[1].split("\n          PYTHON", 1)[0])
+        with tempfile.TemporaryDirectory() as d:
+            temp = Path(d)
+            shutil.copyfile(self.old, temp / "release-745-rollback.zip")
+            shutil.copyfile(self.new, temp / "release-746-seal.zip")
+            with patch.dict(os.environ, {"RUNNER_TEMP": d}):
+                exec(compile(extraction, "workflow-archive-extraction", "exec"), {})
+            with zipfile.ZipFile(self.old) as outer:
+                old, _, _ = v.read_archive(outer, v.BASELINE_INNER)
+            baseline = temp / "release-745-binding-check"
+            for filename in ["verify-live-core-only-bindings.mjs", "production-general-ai-profile.mjs"]:
+                self.assertEqual((baseline / filename).read_bytes(), old["scripts/" + filename])
+            self.assertNotIn(b"THEBE_GENERAL_AI_UI_ENABLED", (baseline / "production-general-ai-profile.mjs").read_bytes())
+            self.assertIn(b"THEBE_GENERAL_AI_UI_ENABLED", (temp / "release-746-source/scripts/production-general-ai-profile.mjs").read_bytes())
+        mutation = workflow.split("      - name: Deploy exact candidate to Cloudflare", 1)[1].split("      - name:", 1)[0]
+        before, after = mutation.split('node "$WRANGLER_JS" deploy --secrets-file "$SECRETS_FILE" --config "$PROD_CONFIG"', 1)
+        self.assertIn('node "$RUNNER_TEMP/release-745-binding-check/verify-live-core-only-bindings.mjs"', before)
+        self.assertNotIn('node scripts/verify-live-core-only-bindings.mjs', before)
+        self.assertIn('node scripts/verify-live-core-only-bindings.mjs', after)
 
     def test_outer_tampering(self):
         with tempfile.TemporaryDirectory() as d:
