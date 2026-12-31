@@ -87,3 +87,13 @@ export function createOpenAiResearchProvider({apiKey,model,fetchImpl=globalThis.
     return {answer:parts.map(part=>part.text).join("\n"),sources};
   };
 }
+
+/** Shared, secret-free readiness result for the UI and authorized request route. */
+export function generalAiResearchProviderReady(env){
+  if(env?.THEBE_GENERAL_AI_RESEARCH_ENABLED!=="true")return null;
+  const provider=env.THEBE_GENERAL_AI_RESEARCH_PROVIDER??"brave";
+  const credential=provider==="openai"&&env.THEBE_GENERAL_AI_MODEL_PROVIDER!=="workers-ai"
+    ?env.OPENAI_API_KEY:provider==="brave"?env.BRAVE_SEARCH_API_KEY:null;
+  return typeof credential==="string"&&credential.trim().length>0?provider:null;
+}
+

@@ -1,7 +1,7 @@
 import {readGeneralAiJsonBody} from "./general-ai-request-body.js";
 import {answerGeneralQuestion} from "./general-ai-research-orchestrator.js";
 import {planGeneralAiRequest} from "./general-ai-research-policy.js";
-import {createGeneralAiModelProvider,createOpenAiResearchProvider} from "./general-ai-model-provider.js";
+import {createGeneralAiModelProvider,createOpenAiResearchProvider,generalAiResearchProviderReady} from "./general-ai-model-provider.js";
 import {createGeneralAiSearchProvider} from "./general-ai-search-provider.js";
 import {reserveAiBudget} from "./ai-budget-reservation.js";
 import {requiresGeneralAiSharedBudget,generalAiBudgetProfileReady,reserveGeneralAiSharedBudget,settleGeneralAiSharedBudget} from "./general-ai-shared-budget.js";
@@ -36,10 +36,8 @@ export async function handleGeneralAiRoute({request,path,env,auth}={}){
   if(planned.businessAuthorizationRequired)return reply({error:"use_authorized_workspace_ai"},403);
   if(planned.approvalRequired)return reply({error:"action_request_not_supported"},403);
   // A current-information question must not spend provider quota when live search is unavailable.
-  const researchProvider=env.THEBE_GENERAL_AI_RESEARCH_PROVIDER??"brave";
-  const researchCredential=researchProvider==="openai"
-    ?env.OPENAI_API_KEY:researchProvider==="brave"?env.BRAVE_SEARCH_API_KEY:null;
-  const researchEnabled=env.THEBE_GENERAL_AI_RESEARCH_ENABLED==="true"&&!!researchCredential;
+  const researchProvider=generalAiResearchProviderReady(env);
+  const researchEnabled=researchProvider!==null;
   if(planned.researchRequested&&!researchEnabled)return reply({error:"research_sources_unavailable",notice:"Live research is not configured."},503);
   // An independently configured Cloudflare rate-limit binding is mandatory
   // before the feature can be enabled; absent binding fails closed.

@@ -20,7 +20,7 @@ import {mountQuotationCommercialWorkspace} from '/js/quotation-commercial-worksp
 try{window.editor=await mountQuotationCommercialWorkspace(document.querySelector('#root'),{capability:{enabled:true,authenticated:true,canEditQuotations:true,canCustomizeQuotationPreview:true,canPrepareCustomerQuotation:true}});window.ready=true}catch(e){window.failed=e.message}
 </script></html>`;
 const workspaceHtml=`<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
-body{margin:0;font:14px system-ui;color:#24272a}#appShell textarea{min-height:92px!important}aside{background:#111827!important;color:#fff!important;width:240px;height:100vh;position:sticky}.shell{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}#workspaceSidebar{background:#272b30;color:#fff;padding:16px;box-sizing:border-box}#nav button{display:block;width:100%;min-height:44px;background:transparent;border:0;color:inherit;text-align:left}.view{display:none}.view.active{display:block}#mainContent{min-width:0;padding:16px}.top{padding:8px}.fixture-menu{display:none}@media(max-width:780px){.shell{display:block}#workspaceSidebar{display:none}.fixture-menu{display:block}}.fixture-menu:focus+aside{display:block}
+body{margin:0;font:14px system-ui;color:#24272a}#appShell textarea{min-height:92px!important}aside{background:#111827!important;color:#fff!important;width:240px;height:100vh;position:sticky}.shell{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}#workspaceSidebar{background:#272b30;color:#fff;padding:16px;box-sizing:border-box}#nav button{display:block;width:100%;min-height:44px;background:transparent;border:0;color:inherit;text-align:left}.view{display:none}.view.active{display:block}#mainContent{min-width:0;padding:16px}.top{padding:8px;position:sticky;top:0;z-index:10;background:#fff}#mainContent{height:900px;overflow:auto}.fixture-menu{display:none}@media(max-width:780px){.shell{display:block}#workspaceSidebar{display:none}.fixture-menu{display:block}}.fixture-menu:focus+aside{display:block}
 </style><div id="appShell" class="shell"><aside id="workspaceSidebar" aria-label="Workspace navigation"><strong>Thebe Desk</strong><nav id="nav"><button data-view="dashboard">Home</button><button data-view="moneyhub">Money</button></nav><span id="roleLabel">Owner</span></aside><main id="mainContent"><div class="top"><h2 id="pageTitle">Home</h2></div><section id="dashboard" class="view active">Home workspace</section><section id="moneyhub" class="view"><div id="moneyInputsV310"><details><button data-money-input-action="customer">Add customer</button><input id="money-input-name" hidden></details></div></section></main></div><script type="module">
 
 window.BW={api:{createClient:()=>({request:async path=>{const response=await fetch(path);if(!response.ok)throw Error('denied');return {message:await response.text()}}})}};
@@ -109,7 +109,7 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  for(const [title,value] of Object.entries({'Bank name':'FNB','Account holder':'Synthetic Company','Account number':'00123456789','Branch':'Riverwalk','Branch code (optional)':'123','Payment reference (optional)':'Quote number'}))await field(page,title).fill(value);
  await page.getByRole('button',{name:'Save company banking details',exact:true}).click();await page.getByRole('status').filter({hasText:'Company banking details saved'}).waitFor();
  await page.getByRole('button',{name:'New quotation',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Cancel',exact:true}).click();assert.equal(await page.getByRole('dialog').count(),0);
- await page.getByRole('button',{name:'New quotation',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await page.getByRole('status').filter({hasText:'New quotation.'}).waitFor();
+ await page.getByRole('button',{name:'New quotation',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();await page.getByRole('status').filter({hasText:'Saved company banking defaults have been applied'}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Export draft JSON',exact:true}).count(),0);
  assert.equal(await page.getByRole('button',{name:'Choose saved PDF to share',exact:true}).count(),0);
  assert.equal(await page.getByText('Invoice drafting and issuance are not available from this editor.',{exact:false}).count(),0);
@@ -172,6 +172,22 @@ test('mobile company defaults, save/reload across browser sessions, issue, direc
  assert.equal((await db.prepare('SELECT count(*) n FROM finance_invoices').first()).n,1);
  assert.ok(await other.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
  await second.close();await context.close();
+});
+
+test('new quotation explains when company banking defaults have not been saved',async()=>{
+ const page=await browser.newPage({viewport:{width:375,height:812}});
+ try{
+  await page.route('**/api/quotation/banking',async route=>{
+   if(route.request().method()==='GET')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({banking:null,revision:0})});
+   return route.continue();
+  });
+  await ready(page);
+  await page.getByRole('button',{name:'New quotation',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
+  const expected='New quotation. No company banking defaults saved yet. Add them in Company Settings before issuing.';
+  await page.getByRole('status').filter({hasText:expected}).waitFor();
+  assert.equal(await page.locator('.qc-status').innerText(),expected);
+ }finally{await page.close()}
 });
 
 test('commercial controls reflow at mobile/tablet widths, landscape and 200-percent-equivalent widths',async()=>{
@@ -433,6 +449,32 @@ test('mobile Send prepares the issued PDF and shares its File without a download
   await dialog.getByRole('button',{name:'Share PDF',exact:true}).click();
   await dialog.getByRole('status').filter({hasText:'PDF handed to your sharing app'}).waitFor();
   assert.equal((await page.evaluate(()=>window.shared)).length,2);
+  // A browser without the File constructor still receives a validated Blob.
+  // Download must remain available without repeating the renderer request.
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
+  await ready(page);
+  await field(page,'Saved quotations and invoices').selectOption(quoteId);
+  await page.getByRole('button',{name:'Open saved',exact:true}).click();
+  await page.getByRole('status').filter({hasText:'Saved quote opened'}).waitFor();
+  await page.evaluate(()=>Object.defineProperty(globalThis,'File',{configurable:true,value:undefined}));
+  let pdfRequests=0;
+  const countPdf=request=>{if(request.url().includes('/api/quotation/documents/'+quoteId+'/pdf'))pdfRequests++};
+  page.on('request',countPdf);
+  await page.getByRole('button',{name:'Send',exact:true}).click();
+  await dialog.getByRole('status').filter({hasText:'Native file sharing is unavailable. Download the PDF'}).waitFor();
+  assert.equal(await dialog.getByRole('button',{name:'Share PDF',exact:true}).isEnabled(),false);
+  const fallback=dialog.getByRole('button',{name:'Download PDF',exact:true});
+  assert.equal(await fallback.isEnabled(),true);
+  const downloadPromise=page.waitForEvent('download');
+  await fallback.click();
+  const downloaded=await downloadPromise;
+  assert.match(downloaded.suggestedFilename(),/^QT-\d+\.pdf$/);
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
+  await page.getByRole('button',{name:'Send',exact:true}).click();
+  await dialog.getByRole('status').filter({hasText:'Native file sharing is unavailable. Download the PDF'}).waitFor();
+  assert.equal(pdfRequests,1);
+  page.off('request',countPdf);
+  await dialog.getByRole('button',{name:'Close',exact:true}).click();
   // A later session must show renderer failures inside Send and allow retry.
   await page.route('**/api/quotation/documents/*/pdf',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'pdf_renderer_unavailable'})}));
   await ready(page);
@@ -447,7 +489,7 @@ test('mobile Send prepares the issued PDF and shares its File without a download
   await dialog.getByRole('button',{name:'Retry preparation',exact:true}).click();
   await dialog.getByRole('button',{name:'Share PDF',exact:true}).waitFor();
   await page.waitForFunction(()=>Array.from(document.querySelectorAll('dialog button')).some(b=>b.textContent==='Share PDF'&&!b.disabled));
-  assert.equal(downloads,0);assert.equal(pickers,0);
+  assert.equal(downloads,1);assert.equal(pickers,0);
  }finally{await context.close()}
 });
 
@@ -471,6 +513,14 @@ test('quotation navigation retains the workspace sidebar and draft, adapts to co
   await page.reload();
   await page.getByRole('status').filter({hasText:'Ready. Enter customer details'}).waitFor();
   assert.equal(page.url(),url+'/workspace-test?view=quotations','remembered quotation survives loss of its query on refresh');
+  await page.waitForFunction(()=>parseFloat(document.querySelector('.quotation-workspace').style.getPropertyValue('--qc-shell-header-height'))===Math.ceil(document.querySelector('#mainContent>.top').getBoundingClientRect().height));
+  const headerOffset=await page.locator('.quotation-workspace').evaluate(el=>parseFloat(el.style.getPropertyValue('--qc-shell-header-height')));
+  const headerHeight=await page.locator('#mainContent>.top').evaluate(el=>Math.ceil(el.getBoundingClientRect().height));
+  assert.equal(headerOffset,headerHeight,'detached editor discovers the sticky workspace header after attachment');
+  await page.locator('#mainContent').evaluate(el=>{el.scrollTop=640});
+  const railBox=await page.locator('.qc-action-rail').boundingBox(),headerBox=await page.locator('#mainContent>.top').boundingBox();
+  assert.ok(railBox.y>=headerBox.y+headerBox.height-1,'quotation toolbar stays below the sticky workspace header when scrolled');
+  await page.locator('#mainContent').evaluate(el=>{el.scrollTop=0});
   const editorBox=await page.locator('.qcp-sidebar').boundingBox();
   const summaryBox=await page.locator('.qc-summary').boundingBox();
   assert.ok(summaryBox.x>=editorBox.x+editorBox.width-1&&summaryBox.y<editorBox.y+100,'quote summary is at the upper right');
