@@ -2,6 +2,7 @@ import {handleQuotationCommercialRoute} from "./quotation-commercial-workflow.js
 import {handleCompanyLogoRoute,companyLogoRoute} from "./company-logo-settings.js";
 import {quotationBrowserPreview} from "./quotation-browser-preview.js";
 import worker from "./worker.js";
+import {productionDocumentProfileReady,PRODUCTION_PDF_ORIGIN} from "./ai-export-production-draft-source.js";
 import {sweepProductionDocumentRetention} from "./ai-export-production-retention.js";
 import {handleAgenticRequest} from "./agentic-core.js";
 import {createGeneralAiModelProvider,generalAiResearchProviderReady} from "./general-ai-model-provider.js";
@@ -13,7 +14,7 @@ import {durableRegistrationChallengeGate,registrationClientIp,registrationProofS
  * current role. Never infer permission from a client-supplied role or header.
  * Called only for feature-enabled, private-bucket-backed workspace documents.
  */
-async function companyLogoWorkspaceMemberAllowed(request,env,ctx){
+async function companyLogoWorkspaceMemberAllowed(request,env,ctx,ownerOnly=false){
  const headers=new Headers();
  for(const name of ["cookie","origin"]){
   const value=request.headers.get(name);
@@ -25,8 +26,8 @@ async function companyLogoWorkspaceMemberAllowed(request,env,ctx){
   if(!response?.ok)return false;
   const session=await response.json();
   return !!session?.user&&
-   ["owner","manager"].includes(session.user.role)&&
-   !session.landingPath&&typeof session.user.tenantId==="string";
+   (ownerOnly?session.user.role==="owner"&&typeof session.user.id==="string"&&!!session.user.id:["owner","manager"].includes(session.user.role))&&
+   !session.landingPath&&typeof session.user.tenantId==="string"&&(!ownerOnly||!!session.user.tenantId);
  }catch{return false}
 }
 
@@ -560,9 +561,9 @@ function injectOwnerAttentionCapabilityMeta(html,env,workspaceSurface,requestUrl
  return output.slice(0,closing.index)+'<meta name="'+name+'" content="true">'+output.slice(closing.index);
 }
 
-function injectGeneralAiCapabilityMeta(html,env,workspaceSurface,requestUrl){
+function injectGeneralAiCapabilityMeta(html,env,workspaceSurface,requestUrl,productionOwnerAllowed=false){
  if(typeof html!=="string")return html;
- const names=["thebe-general-ai-enabled","thebe-general-ai-research-enabled","thebe-ai-auto-routing-enabled","thebe-general-ai-documents-enabled","thebe-ai-production-pdf-download-enabled"];
+ const names=["thebe-general-ai-enabled","thebe-general-ai-research-enabled","thebe-ai-auto-routing-enabled","thebe-general-ai-documents-enabled","thebe-ai-production-pdf-download-enabled","thebe-ai-staging-pdf-download-enabled"];
  let output=html;
  for(const name of names)output=output.replace(new RegExp(`<meta\\b(?=[^>]*\\sname\\s*=\\s*["']${name}["'])[^>]*>\\s*`,"gi"),"");
  let origin="",incoming="";
@@ -580,6 +581,9 @@ function injectGeneralAiCapabilityMeta(html,env,workspaceSurface,requestUrl){
  const markers=["thebe-general-ai-enabled"];
  if(generalAiResearchProviderReady(env)!==null)markers.push("thebe-general-ai-research-enabled");
  if(env.THEBE_AI_AUTO_ROUTING_ENABLED==="true")markers.push("thebe-ai-auto-routing-enabled");
+ if(productionOwnerAllowed===true&&incoming===PRODUCTION_PDF_ORIGIN&&productionDocumentProfileReady(env)){
+  markers.push("thebe-general-ai-documents-enabled","thebe-ai-production-pdf-download-enabled");
+ }
  const close=/<\/head\s*>/i.exec(output);if(!close)return output;
  return output.slice(0,close.index)+markers.map(name=>`<meta name="${name}" content="true">`).join("")+output.slice(close.index);
 }
@@ -648,7 +652,10 @@ async function fetchWithTurnstileCspRepair(request,env,ctx){
   const canShowCompanyLogo=workspaceSurface&&env?.THEBE_COMPANY_LOGO_ENABLED==="true"&&
     typeof env?.COMPANY_LOGOS?.get==="function"&&
     await companyLogoWorkspaceMemberAllowed(request,env,ctx);
-  const withGeneralAi=injectGeneralAiCapabilityMeta(repaired,env,workspaceSurface,request.url);
+  const canShowProductionDocuments=workspaceSurface&&new URL(request.url).origin===PRODUCTION_PDF_ORIGIN&&
+    env?.THEBE_GENERAL_AI_UI_ENABLED==="true"&&productionDocumentProfileReady(env)&&
+    await companyLogoWorkspaceMemberAllowed(request,env,ctx,true);
+  const withGeneralAi=injectGeneralAiCapabilityMeta(repaired,env,workspaceSurface,request.url,canShowProductionDocuments);
   const withCompanyLogo=canShowCompanyLogo?injectCompanyLogoBusinessLink(withGeneralAi):withGeneralAi;
   if(withCompanyLogo===html)return response;
   const headers=new Headers(response.headers);

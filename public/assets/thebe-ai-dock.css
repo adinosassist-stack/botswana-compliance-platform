@@ -2382,3 +2382,13 @@ html body #thebeAiDock .thebe-ai-saved-threads :is(input,select){display:block;w
 html body #thebeAiDock .thebe-ai-saved-threads option{padding:8px;white-space:normal;overflow-wrap:anywhere}
 html body #thebeAiDock .thebe-ai-saved-threads [role="status"]{font-size:12px;overflow-wrap:anywhere}
 @media(max-width:767px){html body #thebeAiDock .thebe-ai-chat-navigation{padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom))}}
+
+/* Private saved document preview: default-off, owner-only capability. */
+#thebeAiDock .thebe-ai-document-preview{margin-top:12px;padding:12px;background:#fff;color:#20242a;border-radius:8px;overflow-wrap:anywhere;text-align:left}
+#thebeAiDock .thebe-ai-document-preview-heading{font-size:15px;line-height:1.4;margin:0 0 8px}
+#thebeAiDock .thebe-ai-document-metadata{margin:8px 0;color:#667085;font-size:11px;line-height:1.5}
+#thebeAiDock .thebe-ai-document-block{margin:8px 0;line-height:1.6;white-space:pre-wrap;font-size:12px;color:#20242a}
+#thebeAiDock h4.thebe-ai-document-block{font-weight:650}
+#thebeAiDock .thebe-ai-document-references{padding-left:18px;font-size:11px}
+#thebeAiDock .thebe-ai-document-references a{color:#175cd3;text-decoration:underline}
+#thebeAiDock .thebe-ai-document-preview .thebe-ai-open-full{margin-top:10px;min-height:44px;background:#fff;color:#175cd3;border:1px solid #d0d5dd}

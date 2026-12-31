@@ -814,6 +814,7 @@
   const TEXT_HISTORY_LIMIT=24;
   // Only successful, attachment-free ordinary chat pairs are eligible for model context.
   const advisorConversation=[];
+  let activeDraftRef=null;
   function advisorPriorTurns(){return advisorConversation.slice(-6).map(turn=>({role:turn.role,content:turn.content}));}
   function retainAdvisorPair(question,answer){
     advisorConversation.push({role:"user",content:clean(question,400)},{role:"assistant",content:clean(answer,400)});
@@ -822,6 +823,7 @@
   // Saved messages are untrusted prior dialogue, never action authority.
   // Restore complete recent text exchanges only; ignore an unmatched page edge.
   function restoreSavedAdvisorContext(items){
+    activeDraftRef=null;
     advisorConversation.splice(0);
     const chronological=Array.isArray(items)?items.slice(0,50).reverse():[];
     let question="";
@@ -951,6 +953,7 @@
     stopReadAloud();
     if(!dock)return;
     openedSavedThread=null;
+    activeDraftRef=null;
     conversationHistory?.replaceChildren();
     advisorConversation.splice(0);
     resetConversationFind();
@@ -1728,6 +1731,97 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     }
     return result;
   }
+  function documentDraftReference(ref){
+    const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+    return ref&&typeof ref==="object"&&!Array.isArray(ref)&&Object.keys(ref).sort().join(",")==="conversationId,messageId"&&
+      typeof ref.conversationId==="string"&&uuid.test(ref.conversationId)&&typeof ref.messageId==="string"&&uuid.test(ref.messageId);
+  }
+  async function readPrivateDocumentPdf(response,current){
+    if(!current()||!response.ok||response.headers.get("content-type")!=="application/pdf"||
+       response.headers.get("cache-control")!=="private, no-store"||!response.body?.getReader)throw Error("pdf_unavailable");
+    const match=/^attachment; filename="([A-Za-z0-9_-]{1,80}\.pdf)"$/.exec(response.headers.get("content-disposition")||"");
+    if(!match)throw Error("invalid_pdf_filename");
+    const reader=response.body.getReader(),chunks=[];
+    let size=0,timedOut=false;
+    const deadline=setTimeout(()=>{timedOut=true;void reader.cancel().catch(()=>{})},45000);
+    try{
+      for(;;){
+        const {done,value}=await reader.read();if(done)break;
+        if(!current()||!(value instanceof Uint8Array))throw Error("session_changed");
+        size+=value.byteLength;if(size>4*1024*1024)throw Error("pdf_too_large");
+        chunks.push(value);
+      }
+    }finally{clearTimeout(deadline);try{await reader.cancel()}catch{}reader.releaseLock()}
+    if(timedOut)throw Error("pdf_timeout");
+    const blob=new Blob(chunks,{type:"application/pdf"});
+    const prefix=new Uint8Array(await blob.slice(0,5).arrayBuffer());
+    if(!current()||size<8||prefix.join(",")!=="37,80,68,70,45")throw Error("invalid_pdf");
+    return {blob,filename:match[1]};
+  }
+  function renderDocumentPreview(model,ref){
+    const host=el("section","thebe-ai-document-preview");
+    host.setAttribute("aria-label","Saved AI document draft");
+    host.append(el("h3","thebe-ai-document-preview-heading",model.title));
+    const metadata=[model.recipient&&"To: "+model.recipient,model.date,model.subject&&"Subject: "+model.subject].filter(Boolean);
+    if(metadata.length)host.append(el("p","thebe-ai-document-metadata",metadata.join(" · ")));
+    host.append(el("p","thebe-ai-document-metadata","Private draft · ask Naledi to revise it in this conversation."));
+    for(const block of (Array.isArray(model.blocks)?model.blocks:[]).slice(0,300)){
+      host.append(el(block.type==="heading"?"h4":"p","thebe-ai-document-block",block.type==="bullet"?"• "+block.text:block.text));
+    }
+    const refs=Array.isArray(model.references)?model.references:[];
+    if(refs.length){
+      const list=el("ul","thebe-ai-document-references");
+      for(const item of refs.slice(0,12)){
+        try{
+          const url=new URL(item.url);
+          if(url.protocol!=="https:"||url.username||url.password)continue;
+          const link=el("a","",clean(item.label||url.hostname,180));
+          link.href=url.href;link.target="_blank";link.rel="noopener noreferrer";
+          const row=el("li","");row.append(link);list.append(row);
+        }catch{}
+      }
+      if(list.children.length)host.append(el("b","","References (not live verified)"),list);
+    }
+    const scope=currentWorkspaceScope(),epoch=textRunId;
+    const current=()=>host.isConnected&&documentAuthoringAvailable()&&scope===currentWorkspaceScope()&&epoch===textRunId&&
+      activeDraftRef?.conversationId===ref.conversationId&&activeDraftRef?.messageId===ref.messageId;
+    const button=el("button","thebe-ai-open-full","Download PDF");
+    button.type="button";
+    const status=el("p","thebe-ai-save-status","");
+    status.setAttribute("role","status");
+    button.addEventListener("click",async()=>{
+      if(button.disabled||!current())return;
+      button.disabled=true;status.textContent="Preparing PDF…";
+      let objectUrl=null;
+      try{
+        let csrf="";
+        const client=global.BW?.api?.createClient?.({getCsrfToken:()=>csrf,retries:0});
+        if(!client)throw Error("secure_transport_unavailable");
+        const me=await client.request("/api/auth/me");
+        csrf=String(me?.csrfToken||"");
+        if(!current()||!csrf||me?.user?.role!=="owner"||me?.landingPath||
+           String(me?.user?.id)!==String(workspaceUser().id)||
+           String(me?.user?.tenantId)!==String(workspaceUser().tenantId))throw Error("session_changed");
+        const response=await client.requestRaw("/api/ai/exports/pdf",{
+          method:"POST",headers:{"content-type":"application/json","accept":"application/pdf"},
+          body:JSON.stringify(ref),timeoutMs:45000
+        });
+        const {blob,filename}=await readPrivateDocumentPdf(response,current);
+        if(!current())throw Error("session_changed");
+        objectUrl=URL.createObjectURL(blob);
+        const link=document.createElement("a");
+        link.href=objectUrl;link.download=filename;document.body.append(link);
+        try{link.click()}finally{link.remove()}
+        status.textContent="PDF ready — check your downloads.";
+      }catch{if(current())status.textContent="PDF unavailable. Refresh your session or try again."}
+      finally{
+        if(objectUrl){const url=objectUrl;global.setTimeout(()=>URL.revokeObjectURL(url),30000)}
+        button.disabled=false;
+      }
+    });
+    host.append(button,status);
+    return host;
+  }
   function renderResult(result,presentation="workspace"){
     setMascotFocus("response");
     setMascotState("success");
@@ -1735,11 +1829,12 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     responseBox.dataset.state="ready";
     responseBox.setAttribute("aria-busy","false");
     responseBox.replaceChildren();
-    const workspaceResponse=presentation!=="general";
-    responseBox.append(el("div","thebe-ai-response-title",!workspaceResponse?"Naledi":result?.generationMode==="workers_ai"?"Grounded workspace response":"Naledi workspace response"));
+    const workspaceResponse=presentation!=="general"&&presentation!=="document";
+    responseBox.append(el("div","thebe-ai-response-title",presentation==="document"?"Naledi document draft":!workspaceResponse?"Naledi":result?.generationMode==="workers_ai"?"Grounded workspace response":"Naledi workspace response"));
     if(workspaceResponse)appendAdvisorRunSummary(result);
     lastAnswer=cleanMultiline(result?.answer||"No grounded answer was returned.",3200);
     responseBox.append(responseAnswer(lastAnswer));
+    if(presentation==="document"&&documentDraftReference(result.draftRef))responseBox.append(renderDocumentPreview(result.document,result.draftRef));
     // Capture the rendered answer; later responses must not change this button's content.
     const answerForCopy=lastAnswer;
     if(answerForCopy){
@@ -2151,6 +2246,18 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     if(/^(?:what (?:is|are|was|were)|who was|explain|define|how (?:does|do|did|can (?:a|an)\b)|why (?:is|are|does|do))\b/i.test(q))return "general";
     return "ask";
   }
+  function documentAuthoringAvailable(){
+    return shellVisible()&&global.location.origin==="https://thebedesk.com"&&commandCentreRole()==="owner"&&
+      !!workspaceUser().id&&!!workspaceUser().tenantId&&
+      document.querySelector('meta[name="thebe-general-ai-documents-enabled"]')?.content==="true"&&
+      document.querySelector('meta[name="thebe-ai-production-pdf-download-enabled"]')?.content==="true";
+  }
+  function chooseDocumentIntent(question,hasDraft){
+    const q=String(question||"").trim();
+    if(/^(?:please\s+)?(?:write|draft|create|prepare|compose|generate)\b.{0,80}\b(?:letter|proposal|report|business plan|memo|notice|document)\b/i.test(q))return "create";
+    if(hasDraft&&/^(?:please\s+)?(?:revise|rewrite|update|edit|change|add|remove|replace|correct|shorten|expand|improve|polish|professionalise|professionalize|reformat|include|insert)\b/i.test(q))return "revise";
+    return null;
+  }
   function automaticAiAvailable(){
     return shellVisible()&&!!workspaceUser().id&&!!workspaceUser().tenantId
       &&document.querySelector('meta[name="thebe-general-ai-enabled"]')?.content==="true"
@@ -2158,7 +2265,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
   }
   async function ask(mode,question,files=[]){
     const q=clean(question,MAX_QUESTION)||(files.length?"Review the attached files and summarise the important points.":"");
-    if(textBusy||savedThreadBusy||!q.length)return;
+    if(textBusy||savedThreadBusy||!q.length||mode==="document")return;
     if(mode==="web_research"&&(!webResearchAvailable()||files.length||pendingFiles.length))return;
     const requestScope=shellVisible()?currentWorkspaceScope():null;
     if(requestScope!==null&&lastWorkspaceScope!==null&&requestScope!==lastWorkspaceScope){
@@ -2168,7 +2275,11 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     }
     if(requestScope!==null)lastWorkspaceScope=requestScope;
     const priorTurns=advisorPriorTurns();
-    if(mode==="ask")mode=chooseAutomaticAiRoute(q,{enabled:automaticAiAvailable(),researchEnabled:webResearchAvailable(),hasContext:!!(files.length||pendingFiles.length||priorTurns.length||lastAnswer||conversationHistory?.children.length)});
+    const documentIntent=mode==="ask"&&!files.length&&!pendingFiles.length&&documentAuthoringAvailable()?
+      chooseDocumentIntent(q,!!activeDraftRef):null;
+    const previousDraft=documentIntent==="revise"?activeDraftRef:null;
+    if(documentIntent){if(documentIntent==="create")activeDraftRef=null;mode="document";}
+    else {activeDraftRef=null;if(mode==="ask")mode=chooseAutomaticAiRoute(q,{enabled:automaticAiAvailable(),researchEnabled:webResearchAvailable(),hasContext:!!(files.length||pendingFiles.length||priorTurns.length||lastAnswer||conversationHistory?.children.length)});}
     dock.dataset.conversation="true";
       dock.dataset.home="false";
     archiveCurrentAnswer();
@@ -2193,6 +2304,18 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     scrollResponseIntoView(true);
     try{
       if(mode==="research_unavailable")throw new Error("Live research is not available; current information cannot be verified.");
+      if(mode==="document"){
+        const body={question:q,documentMode:true,...(previousDraft?{previousDraft}:{})};
+        const result=await api("/api/ai/general",{method:"POST",headers:{"content-type":"application/json"},
+          body:JSON.stringify(body),timeoutMs:45000,signal:controller.signal,idempotencyKey:""});
+        if(runId!==textRunId||controller.signal.aborted||!documentAuthoringAvailable()||requestScope!==currentWorkspaceScope())return;
+        if(result?.ok!==true||!result.document||typeof result.document!=="object"||!documentDraftReference(result.draftRef)||
+           (previousDraft&&(result.draftRef.conversationId!==previousDraft.conversationId||result.draftRef.messageId===previousDraft.messageId)))
+          throw new Error("Naledi could not confirm a saved document draft.");
+        activeDraftRef={...result.draftRef};
+        renderResult(result,"document");
+        return;
+      }
       if(mode==="general"){
         const result=await api("/api/ai/general",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({question:q}),timeoutMs:45000,signal:controller.signal});
         if(runId!==textRunId||controller.signal.aborted||!automaticAiAvailable()||requestScope!==currentWorkspaceScope())return;
