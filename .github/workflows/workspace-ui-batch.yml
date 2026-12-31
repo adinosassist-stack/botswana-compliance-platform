@@ -8,6 +8,19 @@ on:
       - 'public/assets/workspace-visual-consistency-v319.css'
       - 'public/js/owner-workspace-circular-v3.mjs'
       - 'public/js/owner-command-centre.js'
+      - 'public/js/owner-proactive-attention.mjs'
+      - 'cloudflare/src/production-entry.js'
+      - 'cloudflare/src/worker.js'
+      - 'cloudflare/src/agentic-live-voice.js'
+      - 'tests/owner-proactive-capability.test.mjs'
+      - 'tests/owner-proactive-browser.test.mjs'
+      - 'cloudflare/src/vendor-retail*.js'
+      - 'server/vendor-*.mjs'
+      - 'public/js/vendor-*.mjs'
+      - 'public/assets/vendor-retail-panel.css'
+      - 'db/drafts/vendor-retail-phase0.sql'
+      - 'tests/vendor-*'
+      - 'tests/subscription-period-gate.test.mjs'
       - 'tests/workspace-readability.test.mjs'
       - 'tests/workspace-readability-browser.mjs'
       - 'tests/workspace-scroll-containment-browser.mjs'
@@ -58,7 +71,9 @@ jobs:
       - name: Verify navigation and Property contracts
         run: |
           node --test tests/market-approved-landing-v1.test.mjs
-          node --test tests/workspace-readability.test.mjs
+          node --test tests/workspace-readability.test.mjs tests/owner-proactive-capability.test.mjs
+          node --test tests/vendor-retail-store.test.mjs tests/vendor-sale-preparation.test.mjs tests/vendor-offline-queue.test.mjs tests/vendor-retail-wiring.test.mjs tests/vendor-retail-purge.test.mjs
+          node --test tests/subscription-period-gate.test.mjs
           node tests/v251-workspace-visual-consistency-v319-static.mjs
           node tests/public-dock-fullscreen-geometry.test.mjs
           node --check public/js/thebe-live-voice.js
@@ -89,6 +104,8 @@ jobs:
           for check in \
             tests/market-photo-hero-browser.mjs \
             tests/workspace-readability-browser.mjs \
+            tests/owner-proactive-browser.test.mjs \
+            tests/vendor-retail-browser.mjs \
             tests/workspace-scroll-containment-browser.mjs \
             tests/dock-composer-browser.mjs \
             tests/dock-chat-navigation-browser.mjs \

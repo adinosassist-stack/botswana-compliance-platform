@@ -11,7 +11,7 @@ sqlite.prepare('INSERT INTO tenants(id,name) VALUES(?,?)').run('t1','Tenant One'
 sqlite.prepare('INSERT INTO users(id,email,display_name) VALUES(?,?,?)').run('u1','reviewer@example.com','Reviewer');
 sqlite.prepare('INSERT INTO memberships(tenant_id,user_id,role,status) VALUES(?,?,?,?)').run('t1','u1','reviewer','active');
 sqlite.prepare("INSERT INTO sessions(token_hash,user_id,tenant_id,role,csrf_token,expires_at) VALUES(?,?,?,?,?,datetime('now','+1 day'))").run(hash,'u1','t1','reviewer',csrf);
-sqlite.prepare('INSERT INTO subscriptions(tenant_id,plan,status) VALUES(?,?,?)').run('t1','business','active');
+sqlite.prepare("INSERT INTO subscriptions(tenant_id,plan,status,current_period_ends_at) VALUES(?,?,?,datetime('now','+30 days'))").run('t1','business','active');
 for(const feature of ['core_compliance','inspection_simulator','control_assurance','evidence_health','regulatory_change_control','institutional_passport'])sqlite.prepare("INSERT INTO plan_entitlements(plan,feature_key,enabled,limit_value) VALUES(?,?,1,NULL) ON CONFLICT(plan,feature_key) DO UPDATE SET enabled=1").run('business',feature);
 const env={DB,SESSION_SECRET:secret,AUDIT_INTEGRITY_SECRET:'audit-secret',PUBLIC_ORIGIN:'https://app.example'};
 const req=(path,o={})=>new Request(`https://app.example${path}`,{...o,headers:{cookie:`__Host-bw_session=${raw}`,'x-csrf-token':csrf,'content-type':'application/json',...(o.headers||{})}});

@@ -5,7 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 const worker=readFileSync(new URL('../cloudflare/src/worker.js',import.meta.url),'utf8');
 const start=worker.indexOf('async function tenantPlan('),end=worker.indexOf('async function usageValue(',start);
 assert.ok(start>=0&&end>start);
-const functions=new Function(worker.slice(start,end)+';return {tenantPlan,entitlement,requireEntitlement};')();
+const functions=new Function(worker.slice(start,end)+';return {tenantPlan,entitlement,requireEntitlement,billingStatusView};')();
 function fixture(){
  const db=new DatabaseSync(':memory:');
  db.exec(`CREATE TABLE subscriptions(tenant_id TEXT PRIMARY KEY,plan TEXT,status TEXT,trial_ends_at TEXT,current_period_ends_at TEXT);
@@ -25,6 +25,10 @@ for(const [label,status,trialKey,paidKey,allowed] of [
  const p=paidKey==='malformed'?'not-a-date':f.dates[paidKey]??null;
  f.sub('a',status,t,p);const result=await functions.requireEntitlement(f.env,'a','core_compliance');
  assert.equal(result.ok,allowed);
+ const view=functions.billingStatusView(await functions.tenantPlan(f.env,'a'));
+ assert.equal(view.status,!allowed&&['active','trialing'].includes(status)?'expired':status);
+ assert.equal(view.recorded_status,status);
+ assert.equal(f.db.prepare('SELECT status FROM subscriptions WHERE tenant_id=?').get('a').status,status,'display must not modify the subscription');
  if(!allowed)assert.equal(result.entitlement.source,'subscription_period_inactive');
  }finally{f.db.close()}});
 test('missing subscription denies plan access',async()=>{const f=fixture();try{assert.equal((await functions.requireEntitlement(f.env,'missing','core_compliance')).ok,false)}finally{f.db.close()}});
@@ -32,3 +36,8 @@ test('explicit valid override retains entitlement on expired trial, expired over
 test('explicit disabling override preserves denial on current paid plan',async()=>{const f=fixture();try{f.sub('a','active',null,f.dates.future);f.override('a',0,null);assert.equal((await functions.requireEntitlement(f.env,'a','core_compliance')).ok,false)}finally{f.db.close()}});
 test('renewal of exact tenant restores paid entitlement and leaves second tenant denied',async()=>{const f=fixture();try{f.sub('a','active',null,f.dates.past);f.sub('b','trialing',f.dates.past,null);assert.equal((await functions.requireEntitlement(f.env,'a','core_compliance')).ok,false);f.sub('a','active',null,f.dates.future);assert.equal((await functions.requireEntitlement(f.env,'a','core_compliance')).ok,true);assert.equal((await functions.requireEntitlement(f.env,'b','core_compliance')).ok,false);assert.equal((await functions.entitlement(f.env,'a','disabled')).enabled,false)}finally{f.db.close()}});
 test('owner entitlement UI reports effective plan rights and monthly grants are guarded',()=>{assert.match(worker,/periodCurrent:tp\.periodCurrent,entitlements:\(rows\.results\|\|\[\]\)\.map\(row=>\(\{\.\.\.row,enabled:tp\.periodCurrent\?row\.enabled:0\}\)\)/);assert.match(worker,/if\(plan\.periodCurrent\)await ensureMonthlyAiGrant/);assert.match(worker,/async function currentPlan\(env,tenantId\)\{\s*return tenantPlan\(env,tenantId\)/);});
+test('owner billing route reports effective expiry from the same authoritative period check',()=>{
+ const route=worker.split('\n').find(line=>line.includes('url.pathname==="/api/billing/status"'));
+ assert.ok(route?.includes('if(!roleAllowed(a,"owner"))return json({error:"forbidden"},403)'));
+ assert.ok(route?.includes('return json(billingStatusView(await tenantPlan(env,a.tenant_id)))'));
+});
