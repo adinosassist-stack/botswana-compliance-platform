@@ -34,7 +34,7 @@ test('explicit capability permits the existing endpoint and real failures remain
 function bridge(){
  const start=server.indexOf('function injectOwnerAttentionCapabilityMeta(');
  assert.ok(start>=0,'server capability bridge must exist');
- const end=server.indexOf('\nfunction stripGeneralAiCapabilityMeta(',start);
+ const end=server.indexOf('\nfunction injectGeneralAiCapabilityMeta(',start);
  assert.ok(end>start,'bridge boundary');
  return vm.runInNewContext(server.slice(start,end)+'\n;injectOwnerAttentionCapabilityMeta',{URL});
 }

@@ -3,8 +3,6 @@ import {buildSingleAgentOrchestration,verifyOrchestratedProposals} from "./agent
 import {buildContinuationCheckpoint,buildResumeContext,verifyContinuationCheckpoint} from "./agent-continuation.js";
 import {buildAgentReadToolContext,executeAgentReadTool,evaluateReadRuntime} from "./agent-read-tools.js";
 import {buildBusinessContext} from "./business-context.js";
-import {handleProductionDraftPdf} from "../../server/ai-export-production-draft-download.js";
-import {PRODUCTION_PDF_PATH} from "./ai-export-production-draft-source.js";
 import {handleGeneralAiRoute} from "./general-ai-route.js";
 import {extractSpendWhatIfMinor,simulateWeeklySpendDecision} from "./money-intelligence.js";
 
@@ -588,12 +586,9 @@ async function recordOutcome({request,env,auth,proposalId}){
 
 export async function handleAgenticRequest({request,logicalPath,env,ctx,coreFetch}){
   const path=String(logicalPath||new URL(request.url).pathname);
-  if(path===PRODUCTION_PDF_PATH){
-    return handleProductionDraftPdf({request,env,authenticate});
-  }
   if(path==="/api/ai/general"){
     const auth=env?.THEBE_GENERAL_AI_ENABLED==="true"?await authenticate(request,env):null;
-    return handleGeneralAiRoute({request,path,env,auth,readCurrentAuth:()=>authenticate(request,env)});
+    return handleGeneralAiRoute({request,path,env,auth});
   }
   if(!path.startsWith("/api/agentic"))return null;
   const auth=await authenticate(request,env);

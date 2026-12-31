@@ -10,36 +10,22 @@ on:
         description: Verify policy, bootstrap a disabled Worker, or provision protected inert resources
         required: true
         type: choice
-        options: [preflight, bootstrap-inert, provision-inert-resources, bootstrap-private-backend, activation-preflight, qualify-d1-write, qualify-d1-fixture, rehearse-research, rehearse-workers-ai, rehearse-workers-ai-reuse, rehearse-hosted-document-browser, rehearse-vendor, deploy-private-dock]
+        options: [preflight, bootstrap-inert, provision-inert-resources, bootstrap-private-backend, activation-preflight, rehearse-research, deploy-private-dock]
         default: preflight
       rollback_workspace_version:
-        description: Exact active workspace Worker version for read-only activation preflight or rollback for a research rehearsal
+        description: Exact active workspace Worker version for a repeat deployment or research rehearsal
         required: false
         type: string
       rollback_backend_version:
-        description: Exact active backend Worker version for read-only activation preflight or rollback for a research rehearsal
+        description: Exact active backend Worker version for a repeat deployment or research rehearsal
         required: false
         type: string
-      chat_only:
-        description: Verify one authenticated typed chat reply and stop before research or voice
-        type: boolean
-        default: false
       enable_private_voice:
-        description: Open one timed private Dock voice test with the pre-provisioned one-use invitation
+        description: Enable private Dock voice with the operator-provisioned one-use invitation
         type: boolean
         default: false
-      release_735_voice:
-        description: Use exact sealed Release 735 assets and native read-only-token voice fixture path
-        type: boolean
-        default: false
-      document_tester_slot:
-        description: Hosted document browser only - one approved tester by lexicographically sorted email (1-based); no email is logged
-        type: choice
-        required: false
-        default: 'none'
-        options: ['none', '1', '2', '3', '4', '5']
       authorization:
-        description: PREFLIGHT_ONLY, BOOTSTRAP_INERT_DOCK_STAGING, PROVISION_INERT_DOCK_STAGING or BOOTSTRAP_PRIVATE_DOCK_BACKEND or PREFLIGHT_DOCK_STAGING_ACTIVATION or QUALIFY_DOCK_STAGING_D1_WRITE or REHEARSE_DOCK_STAGING_RESEARCH or REHEARSE_DOCK_WORKERS_AI or REHEARSE_DOCK_WORKERS_AI_REUSE or REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY or REHEARSE_PRIVATE_HOSTED_COMPATIBLE_DOCUMENT_BROWSER_STAGING_ONLY or DEPLOY_DOCK_PRIVATE_STAGING or REHEARSE_PRIVATE_VENDOR_STAGING_ONLY
+        description: PREFLIGHT_ONLY, BOOTSTRAP_INERT_DOCK_STAGING, PROVISION_INERT_DOCK_STAGING or BOOTSTRAP_PRIVATE_DOCK_BACKEND or PREFLIGHT_DOCK_STAGING_ACTIVATION or REHEARSE_DOCK_STAGING_RESEARCH or DEPLOY_DOCK_PRIVATE_STAGING
         required: true
         type: string
 permissions:
@@ -66,7 +52,7 @@ jobs:
           [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ ]]
           test "$GITHUB_SHA" = "$EXPECTED_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$EXPECTED_SHA"
-          [[ "$MODE:$AUTHORIZATION" == "rehearse-vendor:REHEARSE_PRIVATE_VENDOR_STAGING_ONLY" || "$MODE:$AUTHORIZATION" == "preflight:PREFLIGHT_ONLY" || "$MODE:$AUTHORIZATION" == "bootstrap-inert:BOOTSTRAP_INERT_DOCK_STAGING" || "$MODE:$AUTHORIZATION" == "provision-inert-resources:PROVISION_INERT_DOCK_STAGING" || "$MODE:$AUTHORIZATION" == "bootstrap-private-backend:BOOTSTRAP_PRIVATE_DOCK_BACKEND" || "$MODE:$AUTHORIZATION" == "activation-preflight:PREFLIGHT_DOCK_STAGING_ACTIVATION" || "$MODE:$AUTHORIZATION" == "qualify-d1-write:QUALIFY_DOCK_STAGING_D1_WRITE" || "$MODE:$AUTHORIZATION" == "qualify-d1-fixture:QUALIFY_DOCK_STAGING_D1_FIXTURE" || "$MODE:$AUTHORIZATION" == "rehearse-research:REHEARSE_DOCK_STAGING_RESEARCH" || "$MODE:$AUTHORIZATION" == "rehearse-workers-ai:REHEARSE_DOCK_WORKERS_AI" || "$MODE:$AUTHORIZATION" == "rehearse-workers-ai-reuse:REHEARSE_DOCK_WORKERS_AI_REUSE" || "$MODE:$AUTHORIZATION" == "deploy-private-dock:DEPLOY_DOCK_PRIVATE_STAGING" || "$MODE:$AUTHORIZATION" == "rehearse-hosted-document-browser:REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY" || "$MODE:$AUTHORIZATION" == "rehearse-hosted-document-browser:REHEARSE_PRIVATE_HOSTED_COMPATIBLE_DOCUMENT_BROWSER_STAGING_ONLY" ]]
+          [[ "$MODE:$AUTHORIZATION" == "preflight:PREFLIGHT_ONLY" || "$MODE:$AUTHORIZATION" == "bootstrap-inert:BOOTSTRAP_INERT_DOCK_STAGING" || "$MODE:$AUTHORIZATION" == "provision-inert-resources:PROVISION_INERT_DOCK_STAGING" || "$MODE:$AUTHORIZATION" == "bootstrap-private-backend:BOOTSTRAP_PRIVATE_DOCK_BACKEND" || "$MODE:$AUTHORIZATION" == "activation-preflight:PREFLIGHT_DOCK_STAGING_ACTIVATION" || "$MODE:$AUTHORIZATION" == "rehearse-research:REHEARSE_DOCK_STAGING_RESEARCH" || "$MODE:$AUTHORIZATION" == "deploy-private-dock:DEPLOY_DOCK_PRIVATE_STAGING" ]]
           api="repos/$GITHUB_REPOSITORY/environments/general-ai-private-staging"
           reviewer="$(gh api users/thusico --jq .id)"
           gh api "$api" | jq -e --argjson reviewer "$reviewer" '
@@ -83,32 +69,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Validate dispatch and emit read-only QA manifest before protected approval
-        env:
-          WORKSPACE_PIN: ${{ inputs.rollback_workspace_version }}
-          BACKEND_PIN: ${{ inputs.rollback_backend_version }}
-          ENABLE_PRIVATE_VOICE: ${{ inputs.enable_private_voice }}
-          RELEASE_735_VOICE: ${{ inputs.release_735_voice }}
-          CHAT_ONLY: ${{ inputs.chat_only }}
-          DOCK_DOCUMENT_TESTER_SLOT: ${{ inputs.document_tester_slot }}
-        run: node scripts/phase0-qa-manifest.mjs dock
       - run: npm ci --ignore-scripts
-      - run: node --test tests/phase0-qa-manifest.test.mjs
       - run: python3 tests/dock-hosted-staging-auth-contract.py
       - run: node --test tests/general-ai-*.test.mjs
       - run: python3 scripts/verify-dock-inert-bootstrap.py
       - run: npx --no-install wrangler deploy --dry-run --config cloudflare/wrangler.dock-hosted-staging-inert.toml --outdir /tmp/dock-inert
-      - name: Dry-run Workers AI backend version upload
-        if: inputs.mode == 'rehearse-workers-ai' || inputs.mode == 'rehearse-workers-ai-reuse'
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          tmp="$(mktemp -d)"
-          trap 'rm -rf "$tmp"' EXIT
-          python3 scripts/build-dock-staging-research-config.py backend 00000000000000000000000000000000 --workers-ai > "$tmp/backend.json"
-          printf '%s\n' '{"SESSION_SECRET":"offline-placeholder-only"}' > "$tmp/secrets.json"
-          npx --no-install wrangler versions upload --dry-run --config "$tmp/backend.json" --secrets-file "$tmp/secrets.json" --outdir "$tmp/bundle"
   bootstrap:
     needs: verify
     if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && inputs.mode == 'bootstrap-inert' && inputs.authorization == 'BOOTSTRAP_INERT_DOCK_STAGING'
@@ -259,12 +224,7 @@ jobs:
 
   activation-preflight:
     needs: verify
-    if: >-
-      github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' &&
-      ((inputs.mode == 'activation-preflight' && inputs.authorization == 'PREFLIGHT_DOCK_STAGING_ACTIVATION') ||
-       (((inputs.mode == 'qualify-d1-write' && inputs.authorization == 'QUALIFY_DOCK_STAGING_D1_WRITE') ||
-        (inputs.mode == 'qualify-d1-fixture' && inputs.authorization == 'QUALIFY_DOCK_STAGING_D1_FIXTURE')) &&
-        github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1'))
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && inputs.mode == 'activation-preflight' && inputs.authorization == 'PREFLIGHT_DOCK_STAGING_ACTIVATION'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     environment: general-ai-private-staging
@@ -275,7 +235,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Verify isolated Dock resources or qualify D1 writes or fixture lifecycle
+      - name: Verify the existing isolated Dock resources
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA: ${{ inputs.expected_main_sha }}
@@ -283,55 +243,16 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.DOCK_STAGING_PROVISION_CLOUDFLARE_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GENERAL_AI_STAGING_CLOUDFLARE_ACCOUNT_ID }}
           DOCK_STAGING_BOOTSTRAP_VERSION_ID: ${{ vars.DOCK_STAGING_BOOTSTRAP_VERSION_ID }}
-          DOCK_ROLLBACK_WORKSPACE_VERSION: ${{ inputs.rollback_workspace_version }}
-          DOCK_ROLLBACK_BACKEND_VERSION: ${{ inputs.rollback_backend_version }}
           DOCK_STAGING_TESTER_EMAILS: ${{ secrets.DOCK_STAGING_TESTER_EMAILS }}
           DOCK_RESEARCH_SERVICE_TOKEN_ID: ${{ vars.DOCK_STAGING_RESEARCH_SERVICE_TOKEN_ID }}
         run: node scripts/dock-provision-inert-resources.mjs
 
-  rehearse-vendor:
-    needs: verify
-    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == github.actor && github.run_attempt == '1' && inputs.mode == 'rehearse-vendor' && inputs.authorization == 'REHEARSE_PRIVATE_VENDOR_STAGING_ONLY'
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    environment: general-ai-private-staging
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: npm ci --ignore-scripts
-      - name: Run bounded Vendor rehearsal and restore both Workers
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EXPECTED_SHA: ${{ inputs.expected_main_sha }}
-          AUTHORIZATION: ${{ inputs.authorization }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.DOCK_STAGING_PROVISION_CLOUDFLARE_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GENERAL_AI_STAGING_CLOUDFLARE_ACCOUNT_ID }}
-          DOCK_STAGING_BOOTSTRAP_VERSION_ID: ${{ vars.DOCK_STAGING_BOOTSTRAP_VERSION_ID }}
-          DOCK_STAGING_TESTER_EMAILS: ${{ secrets.DOCK_STAGING_TESTER_EMAILS }}
-          DOCK_WORKER_WRITE_TOKEN: ${{ secrets.DOCK_STAGING_BOOTSTRAP_CLOUDFLARE_TOKEN }}
-          DOCK_ROLLBACK_WORKSPACE_VERSION: ${{ inputs.rollback_workspace_version }}
-          DOCK_ROLLBACK_BACKEND_VERSION: ${{ inputs.rollback_backend_version }}
-          DOCK_ACCESS_TEAM_ORIGIN: ${{ vars.DOCK_STAGING_ACCESS_TEAM_ORIGIN }}
-          DOCK_RESEARCH_SERVICE_TOKEN_ID: ${{ vars.DOCK_STAGING_RESEARCH_SERVICE_TOKEN_ID }}
-          DOCK_RESEARCH_SERVICE_CLIENT_ID: ${{ secrets.DOCK_STAGING_RESEARCH_SERVICE_CLIENT_ID }}
-          DOCK_RESEARCH_SERVICE_CLIENT_SECRET: ${{ secrets.DOCK_STAGING_RESEARCH_SERVICE_CLIENT_SECRET }}
-          DOCK_VENDOR_INVITATION: ${{ secrets.DOCK_STAGING_VENDOR_INVITATION }}
-          VENDOR_POP_STAGING_D1_WRITE_TOKEN: ${{ secrets.VENDOR_POP_STAGING_D1_WRITE_TOKEN }}
-        run: node scripts/execute-dock-staging-research.mjs
-
   rehearse-research:
     needs: verify
-    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && ((inputs.mode == 'rehearse-research' && inputs.authorization == 'REHEARSE_DOCK_STAGING_RESEARCH') || (((inputs.mode == 'rehearse-workers-ai' && inputs.authorization == 'REHEARSE_DOCK_WORKERS_AI') || (inputs.mode == 'rehearse-workers-ai-reuse' && inputs.authorization == 'REHEARSE_DOCK_WORKERS_AI_REUSE')) && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1') || (inputs.mode == 'deploy-private-dock' && inputs.authorization == 'DEPLOY_DOCK_PRIVATE_STAGING'))
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && ((inputs.mode == 'rehearse-research' && inputs.authorization == 'REHEARSE_DOCK_STAGING_RESEARCH') || (inputs.mode == 'deploy-private-dock' && inputs.authorization == 'DEPLOY_DOCK_PRIVATE_STAGING'))
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.enable_private_voice && 25 || 15 }}
+    timeout-minutes: 15
     environment: general-ai-private-staging
-    permissions:
-      contents: read
-      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -340,19 +261,6 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --ignore-scripts
-      - name: Download exact retained Release 735 seal without staging credentials
-        if: inputs.release_735_voice
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$GITHUB_REPOSITORY" = adinosassist-stack/botswana-compliance-platform
-          test "$GITHUB_RUN_ATTEMPT" = 1
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51673596120" | jq -e '.id==51673596120 and .head_sha=="43e4cfa6d9fc66d82e6c430fff39bc864fb21d9e" and .status=="completed" and .conclusion=="success" and .run_attempt==1 and .event=="workflow_dispatch"' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17804197899" | jq -e '.id==17804197899 and .workflow_run.id==51673596120 and .expired==false and .name=="website-735-seal-efff98eaeaff7d517cfe2aac60ae974774663344-1" and .digest=="sha256:545177d081ca1b7351132c6c58fb0fec768ef2293f7e704360d36e3a879cd97b"' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17804197899/zip" > "$RUNNER_TEMP/release735-seal.zip"
-          printf '%s  %s\n' '545177d081ca1b7351132c6c58fb0fec768ef2293f7e704360d36e3a879cd97b' "$RUNNER_TEMP/release735-seal.zip" | sha256sum -c -
       - name: Deploy private Dock staging or run the authenticated rehearsal
         env:
           GH_TOKEN: ${{ github.token }}
@@ -365,10 +273,7 @@ jobs:
           DOCK_WORKER_WRITE_TOKEN: ${{ secrets.DOCK_STAGING_BOOTSTRAP_CLOUDFLARE_TOKEN }}
           DOCK_ROLLBACK_WORKSPACE_VERSION: ${{ inputs.rollback_workspace_version }}
           DOCK_ROLLBACK_BACKEND_VERSION: ${{ inputs.rollback_backend_version }}
-          DOCK_CHAT_ONLY: ${{ inputs.chat_only }}
           DOCK_ENABLE_PRIVATE_VOICE: ${{ inputs.enable_private_voice }}
-          DOCK_RELEASE_735_VOICE: ${{ inputs.release_735_voice }}
-          DOCK_RELEASE_735_SEAL_PATH: ${{ runner.temp }}/release735-seal.zip
           DOCK_VOICE_INVITATION: ${{ secrets.DOCK_STAGING_VOICE_INVITATION }}
           DOCK_ACCESS_TEAM_ORIGIN: ${{ vars.DOCK_STAGING_ACCESS_TEAM_ORIGIN }}
           DOCK_VOICE_OPENAI_KEY: ${{ secrets.DOCK_STAGING_VOICE_OPENAI_KEY }}
@@ -377,76 +282,4 @@ jobs:
           DOCK_RESEARCH_SERVICE_CLIENT_ID: ${{ secrets.DOCK_STAGING_RESEARCH_SERVICE_CLIENT_ID }}
           DOCK_RESEARCH_SERVICE_CLIENT_SECRET: ${{ secrets.DOCK_STAGING_RESEARCH_SERVICE_CLIENT_SECRET }}
           DOCK_RESEARCH_ACCESS_TOKEN: ${{ secrets.DOCK_STAGING_RESEARCH_ACCESS_TOKEN }}
-        run: node scripts/execute-dock-staging-research.mjs
-
-  hosted-document-browser:
-    needs: verify
-    if: >-
-      github.event_name == 'workflow_dispatch' &&
-      github.ref == 'refs/heads/main' &&
-      github.actor == 'adinosassist-stack' &&
-      github.triggering_actor == 'adinosassist-stack' &&
-      github.run_attempt == 1 &&
-      inputs.expected_main_sha == github.sha &&
-      inputs.mode == 'rehearse-hosted-document-browser' &&
-      (inputs.authorization == 'REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY' ||
-      inputs.authorization == 'REHEARSE_PRIVATE_HOSTED_COMPATIBLE_DOCUMENT_BROWSER_STAGING_ONLY') &&
-      !inputs.enable_private_voice && !inputs.chat_only
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    # Also serialize with existing export schema and remote storage rehearsals.
-    concurrency:
-      group: ai-export-staging-schema-apply
-      cancel-in-progress: false
-    environment: general-ai-private-staging
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Recheck exact main and independent environment protection after approval
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
-          api="repos/$GITHUB_REPOSITORY/environments/general-ai-private-staging"
-          reviewer="$(gh api users/thusico --jq .id)"
-          gh api "$api" | jq -e --argjson reviewer "$reviewer" '
-            .name=="general-ai-private-staging" and .can_admins_bypass==false and
-            ([.protection_rules[] | select(.type=="required_reviewers")] | length==1) and
-            any(.protection_rules[]; .type=="required_reviewers" and .prevent_self_review==true and
-              (.reviewers|length==1) and ([.reviewers[]|select(.type=="User")|.reviewer.id]==[$reviewer])) and
-            .deployment_branch_policy.protected_branches==false and .deployment_branch_policy.custom_branch_policies==true' >/dev/null
-          gh api "$api/deployment-branch-policies?per_page=100" | jq -e '
-            .total_count==1 and (.branch_policies|length==1) and .branch_policies[0].name=="main" and .branch_policies[0].type=="branch"' >/dev/null
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Qualify disposable browser window controls offline
-        run: node --test tests/general-ai-dock-staging-document-window-control.test.mjs tests/ai-export-hosted-document-window-runner.test.mjs
-      - name: Open one bounded synthetic browser window, revoke, restore and reconcile
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EXPECTED_SHA: ${{ inputs.expected_main_sha }}
-          AUTHORIZATION: ${{ inputs.authorization }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.DOCK_STAGING_PROVISION_CLOUDFLARE_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GENERAL_AI_STAGING_CLOUDFLARE_ACCOUNT_ID }}
-          DOCK_STAGING_TESTER_EMAILS: ${{ secrets.DOCK_STAGING_TESTER_EMAILS }}
-          DOCK_DOCUMENT_TESTER_SLOT: ${{ inputs.document_tester_slot }}
-          DOCK_WORKER_WRITE_TOKEN: ${{ secrets.DOCK_STAGING_BOOTSTRAP_CLOUDFLARE_TOKEN }}
-          DOCK_ROLLBACK_WORKSPACE_VERSION: ${{ inputs.rollback_workspace_version }}
-          DOCK_ROLLBACK_BACKEND_VERSION: ${{ inputs.rollback_backend_version }}
-          DOCK_ACCESS_TEAM_ORIGIN: ${{ vars.DOCK_STAGING_ACCESS_TEAM_ORIGIN }}
-          DOCK_RESEARCH_OPENAI_KEY: ${{ secrets.DOCK_STAGING_RESEARCH_OPENAI_KEY }}
-          DOCK_RESEARCH_SERVICE_TOKEN_ID: ${{ vars.DOCK_STAGING_RESEARCH_SERVICE_TOKEN_ID }}
-          DOCK_RESEARCH_SERVICE_CLIENT_ID: ${{ secrets.DOCK_STAGING_RESEARCH_SERVICE_CLIENT_ID }}
-          DOCK_RESEARCH_SERVICE_CLIENT_SECRET: ${{ secrets.DOCK_STAGING_RESEARCH_SERVICE_CLIENT_SECRET }}
-          AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN: ${{ secrets.AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN }}
-          AI_EXPORT_COMPATIBLE_STAGING_REMOTE_PROXY_TOKEN: ${{ secrets.AI_EXPORT_COMPATIBLE_STAGING_REMOTE_PROXY_TOKEN }}
-          AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN: ${{ secrets.AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN }}
-          AI_EXPORT_STAGING_D1_READ_TOKEN: ${{ secrets.AI_EXPORT_STAGING_D1_READ_TOKEN }}
-          WRANGLER_SEND_METRICS: "false"
         run: node scripts/execute-dock-staging-research.mjs

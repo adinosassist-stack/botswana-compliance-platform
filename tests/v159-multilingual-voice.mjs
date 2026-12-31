@@ -35,11 +35,6 @@ assert.match(instructions,/never invent vocabulary/i);
 assert.match(instructions,/owner-confirmed preferred language is Sekalaka/i);
 assert.match(instructions,/explicit language change/i);
 assert.match(instructions,/Never approve or execute an internal task from voice/i);
-assert.match(instructions,/You are Naledi/i);
-assert.match(instructions,/warm, capable, confident/i);
-assert.match(instructions,/respectfully/i);
-const voiceSource=fs.readFileSync("cloudflare/src/agentic-live-voice.js","utf8");
-assert.match(voiceSource,/\["tn","setswana","tswana"\]\.includes/,"Naledi persona maps stored Setswana preference correctly");
 assert.match(instructions,/Never approve, authorize or execute payments/i);
 
 const config=live.realtimeSessionConfig(pref);

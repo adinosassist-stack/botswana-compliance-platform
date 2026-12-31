@@ -4,8 +4,6 @@ import assert from 'node:assert/strict';
 const css=fs.readFileSync(new URL('../public/assets/thebe-ai-dock.css',import.meta.url),'utf8');
 const dockJs=fs.readFileSync(new URL('../public/js/thebe-live-voice.js',import.meta.url),'utf8');
 const home=fs.readFileSync(new URL('../public/home.html',import.meta.url),'utf8');
-const marketStyles=["market-cro-v18.css","market-hero-declutter-v17.css","market-compact-v12.css","market-layout-v14.css"].map(name=>fs.readFileSync(new URL('../public/assets/'+name,import.meta.url),'utf8')).join("\n");
-const marketJs=fs.readFileSync(new URL('../public/js/market-cro-v18.js',import.meta.url),'utf8');
 
 assert.match(css,/V161 dock polish/);
 assert.match(css,/V162 blue motion/);
@@ -14,11 +12,8 @@ assert.match(css,/V191 canonical workspace dock/);
 assert.doesNotMatch(css,/V167 workspace dock/);
 assert.match(css,/V172 governed mission rail/);
 assert.match(css,/V182 character-free voice field/,'Talk to Thebe must use the V182 character-free voice treatment');
-assert.match(home,/class="(?:[^"\s]+\s+)*market-hero-visual(?:\s+[^"\s]+)*"/,'marketing hero retains its visual container');
-assert.doesNotMatch(home,/class="product-stage"/,'marketing hero removes the demo workspace snapshot');
-assert.match(home,/class="market-hero-photo"[^>]*gaborone-entrepreneurs-v67\.webp/,'marketing hero retains the people photo');
-assert.doesNotMatch(marketStyles,/market-hero-photo/,'marketing styles must not retain unused location-photo selectors');
-assert.doesNotMatch(marketJs,/market-hero-photo|Botswana business-owner photograph/,'marketing script must not retain location-photo logic');
+assert.match(home,/class="visual market-hero-visual"/,'marketing hero must restore the human business picture composition');
+assert.match(home,/class="market-hero-photo" src="\/assets\/gaborone-entrepreneurs-v67\.webp"/,'marketing hero must restore the original Botswana business photo');
 assert.doesNotMatch(home,/market-hero-mascot|thebe-public-mascot|thebe-mascot-original\.png/,'marketing page must not render mascot artwork');
 assert.match(home,/--dark:#0f172a[\s\S]*?\.cta-box \.btn\.secondary\{[\s\S]*?color:var\(--dark\)/,'closing white CTA must keep dark readable text');
 assert.doesNotMatch(dockJs,/mascotImage\.src="\/assets\/thebe-mascot-original\.png"/,'Talk to Thebe dock must not create or load mascot artwork');
@@ -61,3 +56,5 @@ assert.match(css,/\.thebe-ai-send\{[\s\S]*?width:46px;height:46px/);
 assert.match(css,/\.thebe-ai-quick button\{[\s\S]*?min-height:56px/);
 
 console.log('PASS: V191 preserves character-free Thebe voice, governed mission behavior and canonical CSS-owned workspace geometry.');
+
+assert.doesNotMatch(home,/class="product-stage"/,"marketing hero removes the demo workspace snapshot");

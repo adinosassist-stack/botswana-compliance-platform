@@ -493,5 +493,5 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const bank=await bankRequest;bankingRevision=bank.revision;for(const [k,v] of Object.entries(bank.banking||{}))if(fields[k])fields[k].value=v;
  busy=false;openNew(bank.banking);notice('Ready. Enter customer details and amounts, then save your quotation.');
  }catch(e){notice(e.message);newButton.disabled=true;saveButton.disabled=true;issueButton.disabled=true;convertButton.disabled=true;prepare.disabled=true;download.disabled=true;share.disabled=true;}
- return {ready:!!editor,openSaved,destroy(){disposed=true;railObserver?.disconnect();root.style.removeProperty('--qc-shell-header-height');root.style.removeProperty('--qc-action-rail-height');clearTimeout(autosaveTimer);window.removeEventListener('beforeunload',beforeUnload);pendingConfirmation?.(false);sendDialog?.();editor?.destroy();clearPdf();root.replaceChildren();root.classList.remove('quotation-workspace')}};
+ return {ready:!!editor,destroy(){disposed=true;railObserver?.disconnect();root.style.removeProperty('--qc-shell-header-height');root.style.removeProperty('--qc-action-rail-height');clearTimeout(autosaveTimer);window.removeEventListener('beforeunload',beforeUnload);pendingConfirmation?.(false);sendDialog?.();editor?.destroy();clearPdf();root.replaceChildren();root.classList.remove('quotation-workspace')}};
 }

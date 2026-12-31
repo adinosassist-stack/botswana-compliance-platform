@@ -76,7 +76,7 @@ test("reject public routes, worker.dev and extra binding before any bundle recei
 test("reject unpinned Wrangler version or altered default-deny entrypoint",()=>{
  const f=fixture();
  try{
-  f.writeFile("package.json",s=>s.replace('"wrangler": "4.135.0"','"wrangler": "latest"'));
+  f.writeFile("package.json",s=>s.replace('"wrangler": "4.177.0"','"wrangler": "latest"'));
   assert.throws(()=>receipt({root:f.root,bundleDir:f.bundleDir,
    checkoutSha:source}),/wrangler_version_unpinned/);
  }finally{f.clean()}

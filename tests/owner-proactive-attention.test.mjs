@@ -43,22 +43,6 @@ test('dismissal persists until material facts change; snooze is bounded and revi
  assert.equal((await f.attention('/'+item.id+'/snooze',{method:'POST',body:{expectedRevision:item.revision,until:new Date(f.now.getTime()+3600000).toISOString()}})).status,200);
  assert.equal((await f.attention('/'+item.id+'/dismiss',{method:'POST',body:{expectedRevision:item.revision}})).status,409);await check(f);assert.equal((await items(f)).find(x=>x.id===item.id).state,'snoozed');
 });
-test('low-stock watch is opt-in, tenant-scoped, location-aware and source-gated',async t=>{
- const f=proactiveFixture(t);
- assert.equal(f.settings.topics.includes('low_stock'),false,'low-stock monitoring is not enabled by default');
- f.sql.exec("CREATE TABLE vendor_retail_products(tenant_id TEXT,location_id TEXT,sku TEXT,name TEXT,available_milli INTEGER,reorder_milli INTEGER,revision INTEGER);");
- f.sql.prepare('INSERT INTO operating_locations VALUES(?,?,?,1)').run('other-branch',OTHER,'Other shop');
- f.sql.prepare('INSERT INTO vendor_retail_products VALUES(?,?,?,?,?,?,?)').run(TENANT,BRANCH,'SUGAR-1','Sugar',2000,5000,4);
- f.sql.prepare('INSERT INTO vendor_retail_products VALUES(?,?,?,?,?,?,?)').run(OTHER,'other-branch','SUGAR-2','Sugar',0,5000,9);
- await f.optIn({topics:['low_stock']});await check(f);
- let result=await f.attention();assert.equal(result.body.sourceAvailability.low_stock.available,false);
- f.env.THEBE_VENDOR_MODE_ENABLED='true';await check(f);result=await f.attention();
- const low=result.body.items.find(x=>x.kind==='low_stock');assert.ok(low);assert.equal(low.facts.locationId,BRANCH);assert.equal(low.facts.availableMilli,2000);assert.equal(low.facts.reorderMilli,5000);assert.equal(low.evidence[0].source,'vendor_retail_products');
- assert.equal(result.body.items.some(x=>x.facts?.locationId==='other-branch'),false,'other tenant stock is never exposed');
- f.sql.prepare('UPDATE vendor_retail_products SET available_milli=9000,revision=revision+1 WHERE tenant_id=? AND location_id=? AND sku=?').run(TENANT,BRANCH,'SUGAR-1');await check(f);
- assert.equal((await f.attention()).body.items.find(x=>x.id===low.id).state,'resolved');
-});
-
 test('quotation follow-ups describe recorded conversion state without inventing customer silence',async t=>{
  const f=proactiveFixture(t);await f.optIn();const id=randomUUID();f.sql.prepare("INSERT INTO quotation_commercial_documents(tenant_id,id,kind,status,revision,document_json,number,total_minor,updated_by,updated_at) VALUES(?,?,'quote','issued',1,'{}','QT-001',10000,?,'2026-01-01 00:00:00')").run(TENANT,id,OWNER);await check(f);
  const alert=(await items(f)).find(x=>x.kind==='quote_followup');assert.ok(alert);assert.match(alert.detail,/Check recorded customer contact/);assert.doesNotMatch(alert.detail,/no response|ignored/);

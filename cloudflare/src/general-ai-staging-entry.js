@@ -1,5 +1,3 @@
-import {isVendorDockPath, handleVendorDockBackend} from "./vendor-dock-staging-relay.js";
-import {compatibleStagingPdfRequested} from "./ai-export-compatible-staging-context.js";
 import {handleGeneralAiRoute} from "./general-ai-route.js";
 
 const reply=(status,error)=>new Response(JSON.stringify({error}),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
@@ -45,22 +43,12 @@ export async function verifyDockResearchFixture(request, env, csrf) {
 export default {
   async fetch(request,env){
     const path=new URL(request.url).pathname;
-    if (isVendorDockPath(path)) return handleVendorDockBackend(request, env, readDockResearchFixture);
     if(path!=="/api/ai/general")return reply(404,"not_found");
     if(request.method!=="POST")return reply(405,"method_not_allowed");
     if(env?.APP_ENV!=="staging"||env?.THEBE_GENERAL_AI_ENABLED!=="true")return reply(404,"feature_disabled");
-    const ray=request.headers.get("x-thebe-dock-trace-ray")??"";
-    const trace=env.DOCK_STAGING_TRACE_ENABLED==="true"&&/^[0-9a-f]{16}(?:-[A-Z]{3})?$/.test(ray);
-    if(trace)console.info(JSON.stringify({event:"dock_backend_received",ray}));
-    let response;
     try{
       const auth=await authenticate(request,env);
-      const readCurrentAuth=compatibleStagingPdfRequested(env)?()=>readDockResearchFixture(request,env):undefined;
-      response=await handleGeneralAiRoute({request,path,env,auth,readCurrentAuth});
-    }catch{
-      response=reply(503,"staging_auth_unavailable");
-    }
-    if(trace)console.info(JSON.stringify({event:"dock_backend_result",ray,status:response.status}));
-    return response;
+      return await handleGeneralAiRoute({request,path,env,auth});
+    }catch{return reply(503,"staging_auth_unavailable")}
   }
 };

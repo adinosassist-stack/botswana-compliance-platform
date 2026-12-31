@@ -1,8 +1,10 @@
 name: Workspace UI batch
 on:
   pull_request:
-    branches: [main]
+    branches: [main, 'review/launch-recovery-742', 'review/consolidated-launch-746']
     paths:
+      - 'package.json'
+      - 'package-lock.json'
       - 'public/assets/workspace-visual-consistency-v319.css'
       - 'public/js/owner-workspace-circular-v3.mjs'
       - 'public/js/owner-command-centre.js'
@@ -91,6 +93,7 @@ jobs:
           for check in \
             tests/market-photo-hero-browser.mjs \
             tests/workspace-readability-browser.mjs \
+            tests/owner-proactive-browser.test.mjs \
             tests/workspace-scroll-containment-browser.mjs \
             tests/dock-composer-browser.mjs \
             tests/dock-chat-navigation-browser.mjs \

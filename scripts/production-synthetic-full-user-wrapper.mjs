@@ -129,27 +129,26 @@ async function runFullUserJourney(credentials){
 
     const readMarketingHeroComposition=async()=>page.evaluate(()=>{
       const frame=document.querySelector('.hero .market-hero-visual');
-      const stage=frame?.querySelector('.product-stage');
-      const frameRect=frame?.getBoundingClientRect();
-      const stageRect=stage?.getBoundingClientRect();
+      const photo=document.querySelector('.hero .market-hero-photo');
+      if(!frame||!photo)return null;
+      const frameRect=frame.getBoundingClientRect(),photoRect=photo.getBoundingClientRect();
+      const photoSource=new URL(photo.currentSrc||photo.src,location.href).pathname;
       return {
-        frameWidth:Math.round(frameRect?.width||0),
-        stageWidth:Math.round(stageRect?.width||0),
-        stageHeight:Math.round(stageRect?.height||0),
-        stageVisible:!!stage&&stageRect.width>0&&stageRect.height>0,
-        localPhotoCount:document.querySelectorAll('img[src*="gaborone-entrepreneurs-v67.webp"]').length,
+        frameWidth:Math.round(frameRect.width),
+        photoWidth:Math.round(photoRect.width),
+        photoHeight:Math.round(photoRect.height),
+        photoSource,
+        photoLoaded:photo.complete&&photo.naturalWidth===1536&&photo.naturalHeight===1024,
         mascotCount:document.querySelectorAll('.hero .market-hero-mascot,.hero .thebe-public-mascot,.hero [src*="thebe-mascot-original"]').length
       };
     });
     await page.waitForFunction(()=>{
-      const stage=document.querySelector('.hero .product-stage');
-      if(!stage)return false;
-      const rect=stage.getBoundingClientRect();
-      return rect.width>=280&&rect.height>=200;
+      const photo=document.querySelector('.hero .market-hero-photo');
+      return !!photo&&photo.complete&&photo.naturalWidth===1536;
     },null,{timeout:VIEW_TIMEOUT_MS});
     const desktopHeroComposition=await readMarketingHeroComposition();
-    assert(desktopHeroComposition?.stageVisible&&desktopHeroComposition.stageWidth>=280&&desktopHeroComposition.localPhotoCount===0,
-      `marketing page must show the product preview without Botswana photography: ${safe(JSON.stringify(desktopHeroComposition))}`);
+    assert(desktopHeroComposition?.photoSource==='/assets/gaborone-entrepreneurs-v67.webp'&&desktopHeroComposition.photoLoaded,
+      `marketing page did not restore the original Botswana business photo: ${safe(JSON.stringify(desktopHeroComposition))}`);
     assert(desktopHeroComposition.mascotCount===0,
       `marketing page must not render a mascot: ${safe(JSON.stringify(desktopHeroComposition))}`);
     const finalCtaContrast=await page.locator('.cta-box .btn.secondary').first().evaluate(el=>{
@@ -159,10 +158,10 @@ async function runFullUserJourney(credentials){
       `bottom marketing CTA text is not visibly contrasted: ${safe(JSON.stringify(finalCtaContrast))}`);
     await page.setViewportSize({width:390,height:844});
     const mobileHeroComposition=await readMarketingHeroComposition();
-    assert(mobileHeroComposition?.stageVisible&&mobileHeroComposition.localPhotoCount===0&&mobileHeroComposition.mascotCount===0,
-      `mobile marketing hero must retain the product preview without local photography or a mascot: ${safe(JSON.stringify(mobileHeroComposition))}`);
+    assert(mobileHeroComposition?.photoLoaded&&mobileHeroComposition.mascotCount===0,
+      `mobile marketing hero must retain the restored photo with no mascot: ${safe(JSON.stringify(mobileHeroComposition))}`);
     await page.setViewportSize({width:1440,height:1100});
-    mark('marketing hero composition',`product preview=${desktopHeroComposition.stageWidth}x${desktopHeroComposition.stageHeight}; local photo removed; mascot removed; bottom CTA readable`);
+    mark('marketing hero composition',`restored photo=${desktopHeroComposition.photoWidth}x${desktopHeroComposition.photoHeight}; mascot removed; bottom CTA readable`);
     await page.waitForFunction(()=>{
       const dock=document.getElementById('thebeAiDock'),pill=document.getElementById('thebeAiDockPill');
       if(!dock||!pill)return false;
@@ -218,12 +217,12 @@ async function runFullUserJourney(credentials){
       'desktop public homepage must keep the full Thebe dock visible and never render the pill');
     assert(publicDock.minimizeDisplay==='none','desktop Thebe dock must not expose the mobile minimise control');
     assert(publicDock.mascotImages===0&&publicDock.mascotSvgs===0,
-      `Talk to Naledi must stay character-free: ${safe(JSON.stringify(publicDock))}`);
+      `Talk to Thebe must stay character-free: ${safe(JSON.stringify(publicDock))}`);
     const usesDictation=publicDock.lightComposer&&publicDock.dictationSupported;
     const idleMicReady=usesDictation?publicDock.dictationVisible&&!publicDock.audioVisible:publicDock.audioVisible;
     assert(!publicDock.lightComposer||publicDock.headerVoiceVisible,'light public Dock must expose the labelled header voice action');
     assert(publicDock.voiceCardDisplay==='none'&&idleMicReady&&publicDock.audioCount===1&&publicDock.legacyAudioCount===0&&publicDock.audioLabel==='Start voice conversation with Naledi'&&publicDock.sendHidden&&publicDock.sendDisplay==='none'&&publicDock.composerInputPresent,
-      `Talk to Naledi must expose the current empty-composer mic contract while the legacy voice card stays hidden: ${safe(JSON.stringify(publicDock))}`);
+      `Talk to Thebe must expose the current empty-composer mic contract while the legacy voice card stays hidden: ${safe(JSON.stringify(publicDock))}`);
     mark('Thebe desktop persistence',`release=${publicDock.release} full public dock fixed open; composer mic visible with Send hidden; pill/minimise/legacy voice card hidden`);
     assert(!publicDock.attachVisible&&!publicDock.quickVisible,'public composer must hide workspace uploads and retired suggestion row');
     assert(await page.evaluate(()=>typeof globalThis.BW?.api?.createClient==='function'),'public marketing page did not load the centralized BW API runtime required by voice');
@@ -604,7 +603,7 @@ async function runFullUserJourney(credentials){
     const propertyCalculatorState=await page.evaluate(()=>{const view=document.getElementById('propertyintelligence');const calculator=view?.querySelector('.property-calculator-v224');const heading=calculator?.querySelector('h3');const rect=calculator?.getBoundingClientRect?.();return {resident:view?.dataset?.lazyView!=='1',heading:String(heading?.textContent||'').trim(),visible:!!calculator&&calculator.offsetParent!==null,width:rect?Math.round(rect.width):0,priceVisible:!!document.getElementById('propertyPurchasePrice')&&document.getElementById('propertyPurchasePrice').offsetParent!==null,rentVisible:!!document.getElementById('propertyMonthlyRent')&&document.getElementById('propertyMonthlyRent').offsetParent!==null,analyseVisible:!!view?.querySelector('.property-analyse-button')&&view.querySelector('.property-analyse-button').offsetParent!==null};});assert(propertyCalculatorState.resident&&propertyCalculatorState.visible&&/Compact Property Calculator/i.test(propertyCalculatorState.heading)&&propertyCalculatorState.priceVisible&&propertyCalculatorState.rentVisible&&propertyCalculatorState.analyseVisible,`Compact Property Calculator is not resident and visible in the authenticated Property workspace: ${safe(JSON.stringify(propertyCalculatorState))}`);mark('V229 resident Compact Property Calculator',`resident=true width=${propertyCalculatorState.width}px with price, rent and Analyze visible without fragment hydration`);
     await page.waitForFunction(()=>document.getElementById('propertyPortfolioWorkspace')&&document.getElementById('propertyValuationServicePanel'),null,{timeout:WORKSPACE_TIMEOUT_MS});await page.waitForFunction(()=>{const dock=document.getElementById('thebeAiDock');const core=dock?.querySelector('.thebe-particle-core');return !!dock&&!!core&&dock.querySelectorAll('.thebe-mascot-image').length===0&&dock.querySelectorAll('.thebe-mascot-svg').length===0;},null,{timeout:VIEW_TIMEOUT_MS});await page.getByRole('tab',{name:'Operations',exact:true}).click();const serviceDisclosure=page.locator('#propertyValuationServicePanel');const serviceSummary=serviceDisclosure.locator(':scope > summary');if(await serviceSummary.count()&&!(await serviceDisclosure.evaluate(node=>node.open)))await serviceSummary.click();
     const v182WorkspaceVisual=await page.evaluate(calculatorProof=>{const orb=document.querySelector('#thebeAiDock .thebe-ai-orb-button');const core=document.querySelector('#thebeAiDock .thebe-particle-core');const shell=document.getElementById('propertyPortfolioWorkspace');const service=document.getElementById('propertyValuationServicePanel');const forms=document.getElementById('propertyAssetFormPanel')?.parentElement||null;const layout=document.querySelector('#propertyintelligence .property-layout');const input=layout?.querySelector('.property-input-card');const results=layout?.querySelector('.property-results-wrap');const compactReference=layout?.classList.contains('property-layout-v224')&&input?.classList.contains('property-calculator-v224');const paneChildren=[...document.getElementById("propertyintelligence").children];return {mascotImages:document.querySelectorAll('#thebeAiDock .thebe-mascot-image').length,mascotSvgs:document.querySelectorAll('#thebeAiDock .thebe-mascot-svg').length,particleCount:document.querySelectorAll('#thebeAiDock .thebe-particle').length,orbWidth:orb?Math.round(orb.getBoundingClientRect().width):0,dockOpen:document.body.classList.contains('thebe-ai-dock-open'),serviceVisible:!!service&&!service.hidden&&getComputedStyle(service).display!=='none'&&getComputedStyle(service).visibility!=='hidden',serviceBackground:service?getComputedStyle(service).backgroundColor:'missing',serviceBeforeForms:!!service&&!!forms&&shell.contains(forms)&&paneChildren.indexOf(service)>=0&&paneChildren.indexOf(shell)>paneChildren.indexOf(service),requestButtonVisible:!!document.getElementById('propertyValuationServiceRequestButton')&&document.getElementById('propertyValuationServiceRequestButton').offsetParent!==null,calculatorWidth:calculatorProof.width,activePropertyPane:document.getElementById("propertyintelligence").dataset.propertyActivePane,spatialStyle:getComputedStyle(document.getElementById('thebeAiDock')).getPropertyValue('--thebe-spatial-dock').trim(),calculatorInline:input?.getAttribute('style')||'',dockGeometry:{left:document.getElementById('thebeAiDock').getBoundingClientRect().left,mainRight:document.getElementById('mainContent').getBoundingClientRect().right},propertyLayoutStacked:compactReference&&calculatorProof.visible&&calculatorProof.width>0&&calculatorProof.width<=680};},propertyCalculatorState);
-    assert(v182WorkspaceVisual.mascotImages===0&&v182WorkspaceVisual.mascotSvgs===0,`workspace must not render the mascot: ${safe(JSON.stringify(v182WorkspaceVisual))}`);assert(v182WorkspaceVisual.particleCount===343,'workspace Talk to Naledi must retain the particle voice field with no mascot or decorative character');assert(v182WorkspaceVisual.dockOpen&&v182WorkspaceVisual.propertyLayoutStacked,`Property analysis did not stack cleanly beside the open desktop Thebe dock: ${safe(JSON.stringify(v182WorkspaceVisual))}`);assert(v182WorkspaceVisual.serviceVisible&&v182WorkspaceVisual.serviceBackground==='rgb(247, 251, 255)'&&v182WorkspaceVisual.activePropertyPane==='operations'&&v182WorkspaceVisual.serviceBeforeForms&&v182WorkspaceVisual.requestButtonVisible,`professional valuation service is not visibly promoted ahead of Property setup forms: ${safe(JSON.stringify(v182WorkspaceVisual))}`);mark('V182 live marketing + workspace presentation','restored market photo, mascot removed everywhere, dock-safe Property layout and readable CTA verified');
+    assert(v182WorkspaceVisual.mascotImages===0&&v182WorkspaceVisual.mascotSvgs===0,`workspace must not render the mascot: ${safe(JSON.stringify(v182WorkspaceVisual))}`);assert(v182WorkspaceVisual.particleCount===343,'workspace Talk to Thebe must retain the particle voice field with no mascot or decorative character');assert(v182WorkspaceVisual.dockOpen&&v182WorkspaceVisual.propertyLayoutStacked,`Property analysis did not stack cleanly beside the open desktop Thebe dock: ${safe(JSON.stringify(v182WorkspaceVisual))}`);assert(v182WorkspaceVisual.serviceVisible&&v182WorkspaceVisual.serviceBackground==='rgb(247, 251, 255)'&&v182WorkspaceVisual.activePropertyPane==='operations'&&v182WorkspaceVisual.serviceBeforeForms&&v182WorkspaceVisual.requestButtonVisible,`professional valuation service is not visibly promoted ahead of Property setup forms: ${safe(JSON.stringify(v182WorkspaceVisual))}`);mark('V182 live marketing + workspace presentation','restored market photo, mascot removed everywhere, dock-safe Property layout and readable CTA verified');
 
     const workspaceDock=page.locator('#thebeAiDock');
     const openWorkspaceVoice=workspaceDock.getByRole('button',{name:'Open Naledi voice',exact:true});

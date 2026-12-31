@@ -3,17 +3,9 @@ on:
   pull_request:
     paths:
       - 'cloudflare/src/general-ai-*.js'
-      - 'cloudflare/src/production-entry.js'
-      - 'tests/general-ai-production-html-capability.test.mjs'
       - 'tests/general-ai-*.test.mjs'
       - 'tests/ai-budget*.test.mjs'
       - 'tests/ai-usage-journal.test.mjs'
-      - 'tests/ai-dock-document-authoring.test.mjs'
-      - 'shared/ai-document-model.js'
-      - 'public/js/thebe-live-voice.js'
-      - 'public/assets/thebe-ai-dock.css'
-      - 'server/ai-document-export-model.js'
-      - 'server/ai-document-renderer.js'
       - 'tests/general-ai-staging-session-contract.py'
       - '.github/workflows/general-ai-research-ci.yml'
       - '.github/workflows/general-ai-private-staging-qualification.yml'
@@ -45,9 +37,9 @@ jobs:
         run: python3 tests/general-ai-staging-session-contract.py
       - run: npm ci --ignore-scripts
       - name: General AI security and behavior tests
-        run: node --test tests/general-ai-*.test.mjs tests/ai-budget*.test.mjs tests/ai-usage-journal.test.mjs tests/ai-dock-document-authoring.test.mjs
+        run: node --test tests/general-ai-*.test.mjs tests/ai-budget*.test.mjs tests/ai-usage-journal.test.mjs
 
-      - name: Bundle production with the user-facing General AI UI gate off
+      - name: Bundle production with General AI switches still off
         run: npx --no-install wrangler deploy --dry-run --config cloudflare/wrangler.toml --outdir /tmp/thebe-general-ai-budget-production-build
 
       - name: Bundle private staging entrypoint without deploying

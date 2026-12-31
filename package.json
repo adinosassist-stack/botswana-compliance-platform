@@ -13,7 +13,7 @@
     "migrate": "node db/migrate.mjs",
     "test:workspace-stale-hydration": "node --test tests/daily-summary-scope.test.mjs tests/workspace-stale-hydration-guard.test.mjs tests/workspace-stale-hydration-behavior.test.mjs",
     "test:workspace-navigation-performance": "node --test tests/workspace-infographics.test.mjs tests/workspace-dashboard-metrics-guard.test.mjs tests/workspace-navigation-render-budget.test.mjs tests/workspace-navigation-performance-evidence.test.mjs tests/workspace-route-recovery-navigation.test.mjs tests/workspace-navigation-cpu-profile.test.mjs tests/voice-dock-navigation-render.test.mjs tests/workspace-navigation-freeze-budget.test.mjs tests/people-location-save-feedback.test.mjs tests/owner-five-location-allowance.test.mjs",
-    "test:static": "node --test tests/phase0-qa-manifest.test.mjs && node tests/quotation-workspace-navigation.test.mjs && node tests/node-request-schema-compatibility.mjs && npm run test:workspace-stale-hydration && npm run test:workspace-navigation-performance && node scripts/security-test.mjs && node scripts/smoke-test.mjs && node tests/cloudflare-social-auth-static.mjs && node tests/cloudflare-onboarding-integration-static.mjs",
+    "test:static": "node tests/quotation-workspace-navigation.test.mjs && node tests/node-request-schema-compatibility.mjs && npm run test:workspace-stale-hydration && npm run test:workspace-navigation-performance && node scripts/security-test.mjs && node scripts/smoke-test.mjs && node tests/cloudflare-social-auth-static.mjs && node tests/cloudflare-onboarding-integration-static.mjs",
     "test": "npm run test:corporate-assets && npm run check:agent-preflight && npm run test:recovery-v81-current && npm run test:v78-121101 && npm run test:v78-121100 && npm run test:v78-12199 && npm run test:v78-12198 && npm run test:v78-12197 && npm run test:v78-12196 && npm run test:v78-12195 && npm run test:v78-12194 && npm run test:v78-12193 && npm run test:v78-12192 && npm run test:v78-12191 && npm run test:v78-12190 && npm run test:v78-12189 && npm run test:v78-12188 && npm run test:v78-12187 && npm run test:v78-12186 && npm run test:v78-12185 && npm run test:v78-12184 && npm run test:v78-12183 && npm run test:v78-12182 && npm run test:v78-12181 && npm run test:v78-12180 && npm run check && npm run validate:env -- --allow-example && npm run check:dependency-policy && npm run check:bundle-budget && npm run check:d1-backup-shape && npm run check:d1-backup-restore && npm run check:d1-recovery-drill && npm run test:v78-12179 && npm run test:v78-12178 && npm run test:v78-12177 && npm run test:v78-12176 && npm run test:v78-12175 && npm run test:v78-12174 && npm run test:v78-12173 && npm run test:v78-12172 && npm run test:v78-12171 && npm run test:v78-12170 && npm run test:v78-12169 && npm run test:v78-12168 && npm run test:v78-12167 && npm run test:v78-12166 && npm run test:v78-12165 && npm run test:v78-12164 && npm run test:v78-12163 && npm run test:v78-12162 && npm run test:v78-12161 && npm run test:v78-12160 && npm run test:v78-12159 && npm run test:v78-12158 && npm run test:v78-12157 && npm run test:v78-12156 && npm run test:v78-12155 && npm run test:v78-12154 && npm run check:tenant-purge && npm run test:v78-12153 && npm run lint:production && npm run test:production-hardening && npm run test:feature-hardening && npm run test:static && npm run test:recovery-v81-sites && npm run test:release-regressions",
     "validate:env": "node scripts/validate-env.mjs",
     "verify:backup": "bash scripts/verify-backup.sh",
@@ -130,7 +130,7 @@
     "test:csp-hardening": "node tests/v78-12147-csp-nonce-runtime.mjs",
     "audit:routes": "node scripts/route-security-audit.mjs",
     "test:v78-12148": "node tests/v78-12148-feature-security-csp-route-hardening-adversarial.mjs && node scripts/lint-production.mjs && node scripts/route-security-audit.mjs && node tests/v78-12147-csp-nonce-runtime.mjs && node tests/v78-12147-launch-readiness-runtime.mjs",
-    "check:dependency-policy": "node scripts/dependency-policy.mjs",
+    "check:dependency-policy": "node scripts/dependency-policy.mjs && node --test tests/dependency-policy-guard.test.mjs",
     "test:v78-12149": "node tests/v78-12149-deployment-preview-csp-adversarial.mjs && node tests/v78-12149-auth-input-runtime.mjs && node scripts/dependency-policy.mjs && node tests/v78-12147-csp-nonce-runtime.mjs && node scripts/lint-production.mjs && node scripts/route-security-audit.mjs",
     "check:bundle-budget": "node scripts/bundle-budget.mjs",
     "check:d1-backup-shape": "node scripts/verify-d1-export.mjs cloudflare/schema.sql",
@@ -324,7 +324,6 @@
     "@aws-sdk/client-s3": "3.1126.0",
     "@aws-sdk/s3-request-presigner": "3.1126.0",
     "@noble/hashes": "2.0.1",
-    "@pdf-lib/fontkit": "1.1.1",
     "cookie-parser": "1.4.7",
     "dotenv": "17.2.1",
     "express": "5.1.0",
@@ -336,7 +335,34 @@
   },
   "packageManager": "npm@10.9.8",
   "devDependencies": {
-    "miniflare": "5.20260918.0-alpha",
-    "wrangler": "4.135.0"
+    "wrangler": "4.177.0"
+  },
+  "overrides": {
+    "@aws-sdk/token-providers": "3.1195.0",
+    "@aws-sdk/middleware-sdk-s3": "3.972.98",
+    "@aws-sdk/checksums": "3.1003.0",
+    "@aws-sdk/core": "3.982.2",
+    "@aws-sdk/credential-provider-env": "3.972.91",
+    "@aws-sdk/credential-provider-http": "3.973.2",
+    "@aws-sdk/credential-provider-ini": "3.974.2",
+    "@aws-sdk/credential-provider-login": "3.973.2",
+    "@aws-sdk/credential-provider-node": "3.973.2",
+    "@aws-sdk/credential-provider-process": "3.972.91",
+    "@aws-sdk/credential-provider-sso": "3.974.2",
+    "@aws-sdk/credential-provider-web-identity": "3.973.2",
+    "@aws-sdk/nested-clients": "3.998.10",
+    "@aws-sdk/signature-v4-multi-region": "3.996.53",
+    "@aws-sdk/types": "3.975.2",
+    "@aws-sdk/xml-builder": "3.972.45",
+    "@smithy/core": "3.43.3",
+    "@smithy/signature-v4": "5.7.6",
+    "@smithy/types": "4.21.0",
+    "get-intrinsic": "1.3.0",
+    "iconv-lite": "0.7.3",
+    "@smithy/credential-provider-imds": "4.6.0",
+    "@smithy/node-http-handler": "4.14.2",
+    "miniflare": {
+      "ws": "8.23.4"
+    }
   }
 }

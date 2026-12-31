@@ -4,11 +4,11 @@ import vm from 'node:vm';
 import test from 'node:test';
 
 const source = readFileSync(new URL('../public/js/api-client.js', import.meta.url), 'utf8');
-function harness(fetchImpl, origin = "https://thebedesk.com", clientOptions = {}) {
+function harness(fetchImpl, clientOptions = {}) {
   const timers = new Map(), logs = [];
   let nextTimer = 0;
   const window = {
-    location: {href: origin + '/app/', origin},
+    location: {href: 'https://thebedesk.com/app/', origin: 'https://thebedesk.com'},
     document: {querySelector: () => ({content: 'production'})},
     crypto: {randomUUID: () => 'test-correlation-id'},
   };
@@ -79,28 +79,11 @@ test('authoritative HTTP errors retain server status and code', async () => {
   assert.equal(h.timers.size, 0);
 });
 
-test("private Dock Vendor reads and writes use the direct staging route only", async () => {
-  const origin = "https://dock-staging.thebedesk.com";
-  const requests = [];
-  const h = harness(async (url, init) => {
-    requests.push([url, init.method]);
-    return new Response('{"ok":true}', {headers: {"content-type": "application/json"}});
-  }, origin);
-  await h.client.request("/api/vendor/locations");
-  await h.client.request("/api/vendor/locations/shop/events", {
-    method: "POST", body: "{}", idempotencyKey: false
-  });
-  assert.deepEqual(requests, [
-    [origin + "/api/vendor/locations", "GET"],
-    [origin + "/api/vendor/locations/shop/events", "POST"]
-  ]);
-});
-
 for (const timeoutMs of [1200, 60000]) {
   test(`GET transport budgets honour the per-request ${timeoutMs}ms deadline`, async () => {
     const h = harness((_url, {signal}) => new Promise((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(signal.reason), {once:true});
-    }), 'https://thebedesk.com', {candidateTimeoutMs:120000});
+    }), {candidateTimeoutMs:120000});
     const pending = h.client.request('/api/daily-reporting/dashboard?date=2026-12-30', {timeoutMs}).catch(error => error);
     const budgets = [...h.timers.values()].map(fn => fn.delay);
     h.expire();

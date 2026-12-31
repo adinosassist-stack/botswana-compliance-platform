@@ -2,7 +2,7 @@
 
 This receipt helps reviewers audit **which exact source inputs and pinned Wrangler version** were present in a CI checkout. It does **not** prove the Worker bundle uploaded to Cloudflare is byte-for-byte identical, and cannot authorize staging or production deployment.
 
-The script `scripts/corporate-assets-build-input-receipt.mjs` checks the exact `git rev-parse HEAD` against the explicit `EXPECTED_MAIN_SHA`, verifies the isolated D1/disabled-write config, requires Wrangler `4.135.0` in both package and lock file, and hashes each relevant source/config/toolchain file using SHA-256. The manifest itself is SHA-256 hashed using deterministic field order. No secrets, GitHub tokens or Cloudflare mutations are needed.
+The script `scripts/corporate-assets-build-input-receipt.mjs` checks the exact `git rev-parse HEAD` against the explicit `EXPECTED_MAIN_SHA`, verifies the isolated D1/disabled-write config, requires Wrangler `4.177.0` in both package and lock file, and hashes each relevant source/config/toolchain file using SHA-256. The manifest itself is SHA-256 hashed using deterministic field order. No secrets, GitHub tokens or Cloudflare mutations are needed.
 
 The PR workflow emits an offline receipt for the **pull request checkout** (which may be a synthetic merge SHA), not for a protected production or staging release. Reviewers must not interpret the PR merge SHA as independently qualified `main`.
 

@@ -37,10 +37,9 @@ const review = /^\/api\/employee-self-service\/cash\/(entries|counts)\/[a-f0-9-]
 
 export function ownerDailyStagingRoute(method,path){
   if(path==="/public/employee/cash/daily")return ["GET","POST"].includes(method);
-  if(method==="POST"&&["/public/daily-reporting/access","/public/daily-reporting/submit"].includes(path))return true;
   if(method==="GET"&&/^\/api\/employee-self-service\/cash\/daily(?:\/(?:export|[a-f0-9-]{36}))?$/.test(path))return true;
   if(method==="POST"&&/^\/api\/employee-self-service\/cash\/daily\/[a-f0-9-]{36}\/(?:review|reimbursements)$/.test(path))return true;
-  return (method==="GET"&&path==="/api/ai/operator/attention")||(method==="POST"&&/^\/api\/ai\/operator\/attention\/(?:settings|refresh|[a-f0-9-]{36}\/(?:snooze|dismiss|resolve|approve-draft))$/.test(path));
+  return (method==="GET"&&path==="/api/ai/operator/attention")||(method==="POST"&&/^\/api\/ai\/operator\/attention\/(?:settings|refresh|[a-f0-9-]{36}\/(?:snooze|dismiss|resolve))$/.test(path));
 }
 const ownerDailyEnabled=env=>env.STAFF_STAGING_OWNER_DAILY_ENABLED==="true"&&env.THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED==="true"&&env.THEBE_PROACTIVE_ALERTS_ENABLED==="true";
 
@@ -149,8 +148,7 @@ export function createEmployeeCashStagingEntry(application = app) {
   return {
     fetch(request, env, ctx) {
       if (new URL(request.url).origin === origin) return internal.fetch(request, env, ctx);
-      return createEmployeeBrowserStaging(request, env, forwarded => internal.fetch(forwarded, env, ctx),
-        (method, path) => ownerDailyEnabled(env) && ownerDailyStagingRoute(method, path));
+      return createEmployeeBrowserStaging(request, env, forwarded => internal.fetch(forwarded, env, ctx));
     },
   };
 }

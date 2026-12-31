@@ -94,21 +94,6 @@ export function arrangeOwnerToday(doc, root) {
   if(inbox)inbox.textContent="Priority inbox";
   const viewAll=brief.querySelector(".home-queue-head button");
   if(viewAll)viewAll.textContent="View all work";
-  if(viewAll?.parentElement){
-    const followUps=element(doc,"button","btn btn-secondary","Naledi follow-ups");
-    followUps.type="button";
-    followUps.addEventListener("click",()=>{
-      const dock=doc.defaultView?.ThebeAiDock;
-      if(dock?.state?.()?.workspaceVisible!==true)return;
-      const suggestions=doc.getElementById("ownerProactiveAttention");
-      if(suggestions&&!suggestions.hidden&&suggestions.childElementCount){
-        suggestions.tabIndex=-1;
-        suggestions.scrollIntoView({block:"start"});
-        suggestions.focus({preventScroll:true});
-      }else dock.openCommandCentre?.();
-    });
-    viewAll.after(followUps);
-  }
 }
 export function attachOwnerV3Rings(doc=globalThis.document,win=globalThis.window){
   if(!doc||!win)return null;

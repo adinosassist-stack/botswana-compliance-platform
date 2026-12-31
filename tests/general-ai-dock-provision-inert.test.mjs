@@ -1,8 +1,7 @@
-import {createHash} from "node:crypto";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {runDockStagingResearch} from "../scripts/run-dock-staging-research.mjs";
-import {ACCOUNT,DATABASE,client,safeD1MessageHint,validateInputs,verifyInitialInventory,verifyCurrentDeployment,provisionInertResources,verifyActivationReadiness} from "../scripts/dock-provision-inert-resources.mjs";
+import {ACCOUNT,DATABASE,validateInputs,verifyInitialInventory,verifyCurrentDeployment,provisionInertResources,verifyActivationReadiness} from "../scripts/dock-provision-inert-resources.mjs";
 import {DOCK_HOST,DOCK_WORKER,AI_WORKER,PRIVATE_DOCK_BACKEND} from "../scripts/dock-hosted-ingress-guard.mjs";
 const version="11111111-2222-4333-8444-555555555555", db="11111111-2222-4333-8444-666666666666", app="11111111-2222-4333-8444-777777777777", zone="a".repeat(32);
 const vars={APP_ENV:"staging",DOCK_STAGING_RESEARCH_ENABLED:"false",THEBE_GENERAL_AI_ENABLED:"false",THEBE_GENERAL_AI_RESEARCH_ENABLED:"false",AI_FEATURES_DEFAULT:"off",THEBE_INTERNAL_AUTONOMY_ENABLED:"false",AGENT_BOUNDED_TASK_EXECUTION_ENABLED:"0",THEBE_LIVE_VOICE_ENABLED:"false",THEBE_MARKETING_VOICE_ENABLED:"false",PAYMENT_PROVIDER:"none",REGISTRATION_MODE:"hold"};
@@ -12,9 +11,6 @@ function inventory(){return {apps:[],domains:[],routes:[],dns:[],databases:[],wo
 test("rejects production, credentials absent, wrong version, collisions, and active binding",()=>{
  const env={GITHUB_REPOSITORY:"adinosassist-stack/botswana-compliance-platform",GITHUB_REF:"refs/heads/main",GITHUB_ACTOR:"adinosassist-stack",GITHUB_SHA:"a".repeat(40),EXPECTED_SHA:"a".repeat(40),AUTHORIZATION:"PROVISION_INERT_DOCK_STAGING",CLOUDFLARE_ACCOUNT_ID:ACCOUNT,CLOUDFLARE_API_TOKEN:"mock",DOCK_STAGING_BOOTSTRAP_VERSION_ID:version,DOCK_STAGING_TESTER_EMAILS:"test@example.invalid"};
  assert.deepEqual(validateInputs(env),["test@example.invalid"]);
- const preflightEnv={...env,AUTHORIZATION:"PREFLIGHT_DOCK_STAGING_ACTIVATION",DOCK_STAGING_BOOTSTRAP_VERSION_ID:"",DOCK_ROLLBACK_WORKSPACE_VERSION:version,DOCK_ROLLBACK_BACKEND_VERSION:db};
- assert.deepEqual(validateInputs(preflightEnv),["test@example.invalid"]);
- for(const patch of [{DOCK_ROLLBACK_WORKSPACE_VERSION:""},{DOCK_ROLLBACK_BACKEND_VERSION:"not-a-uuid"}])assert.throws(()=>validateInputs({...preflightEnv,...patch}));
  for(const patch of [{GITHUB_REF:"refs/heads/test"},{GITHUB_ACTOR:"thusico"},{EXPECTED_SHA:"b".repeat(40)},{AUTHORIZATION:"PREFLIGHT_ONLY"},{CLOUDFLARE_API_TOKEN:""},{DOCK_STAGING_TESTER_EMAILS:"*"}])assert.throws(()=>validateInputs({...env,...patch}));
  assert.equal(verifyInitialInventory(inventory()),true);
  for(const mutate of [x=>x.dns.push({name:DOCK_HOST}),x=>x.apps.push({domain:"*.thebedesk.com"}),x=>x.databases.push({name:DATABASE}),x=>x.domains.push({service:AI_WORKER}),x=>x.settings.bindings.push({name:"DB",type:"d1"}),x=>x.workspaceSubdomain={enabled:true,previews_enabled:false}]){
@@ -145,89 +141,4 @@ test("protected staging rehearsal restores both versions and removes the fixture
   fetchImpl:async()=>new Response(null,{status:503}),
  }),/Missing session expected HTTP 401, received 503/);
  assert.deepEqual(events,["create","activate","restore","remove"]);
-});
-
-test("Dock D1 failure evidence classifies documented limits and logs only bounded metadata", async t=>{
- const output=[];
- t.mock.method(console,"error",value=>output.push(String(value)));
- const endpoint="/accounts/"+ACCOUNT+"/d1/database/c63255cf-c589-4f6b-99c7-2d2e437566b5/query";
- const examples=[
-  [400,7500,"Your account has exceeded D1's free tier daily row write limit.","daily_write_limit"],
-  [400,7500,"Your account has exceeded D1's free tier daily row read limit.","daily_read_limit"],
-  [400,7500,"Exceeded maximum DB size.","storage_limit"],
-  [400,7500,"maximum account storage limit","storage_limit"],
-  [400,7429,"DB overloaded","overloaded"],
-  [400,7500,"SQLITE_AUTH","authorization"],
-  [400,7500,"CHECK constraint failed","constraint"],
-  [400,7500,"syntax error","sql"],
-  [503,7500,"unknown","upstream_failure"],
-  [400,7500,"unknown","unclassified"],
- ];
- for(const [status,code,message,reason] of examples){
-  const api=client("never-log-token",async()=>new Response(JSON.stringify({
-   success:false,errors:[{code,message:message+" never-log-provider-message"}]
-  }),{status,headers:{"cf-ray":"0123456789abcdef-JNB"}}));
-  const responseMessage=message+" never-log-provider-message";
-  const messageHint=safeD1MessageHint(responseMessage);
-  const messageFingerprint=createHash("sha256").update(responseMessage).digest("hex").slice(0,16);
-  await assert.rejects(api("POST",endpoint,{sql:"never-log-sql",params:["never-log-parameter"]}),error=>{
-   assert.deepEqual(error.dockD1Failure,{status,reason,codes:[code],messageHint,messageFingerprint,rayId:"0123456789abcdef-JNB"});
-   return true;
-  });
-  assert.deepEqual(JSON.parse(output.at(-1)),{phase:"dock_d1_request_failed",status,reason,codes:[code],messageHint,messageFingerprint,rayId:"0123456789abcdef-JNB"});
- }
- const badRay=client("never-log-token",async()=>new Response(JSON.stringify({success:false,errors:[{code:7500,message:"unknown"}]}),{status:400,headers:{"cf-ray":"never-log-invalid-ray"}}));
- await assert.rejects(badRay("POST",endpoint,{sql:"never-log-sql"}),error=>!Object.hasOwn(error.dockD1Failure,"rayId"));
- assert.doesNotMatch(output.join("\n"),/never-log-/);
- assert.ok(output.every(line=>JSON.parse(line).messageHint.length<=140),"safe error hint is bounded");
-});
-
-
-test("D1 error hints redact SQL, email, credentials and synthetic fixture identifiers", () => {
-  const hint = safeD1MessageHint("SQLITE_AUTH: not authorized for user@example.com token=never-log-token dock-fixture-0123456789abcdef0123456789abcdef-tenant");
-  assert.equal(hint, "SQLITE_AUTH NOT AUTHORIZED");
-  assert.doesNotMatch(hint, /user@example\.com|never-log-token|dock-fixture-[a-f0-9]{32}/);
-
-  const constraintHint = safeD1MessageHint("FOREIGN KEY constraint failed: private payload");
-  assert.equal(constraintHint, "FOREIGN KEY CONSTRAINT FAILED");
-  const sqlHint = safeD1MessageHint("D1_EXEC_ERROR: INSERT INTO tenants (id,name) VALUES ('private-id','private-name')");
-  assert.equal(sqlHint, "UNCLASSIFIED_MESSAGE");
-  assert.doesNotMatch(sqlHint, /INSERT INTO|private-id|private-name/);
-});
-
-test("read-only preflight failures report fixed endpoint categories and never raw request or response data",async()=>{
- const captures=[],old=console.error;
- console.error=(...args)=>captures.push(args.join(" "));
- try{
-  const account="/accounts/"+ACCOUNT,secret="do-not-log-sensitive-marker";
-  const cases=[
-   ["/zones?name="+secret,"zone_inventory"],
-   [account+"/access/apps?test="+secret,"account_access_apps"],
-   ["/zones/"+zone+"/access/apps","zone_access_apps"],
-   [account+"/access/apps/"+app+"/policies","access_app_policies"],
-   [account+"/workers/domains","worker_domains"],
-   ["/zones/"+zone+"/workers/routes","zone_worker_routes"],
-   ["/zones/"+zone+"/dns_records","zone_dns_records"],
-   [account+"/d1/database","d1_inventory"],
-   [account+"/workers/scripts/"+DOCK_WORKER+"/settings","workspace_settings"],
-   [account+"/workers/scripts/"+PRIVATE_DOCK_BACKEND+"/deployments","backend_deployments"],
-   [account+"/workers/scripts/"+AI_WORKER+"/subdomain","ai_subdomain"],
-   ["/unknown/"+secret,"unclassified_get"],
-  ];
-  for(const [path,endpointCategory] of cases){
-   const api=client(secret,async()=>new Response(JSON.stringify({success:false,errors:[{code:9109,message:secret},{code:secret,message:secret}]}),{status:403}));
-   await assert.rejects(api("GET",path),error=>{
-    assert.equal(error.message,"cloudflare_request_failed_GET_403");
-    assert.deepEqual(error.dockReadFailure,{endpointCategory,status:403,codes:[9109]});
-    return true;
-   });
-   const log=captures.at(-1);
-   assert.deepEqual(JSON.parse(log),{phase:"dock_read_request_failed",endpointCategory,status:403,codes:[9109]});
-   for(const forbidden of [secret,ACCOUNT,zone,app,DOCK_WORKER,PRIVATE_DOCK_BACKEND])assert.ok(!log.includes(forbidden));
-  }
-  const before=captures.length;
-  const api=client(secret,async()=>new Response(JSON.stringify({success:true,result:[]}),{status:200}));
-  assert.deepEqual(await api("GET","/zones"),{success:true,result:[]});
-  assert.equal(captures.length,before);
- }finally{console.error=old}
 });

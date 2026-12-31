@@ -30,13 +30,7 @@ assert.match(voice,/DOCK_RELEASE="20261206-voice-entry-preview-v1"/);
 assert.match(voice,/voiceScreenTranscript=el\("div","thebe-voice-screen-transcript"\)/);
 assert.match(voice,/Same Naledi · current workspace context/);
 assert.match(voice,/Continue by voice or typing/);
-assert.match(voice,/Add call recap to chat/,'completed voice calls must offer an explicit recap-to-chat action');
-assert.match(voice,/recap\.turns\.slice\(-6\)/,'recap should use the bounded recent call excerpt window');
-assert.match(voice,/turn\.role===\"user\"\?\"You\":\"Naledi\"/,'assistant voice turns must be labelled Naledi');
-assert.match(voice,/Call excerpts are kept in this workspace session/,'voice recap must disclose session-only transcript handling');
-assert.doesNotMatch(voice,/localStorage\.setItem\([^\n]*(voice|transcript|recap)/i,'voice transcript and recap must not be persisted by this UI slice');
-
-assert.doesNotMatch(voice,/setPhase\("idle","Talk to Thebe"[^\n]+\n\s+voiceInput="";voiceOutput=""/);
+assert.doesNotMatch(voice,/setPhase\("idle","Talk to Naledi"[^\n]+\n\s+voiceInput="";voiceOutput=""/);
 assert.match(css,/\.thebe-voice-screen-transcript/);
 assert.match(entry,/THEBE_LIVE_VOICE_RELEASE="20261206-voice-entry-preview-v1"/);
 assert.match(entry,/thebe-spatial-dock-v246\.css\?v=20261002-v253/);

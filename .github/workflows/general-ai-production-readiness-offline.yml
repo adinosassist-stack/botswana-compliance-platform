@@ -2,6 +2,8 @@ name: General AI production readiness offline gate
 on:
   pull_request:
     paths:
+      - 'package.json'
+      - 'package-lock.json'
       - 'scripts/production-general-ai-profile.mjs'
       - 'scripts/qualify-core-only-release.mjs'
       - '.github/workflows/general-ai-production-readiness-offline.yml'

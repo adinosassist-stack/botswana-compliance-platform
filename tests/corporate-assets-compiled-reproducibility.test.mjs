@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {compareIndependentDryRuns,runIndependentDryRuns,recomputeDryRunDigest} from '../scripts/corporate-assets-compiled-reproducibility.mjs';
 const sha='a'.repeat(40);
 const refresh=r=>{r.bundleDigest=recomputeDryRunDigest(r);return r};
-const receipt=()=>refresh({reviewedCommit:sha,compiler:'wrangler@4.135.0',dryRun:true,
+const receipt=()=>refresh({reviewedCommit:sha,compiler:'wrangler@4.177.0',dryRun:true,
  inputManifestDigest:'b'.repeat(64),
  bundleFiles:{'index.js':'d'.repeat(64),'index.js.map':'e'.repeat(64)},
  cloudflareUploadVerified:false,versionCreationAuthorized:false,deploymentAuthorized:false});

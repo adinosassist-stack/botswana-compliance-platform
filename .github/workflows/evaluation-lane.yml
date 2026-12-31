@@ -148,8 +148,8 @@ jobs:
           set -euo pipefail
           ROOT="$RUNNER_TEMP/wrangler-cli"
           mkdir -p "$ROOT"
-          npm install --prefix "$ROOT" --no-audit --no-fund --no-save --package-lock=false wrangler@4.135.0
-          node "$ROOT/node_modules/wrangler/bin/wrangler.js" --version | grep -q '4.135.0'
+          npm install --prefix "$ROOT" --no-audit --no-fund --no-save --package-lock=false wrangler@4.177.0
+          node "$ROOT/node_modules/wrangler/bin/wrangler.js" --version | grep -q '4.177.0'
 
       - name: Dry-run evaluation Worker
         shell: bash

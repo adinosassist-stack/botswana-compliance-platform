@@ -1,7 +1,5 @@
 import { mountEmployeeDailyReporting } from "./employee-daily-reporting.mjs";
 
-import { mountOwnerProactiveAttention } from "./owner-proactive-attention.mjs";
-
 const form = document.querySelector("#sign-in");
 const signOut = document.querySelector("#sign-out");
 const status = document.querySelector("#status");
@@ -13,14 +11,10 @@ async function api(path, { method = "GET", body } = {}) {
   if (session && method !== "GET") headers.set(session.header, session.csrf);
   const result = await fetch(path, {
     method, headers, credentials: "same-origin",
-    ...(body !== undefined ? { body: typeof body === "string" ? body : JSON.stringify(body) } : {}),
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
-  const isJson = result.headers.get("content-type")?.includes("application/json");
-  if (result.redirected || !isJson) {
-    throw Object.assign(new Error("Unexpected staging response"), { status: result.status, accessResponse: result.redirected || result.ok });
-  }
   const data = await result.json();
-  if (!result.ok) throw Object.assign(new Error("Request failed"), { code: data.error, status: result.status });
+  if (!result.ok) throw Object.assign(new Error("Request failed"), { code: data.error });
   return data;
 }
 
@@ -31,53 +25,22 @@ form.addEventListener("submit", async event => {
   status.textContent = "Signing in…";
   const data = new FormData(form);
   const mode = data.get("role");
-  if (mode !== "owner" && mode !== "employee") {
-    status.textContent = "Select the assigned synthetic role.";
-    return;
-  }
   const base = mode === "owner" ? "/api/auth" : "/public/employee";
   try {
     const email = String(data.get("email")).trim();
-    if (!email.toLowerCase().endsWith("@example.test")) {
-      status.textContent = "Enter the assigned synthetic email ending in @example.test.";
-      return;
-    }
+    if (!email.toLowerCase().endsWith("@example.test")) throw new Error("Synthetic identity required");
     const result = await api(base + "/login", {
       method: "POST", body: { email, tenantId: data.get("tenantId"), password: data.get("password") },
     });
-    if (!result.csrfToken) {
-      status.textContent = "Staging did not return a verified session. Contact the staging operator.";
-      return;
-    }
+    if (!result.csrfToken) throw new Error("Session unverified");
     session = { base, csrf: result.csrfToken, header: mode === "owner" ? "x-csrf-token" : "x-staff-csrf" };
     form.reset();
     form.hidden = true;
     signOut.hidden = false;
-    if (mode === "owner") {
-      const scope = String(data.get("tenantId"));
-      await mountOwnerProactiveAttention(document.querySelector("#attention"), {
-        request: api,
-        getScope: () => session ? scope : "",
-        navigate: route => {
-          if (route === "people") document.querySelector("#reporting").scrollIntoView({ block: "start" });
-          else status.textContent = "This isolated staging page includes the Owner suggestions and employee reporting.";
-        },
-      });
-    }
     status.textContent = await mountEmployeeDailyReporting(document.querySelector("#reporting"), { api, mode })
       ? "" : "Signed in. Reporting could not be loaded.";
-  } catch (error) {
-    if (session) {
-      status.textContent = "Signed in. The staging workspace could not be loaded.";
-    } else if (error.accessResponse || [403, 404].includes(error.status)) {
-      status.textContent = "Private staging denied this request. Check your Cloudflare Access session and assigned QA account.";
-    } else if (error.status === 429) {
-      status.textContent = "Too many sign-in attempts. Wait before trying again.";
-    } else if ([400, 401].includes(error.status)) {
-      status.textContent = "The synthetic credentials were rejected. Check the assigned email, Tenant ID, and password.";
-    } else {
-      status.textContent = "Staging sign-in is unavailable. Contact the staging operator.";
-    }
+  } catch {
+    status.textContent = "Sign-in could not be verified. Use the assigned synthetic account.";
   } finally {
     button.disabled = false;
   }

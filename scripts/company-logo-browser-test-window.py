@@ -9,7 +9,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 ACCOUNT = "ddd23cab31928a4bb3d4998df9b26d1d"
 ZONE = "33e363d52b69c4a64dbb8a0891dbb3a9"
@@ -114,10 +113,7 @@ def verify_private(name, baseline, token):
     require(status["enabled"] is False and status["previews_enabled"] is False, "Worker subdomain exposure differs")
     query = urllib.parse.urlencode({"service": name})
     require(cf(DOMAINS + "?" + query, token)["result"] == [], "Worker already has a domain")
-    # Script settings can describe the latest upload after rolling traffic back.
-    deployed = cf(WORKER + name + "/versions/" + baseline, token)["result"]
-    require(deployed.get("id") == baseline, "Private Worker version metadata differs")
-    bindings = {b["name"]: b for b in deployed["resources"]["bindings"]}
+    bindings = {b["name"]: b for b in cf(WORKER + name + "/settings", token)["result"]["bindings"]}
     require([(b["name"], b["id"]) for b in bindings.values() if b["type"] == "d1"] == [("DB", DB)],
             "Worker D1 binding differs")
     if name == BROWSER:
@@ -134,8 +130,6 @@ def query(token, sql, params=None):
     return [row["results"] for row in results]
 
 def fixture_baseline(token):
-    require(query(token, "SELECT count(*) AS count FROM auth_rate_limits") == [[{"count": 0}]],
-            "Synthetic auth rate limits are not empty")
     result = query(token, "SELECT database_id FROM company_logo_browser_staging_identity; "
                    "SELECT tenant_id, user_id FROM memberships WHERE role='owner' AND status='active' ORDER BY tenant_id; "
                    "SELECT (SELECT count(*) FROM tenants) AS tenants, (SELECT count(*) FROM users) AS users, "
@@ -157,60 +151,19 @@ def public_dns_ready():
         payload = json.load(response)
     return payload.get("Status") == 0 and any(row.get("type") == 1 for row in payload.get("Answer", []))
 
-def chromium_access_response(path):
-    probe = Path(__file__).with_name("manager_private_ingress_chromium.mjs")
-    browser_env = {key: os.environ[key] for key in (
-        "HOME", "PATH", "TMPDIR", "PLAYWRIGHT_BROWSERS_PATH", "MANAGER_BROWSER_ENGINE_ROOT"
-    ) if key in os.environ}
-    try:
-        result = subprocess.run(["node", str(probe), ORIGIN + path], capture_output=True,
-                                text=True, timeout=20, check=True, env=browser_env)
-        payload = json.loads(result.stdout)
-        status, headers = payload["status"], payload["headers"]
-        if type(status) is not int or not 100 <= status <= 599 or not isinstance(headers, dict):
-            raise ValueError("Invalid navigation response")
-        if not all(isinstance(value, str) for value in headers.values()):
-            raise ValueError("Invalid navigation headers")
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
-        raise RuntimeError("Anonymous Chromium navigation failed") from None
-    return status, headers
-
-def anonymous_denied(diagnostics=None):
+def anonymous_denied():
     for path in ("/app/settings/company-logo/sign-in", "/app/settings/company-logo", "/api/quotation/logo"):
         try:
-            status, headers = chromium_access_response(path)
-        except RuntimeError:
-            if diagnostics is not None:
-                diagnostics.append({"route": path, "reason": "chromium_navigation_failed"})
-            raise
-        redirect = urllib.parse.urlsplit(headers.get("Location", ""))
-        valid_status = status in {302, 303, 307, 308}
-        valid_origin = redirect.scheme == "https" and redirect.netloc == ACCESS_TEAM
-        valid_path = redirect.path == "/cdn-cgi/access/login/" + HOST
-        if not (valid_status and valid_origin and valid_path):
-            if diagnostics is not None:
-                details = {"route": path, "status": status,
-                           "expectedAccessOrigin": valid_origin, "expectedAccessPath": valid_path,
-                           "cloudflareChallenge": headers.get("cf-mitigated", "").lower() == "challenge"}
-                ray = headers.get("CF-Ray", "")
-                if re.fullmatch(r"[a-fA-F0-9]{16,32}(?:-[A-Z]{3})?", ray):
-                    details["cloudflareRay"] = ray
-                diagnostics.append(details)
-            return False
+            with OPENER.open(ORIGIN + path, timeout=10):
+                return False
+        except urllib.error.HTTPError as error:
+            redirect = urllib.parse.urlsplit(error.headers.get("Location", ""))
+            if not (error.code in {302, 303, 307, 308} and redirect.scheme == "https" and
+                    redirect.netloc == ACCESS_TEAM and redirect.path == "/cdn-cgi/access/login/" + HOST):
+                return False
     return True
 
-def wait_for_anonymous_access(seconds, failure):
-    diagnostics = []
-    def check():
-        diagnostics.clear()
-        return anonymous_denied(diagnostics)
-    try:
-        wait_until(check, seconds, failure=failure)
-    except RuntimeError:
-        print(json.dumps({"phase": "anonymous_access_unverified", "lastProbe": diagnostics}), flush=True)
-        raise
-
-def wait_until(check, seconds, interval=3, failure="Expected staging state was not verified"):
+def wait_until(check, seconds, interval=3):
     end = time.monotonic() + seconds
     last_error = None
     while time.monotonic() < end:
@@ -220,7 +173,7 @@ def wait_until(check, seconds, interval=3, failure="Expected staging state was n
         except (RuntimeError, OSError) as error:
             last_error = error
         time.sleep(interval)
-    raise RuntimeError(failure) from last_error
+    raise RuntimeError("Expected staging state was not verified") from last_error
 
 def delete_fixture_objects(token):
     for tenant in TENANTS:
@@ -236,7 +189,7 @@ def delete_fixture_objects(token):
         require(cf(listing, token)["result"] == [], "Fixture object cleanup unverified")
 
 def remove_fixtures(write, read):
-    batch = [{"sql": "DELETE FROM auth_rate_limits", "params": []}]
+    batch = []
     for tenant, user in zip(TENANTS, USERS):
         for statement, params in (
             ("DELETE FROM quotation_logo_settings WHERE tenant_id=?", [tenant]),
@@ -255,8 +208,6 @@ def remove_fixtures(write, read):
                    "(SELECT count(*) FROM quotation_logo_settings) AS settings; PRAGMA foreign_key_check")
     require(counts == [[{"tenants": 0, "users": 0, "memberships": 0, "sessions": 0, "assets": 0, "settings": 0}], []],
             "Fixture cleanup or foreign-key verification failed")
-    require(query(read, "SELECT count(*) AS count FROM auth_rate_limits") == [[{"count": 0}]],
-            "Synthetic auth rate limit cleanup unverified")
 
 def run():
     source = os.environ["EXPECTED_MAIN_SHA"]
@@ -294,11 +245,7 @@ def run():
         require(result.get("hostname") == HOST and result.get("service") == BROWSER and result.get("id"),
                 "Worker domain attachment differs")
         print("Waiting for public staging DNS and anonymous Access redirects; logo access remains disabled.", flush=True)
-        deadline = time.monotonic() + DNS_READY_SECONDS
-        wait_until(public_dns_ready, DNS_READY_SECONDS,
-                   failure="Company Logo staging public DNS did not resolve before activation")
-        wait_for_anonymous_access(max(0, deadline - time.monotonic()),
-                                  "Company Logo staging DNS resolved but anonymous Access redirects were not verified")
+        wait_until(lambda: public_dns_ready() and anonymous_denied(), DNS_READY_SECONDS)
         print("Public staging DNS and anonymous Access redirects verified.", flush=True)
         exact_policy(policy)
         current_main(source, github)
@@ -326,7 +273,7 @@ def run():
             })["result"]
             require(reattached.get("hostname") == HOST and reattached.get("service") == BROWSER,
                     "Worker domain reattachment differs")
-        wait_for_anonymous_access(30, "Company Logo staging anonymous Access failed after activation")
+        wait_until(anonymous_denied, 30)
         print(json.dumps({"phase": "browser_window_ready", "signIn": ORIGIN + "/app/settings/company-logo/sign-in",
                           "expiresAt": expiry_text}), flush=True)
         while datetime.now(timezone.utc) < expiry:

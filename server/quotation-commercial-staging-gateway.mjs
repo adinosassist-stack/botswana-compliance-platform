@@ -13,7 +13,7 @@ export function createQuotationCommercialStagingGateway({env,fetchImpl=fetch,now
   fetchImpl,now
  });
 }
-export function createAccessProtectedGateway({workspaceOrigin,teamOrigin,audience,forward,authorizeIdentity=()=>true,fetchImpl=fetch,now=()=>Date.now(),onDenied}){
+export function createAccessProtectedGateway({workspaceOrigin,teamOrigin,audience,forward,authorizeIdentity=()=>true,fetchImpl=fetch,now=()=>Date.now()}){
  let origin,issuer;
  try{
   const u=new URL(workspaceOrigin),i=new URL(teamOrigin);
@@ -40,30 +40,20 @@ export function createAccessProtectedGateway({workspaceOrigin,teamOrigin,audienc
   if(!key||key.kty!=='RSA'||(key.alg&&key.alg!=='RS256')||(key.use&&key.use!=='sig')||key.d)throw Error('key_denied');
   return crypto.subtle.importKey('jwk',key,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify']);
  }
- // Diagnostics are optional and strictly internal. Never change the denial response.
- function reject(reason){try{onDenied?.(reason)}catch{}return denied()}
  return {async fetch(request){
-  let phase='request_rejected';
   try{
-   if(new URL(request.url).origin!==origin)return reject(phase);
-   phase='assertion_invalid';
+   if(new URL(request.url).origin!==origin)return denied();
    const token=request.headers.get('cf-access-jwt-assertion');
-   if(!token)return reject('assertion_missing');
-   if(typeof token!=='string'||token.length>16384)return reject(phase);
-   const parts=token.split('.');if(parts.length!==3)return reject(phase);
+   if(typeof token!=='string'||token.length>16384)return denied();
+   const parts=token.split('.');if(parts.length!==3)return denied();
    const head=parse(parts[0]),claims=parse(parts[1]),seconds=Math.floor(now()/1000);
-   if(head.alg!=='RS256'||typeof head.kid!=='string'||!head.kid||head.kid.length>200||head.jku||head.jwk||head.x5u||head.crit)return reject(phase);
-   phase='claims_rejected';
-   if(claims.iss!==issuer||!(typeof claims.aud==='string'?claims.aud===audience:Array.isArray(claims.aud)&&claims.aud.includes(audience))||!Number.isSafeInteger(claims.exp)||claims.exp<=seconds||(claims.nbf!==undefined&&(!Number.isSafeInteger(claims.nbf)||claims.nbf>seconds))||(claims.iat!==undefined&&(!Number.isSafeInteger(claims.iat)||claims.iat>seconds)))return reject(phase);
-   phase='key_verification_unavailable';
+   if(head.alg!=='RS256'||typeof head.kid!=='string'||!head.kid||head.kid.length>200||head.jku||head.jwk||head.x5u||head.crit)return denied();
+   if(claims.iss!==issuer||!(typeof claims.aud==='string'?claims.aud===audience:Array.isArray(claims.aud)&&claims.aud.includes(audience))||!Number.isSafeInteger(claims.exp)||claims.exp<=seconds||(claims.nbf!==undefined&&(!Number.isSafeInteger(claims.nbf)||claims.nbf>seconds))||(claims.iat!==undefined&&(!Number.isSafeInteger(claims.iat)||claims.iat>seconds)))return denied();
    const key=await getKey(head.kid);
-   phase='signature_rejected';
-   if(!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,decode(parts[2]),new TextEncoder().encode(parts[0]+'.'+parts[1])))return reject(phase);
-   phase='identity_rejected';
-   if(!await authorizeIdentity(claims))return reject(phase);
-   phase='forward_rejected';
+   if(!await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,decode(parts[2]),new TextEncoder().encode(parts[0]+'.'+parts[1])))return denied();
+   if(!await authorizeIdentity(claims))return denied();
    // The application independently checks its synthetic HMAC cookie/session.
    return await forward(request);
-  }catch{return reject(phase)}
+  }catch{return denied()}
  }};
 }

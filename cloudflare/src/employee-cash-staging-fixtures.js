@@ -55,12 +55,11 @@ export function createEmployeeFixtureIdentity({ reporting, ownerDaily, browserTe
     manager.email = `owner-${tenantId}@example.test`;
     employee.email = `employee-${tenantId}@example.test`;
   }
-  return { tenantId, otherTenantId, manager, otherManager, employee, browserFixture: Boolean(browserTenantId),
+  return { tenantId, otherTenantId, manager, otherManager, employee,
     reportLocation: reporting ? crypto.randomUUID() : null };
 }
 
-export async function seedEmployeeFixtures(env, identity, { reporting, ownerDaily, ownerPassword, employeePassword, reportingLinkHash }) {
-  if (reportingLinkHash !== undefined && (!identity.browserFixture || !reporting || !ownerDaily || !/^[a-f0-9]{64}$/.test(reportingLinkHash))) throw Error("Invalid isolated reporting-link fixture");
+export async function seedEmployeeFixtures(env, identity, { reporting, ownerDaily, ownerPassword, employeePassword }) {
   const db = await verifyFixtureTarget(env, { reporting, ownerDaily });
   const { tenantId, otherTenantId, reportLocation } = identity;
   const manager = { ...identity.manager, password: ownerPassword ?? syntheticPassword() };
@@ -80,19 +79,7 @@ export async function seedEmployeeFixtures(env, identity, { reporting, ownerDail
     ...(reportLocation ? [
       bound("INSERT INTO entitlement_overrides(tenant_id, feature_key, enabled) VALUES (?, 'operating_locations', 1)", tenantId),
       bound("INSERT INTO operating_locations(id, tenant_id, name) VALUES (?, ?, ?)", reportLocation, tenantId, "Synthetic reporting branch"),
-      bound("INSERT INTO employee_reporting_access(id, tenant_id, employee_id, location_id, token_hash, expires_at) VALUES (?, ?, ?, ?, ?, datetime('now', '+1 day'))", crypto.randomUUID(), tenantId, employee.id, reportLocation, reportingLinkHash ?? crypto.randomUUID()),
-      ...(reportingLinkHash ? [bound("INSERT INTO entitlement_overrides(tenant_id, feature_key, enabled) VALUES (?, 'daily_operations', 1)", tenantId)] : []),
-    ] : []),
-    ...(identity.browserFixture && ownerDaily && reportLocation && !reportingLinkHash ? [
-      bound(`INSERT INTO daily_employee_reports(id, tenant_id, employee_id, location_id, report_date, work_summary, kpi_json)
-        VALUES (?, ?, ?, ?, date('now','+2 hours'), 'Synthetic installation QA',
-         json_object('jobs',json_array(
-          json_object('jobReference','QA installation','jobType','installation','jobStatus','scheduled',
-           'scheduledDate',date('now','+2 hours','+4 days'),'readiness','blocked','startTime','10:00','endTime','12:00',
-           'site',json_object('latitude',-24.657,'longitude',25.908)),
-          json_object('jobReference','QA delivery','jobType','delivery','jobStatus','scheduled',
-           'scheduledDate',date('now','+2 hours','+4 days'),'readiness','ready','startTime','11:30','endTime','13:00'))))`,
-        crypto.randomUUID(), tenantId, employee.id, reportLocation),
+      bound("INSERT INTO employee_reporting_access(id, tenant_id, employee_id, location_id, token_hash, expires_at) VALUES (?, ?, ?, ?, ?, datetime('now', '+1 day'))", crypto.randomUUID(), tenantId, employee.id, reportLocation, crypto.randomUUID()),
     ] : []),
   ]);
 

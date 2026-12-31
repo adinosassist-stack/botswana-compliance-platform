@@ -186,7 +186,7 @@ test('new quotation explains when company banking defaults have not been saved',
   await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
   const expected='New quotation. No company banking defaults saved yet. Add them in Company Settings before issuing.';
   await page.getByRole('status').filter({hasText:expected}).waitFor();
-  assert.equal(await page.getByRole('status').filter({hasText:expected}).innerText(),expected);
+  assert.equal(await page.locator('.qc-status').innerText(),expected);
  }finally{await page.close()}
 });
 
@@ -616,13 +616,8 @@ test('desktop custom quote number remains editable through save, reload, issuanc
   await page.getByRole('button',{name:'Show item options',exact:true}).click();
   assert.equal(await field(page,'Group').first().isVisible(),true);
   await page.getByRole('button',{name:'Hide item options',exact:true}).click();
-  const failList=route=>route.request().method()==='GET'?route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'quotation_storage_unavailable'})}):route.continue();
-  await page.route('**/api/quotation/documents',failList);
   await page.getByRole('button',{name:'Save draft',exact:true}).click();
   await page.getByRole('status').filter({hasText:'Draft saved to your business account'}).waitFor();
-  assert.match(await page.locator('.qc-status').innerText(),/Saved document list unavailable/);
-  assert.doesNotMatch(await page.locator('.qc-heading p').innerText(),/Unsaved changes/);
-  await page.unroute('**/api/quotation/documents',failList);
   assert.equal(await number.inputValue(),'LT-CUSTOM-001');
   await field(page,'Description 1').fill('Tombstone with inscription');
   await page.getByRole('status').filter({hasText:'Saved automatically'}).waitFor();
@@ -642,12 +637,9 @@ test('desktop custom quote number remains editable through save, reload, issuanc
   await page.getByRole('status').filter({hasText:'Saved automatically'}).waitFor();
   assert.doesNotMatch(await page.locator('.qc-heading p').innerText(),/Unsaved changes/);
 
-  await page.route('**/api/quotation/documents',failList);
   await page.getByRole('button',{name:'Issue document',exact:true}).click();
   await page.getByRole('dialog').getByRole('button',{name:'Continue',exact:true}).click();
   await page.getByRole('status').filter({hasText:'Issued LT-CUSTOM-001'}).waitFor();
-  assert.match(await page.locator('.qc-status').innerText(),/Saved document list unavailable/);
-  await page.unroute('**/api/quotation/documents',failList);
   assert.equal(await field(page,'Quote number').isEnabled(),false);
   await page.locator('summary').filter({hasText:/^More document actions$/}).click();
   await page.getByRole('button',{name:'Prepare PDF',exact:true}).click();

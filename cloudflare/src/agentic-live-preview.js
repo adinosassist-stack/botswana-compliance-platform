@@ -1,7 +1,6 @@
 import {authenticate,roleAllowed,originAllowed,csrfAllowed} from "./agentic-authority-core.js";
 import {appendSealedAuditEvent} from "./audit-lineage-writer.js";
 import {thebePronunciationGuidance,botswanaNameGuidance} from "./thebe-pronunciation.js";
-import {createNalediPersona} from "./naledi-persona.js";
 import {
   GPT_LIVE_MODEL,
   GPT_LIVE_API_URL,
@@ -78,7 +77,7 @@ function bodyErrorStatus(error){
 
 function previewInstructions(){
   return [
-    `${createNalediPersona().systemGuidance({tone:"casual"})} You are the GPT-Live voice interface for Thebe Desk.`,
+    "You are Thebe, the GPT-Live preview voice interface for Thebe Desk.",
     "Speak clearly, naturally and concisely.",
     thebePronunciationGuidance(),
     botswanaNameGuidance(),

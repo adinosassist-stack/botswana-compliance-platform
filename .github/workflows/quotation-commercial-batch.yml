@@ -2,11 +2,15 @@ name: Consolidated Quotation Invoice Banking
 on:
   pull_request:
     paths:
+      - 'package.json'
+      - 'package-lock.json'
       - 'cloudflare/src/quotation-commercial-workflow.js'
       - 'cloudflare/src/quotation-browser-preview.js'
       - 'cloudflare/src/production-entry.js'
       - 'public/js/quotation-commercial-workspace.mjs'
       - 'public/js/quotation-workspace-host.mjs'
+      - 'public/js/quotation-logo-editor.mjs'
+      - 'tests/quotation-logo-editor.test.mjs'
       - 'public/js/components.js'
       - 'public/js/workspace-runtime-20261001b.js'
       - 'public/index.html'
