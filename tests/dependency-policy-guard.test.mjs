@@ -38,7 +38,7 @@ test('WebSocket patch cannot be removed from the Miniflare override',()=>{
  const result=check(pkg=>{delete pkg.overrides.miniflare;});assert.notEqual(result.status,0);assert.match(result.stderr,/WebSocket dependency/);
 });
 test('vulnerable WebSocket version is rejected from the lock',()=>{
- const result=check((pkg,lock)=>{lock.packages['node_modules/ws'].version='8.23.1';});assert.notEqual(result.status,0);assert.match(result.stderr,/WebSocket security patch/);
+ const result=check((pkg,lock)=>{lock.packages['node_modules/ws'].version='8.23.2';});assert.notEqual(result.status,0);assert.match(result.stderr,/WebSocket security patch/);
 });
 test('WebSocket tooling cannot silently enter production dependencies',()=>{
  const result=check((pkg,lock)=>{delete lock.packages['node_modules/ws'].dev;});assert.notEqual(result.status,0);assert.match(result.stderr,/development-only/);

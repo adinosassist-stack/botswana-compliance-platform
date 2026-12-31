@@ -9,7 +9,7 @@ ok(pkg.overrides?.["@aws-sdk/token-providers"]==="3.1195.0","AWS token providers
 ok(pkg.overrides?.["@aws-sdk/middleware-sdk-s3"]==="3.972.98","AWS S3 middleware must use the reviewed exact override");
 ok(pkg.overrides?.["@smithy/credential-provider-imds"]==="4.6.0","Smithy IMDS must retain the reviewed runtime version");
 ok(pkg.overrides?.["@smithy/node-http-handler"]==="4.14.2","Smithy HTTP handler must retain the reviewed runtime version");
-ok(pkg.overrides?.miniflare?.ws==="8.23.2","Miniflare WebSocket dependency must use the reviewed security patch");
+ok(pkg.overrides?.miniflare?.ws==="8.23.4","Miniflare WebSocket dependency must use the reviewed security patch");
 const lock=JSON.parse(fs.readFileSync(new URL("../package-lock.json",import.meta.url),"utf8"));
 const tokenProviders=Object.entries(lock.packages||{}).filter(([name])=>name.endsWith("node_modules/@aws-sdk/token-providers"));
 ok(tokenProviders.length>0&&tokenProviders.every(([,row])=>row.version==="3.1195.0"),"every locked AWS token provider must match the reviewed override");
@@ -20,7 +20,7 @@ for(const [name,version] of [["@smithy/credential-provider-imds","4.6.0"],["@smi
  ok(rows.length>0&&rows.every(([,row])=>row.version===version),`every locked ${name} must match the reviewed runtime version`);
 }
 const sockets=Object.entries(lock.packages||{}).filter(([path])=>path.endsWith("node_modules/ws"));
-ok(sockets.length>0&&sockets.every(([,row])=>row.version==="8.23.2"&&row.dev===true),"locked WebSocket security patch must remain development-only");
+ok(sockets.length>0&&sockets.every(([,row])=>row.version==="8.23.4"&&row.dev===true),"locked WebSocket security patch must remain development-only");
 const worker=fs.readFileSync(new URL("../cloudflare/src/worker.js",import.meta.url),"utf8");
 const imports=[...worker.matchAll(/(?:^|\n)import\s+(?:[^"']+?\s+from\s+)?["']([^"']+)["']/g)].map(m=>m[1]);
 ok(imports.every(spec=>spec.startsWith("./")||spec.startsWith("../")),"primary Cloudflare Worker must not depend on unlocked npm runtime imports");
