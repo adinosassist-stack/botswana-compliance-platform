@@ -1,5 +1,8 @@
 // One synthetic cash checkout through the existing Access-protected HTTP routes.
 // Credentials and session cookies stay in memory; errors use fixed vocabulary.
+import {randomBytes} from 'node:crypto';
+// For the automated, protected fixture only. Never log or persist this value.
+export function createVendorPrivateInvitation(){return 'dock-test-'+randomBytes(32).toString('hex')}
 const origin='https://dock-staging.thebedesk.com';
 const check=(ok,code)=>{if(!ok)throw Error('vendor_private_checkout_'+code)};
 

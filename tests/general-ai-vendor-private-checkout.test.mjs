@@ -7,6 +7,22 @@ import {handleVendorRetailRequest} from '../cloudflare/src/vendor-retail-http.js
 
 const tenantId='dock-fixture-'+'a'.repeat(32)+'-tenant',userId=tenantId.replace(/-tenant$/,'-user');
 const origin='https://dock-staging.thebedesk.com';
+test('automated Vendor invitation is generated privately without a saved secret',async()=>{
+  const helper=await import('../scripts/vendor-private-checkout.mjs');
+  assert.equal(typeof helper.createVendorPrivateInvitation,'function');
+  const first=helper.createVendorPrivateInvitation(),second=helper.createVendorPrivateInvitation();
+  assert.match(first,/^dock-test-[a-f0-9]{64}$/);
+  assert.match(second,/^dock-test-[a-f0-9]{64}$/);
+  assert.notEqual(first,second);
+  const runner=readFileSync(new URL('../scripts/execute-dock-staging-research.mjs',import.meta.url),'utf8');
+  assert.ok(runner.includes('const vendorInvitation=createVendorPrivateInvitation()'));
+  assert.ok(runner.includes('update(vendorInvitation)'));
+  assert.ok(runner.includes('invitation:vendorInvitation,tenantId:fixture.tenantId'));
+  assert.ok(!runner.includes('env.DOCK_VENDOR_INVITATION'));
+  assert.ok(runner.includes("env.GITHUB_RUN_ATTEMPT !== '1'"));
+  assert.ok(runner.includes("env.GITHUB_TRIGGERING_ACTOR !== 'adinosassist-stack'"));
+  assert.ok(runner.includes('await verifyVoiceServiceAccess({serviceAuth})'));
+});
 function fixture(overrides={}) {
   const sql=new DatabaseSync(':memory:');
   sql.exec(`CREATE TABLE memberships(tenant_id TEXT,user_id TEXT,role TEXT,status TEXT);
