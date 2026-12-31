@@ -2,6 +2,7 @@ import {handleQuotationCommercialRoute} from "./quotation-commercial-workflow.js
 import {handleCompanyLogoRoute,companyLogoRoute} from "./company-logo-settings.js";
 import {quotationBrowserPreview} from "./quotation-browser-preview.js";
 import worker from "./worker.js";
+import {sweepProductionDocumentRetention} from "./ai-export-production-retention.js";
 import {handleAgenticRequest} from "./agentic-core.js";
 import {createGeneralAiModelProvider,generalAiResearchProviderReady} from "./general-ai-model-provider.js";
 import {generalAiBudgetProfileReady,requiresGeneralAiSharedBudget} from "./general-ai-shared-budget.js";
@@ -690,6 +691,11 @@ export {
 export default {
   fetch:fetchWithTurnstileCspRepair,
   async scheduled(event,env,ctx){
+    // Existing scheduled worker behavior is preserved; cleanup continues when
+    // customer authoring is disabled, provided separately approved storage remains bound.
+    if(event?.cron==="* * * * *"&&env?.THEBE_AI_PRODUCTION_RETENTION_ENABLED==="true"){
+      ctx.waitUntil(sweepProductionDocumentRetention({env}).catch(()=>{console.warn("ai_document_retention_failed")}));
+    }
     return worker.scheduled(event,env,ctx);
   }
 };
