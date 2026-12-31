@@ -393,7 +393,9 @@ async function main() {
         if (!/^[a-f0-9]{64}$/.test(baseline.accessAudience ?? '')) throw Error('dock_voice_access_audience_missing');
         if (vendor) {
           await assertMain();
+          await verifyVoiceServiceAccess({serviceAuth});
           const deadline=Date.now()+VOICE_WINDOW_MS;
+          await verifyVoiceServiceLifetime({api,serviceAuth,deadline});
           const voiceControl={control:randomBytes(32).toString('hex'),
             hash:createHmac('sha256',sessionSecret).update(env.DOCK_VENDOR_INVITATION.trim()).digest('hex'),
             csrf:randomBytes(32).toString('hex')};

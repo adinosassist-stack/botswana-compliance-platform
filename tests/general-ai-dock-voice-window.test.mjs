@@ -161,3 +161,14 @@ test('both voice modes check live expiry before activation and fixture creation'
   const check=branch.indexOf('await verifyVoiceServiceLifetime({api,serviceAuth,deadline});');
   assert.ok(check>branch.indexOf('const deadline=Date.now()+VOICE_WINDOW_MS;') && check<branch.indexOf('await runNativeDockVoiceWindow('));
 });
+
+test('Vendor checks machine access and recovery lifetime before staging mutations',()=>{
+  const runner=readFileSync(new URL('../scripts/execute-dock-staging-research.mjs',import.meta.url),'utf8');
+  const branch=runner.slice(runner.indexOf('if (vendor) {',runner.indexOf('if (deployOnly) {')),runner.lastIndexOf('if (voiceDeployment) {'));
+  const access=branch.indexOf('await verifyVoiceServiceAccess({serviceAuth});');
+  const lifetime=branch.indexOf('await verifyVoiceServiceLifetime({api,serviceAuth,deadline});');
+  const mutation=branch.indexOf('await runNativeDockVoiceWindow(');
+  assert.ok(access>=0 && lifetime>access && lifetime<mutation,
+    'Expired or rejected machine credentials must stop before activating either Worker or creating fixtures');
+});
+
