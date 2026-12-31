@@ -59,3 +59,21 @@ test('scope changes prevent stale responses and old business actions',async t=>{
  let release;const pending=new Promise(ok=>release=ok);await page.route('**/api/ai/operator/attention',async route=>{await pending;await route.continue();});
  await page.evaluate(()=>{window.mounting=window.mount();});await page.evaluate(()=>window.scope='owner-tenant-C');release();await page.evaluate(()=>window.mounting);assert.equal(await page.locator('article').count(),0);
 });
+
+
+test('confirmed suggestion dismissal survives failed readback without stale actions',async t=>{
+ const {f,url}=await site(t,{optIn:true}),ctx=await browser.newContext({viewport:{width:375,height:850}});t.after(()=>ctx.close());const page=await ctx.newPage();await ready(page,url);await overdue(page).waitFor();
+ const pattern='**/api/ai/operator/attention';
+ const failRead=route=>route.request().method()==='GET'?route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'source_unavailable'})}):route.continue();
+ await page.route(pattern,failRead);
+ await overdue(page).getByRole('button',{name:'Dismiss suggestion',exact:true}).click();
+ await page.getByRole('status').filter({hasText:'Suggestion updated. Readback unavailable.'}).waitFor();
+ assert.equal(await overdue(page).count(),0);
+ await page.getByLabel('Show snoozed and past suggestions',{exact:true}).check();
+ assert.equal(await overdue(page).count(),0);
+ await page.getByText('Refresh business records before taking another suggestion action.',{exact:true}).waitFor();
+ assert.equal(f.sql.prepare("SELECT count(*) n FROM notification_outbox WHERE template_key='owner_attention_v1' AND json_extract(payload_json,'$.kind')='overdue_invoice'").get().n,1);
+ await page.unroute(pattern,failRead);
+ await page.getByRole('button',{name:'Check business records',exact:true}).click();
+ await overdue(page).waitFor();assert.match(await overdue(page).innerText(),/Dismissed/);
+});
