@@ -1,0 +1,13 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {calculatePropertyEstimate as calc} from "../cloudflare/src/property-estimate-calculation.js";
+const line=(overrides={})=>({kind:"material",description:"Tiles",quantityMilli:1000,rateMinor:10000,...overrides});
+test("material and labour subtotal uses rounded line amounts",()=>{const result=calc([line({quantityMilli:2500}),line({kind:"labour",rateMinor:6500})]);assert.equal(result.subtotalMinor,31500);assert.equal(result.lines[0].amountMinor,25000);});
+test("half minor unit rounds up",()=>assert.equal(calc([line({quantityMilli:500,rateMinor:1})]).subtotalMinor,1));
+test("rejects invalid quantities and rates",()=>{for(const value of [-1,NaN,Infinity,1.1,"1000",null]){assert.throws(()=>calc([line({quantityMilli:value})]));assert.throws(()=>calc([line({rateMinor:value})]));}});
+test("rejects overflow and excessive line counts",()=>{assert.throws(()=>calc([line({quantityMilli:Number.MAX_SAFE_INTEGER,rateMinor:Number.MAX_SAFE_INTEGER})]));assert.throws(()=>calc(Array.from({length:501},()=>line())));});
+test("ignores client supplied amounts and freezes result",()=>{const result=calc([line({amountMinor:1})]);assert.equal(result.subtotalMinor,10000);assert.ok(Object.isFrozen(result.lines[0]));});
+test("rejects unknown kind and empty description",()=>{assert.throws(()=>calc([line({kind:"unknown"})]));assert.throws(()=>calc([line({description:" "})]));});
+test("rejects sparse arrays and zero quantities",()=>{assert.throws(()=>calc(new Array(2)));assert.throws(()=>calc([line({quantityMilli:0})]));});
+test("rejects subtotal overflow even when individual lines fit",()=>{assert.throws(()=>calc([line({rateMinor:Number.MAX_SAFE_INTEGER}),line({rateMinor:1})]));});
+test("accepts explicit zero rate and preserves integer rounding",()=>{assert.equal(calc([line({rateMinor:0}),line({quantityMilli:333,rateMinor:100})]).subtotalMinor,33);});

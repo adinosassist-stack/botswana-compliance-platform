@@ -1,4 +1,5 @@
 import {handleQuotationCommercialRoute} from "./quotation-commercial-workflow.js";
+import {handlePropertyProjectRoute} from "./property-project-route.js";
 import {handleCompanyLogoRoute,companyLogoRoute} from "./company-logo-settings.js";
 import {quotationBrowserPreview} from "./quotation-browser-preview.js";
 import worker from "./worker.js";
@@ -593,6 +594,8 @@ async function fetchWithTurnstileCspRepair(request,env,ctx){
    if(companyLogo)return companyLogo;
   const quotationCommercial=await handleQuotationCommercialRoute({request,logicalPath:logicalRequestPath(request),env,fetchSession:inner=>worker.fetch(inner,env,ctx)});
   if(quotationCommercial)return quotationCommercial;
+  const propertyProject=await handlePropertyProjectRoute({request,logicalPath:logicalRequestPath(request),env,fetchSession:inner=>worker.fetch(inner,env,ctx)});
+  if(propertyProject)return propertyProject;
   const quotationPreview=await quotationBrowserPreview(request,env,inner=>worker.fetch(inner,env,ctx),{workspaceNavigation:true});
   if(quotationPreview)return quotationPreview;
   const agenticResponse=await handleAgenticRequest({
