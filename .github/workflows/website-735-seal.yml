@@ -2868,9 +2868,9 @@ jobs:
       PUBLIC_ORIGIN: https://thebedesk.com
       BASELINE: dd8d13309beb94b16e3e7acffd7d4444db93f036
       BASELINE_SOURCE: 5db629ec309fb3c1754e463a21c9238c4f6a02f5
-      SOURCE: 6da0a1529d1de05da1718b626c67e1bbc4cf830b
-      CANDIDATE: a38f715f736650da480bb8006643a9daee3765fd
-      RELEASE_TREE: ac6eb668a43528903ec947215df58502a92bab81
+      SOURCE: 0384e6f1cee9307c25795b86770df9a8ddfdf8c7
+      CANDIDATE: 8d8d3547234d7d25f74af46773ce7e319ac8197a
+      RELEASE_TREE: ed6ccbf8fc2d4373d42816c04a8c0bc14fc65704
       CANDIDATE_BRANCH: candidate/consolidated-launch-746
       ROLLBACK_OUTER: 4dc580d26fa779b692dc294a428ee16198cf0ccfa094d138f8df751bd6604eaa
       ROLLBACK_INNER: ce502fc31130c5db7cc5a450702b1bd243bb1e2c7276a494bc3fedb558725fd2
@@ -2893,20 +2893,24 @@ jobs:
         test "$(git rev-parse HEAD)" = "$CANDIDATE"
         test "$(git rev-parse HEAD^{tree})" = "$RELEASE_TREE"
         test "$(git rev-parse HEAD^1)" = "$SOURCE"
-        test "$(git rev-parse "$SOURCE^1")" = 3f24fc1a72a74ffc5dc5b4f6046ea33d001fdbe8
+        test "$(git rev-parse "$SOURCE^1")" = 29d94830a98fc6b04917feb3ef49a64170bf2259
+        test "$(git rev-parse 29d94830a98fc6b04917feb3ef49a64170bf2259^1)" = d2583c452310ff4bc52e8ace6fbb7a2b3d2e14f4
+        test "$(git rev-parse d2583c452310ff4bc52e8ace6fbb7a2b3d2e14f4^1)" = a38f715f736650da480bb8006643a9daee3765fd
+        test "$(git rev-parse a38f715f736650da480bb8006643a9daee3765fd^1)" = 6da0a1529d1de05da1718b626c67e1bbc4cf830b
+        test "$(git rev-parse 6da0a1529d1de05da1718b626c67e1bbc4cf830b^1)" = 3f24fc1a72a74ffc5dc5b4f6046ea33d001fdbe8
         test "$(git rev-parse 3f24fc1a72a74ffc5dc5b4f6046ea33d001fdbe8^1)" = 9e4c8f6e1e59edc37744442fe888516053e0c8a5
         test "$(git rev-parse 9e4c8f6e1e59edc37744442fe888516053e0c8a5^1)" = "$BASELINE"
         diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE" HEAD)
-        for path in .npmrc .nvmrc package.json package-lock.json sbom.cdx.json cloudflare/wrangler.toml cloudflare/src/worker.js cloudflare/src/production-entry.js cloudflare/src/release-governance-entry.js cloudflare/deploy-free.sh scripts/resolve-bf07.sh; do
+        for path in .npmrc .nvmrc package.json package-lock.json sbom.cdx.json cloudflare/src/worker.js cloudflare/src/release-governance-entry.js cloudflare/deploy-free.sh scripts/resolve-bf07.sh; do
           test "$(git rev-parse "$BASELINE:$path")" = "$(git rev-parse "HEAD:$path")"
         done
         python3 - <<'VERIFY'
-        import json,os,subprocess
+        import json,os,subprocess,tomllib
         from pathlib import Path
         env=os.environ
-        scope=['.github/workflows/quotation-commercial-batch.yml', '.github/workflows/workspace-ui-batch.yml', 'public/assets/workspace-ui-consolidation-20261010.css', 'public/js/quotation-logo-editor.mjs', 'release/production.json', 'tests/quotation-logo-editor.test.mjs', 'tests/workspace-readability-browser.mjs']
-        reviews=[(3188, '47d3fd55761598e6054d10320a55725191ad7e13', 'main'), (3446, '919af7dc96cc6132870cebbe9742236cddef128e', 'main'), (3447, 'a38f715f736650da480bb8006643a9daee3765fd', 'review/consolidated-launch-746')]
-        runs=[{'id': 52928502806, 'path': '.github/workflows/independent-review-regressions.yml'}, {'id': 52928502674, 'path': '.github/workflows/audit-remediation-ci.yml'}, {'id': 52928502767, 'path': '.github/workflows/recovery-ci.yml'}, {'id': 52928502742, 'path': '.github/workflows/quotation-commercial-batch.yml'}, {'id': 52928502713, 'path': '.github/workflows/workspace-ui-batch.yml'}, {'id': 52928502697, 'path': '.github/workflows/release-status-drift-guard.yml'}, {'id': 52928502702, 'path': '.github/workflows/company-logo-protected-upload-ci.yml'}, {'id': 52928502808, 'path': '.github/workflows/founder-ai-protected-activation.yml'}, {'id': 52928502752, 'path': '.github/workflows/v319-owner-ask-render.yml'}, {'id': 52928502682, 'path': '.github/workflows/manager-current-source-offline-package.yml'}, {'id': 52928502693, 'path': '.github/workflows/manager-private-staging-assets-offline.yml'}, {'id': 52928502701, 'path': '.github/workflows/legacy-orphan-qualification.yml'}, {'id': 52928502779, 'path': '.github/workflows/quotation-logo-unit-tests.yml'}, {'id': 52928502692, 'path': '.github/workflows/batch-a-customer-launch-acceptance.yml'}]
+        scope=['.github/workflows/quotation-commercial-batch.yml', '.github/workflows/workspace-ui-batch.yml', 'cloudflare/src/production-entry.js', 'cloudflare/wrangler.toml', 'public/assets/workspace-ui-consolidation-20261010.css', 'public/js/quotation-logo-editor.mjs', 'release/production.json', 'scripts/production-general-ai-profile.mjs', 'tests/company-logo-protected-upload.test.mjs', 'tests/general-ai-owner-routing.test.mjs', 'tests/quotation-logo-editor.test.mjs', 'tests/workspace-readability-browser.mjs']
+        reviews=[(3188, '47d3fd55761598e6054d10320a55725191ad7e13', 'main'), (3446, '919af7dc96cc6132870cebbe9742236cddef128e', 'main'), (3447, '8d8d3547234d7d25f74af46773ce7e319ac8197a', 'review/consolidated-launch-746')]
+        runs=[{'id': 52930119565, 'path': '.github/workflows/workspace-ui-batch.yml'}, {'id': 52930119487, 'path': '.github/workflows/employee-cash-ci.yml'}, {'id': 52930119498, 'path': '.github/workflows/quotation-commercial-batch.yml'}, {'id': 52930119521, 'path': '.github/workflows/manager-private-staging-assets-offline.yml'}, {'id': 52930119497, 'path': '.github/workflows/production-live-core-bindings-ci.yml'}, {'id': 52930119505, 'path': '.github/workflows/audit-remediation-ci.yml'}, {'id': 52930119503, 'path': '.github/workflows/quotation-final-html-print.yml'}, {'id': 52930119442, 'path': '.github/workflows/activation-default-off-guard.yml'}, {'id': 52930119500, 'path': '.github/workflows/legacy-orphan-qualification.yml'}, {'id': 52930119437, 'path': '.github/workflows/recovery-ci.yml'}, {'id': 52930119490, 'path': '.github/workflows/employee-routines-preview.yml'}, {'id': 52930119678, 'path': '.github/workflows/founder-ai-protected-activation.yml'}, {'id': 52930119691, 'path': '.github/workflows/owner-attention-contract.yml'}, {'id': 52930119491, 'path': '.github/workflows/workspace-agent-offline-staging-qualification.yml'}, {'id': 52930119488, 'path': '.github/workflows/release-status-drift-guard.yml'}, {'id': 52930119679, 'path': '.github/workflows/independent-review-regressions.yml'}, {'id': 52930119568, 'path': '.github/workflows/company-logo-protected-upload-ci.yml'}, {'id': 52930119482, 'path': '.github/workflows/workspace-agent-private-service-binding.yml'}, {'id': 52930119644, 'path': '.github/workflows/manager-current-source-offline-package.yml'}, {'id': 52930119529, 'path': '.github/workflows/v319-owner-ask-render.yml'}, {'id': 52930119686, 'path': '.github/workflows/property-live-proof.yml'}, {'id': 52930119734, 'path': '.github/workflows/batch-a-customer-launch-acceptance.yml'}, {'id': 52930119647, 'path': '.github/workflows/general-ai-research-ci.yml'}, {'id': 52930119665, 'path': '.github/workflows/agent-runtime-guard-regression.yml'}, {'id': 52930119431, 'path': '.github/workflows/quotation-logo-unit-tests.yml'}, {'id': 52930119826, 'path': '.github/workflows/manager-invitations-candidate.yml'}, {'id': 52930119508, 'path': '.github/workflows/manual-bank-core-launch-qualification.yml'}, {'id': 52930119501, 'path': '.github/workflows/general-ai-production-readiness-offline.yml'}, {'id': 52930119492, 'path': '.github/workflows/dock-hosted-staging-preparation.yml'}]
         def api(path,**options):
             args=['gh','api','repos/'+env['GITHUB_REPOSITORY']+'/'+path]
             if options.get('pages'):args+=['--paginate','--slurp']
@@ -2919,6 +2923,12 @@ jobs:
             assert matching and matching[-1]['state']=='APPROVED',(number,'independent approval')
         delta=subprocess.check_output(['git','diff','--no-renames','--name-status',env['BASELINE'],'HEAD'],text=True).splitlines()
         assert delta==['M\t'+p for p in scope],delta
+        old_config=tomllib.loads(subprocess.check_output(['git','show',env['BASELINE']+':cloudflare/wrangler.toml']).decode())
+        new_config=tomllib.loads(subprocess.check_output(['git','show',env['CANDIDATE']+':cloudflare/wrangler.toml']).decode())
+        for key in ['THEBE_GENERAL_AI_UI_ENABLED','THEBE_AI_AUTO_ROUTING_ENABLED']:
+            assert key not in old_config['vars'] and new_config['vars'].pop(key)=='true'
+        assert new_config==old_config,'unexpected production configuration change'
+
         assert json.loads(Path('release/production.json').read_text())=={'schema':1,'release':'production','sequence':746,'sourceSha':env['SOURCE']}
         assert api('branches/main')['commit']['sha']==env['GITHUB_SHA']
         assert api('git/ref/heads/'+env['CANDIDATE_BRANCH'])['object']['sha']==env['CANDIDATE']
@@ -2926,7 +2936,7 @@ jobs:
         path='.github/workflows/website-735-seal.yml'
         gate_commit=subprocess.check_output(['git','log','-1','--format=%H',env['GITHUB_SHA'],'--',path],text=True).strip()
         prs=api('commits/'+gate_commit+'/pulls?per_page=100')
-        matches=[p for p in prs if p.get('merged_at') and p['base']['ref']=='main' and p['title']=='Seal consolidated Release 746 workspace and logo batch']
+        matches=[p for p in prs if p.get('merged_at') and p['base']['ref']=='main' and p['title']=='Seal consolidated Release 746 AI and workspace batch']
         assert len(matches)==1,'seal preparation PR not uniquely merged'
         gate=matches[0];review(gate['number'],gate['head']['sha'],'main')
         assert subprocess.check_output(['git','rev-parse',gate['head']['sha']+':'+path])==subprocess.check_output(['git','rev-parse',env['GITHUB_SHA']+':'+path])
@@ -2962,6 +2972,7 @@ jobs:
         npm run check:dependency-policy
         npm run check:supply-chain
         node --test --test-concurrency=2 tests/quotation-logo-editor.test.mjs tests/workspace-readability.test.mjs tests/quotation-workspace-host.test.mjs tests/quotation-commercial-workflow.test.mjs
+        node --test --test-concurrency=2 tests/general-ai-*.test.mjs tests/ai-dock-general-conversation-routing.test.mjs tests/verify-live-core-only-bindings.test.mjs tests/activation-2187-default-off-guard.test.mjs tests/company-logo-protected-upload.test.mjs tests/company-logo-api-transport.test.mjs
         git diff --exit-code
     - name: Resolve and seal with existing BF-07 toolchain
       shell: bash
@@ -2993,7 +3004,7 @@ jobs:
         import hashlib,io,json,os,stat,subprocess,zipfile
         from pathlib import Path,PurePosixPath
         env=os.environ
-        scope=['.github/workflows/quotation-commercial-batch.yml', '.github/workflows/workspace-ui-batch.yml', 'public/assets/workspace-ui-consolidation-20261010.css', 'public/js/quotation-logo-editor.mjs', 'release/production.json', 'tests/quotation-logo-editor.test.mjs', 'tests/workspace-readability-browser.mjs']
+        scope=['.github/workflows/quotation-commercial-batch.yml', '.github/workflows/workspace-ui-batch.yml', 'cloudflare/src/production-entry.js', 'cloudflare/wrangler.toml', 'public/assets/workspace-ui-consolidation-20261010.css', 'public/js/quotation-logo-editor.mjs', 'release/production.json', 'scripts/production-general-ai-profile.mjs', 'tests/company-logo-protected-upload.test.mjs', 'tests/general-ai-owner-routing.test.mjs', 'tests/quotation-logo-editor.test.mjs', 'tests/workspace-readability-browser.mjs']
         def sha(b):return hashlib.sha256(b).hexdigest()
         def files(z):
             entries=[i for i in z.infolist() if not i.is_dir()]
@@ -3028,13 +3039,13 @@ jobs:
         assert proof['source']=={'repository':env['GITHUB_REPOSITORY'],'commit':env['GITHUB_SHA'],'ref':'refs/heads/main','runId':env['GITHUB_RUN_ID'],'runAttempt':'1'}
         assert proof['evidenceSha256']==sha(new['bf07-evidence.json']) and proof['embeddedProvenanceSha256']==sha(new['bf07-provenance.json'])
         assert proof['sealedArchiveSha256']==sha(raw) and proof['sealedSidecarSha256']==sha(sidecar)
-        receipt={'schema':1,'kind':'launch-batch-746-seal','scope':'consolidated-launch-blocker-batch','baseline':env['BASELINE'],'baselineSource':env['BASELINE_SOURCE'],'sourceCandidate':env['SOURCE'],'releaseCandidate':env['CANDIDATE'],'releaseTree':env['RELEASE_TREE'],'approvedSourceScope':scope,'files':[{'path':p,'sha256':sha(new[p])}for p in scope],'baselineSealRun':52880676171,'baselineSealArtifact':18293814290,'reviewPullRequests':[3188,3446,3447,int(env['SEAL_GATE_PR'])],'sealGateHead':env['SEAL_GATE_HEAD'],'candidateQualificationRuns':[52928502674, 52928502682, 52928502692, 52928502693, 52928502697, 52928502701, 52928502702, 52928502713, 52928502742, 52928502752, 52928502767, 52928502779, 52928502806, 52928502808],'qualificationRun':int(env['GITHUB_RUN_ID']),'priorNarrowCandidate':'3f24fc1a72a74ffc5dc5b4f6046ea33d001fdbe8','liveProviderAcceptance':'not_run','hostedVisualAcceptance':'not_run','fullAuditSha256':sha(full),'bf07ReleaseProvenanceSha256':sha(provenance),'archive':{'sha256':sha(raw),'sidecarSha256':sha(sidecar),'name':name},'workflow':workflow}
+        receipt={'schema':1,'kind':'launch-batch-746-seal','scope':'consolidated-launch-blocker-batch','baseline':env['BASELINE'],'baselineSource':env['BASELINE_SOURCE'],'sourceCandidate':env['SOURCE'],'releaseCandidate':env['CANDIDATE'],'releaseTree':env['RELEASE_TREE'],'approvedSourceScope':scope,'files':[{'path':p,'sha256':sha(new[p])}for p in scope],'baselineSealRun':52880676171,'baselineSealArtifact':18293814290,'reviewPullRequests':[3188,3446,3447,int(env['SEAL_GATE_PR'])],'sealGateHead':env['SEAL_GATE_HEAD'],'candidateQualificationRuns':[52930119431, 52930119437, 52930119442, 52930119482, 52930119487, 52930119488, 52930119490, 52930119491, 52930119492, 52930119497, 52930119498, 52930119500, 52930119501, 52930119503, 52930119505, 52930119508, 52930119521, 52930119529, 52930119565, 52930119568, 52930119644, 52930119647, 52930119665, 52930119678, 52930119679, 52930119686, 52930119691, 52930119734, 52930119826],'qualificationRun':int(env['GITHUB_RUN_ID']),'priorNarrowCandidate':'3f24fc1a72a74ffc5dc5b4f6046ea33d001fdbe8','liveProviderAcceptance':'not_run','hostedVisualAcceptance':'not_run','fullAuditSha256':sha(full),'bf07ReleaseProvenanceSha256':sha(provenance),'archive':{'sha256':sha(raw),'sidecarSha256':sha(sidecar),'name':name},'workflow':workflow}
         Path('_temp/launch-batch-746-evidence.json').write_text(json.dumps(receipt,indent=2)+'\n')
-        print('Release746 consolidated archive verified: 7 reviewed paths, zero audit findings, exact rollback and BF-07 provenance.')
+        print('Release746 consolidated archive verified: 12 reviewed paths, zero audit findings, exact rollback and BF-07 provenance.')
         VERIFY
     - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
-        name: launch-batch-746-seal-a38f715f736650da480bb8006643a9daee3765fd-${{ github.run_attempt }}
+        name: launch-batch-746-seal-8d8d3547234d7d25f74af46773ce7e319ac8197a-${{ github.run_attempt }}
         path: |-
           dist/THEBE_DESK_V81_RECOVERY_R1_121101_RELEASE_SEALED.zip
           dist/THEBE_DESK_V81_RECOVERY_R1_121101_RELEASE_SEALED.zip.sha256
