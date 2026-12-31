@@ -41,5 +41,29 @@ try{
   assert.ok(result.reporting.top>=Math.max(result.queue.bottom,result.changes.bottom)-1,'reporting uses the next shared row');
   assert.ok(result.padding>=12,'suggestions message has readable inset');
  }
- assert.deepEqual(errors,[]);console.log('PASS workspace readability: ring caption, active button labels, compact cards and message spacing. Synthetic Chromium only.');
+ // The real assistant fallback is a sibling after appShell, not its child.
+ // A full-height shell must not gain a second document scroller from it.
+ await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+ <link rel="stylesheet" href="/assets/workspace-inline-styles-20261001c.css">
+ <link rel="stylesheet" href="/assets/workspace-ui-consolidation-20261010.css">
+ <style>html,body{margin:0!important;padding:0!important}#appShell{display:block!important;height:100vh!important;min-height:0!important}#thebeAiDockPill{position:fixed;right:0;top:50%;width:44px;height:64px}</style>
+ <div id="appShell" class="shell"></div>
+ <button id="thebeAgentLauncher" class="thebe-agent-launcher executive-only" type="button" aria-label="Open Naledi assistant">Ask Naledi</button>
+ <div id="thebeAiDockPill" class="thebe-ai-pill" hidden><button aria-label="Open Naledi chat">Naledi</button></div>`);
+ for(const width of [1440,768,390,320]){
+  await page.setViewportSize({width,height:900});
+  await page.evaluate(()=>{document.body.classList.remove('thebe-ai-dock-open');document.querySelector('#thebeAgentLauncher').hidden=false;document.querySelector('#thebeAiDockPill').hidden=true;});
+  let state=await page.evaluate(()=>{const e=document.querySelector('#thebeAgentLauncher');return {position:getComputedStyle(e).position,display:getComputedStyle(e).display,overflow:document.documentElement.scrollHeight>innerHeight+1};});
+  assert.equal(state.position,'fixed','sibling fallback must stay outside document flow');
+  assert.notEqual(state.display,'none','missing modern launcher retains an accessible fallback');
+  assert.equal(state.overflow,false,'full-height workspace has no fallback-induced document scrollbar');
+  await page.evaluate(()=>document.querySelector('#thebeAiDockPill').hidden=false);
+  state=await page.evaluate(()=>({display:getComputedStyle(document.querySelector('#thebeAgentLauncher')).display}));
+  if(width<=1023)assert.equal(state.display,'none','phone uses only the existing modern side launcher');
+  await page.evaluate(()=>{document.querySelector('#thebeAiDockPill').hidden=true;document.querySelector('#thebeAgentLauncher').hidden=true;});
+  assert.equal(await page.locator('#thebeAgentLauncher').isVisible(),false,'hidden fallback stays hidden');
+  await page.evaluate(()=>{document.querySelector('#thebeAgentLauncher').hidden=false;document.body.classList.add('thebe-ai-dock-open');});
+  assert.equal(await page.locator('#thebeAgentLauncher').isVisible(),false,'open chat suppresses the sibling fallback');
+ }
+ assert.deepEqual(errors,[]);console.log('PASS workspace readability: rings, controls, compact cards, message spacing and sibling launcher scroll/visibility boundaries. Synthetic Chromium only.');
 }finally{await browser.close();}
