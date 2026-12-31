@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {ACCOUNT, client, validateInputs, verifyActivationReadiness, verifyCurrentDeployment} from './dock-provision-inert-resources.mjs';
 import {verifyVoiceServiceAccess, verifyVoiceServiceLifetime, runNativeDockVoiceWindow, createNativeVoiceControlClient, verifyNativeVoiceBindings, VOICE_WINDOW_MS} from './run-dock-voice-window.mjs';
+import {runVendorPrivateCheckout} from './vendor-private-checkout.mjs';
 import {DOCK_WORKER, PRIVATE_DOCK_BACKEND} from './dock-hosted-ingress-guard.mjs';
 import {runDockDocumentBrowserWindow,selectDocumentWindowTester} from "./run-dock-document-browser-window.mjs";
 import {COMPATIBLE_DOCUMENT_AUTH} from "./phase0-qa-manifest.mjs";
@@ -393,7 +394,9 @@ async function main() {
         if (!/^[a-f0-9]{64}$/.test(baseline.accessAudience ?? '')) throw Error('dock_voice_access_audience_missing');
         if (vendor) {
           await assertMain();
+          await verifyVoiceServiceAccess({serviceAuth});
           const deadline=Date.now()+VOICE_WINDOW_MS;
+          await verifyVoiceServiceLifetime({api,serviceAuth,deadline});
           const voiceControl={control:randomBytes(32).toString('hex'),
             hash:createHmac('sha256',sessionSecret).update(env.DOCK_VENDOR_INVITATION.trim()).digest('hex'),
             csrf:randomBytes(32).toString('hex')};
@@ -417,6 +420,7 @@ async function main() {
           process.once('SIGINT',stop);process.once('SIGTERM',stop);
           console.log(JSON.stringify({phase:'vendor_recovery_scope',syntheticTenant:fixture.tenantId,
             syntheticActor:fixture.userId,rollbackVersions:baseline.rollbackVersions,expiresAt:new Date(deadline).toISOString()}));
+          let checkoutEvidence;
           try{
             const evidence=await runNativeDockVoiceWindow({control,deadline,signal:abort.signal,
               activate:()=>activate({suffix,accessAudience:baseline.accessAudience,voiceDeadline:deadline,voiceControl}),
@@ -424,8 +428,11 @@ async function main() {
                 await verifyActive(versions);
                 await verifyActivationReadiness({...readiness,expectedVersion:versions.workspace,expectedBackendVersion:versions.backend});
               },restore:rollback,verifyRestored,
-              report:value=>console.log(JSON.stringify({...value,phase:'vendor_window_open'}))});
-            console.log(JSON.stringify(evidence));
+              exercise:async()=>{checkoutEvidence=await runVendorPrivateCheckout({serviceAuth,
+                invitation:env.DOCK_VENDOR_INVITATION.trim(),tenantId:fixture.tenantId,userId:fixture.userId,
+                csrf:voiceControl.csrf,deadline,signal:abort.signal});},
+              report:value=>console.log(JSON.stringify({...value,phase:'vendor_automated_checkout_window'}))});
+            console.log(JSON.stringify({...evidence,checkout:checkoutEvidence}));
           }finally{process.off('SIGINT',stop);process.off('SIGTERM',stop)}
           return;
         }
