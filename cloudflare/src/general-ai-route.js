@@ -29,6 +29,10 @@ export async function handleGeneralAiRoute({request,path,env,auth}={}){
   if(!parsed.ok)return reply({error:parsed.error},parsed.status);
   const body=parsed.value;
   if(typeof body?.question!=="string")return reply({error:"invalid_question"},400);
+  // Do not send an explicit document request as ordinary text while the private
+  // persisted authoring/download route is still pending integration.
+  if(body.documentMode!==undefined&&typeof body.documentMode!=="boolean")return reply({error:"invalid_document_mode"},400);
+  if(body.documentMode===true)return reply({error:"documents_disabled"},404);
   const planned=planGeneralAiRequest(body.question);
   if(!planned.ok)return reply({error:planned.error},400);
   // This endpoint is for general knowledge; private workspace requests stay on
