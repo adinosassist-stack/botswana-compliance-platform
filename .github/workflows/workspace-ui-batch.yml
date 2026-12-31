@@ -40,6 +40,7 @@ on:
       - 'tests/v309-workspace-infographics-browser.mjs'
       - 'tests/v314-workspace-mobile-readability-browser.mjs'
       - 'tests/dock-composer-browser.mjs'
+      - 'tests/consolidated-naledi-pdf-workspace-browser.mjs'
       - 'tests/dock-chat-navigation-browser.mjs'
       - 'tests/v292-dock-visual-contract-browser.mjs'
       - 'public/assets/delivery-reminder-notifications.css'
@@ -108,6 +109,7 @@ jobs:
             tests/vendor-retail-browser.mjs \
             tests/workspace-scroll-containment-browser.mjs \
             tests/dock-composer-browser.mjs \
+            tests/consolidated-naledi-pdf-workspace-browser.mjs \
             tests/dock-chat-navigation-browser.mjs \
             tests/v292-dock-visual-contract-browser.mjs \
             tests/v309-workspace-infographics-browser.mjs \
