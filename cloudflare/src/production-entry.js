@@ -3,6 +3,8 @@ import {handleCompanyLogoRoute,companyLogoRoute} from "./company-logo-settings.j
 import {quotationBrowserPreview} from "./quotation-browser-preview.js";
 import worker from "./worker.js";
 import {handleAgenticRequest} from "./agentic-core.js";
+import {createGeneralAiModelProvider,generalAiResearchProviderReady} from "./general-ai-model-provider.js";
+import {generalAiBudgetProfileReady,requiresGeneralAiSharedBudget} from "./general-ai-shared-budget.js";
 import {durableRegistrationChallengeGate,registrationClientIp,registrationProofSecret,validateAndClaimRegistrationProof} from "./registration-boundary.js";
 
 /**
@@ -534,6 +536,32 @@ function normalizedCompanyLogoRequest(request){
  if(!companyLogoRoute(logical)||logical===new URL(request.url).pathname)return request;
  return new Request(new URL(logical,request.url),request);
 }
+// Capability markers are generated from server configuration, never trusted
+// from a cached/static HTML asset. API session, role, CSRF and quota checks remain
+// authoritative on every request; these markers only select the browser route.
+function injectGeneralAiCapabilityMeta(html,env,workspaceSurface,requestUrl){
+ if(typeof html!=="string")return html;
+ const names=["thebe-general-ai-enabled","thebe-general-ai-research-enabled","thebe-ai-auto-routing-enabled","thebe-general-ai-documents-enabled","thebe-ai-production-pdf-download-enabled"];
+ let output=html;
+ for(const name of names)output=output.replace(new RegExp(`<meta\\b(?=[^>]*\\sname\\s*=\\s*["']${name}["'])[^>]*>\\s*`,"gi"),"");
+ let origin="",incoming="";
+ try{origin=new URL(String(env?.PUBLIC_ORIGIN||env?.PUBLIC_APP_URL||"")).origin;incoming=new URL(String(requestUrl||"")).origin}catch{}
+ const configured=workspaceSurface===true&&origin&&origin===incoming&&
+  env?.THEBE_GENERAL_AI_UI_ENABLED==="true"&&env?.THEBE_GENERAL_AI_ENABLED==="true"&&
+  (!env.THEBE_GENERAL_AI_MODEL_PROVIDER||env.THEBE_GENERAL_AI_MODEL_PROVIDER==="openai")&&
+  typeof env.OPENAI_API_KEY==="string"&&env.OPENAI_API_KEY.trim().length>0&&
+  typeof env.GENERAL_AI_RATE_LIMITER?.limit==="function"&&
+  (!requiresGeneralAiSharedBudget(env,origin)||generalAiBudgetProfileReady(env));
+ if(!configured)return output;
+ // Constructing the existing adapter validates configuration without making a
+ // network request or reserving budget. Unsupported models fail closed above.
+ try{createGeneralAiModelProvider({apiKey:env.OPENAI_API_KEY,model:env.THEBE_GENERAL_AI_MODEL})}catch{return output}
+ const markers=["thebe-general-ai-enabled"];
+ if(generalAiResearchProviderReady(env)!==null)markers.push("thebe-general-ai-research-enabled");
+ if(env.THEBE_AI_AUTO_ROUTING_ENABLED==="true")markers.push("thebe-ai-auto-routing-enabled");
+ const close=/<\/head\s*>/i.exec(output);if(!close)return output;
+ return output.slice(0,close.index)+markers.map(name=>`<meta name="${name}" content="true">`).join("")+output.slice(close.index);
+}
 async function fetchWithTurnstileCspRepair(request,env,ctx){
    const companyLogo=await handleCompanyLogoRoute({request:normalizedCompanyLogoRequest(request),
     env,fetchSession:inner=>worker.fetch(inner,env,ctx)});
@@ -594,7 +622,8 @@ async function fetchWithTurnstileCspRepair(request,env,ctx){
   const canShowCompanyLogo=workspaceSurface&&env?.THEBE_COMPANY_LOGO_ENABLED==="true"&&
     typeof env?.COMPANY_LOGOS?.get==="function"&&
     await companyLogoWorkspaceMemberAllowed(request,env,ctx);
-  const withCompanyLogo=canShowCompanyLogo?injectCompanyLogoBusinessLink(repaired):repaired;
+  const withGeneralAi=injectGeneralAiCapabilityMeta(repaired,env,workspaceSurface,request.url);
+  const withCompanyLogo=canShowCompanyLogo?injectCompanyLogoBusinessLink(withGeneralAi):withGeneralAi;
   if(withCompanyLogo===html)return response;
   const headers=new Headers(response.headers);
   headers.set("x-thebe-csp-meta","server-header-authoritative");
@@ -613,6 +642,7 @@ async function fetchWithTurnstileCspRepair(request,env,ctx){
 
 export {
   normalizedCompanyLogoRequest,
+  injectGeneralAiCapabilityMeta,
   injectCompanyLogoBusinessLink,
   createRegistrationProofChallenge,
   injectFirstPartyRegistrationClient,

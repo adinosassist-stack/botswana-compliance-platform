@@ -9,6 +9,8 @@ on:
       - 'cloudflare/src/production-entry.js'
       - 'public/js/quotation-commercial-workspace.mjs'
       - 'public/js/quotation-workspace-host.mjs'
+      - 'public/js/quotation-logo-editor.mjs'
+      - 'tests/quotation-logo-editor.test.mjs'
       - 'public/js/components.js'
       - 'public/js/workspace-runtime-20261001b.js'
       - 'public/index.html'

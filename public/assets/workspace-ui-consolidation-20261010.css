@@ -2,7 +2,8 @@
  * Thebe Desk workspace UI consolidation — 2026-10-10
  *
  * Loaded after the legacy inline workspace layers. This file is intentionally
- * scoped to #appShell so the public marketing and auth surfaces remain isolated.
+ * scoped to #appShell, except its existing sibling assistant fallback, so the
+ * public marketing and auth surfaces remain isolated.
  * It establishes one final visual contract for buttons, cards, inputs, hubs,
  * empty states, Thebe entry points and the Property workspace while older CSS is
  * progressively retired from public/index.html.
@@ -241,7 +242,8 @@
 #appShell .home-thebe-agent-compose .btn{min-width:112px!important}
 #appShell .home-thebe-agent-quick{display:flex!important;gap:7px!important;flex-wrap:wrap!important;margin-top:8px!important}
 #appShell .home-thebe-agent-quick .btn{min-height:38px!important;padding:7px 10px!important}
-#appShell .thebe-agent-launcher{
+#thebeAgentLauncher{
+  position:fixed!important;
   right:18px!important;
   bottom:18px!important;
   left:auto!important;
@@ -250,13 +252,16 @@
   padding:10px 15px!important;
   border:1px solid #c8dcf4!important;
   background:#fff!important;
-  color:var(--ui-accent-strong)!important;
+  color:var(--ui-accent-strong,#0955b7)!important;
   box-shadow:0 14px 36px rgba(15,23,42,.14)!important;
   font-weight:760!important;
   z-index:26!important;
 }
-#appShell .thebe-agent-launcher:hover{background:var(--ui-accent-soft)!important;border-color:#9fc2eb!important}
-body.thebe-ai-dock-open #appShell .thebe-agent-launcher{display:none!important}
+#thebeAgentLauncher:hover{background:var(--ui-accent-soft,#edf5ff)!important;border-color:#9fc2eb!important}
+body.thebe-ai-dock-open #thebeAgentLauncher{display:none!important}
+@media(max-width:1023px){
+  body:has(.thebe-ai-pill:not([hidden])) #thebeAgentLauncher{display:none!important}
+}
 
 /* Property: flat surfaces, compact calculator, no decorative gradients. */
 #appShell #propertyintelligence,
@@ -328,7 +333,7 @@ body.thebe-ai-dock-open #appShell .thebe-agent-launcher{display:none!important}
   #appShell .home-thebe-agent-compose{grid-template-columns:1fr!important}
   #appShell .home-thebe-agent-compose .btn{width:100%!important}
   #appShell .home-thebe-agent-quick{display:grid!important;grid-template-columns:1fr!important}
-  #appShell .thebe-agent-launcher{right:12px!important;bottom:82px!important}
+  #thebeAgentLauncher{right:12px!important;bottom:82px!important}
   #appShell .property-input-pair,
   #appShell .property-result-grid,
   #appShell .property-core-grid,
