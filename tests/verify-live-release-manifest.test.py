@@ -19,10 +19,11 @@ def manifest(**changes):
 
 class LiveManifest(unittest.TestCase):
     def check(self, replies, expected, calls):
-        observed, pauses = [], []
+        observed, pauses, agents = [], [], []
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 observed.append(self.path)
+                agents.append(self.headers.get("User-Agent", ""))
                 status, body = replies[min(len(observed) - 1, len(replies) - 1)]
                 self.send_response(status)
                 self.send_header("Content-Type", "application/json")
@@ -46,6 +47,7 @@ class LiveManifest(unittest.TestCase):
         self.assertEqual(result, expected)
         self.assertEqual(len(observed), calls)
         self.assertEqual(pauses, [v.DELAY_SECONDS] * (calls - 1))
+        self.last_agents = agents
         return [json.loads(line.split(" ", 1)[1]) for line in output.getvalue().splitlines()]
 
     def test_exact_identity(self):
@@ -79,8 +81,16 @@ class LiveManifest(unittest.TestCase):
     def test_http_failure_then_exact(self):
         self.check([(503, {"error": "temporary"}), (200, manifest())], True, 2)
 
+    def test_access_denied_stops_without_retry(self):
+        self.check([(403, {"error_code": 1010}), (200, manifest())], False, 1)
+
+    def test_curl_uses_its_own_signature(self):
+        self.check([(200, manifest())], True, 1)
+        self.assertTrue(self.last_agents[0].startswith("curl/"))
+
     def test_oversized_response_then_exact(self):
-        self.check([(200, b"x" * (v.MAX_BYTES + 1)), (200, manifest())], True, 2)
+        rows = self.check([(200, b"x" * (v.MAX_BYTES + 1)), (200, manifest())], True, 2)
+        self.assertEqual(rows[0]["reason"], "oversized_response")
 
     def test_non_object_json_fails(self):
         self.check([(200, [])], False, v.ATTEMPTS)
