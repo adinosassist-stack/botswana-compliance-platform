@@ -362,7 +362,7 @@
     "@smithy/credential-provider-imds": "4.6.0",
     "@smithy/node-http-handler": "4.14.2",
     "miniflare": {
-      "ws": "8.23.2"
+      "ws": "8.23.4"
     }
   }
 }

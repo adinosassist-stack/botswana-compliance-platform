@@ -3,6 +3,8 @@ on:
   pull_request:
     branches: [main, 'review/launch-recovery-742', 'review/consolidated-launch-746']
     paths:
+      - 'package.json'
+      - 'package-lock.json'
       - 'public/assets/workspace-visual-consistency-v319.css'
       - 'public/js/owner-workspace-circular-v3.mjs'
       - 'public/js/owner-command-centre.js'
