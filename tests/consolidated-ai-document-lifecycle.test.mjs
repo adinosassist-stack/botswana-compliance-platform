@@ -68,3 +68,27 @@ test("both deletion guards precede Vendor/core or report purges, and scheduler p
  assert.match(scheduled,/THEBE_AI_PRODUCTION_RETENTION_ENABLED==="true"/);
  assert.ok(scheduled.indexOf("sweepProductionDocumentRetention")<scheduled.indexOf("return worker.scheduled"));
 });
+
+test("extracted historical finalizer executes the real document checkpoint before any core purge",async()=>{
+ const source=readFileSync(new URL("../cloudflare/src/worker.js",import.meta.url),"utf8");
+ const constants=source.slice(source.indexOf("const TENANT_NON_CASCADE_PURGE_SQL="),source.indexOf("const TENANT_DELETION_EVIDENCE_BATCH="));
+ const finalizer=source.slice(source.indexOf("async function heartbeatTenantDeletionClaim("),source.indexOf("async function processDeletionRequest("));
+ let released=[],purgeCalls=0,hold=null;
+ const finalize=new Function("activeLegalHold","tenantDeletionFingerprint","releaseTenantDeletionClaim","vendorRetailPurgeStatements","checkpointProductionDocumentErasure",constants+finalizer+"return finalizeTenantDeletion;")(
+   async()=>hold,async()=>"synthetic-fingerprint",async(_env,_id,_token,status,error)=>{released.push([status,error]);return true},
+   async()=>{purgeCalls++;throw Error("synthetic_purge_reached")},checkpointProductionDocumentErasure);
+ const dr={id:"req",tenant_id:"target"};
+ const DB={prepare(query){return {bind(){return this},first(){return query.includes("SELECT id FROM deletion_requests")?{id:"req"}:{c:0}}}}};
+ const core={DB,APP_ENV:"production",PUBLIC_ORIGIN:"https://thebedesk.com",THEBE_AI_EXPORTS_ENABLED:"false"};
+ await assert.rejects(finalize(core,dr,"claim"),/synthetic_purge_reached/);
+ assert.equal(purgeCalls,1,"the disabled core-only path must still reach existing purge");
+ const partial={...core,AI_EXPORT_PRODUCTION_DATABASE_ID:PRODUCTION_EXPORT_DATABASE};
+ const blocked=await finalize(partial,dr,"claim");
+ assert.equal(blocked.error,"ai_document_erasure_unverified");
+ assert.deepEqual(released.pop(),["failed","ai_document_erasure_unverified"]);
+ assert.equal(purgeCalls,1,"partial profile must fail before existing purge");
+ hold={id:"hold-1"};
+ assert.equal((await finalize(partial,dr,"claim")).error,"legal_hold_active");
+ assert.deepEqual(released.pop(),["blocked","legal_hold:hold-1"]);
+ assert.equal(purgeCalls,1);
+});

@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import {DatabaseSync} from "node:sqlite";
 import {installAgentCostTestSchema} from "./helpers/agent-cost-schema.mjs";
 import {reserveAgentCost,settleAgentCost} from "../cloudflare/src/agent-cost-reservations.js";
+import {checkpointProductionDocumentErasure} from "../cloudflare/src/ai-export-production-erasure.js";
 import {vendorRetailPurgeStatements} from "../cloudflare/src/vendor-retail-purge.js";
 
 const db=new DatabaseSync(":memory:");
@@ -19,11 +20,11 @@ try{
   // Execute the actual worker finalizer and its exact noncascade SQL list.
   const source=readFileSync("cloudflare/src/worker.js","utf8");
   const constants=source.slice(source.indexOf("const TENANT_NON_CASCADE_PURGE_SQL="),source.indexOf("const TENANT_DELETION_EVIDENCE_BATCH="));
-  const finalizer=source.slice(source.indexOf("async function finalizeTenantDeletion("),source.indexOf("async function processDeletionRequest("));
+  const finalizer=source.slice(source.indexOf("async function heartbeatTenantDeletionClaim("),source.indexOf("async function processDeletionRequest("));
   const activeLegalHold=async(env,tenant)=>env.DB.prepare("SELECT id FROM legal_holds WHERE tenant_id=? AND status='active' AND active=1").bind(tenant).first();
   const releaseClaim=async(env,id,token,status,error)=>env.DB.prepare("UPDATE deletion_requests SET status=?,last_error=?,processing_token=NULL WHERE id=? AND processing_token=?").bind(status,error,id,token).run();
-  const finalize=new Function("activeLegalHold","tenantDeletionFingerprint","releaseTenantDeletionClaim","vendorRetailPurgeStatements",constants+finalizer+"return finalizeTenantDeletion;")
-    (activeLegalHold,async(_env,tenant)=>'synthetic-fingerprint-'+tenant,releaseClaim,vendorRetailPurgeStatements);
+  const finalize=new Function("activeLegalHold","tenantDeletionFingerprint","releaseTenantDeletionClaim","vendorRetailPurgeStatements","checkpointProductionDocumentErasure",constants+finalizer+"return finalizeTenantDeletion;")
+    (activeLegalHold,async(_env,tenant)=>'synthetic-fingerprint-'+tenant,releaseClaim,vendorRetailPurgeStatements,checkpointProductionDocumentErasure);
   const dr={id:'dr1',tenant_id:'t1'};
   assert.equal((await finalize(env,dr,'stale-claim')).error,'deletion_claim_lost');
   const before={...db.prepare("SELECT spent_minor,reserved_minor FROM agent_cost_budgets WHERE tenant_id='t2'").get()};
