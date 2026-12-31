@@ -5,20 +5,20 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Verify/deploy sealed Release 746, or prepare the approved production stores with features off'
+        description: 'Verify/deploy sealed Release 746, or recover the already-created production stores with features off'
         type: choice
         options:
           - deploy-746
           - preflight-746
           - verify-live-746
-          - prepare-production-stores
+          - recover-production-stores
         default: preflight-746
       expected_sha:
-        description: 'Exact sealed candidate SHA; for store preparation use the independently reviewed current main SHA'
+        description: 'Exact sealed candidate SHA; for store recovery use the independently reviewed current main SHA'
         required: true
         type: string
       deployment_confirmation:
-        description: 'AUTHORIZE_THEBE_RELEASE_746 for deployment; PREPARE_PRODUCTION_STORES_FEATURES_OFF for the approved store preparation'
+        description: 'AUTHORIZE_THEBE_RELEASE_746 for deployment; RECOVER_PRODUCTION_STORES_FEATURES_OFF for the reviewed store recovery'
         required: false
         type: string
 
@@ -33,11 +33,11 @@ concurrency:
 
 jobs:
   prepare-stores-preflight:
-    name: Qualify the single production store preparation
+    name: Qualify the single production store recovery
     if: >-
       github.event_name == 'workflow_dispatch' &&
-      inputs.mode == 'prepare-production-stores' &&
-      inputs.deployment_confirmation == 'PREPARE_PRODUCTION_STORES_FEATURES_OFF' &&
+      inputs.mode == 'recover-production-stores' &&
+      inputs.deployment_confirmation == 'RECOVER_PRODUCTION_STORES_FEATURES_OFF' &&
       github.run_attempt == 1 && github.actor == 'adinosassist-stack' &&
       github.triggering_actor == github.actor && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
@@ -62,7 +62,7 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
           control=scripts/prepare-production-stores.mjs
           change="$(git log -1 --format=%H "$GITHUB_SHA" -- "$control")"
-          pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$change/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Prepare one protected production store and schema operation")] | if length==1 then .[0].number else error("unique preparation PR required") end')"
+          pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$change/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Recover existing production stores after D1 system-table false positive")] | if length==1 then .[0].number else error("unique preparation PR required") end')"
           head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .head.sha)"
           for path in scripts/prepare-production-stores.mjs tests/production-store-preparation.test.mjs .github/workflows/deploy-employee-reporting-release-729.yml .github/workflows/audit-remediation-ci.yml .nvmrc docs/ai-export-production-schema-candidate.sql db/drafts/vendor-retail-phase0.sql; do
             test "$(git rev-parse "$head:$path")" = "$(git rev-parse "$GITHUB_SHA:$path")"
@@ -71,10 +71,10 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$head&event=pull_request&per_page=100" | jq -e '.total_count>0 and .total_count<=100 and all(.workflow_runs[]; .status=="completed" and (.conclusion=="success" or .conclusion=="skipped")) and any(.workflow_runs[]; (.name|startswith("Recovery CI")) and .conclusion=="success") and any(.workflow_runs[]; (.name|startswith("Audit remediation CI")) and .conclusion=="success")' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/environments/production" | jq -e '.name=="production" and .can_admins_bypass==false and any(.protection_rules[]; .type=="required_reviewers" and .prevent_self_review==true and (.reviewers|length)==1 and .reviewers[0].type=="User" and .reviewers[0].reviewer.id==203964304)' >/dev/null
       - run: node --test tests/production-store-preparation.test.mjs
-  prepare-production-stores:
-    name: Prepare production stores and schemas with activation off
+  recover-production-stores:
+    name: Recover existing production stores and schemas with activation off
     needs: prepare-stores-preflight
-    if: inputs.mode == 'prepare-production-stores'
+    if: inputs.mode == 'recover-production-stores'
     environment: production
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -86,7 +86,17 @@ jobs:
         with:
           node-version-file: '.nvmrc'
           package-manager-cache: false
-      - name: Execute the approved preparation and capture recovery receipts
+      - name: Verify original failed-run receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53029690571" | jq -e '.conclusion=="failure" and .head_sha=="3329640b0de277bef13939ddd459e02135cd5d61" and .run_attempt==1 and .event=="workflow_dispatch" and .head_branch=="main" and .actor.login=="adinosassist-stack" and .workflow_id==456931146' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18357350296/zip" > "$RUNNER_TEMP/thebe-prior-receipt.zip"
+          printf '%s  %s\n' cbc343065ba11f9bfdc030974072e46cc9803bf654d91e46c1772687e3075365 "$RUNNER_TEMP/thebe-prior-receipt.zip" | sha256sum -c -
+          unzip -p "$RUNNER_TEMP/thebe-prior-receipt.zip" thebe-production-store-receipt.json > "$RUNNER_TEMP/thebe-prior-production-store-receipt.json"
+      - name: Execute the approved recovery and capture recovery receipts
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA: ${{ inputs.expected_sha }}
