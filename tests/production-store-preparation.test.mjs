@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import {prepareProductionStores,qualifySchemas,ACCOUNT,CORE,STORE,BASELINE} from '../scripts/prepare-production-stores.mjs';
+import {prepareProductionStores,qualifySchemas,ACCOUNT,CORE,STORE,BASELINE,RECOVERY_DB} from '../scripts/prepare-production-stores.mjs';
 const vendorPath=new URL('../db/drafts/vendor-retail-phase0.sql',import.meta.url);
 const sql={vendor:readFileSync(vendorPath,'utf8'),ai:readFileSync(new URL('../docs/ai-export-production-schema-candidate.sql',import.meta.url),'utf8')};
 const newId='aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
@@ -15,6 +16,10 @@ function fixture(change={}){
  CREATE TABLE finance_invoices(id TEXT,tenant_id TEXT,customer_id TEXT,total_minor INTEGER,currency TEXT,status TEXT);
  INSERT INTO finance_customers VALUES('untouched','customer','active');`);
  const writes=[],receipts=[];let database=false,bucket=false,policy=null,calls=0;
+ if(change.recovery){
+  ai.exec('CREATE TABLE _cf_KV (key TEXT PRIMARY KEY, value BLOB) WITHOUT ROWID');
+  policy={rules:[{id:'ai-export-orphan-backstop',enabled:true,conditions:{prefix:'ai-exports/'},deleteObjectsTransition:{condition:{type:'Age',maxAge:86400}},abortMultipartUploadsTransition:{condition:{type:'Age',maxAge:86400}}}]};
+ }
  const api=async(method,path,body)=>{
    const u=new URL('https://api.example'+path),p=u.pathname,base='/accounts/'+ACCOUNT;
    assert.ok(p.startsWith(base+'/'),'account must be pinned');
@@ -25,8 +30,11 @@ function fixture(change={}){
    if(p===base+'/r2/buckets'&&method==='GET')return {buckets:[]};
    if(method==='GET'&&p.endsWith('/time_travel/bookmark'))return {bookmark:'00000001-00000001-00000001-00000001'};
    if(method==='GET'&&p===base+'/d1/database/'+CORE)return {uuid:CORE,name:'existing-core'};
+   if(method==='GET'&&p===base+'/d1/database/'+RECOVERY_DB)return {uuid:change.wrongIdentity?newId:RECOVERY_DB,name:STORE,created_at:'2026-12-31T20:01:38.858Z',num_tables:0};
+   if(method==='GET'&&p===base+'/r2/buckets/'+STORE)return {name:STORE,creation_date:'2026-12-31T20:01:40.132Z'};
+   if(method==='GET'&&p.endsWith('/objects'))return change.nonemptyBucket?[{key:'unexpected'}]:[];
    if(method==='GET'&&p===base+'/d1/database/'+newId)return {uuid:newId,name:STORE};
-   if(method==='GET'&&p.endsWith('/domains/managed'))return {enabled:!!change.publicBucket};
+   if(method==='GET'&&p.endsWith('/domains/managed'))return {enabled:!!change.publicBucket,bucketId:'3108b6c5f6ae4be8b8a8ab470f112593'};
    if(method==='GET'&&p.endsWith('/domains/custom'))return {domains:[]};
    if(method==='GET'&&p.endsWith('/lifecycle'))return change.badLifecycle?{rules:[]}:policy;
    if(method==='POST'&&p.endsWith('/query')){
@@ -41,7 +49,10 @@ function fixture(change={}){
    assert.fail('Unexpected API operation: '+method+' '+p);
  };
  const assertCurrent=async()=>{calls++;if(change.staleAt&&calls>=change.staleAt)throw Error('production_prepare_main_changed')};
- return {core,ai,writes,receipts,options:{api,assertCurrent,sql,report:r=>receipts.push(r)},close(){core.close();ai.close()}};
+ const coreRows=core.prepare("SELECT type,name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name<>'_cf_METADATA' ORDER BY type,name").all();
+ const coreInventory=createHash('sha256').update(JSON.stringify(coreRows.map(r=>({type:r.type,name:r.name,sql:r.sql.replace(/\s+/g,' ').trim().replace(/;$/,'')})).sort((a,b)=>(a.type+'\0'+a.name).localeCompare(b.type+'\0'+b.name)))).digest('hex');
+ const priorReceipt={operation:'prepare-production-stores',source:'3329640b0de277bef13939ddd459e02135cd5d61',activation:false,prepared:false,workerVersion:BASELINE,aiDatabase:RECOVERY_DB,bucket:STORE,steps:['read_only_preflight','database_creation_requested','database_created','bucket_creation_requested','bucket_created','private_bucket_and_backstop_verified'],sqlHashes:{ai:createHash('sha256').update(sql.ai).digest('hex'),vendor:createHash('sha256').update(sql.vendor).digest('hex')},coreInventory,coreBookmark:'fixture-bookmark'};
+ return {core,ai,writes,receipts,priorReceipt,options:{api,assertCurrent,sql,report:r=>receipts.push(r)},close(){core.close();ai.close()}};
 }
 test('real SQLite exact schemas prepare once, preserve customer rows, remain unbound and record recovery',async()=>{
  const f=fixture();try{
@@ -86,10 +97,62 @@ test('core schema race after AI preparation blocks Vendor application without dr
 test('workflow preserves existing release modes and requires independent production environment approval',()=>{
  const workflow=readFileSync(new URL('../.github/workflows/deploy-employee-reporting-release-729.yml',import.meta.url),'utf8');
  assert.ok(workflow.includes('deploy-746')&&workflow.includes('preflight-746')&&workflow.includes('verify-live-746'));
- assert.ok(workflow.includes('prepare-production-stores:'));
+ assert.ok(workflow.includes('recover-production-stores:'));
+ assert.ok(!workflow.includes("inputs.mode == 'prepare-production-stores'"));
+ assert.ok(workflow.includes('RECOVER_PRODUCTION_STORES_FEATURES_OFF'));
+ assert.ok(workflow.includes('actions/artifacts/18357350296/zip'));
+ assert.ok(workflow.includes('github.run_attempt == 1'));
  assert.ok(workflow.includes('needs: prepare-stores-preflight'));
  assert.ok(workflow.includes('environment: production'));
  assert.ok(workflow.includes('prevent_self_review==true'));
  assert.ok(workflow.includes('thebe-desk-production'));
  assert.ok(workflow.includes('scripts/prepare-production-stores.mjs'));
+});
+test('Cloudflare-managed _cf_KV does not count as an application table',async()=>{
+ const f=fixture();try{
+  f.ai.exec('CREATE TABLE _cf_KV (key TEXT PRIMARY KEY, value BLOB) WITHOUT ROWID');
+  const r=await prepareProductionStores(f.options);
+  assert.equal(r.prepared,true);
+  assert.ok(f.ai.prepare("SELECT name FROM sqlite_master WHERE name='_cf_KV'").get());
+ }finally{f.close()}
+});
+
+test('receipt-bound recovery applies only the two reviewed schemas, never creates a resource',async()=>{
+ const f=fixture({recovery:true});try{
+  const r=await prepareProductionStores({...f.options,priorReceipt:f.priorReceipt});
+  assert.equal(r.prepared,true);assert.equal(r.aiDatabase,RECOVERY_DB);
+  assert.equal(f.writes.length,2);
+  assert.deepEqual(f.writes.map(w=>w.path),['/accounts/'+ACCOUNT+'/d1/database/'+RECOVERY_DB+'/query','/accounts/'+ACCOUNT+'/d1/database/'+CORE+'/query']);
+  assert.equal(f.core.prepare('SELECT count(*) n FROM finance_customers').get().n,1);
+  assert.equal(f.ai.prepare("SELECT count(*) n FROM sqlite_master WHERE name='_cf_KV'").get().n,1);
+  await assert.rejects(prepareProductionStores({...f.options,priorReceipt:f.priorReceipt}),/production_prepare_/);
+  assert.equal(f.writes.length,2);
+ }finally{f.close()}
+});
+for(const change of [{wrongIdentity:true},{nonemptyBucket:true},{publicBucket:true},{badLifecycle:true}]){
+ test('recovery rejects drift '+JSON.stringify(change),async()=>{
+  const f=fixture({...change,recovery:true});try{
+   await assert.rejects(prepareProductionStores({...f.options,priorReceipt:f.priorReceipt}),/production_prepare_/);assert.equal(f.writes.length,0);
+  }finally{f.close()}
+ });
+}
+for(const statement of ['CREATE TABLE unexpected_app(id TEXT)','CREATE TABLE _cf_unexpected(id TEXT)','DROP TABLE _cf_KV; CREATE TABLE _cf_KV(id TEXT)','DROP TABLE _cf_KV']){
+ test('recovery denies unexpected/altered system or app schema: '+statement,async()=>{
+  const f=fixture({recovery:true});try{f.ai.exec(statement);
+   await assert.rejects(prepareProductionStores({...f.options,priorReceipt:f.priorReceipt}),/production_prepare_/);assert.equal(f.writes.length,0);
+  }finally{f.close()}
+ });
+}
+test('recovery rejects forged receipt identity or later phase before any network access',async()=>{
+ const f=fixture({recovery:true});try{
+  for(const alteration of [{aiDatabase:CORE},{steps:[...f.priorReceipt.steps,'ai_schema_application_requested']},{source:'wrong'}]){
+   await assert.rejects(prepareProductionStores({...f.options,api:async()=>assert.fail('network'),priorReceipt:{...f.priorReceipt,...alteration}}),/recovery_receipt/);
+  }
+  assert.equal(f.writes.length,0);
+ }finally{f.close()}
+});
+test('recovery denies changed unrelated core schema before writes',async()=>{
+ const f=fixture({recovery:true});try{f.core.exec('CREATE TABLE unexpected_parallel_change(id TEXT)');
+  await assert.rejects(prepareProductionStores({...f.options,priorReceipt:f.priorReceipt}),/recovery_core_schema_changed/);assert.equal(f.writes.length,0);
+ }finally{f.close()}
 });
