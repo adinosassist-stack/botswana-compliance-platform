@@ -177,7 +177,10 @@ test("business navigation is feature-and-bucket gated; static branding links do 
  const entry=readFileSync(new URL("../cloudflare/src/production-entry.js",import.meta.url),"utf8");
  const link=readFileSync(new URL("../public/js/company-logo-business-link.js",import.meta.url),"utf8");
  const html=readFileSync(new URL("../cloudflare/src/company-logo-settings.js",import.meta.url),"utf8");
- assert.match(entry,/const withGeneralAi=injectGeneralAiCapabilityMeta\(repaired,env,workspaceSurface,request\.url\)/);
+ assert.match(entry,/const withGeneralAi=injectGeneralAiCapabilityMeta\(repaired,env,workspaceSurface,request\.url,canShowProductionDocuments\)/);
+ assert.match(entry,/const canShowProductionDocuments=workspaceSurface&&new URL\(request\.url\)\.origin===PRODUCTION_PDF_ORIGIN&&\s*env\?\.THEBE_GENERAL_AI_UI_ENABLED==="true"&&productionDocumentProfileReady\(env\)&&\s*await companyLogoWorkspaceMemberAllowed\(request,env,ctx,true\);/);
+ assert.match(entry,/const canShowCompanyLogo=workspaceSurface&&env\?\.THEBE_COMPANY_LOGO_ENABLED==="true"&&\s*typeof env\?\.COMPANY_LOGOS\?\.get==="function"&&\s*await companyLogoWorkspaceMemberAllowed\(request,env,ctx\);/);
+ assert.match(entry,/const withCompanyLogo=canShowCompanyLogo\?injectCompanyLogoBusinessLink\(withGeneralAi\):withGeneralAi;/);
  assert.match(entry,/injectCompanyLogoBusinessLink\(withGeneralAi\)/);
  assert.match(entry,/THEBE_COMPANY_LOGO_ENABLED==="true"/);
  assert.match(entry,/COMPANY_LOGOS\?\.get/);
