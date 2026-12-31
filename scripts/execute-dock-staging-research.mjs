@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {ACCOUNT, client, validateInputs, verifyActivationReadiness, verifyCurrentDeployment} from './dock-provision-inert-resources.mjs';
 import {verifyVoiceServiceAccess, verifyVoiceServiceLifetime, runNativeDockVoiceWindow, createNativeVoiceControlClient, verifyNativeVoiceBindings, VOICE_WINDOW_MS} from './run-dock-voice-window.mjs';
-import {runVendorPrivateCheckout} from './vendor-private-checkout.mjs';
+import {runVendorPrivateCheckout,createVendorPrivateInvitation} from './vendor-private-checkout.mjs';
 import {DOCK_WORKER, PRIVATE_DOCK_BACKEND} from './dock-hosted-ingress-guard.mjs';
 import {runDockDocumentBrowserWindow,selectDocumentWindowTester} from "./run-dock-document-browser-window.mjs";
 import {COMPATIBLE_DOCUMENT_AUTH} from "./phase0-qa-manifest.mjs";
@@ -49,7 +49,6 @@ async function main() {
   if (vendor && (voiceDeployment || chatOnly || !workspacePin || !backendPin ||
       env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || env.GITHUB_TRIGGERING_ACTOR !== 'adinosassist-stack' ||
       env.GITHUB_RUN_ATTEMPT !== '1' || !env.VENDOR_POP_STAGING_D1_WRITE_TOKEN?.trim() ||
-      !/^dock-test-[a-f0-9]{64}$/.test(env.DOCK_VENDOR_INVITATION?.trim() ?? '') ||
       !/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(env.DOCK_ACCESS_TEAM_ORIGIN ?? ''))) {
     throw Error('Vendor requires a protected one-use staging dispatch, Access, invitation and both rollback pins');
   }
@@ -397,8 +396,9 @@ async function main() {
           await verifyVoiceServiceAccess({serviceAuth});
           const deadline=Date.now()+VOICE_WINDOW_MS;
           await verifyVoiceServiceLifetime({api,serviceAuth,deadline});
+          const vendorInvitation=createVendorPrivateInvitation();
           const voiceControl={control:randomBytes(32).toString('hex'),
-            hash:createHmac('sha256',sessionSecret).update(env.DOCK_VENDOR_INVITATION.trim()).digest('hex'),
+            hash:createHmac('sha256',sessionSecret).update(vendorInvitation).digest('hex'),
             csrf:randomBytes(32).toString('hex')};
           const native=createNativeVoiceControlClient({serviceAuth,controlToken:voiceControl.control});
           const fixtureId='dock-fixture-'+suffix;
@@ -429,7 +429,7 @@ async function main() {
                 await verifyActivationReadiness({...readiness,expectedVersion:versions.workspace,expectedBackendVersion:versions.backend});
               },restore:rollback,verifyRestored,
               exercise:async()=>{checkoutEvidence=await runVendorPrivateCheckout({serviceAuth,
-                invitation:env.DOCK_VENDOR_INVITATION.trim(),tenantId:fixture.tenantId,userId:fixture.userId,
+                invitation:vendorInvitation,tenantId:fixture.tenantId,userId:fixture.userId,
                 csrf:voiceControl.csrf,deadline,signal:abort.signal});},
               report:value=>console.log(JSON.stringify({...value,phase:'vendor_automated_checkout_window'}))});
             console.log(JSON.stringify({...evidence,checkout:checkoutEvidence}));
