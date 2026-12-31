@@ -1,10 +1,10 @@
-name: Thebe scoped BF-07 seals (735 through 746)
+name: Thebe scoped BF-07 seals (735 through 747)
 
 on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type SEAL_THEBE_LAUNCH_BATCH_746_NO_DEPLOY for the reviewed workspace and logo repair batch or SEAL_THEBE_LAUNCH_BATCH_745_NO_DEPLOY for the consolidated launch repair batch or DIAGNOSE_THEBE_NALEDI_WORKSPACE_744_LOCK_NO_DEPLOY for an isolated dependency comparison or SEAL_THEBE_NALEDI_WORKSPACE_744_NO_DEPLOY for the reviewed owner workspace labels candidate or SEAL_THEBE_NALEDI_IDENTITY_743_NO_DEPLOY for the reviewed Naledi identity candidate or SEAL_THEBE_LAUNCH_RECOVERY_742_NO_DEPLOY for the reviewed launch recovery candidate or SEAL_THEBE_WORKSPACE_UI_741_NO_DEPLOY for the reviewed UI candidate or SEAL_THEBE_BRANDING_740_NO_DEPLOY for the branding-only candidate or DIAGNOSE_THEBE_CONTINUITY_739_LOCK_NO_DEPLOY for the read-only lock comparison or SEAL_THEBE_CONTINUITY_739_NO_DEPLOY for the continuity-only hotfix or SEAL_THEBE_WORKSPACE_738_NO_DEPLOY for the workspace and Dock polish release or SEAL_THEBE_735_CONSOLIDATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY
+        description: Type SEAL_THEBE_LAUNCH_BATCH_747_NO_DEPLOY for the independently reviewed default-off consolidated candidate or SEAL_THEBE_LAUNCH_BATCH_746_NO_DEPLOY for the reviewed workspace and logo repair batch or SEAL_THEBE_LAUNCH_BATCH_745_NO_DEPLOY for the consolidated launch repair batch or DIAGNOSE_THEBE_NALEDI_WORKSPACE_744_LOCK_NO_DEPLOY for an isolated dependency comparison or SEAL_THEBE_NALEDI_WORKSPACE_744_NO_DEPLOY for the reviewed owner workspace labels candidate or SEAL_THEBE_NALEDI_IDENTITY_743_NO_DEPLOY for the reviewed Naledi identity candidate or SEAL_THEBE_LAUNCH_RECOVERY_742_NO_DEPLOY for the reviewed launch recovery candidate or SEAL_THEBE_WORKSPACE_UI_741_NO_DEPLOY for the reviewed UI candidate or SEAL_THEBE_BRANDING_740_NO_DEPLOY for the branding-only candidate or DIAGNOSE_THEBE_CONTINUITY_739_LOCK_NO_DEPLOY for the read-only lock comparison or SEAL_THEBE_CONTINUITY_739_NO_DEPLOY for the continuity-only hotfix or SEAL_THEBE_WORKSPACE_738_NO_DEPLOY for the workspace and Dock polish release or SEAL_THEBE_735_CONSOLIDATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY
         required: true
         type: string
 
@@ -3069,4 +3069,244 @@ jobs:
           dist/bf07-verification/release-provenance.json
           _temp/launch-batch-746-evidence.json
           _temp/launch-batch-746-full-audit.json
+        if-no-files-found: error
+
+  seal-launch-batch-747:
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt
+      == '1' && inputs.confirmation == 'SEAL_THEBE_LAUNCH_BATCH_747_NO_DEPLOY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    concurrency:
+      group: thebe-desk-production
+      cancel-in-progress: false
+    env:
+      PUBLIC_ORIGIN: https://thebedesk.com
+      BASELINE: f7744a0d7f95c0f25ff03cd698e29a6b4e8c020f
+      BASELINE_SOURCE: 9d056a76e3ac287df198aa7420ecc5adb79ea64e
+      SOURCE: 9bf87cbb89d86669ea7d3f636708022096cbba26
+      CANDIDATE: d1cfc3dcc9b359cd89998620e508e38c61536dd0
+      RELEASE_TREE: e30880ba0317599b2c77591fe35445098dfd9c43
+      CANDIDATE_BRANCH: candidate/consolidated-launch-747
+      ROLLBACK_OUTER: 159252bd81ac0f8e7e1d25f68bc245f2f7d8c0fc5cc419fe6d1fa2428f16f0ed
+      ROLLBACK_INNER: c60ede4d1637bfbc5c0d3e39026a307e26239556663af28e4bbe655c8cdcb191
+      PREPARATION_SHA: ef37d377e9f77295010b514aeb068f5df2d62de6dd090c8414bdc568c907f774
+      AI_SQL_SHA: b6c81a56bea6fee2d454f08d6f97418e67d14350069b91dbfab5b9e3e914d398
+      VENDOR_SQL_SHA: b9a39e3caede4c27b2eeb5bd1309dd0f68e6a726acd0c5fdefa300e9511ce47d
+      QUALIFIED_LOCK_SHA: 40307c1cd1b02b56971100bf4f5a682906a115de953e6a7fd01703f14aa72c12
+      QUALIFIED_SBOM_SHA: dc2732cd58a317dad2689950d05b4b1d2477342824637de178e16fc44b26744e
+      QUALIFIED_PACKAGE_SHA: 49a98599989e7969f04851b020a72f6e4d838973650d1200ce7bd17f3bc1e1e6
+      APPROVED_SCOPE: '["M\t.github/workflows/workspace-ui-batch.yml","M\tcloudflare/src/agentic-core.js","M\tcloudflare/src/agentic-live-voice.js","A\tcloudflare/src/ai-export-production-draft-source.js","A\tcloudflare/src/ai-export-production-erasure.js","A\tcloudflare/src/ai-export-production-retention.js","A\tcloudflare/src/ai-export-production-storage-profile.js","M\tcloudflare/src/general-ai-model-provider.js","M\tcloudflare/src/general-ai-research-orchestrator.js","M\tcloudflare/src/general-ai-research-policy.js","M\tcloudflare/src/general-ai-route.js","A\tcloudflare/src/naledi-persona.js","M\tcloudflare/src/production-entry.js","A\tcloudflare/src/vendor-retail-http.js","A\tcloudflare/src/vendor-retail-purge.js","M\tcloudflare/src/worker.js","A\tdb/drafts/vendor-retail-phase0.sql","A\tdocs/ai-export-production-schema-candidate.sql","A\tdocs/launch/subscription-period-enforcement-review.md","A\tdocs/launch/vendor-reliability-consolidated-activation.md","M\tpackage-lock.json","M\tpackage.json","M\tpublic/assets/thebe-ai-dock.css","A\tpublic/assets/vendor-retail-panel.css","M\tpublic/index.html","M\tpublic/js/owner-proactive-attention.mjs","M\tpublic/js/thebe-live-voice.js","A\tpublic/js/vendor-offline-queue.mjs","A\tpublic/js/vendor-retail-bootstrap.mjs","A\tpublic/js/vendor-retail-panel.mjs","M\tpublic/js/workspace-runtime-20261001b.js","M\trelease/production.json","M\tsbom.cdx.json","A\tserver/ai-export-production-draft-download.js","A\tserver/ai-export-production-pdf-renderer.js","A\tserver/assets/NotoSans-OFL.txt","A\tserver/assets/ai-pdf-noto-sans-regular.js","A\tserver/vendor-retail-store.mjs","A\tserver/vendor-sale-preparation.mjs","A\tshared/ai-document-model.js","M\ttests/agent-cost-tenant-purge.mjs","M\ttests/ai-dock-advisor-deadline.test.mjs","M\ttests/company-logo-protected-upload.test.mjs","A\ttests/consolidated-ai-document-lifecycle.test.mjs","A\ttests/consolidated-naledi-document-authoring.test.mjs","A\ttests/consolidated-naledi-pdf-workspace-browser.mjs","M\ttests/employee-self-service-runtime.test.mjs","A\ttests/general-ai-production-document-candidate.test.mjs","A\ttests/general-ai-production-naledi-pdf-workspace.test.mjs","A\ttests/general-ai-production-unicode.test.mjs","M\ttests/owner-proactive-browser.test.mjs","A\ttests/owner-proactive-capability.test.mjs","M\ttests/report-attachment-deletion.mjs","A\ttests/subscription-period-gate.test.mjs","M\ttests/v77-cipa-registry-reconciliation.mjs","M\ttests/v78-12112-licence-runtime.mjs","M\ttests/v78-12113-runtime.mjs","M\ttests/v78-12114-role-api-runtime.mjs","M\ttests/v78-12120-runtime.mjs","M\ttests/v78-ai-copilot-motion-security.mjs","A\ttests/vendor-offline-queue.test.mjs","A\ttests/vendor-retail-browser.mjs","A\ttests/vendor-retail-purge.test.mjs","A\ttests/vendor-retail-store.test.mjs","A\ttests/vendor-retail-wiring.test.mjs","A\ttests/vendor-retail-workerd-qualification.test.mjs","A\ttests/vendor-sale-preparation.test.mjs","M\ttests/workspace-agent-private-service-binding.test.mjs","M\ttests/workspace-navigation-scheduler-browser.mjs","A\ttests/workspace-navigation-visible-motion.test.mjs"]'
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ env.CANDIDATE }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Verify exact reviewed candidate and retained evidence (read-only)
+      env:
+        GH_TOKEN: ${{ github.token }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        test "$GITHUB_REPOSITORY" = adinosassist-stack/botswana-compliance-platform
+        test "$CANDIDATE_BRANCH" = candidate/consolidated-launch-747
+        test "$(git rev-parse HEAD)" = "$CANDIDATE"
+        test "$(git rev-parse HEAD^{tree})" = "$RELEASE_TREE"
+        test "$(git rev-list --parents -n 1 HEAD)" = "$CANDIDATE $SOURCE"
+        git merge-base --is-ancestor "$BASELINE" "$SOURCE"
+        diff -u <(printf 'M\trelease/production.json\n') <(git diff --no-renames --name-status "$SOURCE" HEAD)
+        for path in .npmrc .nvmrc cloudflare/wrangler.toml cloudflare/src/release-governance-entry.js cloudflare/deploy-free.sh scripts/resolve-bf07.sh scripts/package-release.mjs scripts/dependency-policy.mjs; do
+          test "$(git rev-parse "$BASELINE:$path")" = "$(git rev-parse "HEAD:$path")"
+        done
+        python3 -I - <<'VERIFY'
+        import hashlib,json,os,subprocess
+        from pathlib import Path
+        e=os.environ
+        def git(*args):return subprocess.check_output(['git',*args])
+        def api(path,pages=False):
+            args=['gh','api','repos/'+e['GITHUB_REPOSITORY']+'/'+path]
+            if pages:args+=['--paginate','--slurp']
+            return json.loads(subprocess.check_output(args))
+        def review(number,head,base):
+            p=api('pulls/'+str(number))
+            assert p['merged'] is True and p['base']['ref']==base and p['head']['sha']==head,(number,'PR identity')
+            pages=api('pulls/'+str(number)+'/reviews?per_page=100',True)
+            matching=[r for page in pages for r in page if r['user']['login']=='thusico' and r['user']['id']==203964304 and r['commit_id']==head]
+            assert matching and matching[-1]['state']=='APPROVED',(number,'exact independent approval')
+            return p
+        def run_ok(number,head,branch,path):
+            r=api('actions/runs/'+str(number))
+            assert r['status']=='completed' and r['conclusion']=='success' and r['event']=='pull_request' and r['run_attempt']==1,(number,'CI status')
+            assert r['head_sha']==head and r['head_branch']==branch and r['path']==path,(number,'CI identity')
+            assert r['head_repository']['full_name']==e['GITHUB_REPOSITORY'],(number,'repository')
+        assert git('diff','--no-renames','--name-status',e['BASELINE'],'HEAD').decode().splitlines()==json.loads(e['APPROVED_SCOPE'])
+        assert json.loads(Path('release/production.json').read_bytes())=={'schema':1,'release':'production','sequence':747,'sourceSha':e['SOURCE']}
+        old=json.loads(git('show',e['BASELINE']+':package.json'));new=json.loads(Path('package.json').read_bytes())
+        assert new['dependencies'].pop('@pdf-lib/fontkit')=='1.1.1' and new==old,'unexpected package change'
+        old=json.loads(git('show',e['BASELINE']+':package-lock.json'));new=json.loads(Path('package-lock.json').read_bytes())
+        assert new['packages']['']['dependencies'].pop('@pdf-lib/fontkit')=='1.1.1'
+        font=new['packages'].pop('node_modules/@pdf-lib/fontkit')
+        assert font=={'version':'1.1.1','resolved':'https://registry.npmjs.org/@pdf-lib/fontkit/-/fontkit-1.1.1.tgz','integrity':'sha512-KjMd7grNapIWS/Dm0gvfHEilSyAmeLvrEGVcqLGi0VYebuqqzTbgF29efCx7tvx+IEbG3zQciRSWl3GkUSvjZg==','license':'MIT','dependencies':{'pako':'^1.0.6'}} and new==old,'unexpected lock change'
+        assert api('branches/main')['commit']['sha']==e['GITHUB_SHA']
+        assert api('git/ref/heads/'+e['CANDIDATE_BRANCH'])['object']['sha']==e['CANDIDATE']
+        p=review(3468,e['CANDIDATE'],'review/consolidated-launch-746')
+        assert p['merge_commit_sha']=='dcc17b4e68bc74f5dd51d3b5e0b13f4efc3fe761'
+        assert git('rev-parse',p['merge_commit_sha']+'^{tree}').decode().strip()==e['RELEASE_TREE']
+        approval=api('issues/comments/8266322782')
+        assert approval['id']==8266322782 and approval['user']['login']=='thusico' and approval['user']['id']==203964304
+        assert approval['issue_url'].endswith('/issues/2735') and approval['created_at']==approval['updated_at']=='2026-12-31T21:53:04Z'
+        assert hashlib.sha256(approval['body'].encode()).hexdigest()=='601a3993856d6f51b1a28967c9603849125159fda4490a646e4758508fcc705e','exact cumulative review changed'
+        path='.github/workflows/website-735-seal.yml'
+        gate_commit=git('log','-1','--format=%H',e['GITHUB_SHA'],'--',path).decode().strip()
+        matches=[p for p in api('commits/'+gate_commit+'/pulls?per_page=100') if p.get('merged_at') and p['base']['ref']=='main' and p['title']=='Prepare protected Release 747 scoped BF-07 seal (NO DEPLOY)']
+        assert len(matches)==1,'seal gate PR not uniquely merged'
+        gate=matches[0];review(gate['number'],gate['head']['sha'],'main')
+        assert git('rev-parse',gate['head']['sha']+':'+path)==git('rev-parse',e['GITHUB_SHA']+':'+path)
+        for number,suffix in [(53044651452,'audit-remediation-ci'),(53044651363,'independent-review-regressions'),(53044651444,'batch-a-customer-launch-acceptance'),(53044651361,'founder-ai-protected-activation'),(53044651374,'v319-owner-ask-render'),(53044651425,'legacy-orphan-qualification'),(53044651404,'release-status-drift-guard'),(53044651378,'recovery-ci')]:
+            run_ok(number,e['CANDIDATE'],e['CANDIDATE_BRANCH'],'.github/workflows/'+suffix+'.yml')
+        for number,suffix in [(53040926243,'workspace-ui-batch'),(53040926193,'general-ai-production-readiness-offline'),(53040926118,'workspace-agent-private-service-binding')]:
+            run_ok(number,'0fc714ff038fdd6b6e68666f7751d7f7f43e265b','codex/consolidated-naledi-pdf-workspace','.github/workflows/'+suffix+'.yml')
+        for number,suffix in [(53043096847,'batch-a-customer-launch-acceptance'),(53043096858,'company-logo-protected-upload-ci'),(53043096900,'independent-review-regressions')]:
+            run_ok(number,'7f8ef9d20c14a9663d0ac680501a0bf8981077a0','codex/consolidated-pdf-contract-regression','.github/workflows/'+suffix+'.yml')
+        seal=api('actions/runs/52942399449')
+        assert seal['status']=='completed' and seal['conclusion']=='success' and seal['event']=='workflow_dispatch' and seal['run_attempt']==1 and seal['head_branch']=='main'
+        assert seal['head_sha']=='559cab52091fe208b592e9c14ea4c49e3c2d6b5f' and seal['path']==path and seal['actor']['login']==seal['triggering_actor']['login']=='adinosassist-stack'
+        prep=api('actions/runs/53031931269')
+        assert prep['status']=='completed' and prep['conclusion']=='success' and prep['head_sha']=='acebabf3e8e463e83d7f8f6cd6762db4c5cf734f'
+        for artifact,run,digest in [(18319972936,seal,e['ROLLBACK_OUTER']),(18357149441,prep,e['PREPARATION_SHA'])]:
+            a=api('actions/artifacts/'+str(artifact))
+            assert a['expired'] is False and a['digest']=='sha256:'+digest and a['workflow_run']['id']==run['id'] and a['workflow_run']['head_sha']==run['head_sha']
+        with open(e['GITHUB_ENV'],'a') as f:f.write('SEAL_GATE_PR='+str(gate['number'])+'\nSEAL_GATE_HEAD='+gate['head']['sha']+'\n')
+        VERIFY
+        gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18319972936/zip" > "$RUNNER_TEMP/launch-batch-747-rollback.zip"
+        gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18357149441/zip" > "$RUNNER_TEMP/launch-batch-747-preparation.zip"
+        printf '%s  %s\n' "$ROLLBACK_OUTER" "$RUNNER_TEMP/launch-batch-747-rollback.zip" "$PREPARATION_SHA" "$RUNNER_TEMP/launch-batch-747-preparation.zip" "$AI_SQL_SHA" docs/ai-export-production-schema-candidate.sql "$VENDOR_SQL_SHA" db/drafts/vendor-retail-phase0.sql "$QUALIFIED_PACKAGE_SHA" package.json "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
+        python3 -I - <<'VERIFY'
+        import json,os,zipfile
+        from pathlib import Path
+        e=os.environ
+        with zipfile.ZipFile(Path(e['RUNNER_TEMP'])/'launch-batch-747-preparation.zip') as z:
+            assert z.namelist()==['thebe-production-store-receipt.json'] and z.testzip() is None
+            r=json.loads(z.read('thebe-production-store-receipt.json'))
+        assert r['prepared'] is True and r['activation'] is False and r['operation']=='recover-production-stores'
+        assert r['priorRun']==53029690571 and r['workerVersion']=='2af7ebaa-ba39-4fc4-8c4d-3e9906d3d2a5'
+        assert r['source']=='acebabf3e8e463e83d7f8f6cd6762db4c5cf734f' and r['aiDatabase']=='d0d6f2b3-6aec-4b72-8a56-dff8de90b9b5' and r['bucket']=='bw-ai-exports-production'
+        assert r['sqlHashes']=={'vendor':e['VENDOR_SQL_SHA'],'ai':e['AI_SQL_SHA']} and r['steps'][-1]=='prepared_features_off'
+        VERIFY
+        curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==746 and .sourceSha==$source' >/dev/null
+        curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/ready | jq -e '.ok==true and .schemaReady==true and .requiredConfigReady==true and .coreSchemaReady==true' >/dev/null
+    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      with:
+        node-version-file: .nvmrc
+        package-manager-cache: false
+    - name: Verify exact registry lock and zero findings before expensive qualification
+      shell: bash
+      run: |
+        set -euo pipefail
+        npm run check:bf07-toolchain
+        probe="$(mktemp -d "$RUNNER_TEMP/launch-batch-747-lock.XXXXXX")"
+        cp package.json .npmrc "$probe/"
+        (
+          cd "$probe"
+          export NPM_CONFIG_CACHE="$probe/cache" NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ NPM_CONFIG_OFFLINE=false NPM_CONFIG_PREFER_OFFLINE=false NPM_CONFIG_PREFER_ONLINE=true NPM_CONFIG_FUND=false
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --prefer-online --registry=https://registry.npmjs.org/
+          printf '%s  %s\n' "$QUALIFIED_LOCK_SHA" package-lock.json | sha256sum --check
+          audit_status=0
+          npm audit --package-lock-only --ignore-scripts --include=dev --audit-level=info --no-fund --json --registry=https://registry.npmjs.org/ > "$RUNNER_TEMP/launch-batch-747-early-audit.json" || audit_status=$?
+          node -e 'const a=require(process.argv[1]);console.log(JSON.stringify({vulnerabilities:a.metadata?.vulnerabilities,findings:Object.values(a.vulnerabilities||{}).map(v=>({name:v.name,severity:v.severity}))}));if(a.metadata?.vulnerabilities?.total!==0||Object.keys(a.vulnerabilities||{}).length)process.exit(1)' "$RUNNER_TEMP/launch-batch-747-early-audit.json"
+          test "$audit_status" = 0
+        )
+    - name: Qualify consolidated source offline
+      shell: bash
+      run: |
+        set -euo pipefail
+        npm ci --ignore-scripts --no-audit --no-fund
+        npm run check:dependency-policy
+        npm run check:supply-chain
+        node --test --test-concurrency=2 tests/general-ai-*.test.mjs tests/consolidated-ai-document-lifecycle.test.mjs tests/consolidated-naledi-document-authoring.test.mjs tests/ai-dock-general-conversation-routing.test.mjs tests/ai-dock-advisor-deadline.test.mjs tests/company-logo-protected-upload.test.mjs tests/verify-live-core-only-bindings.test.mjs tests/activation-2187-default-off-guard.test.mjs tests/owner-proactive-capability.test.mjs tests/workspace-navigation-visible-motion.test.mjs
+        node --test --test-concurrency=2 tests/vendor-retail-store.test.mjs tests/vendor-sale-preparation.test.mjs tests/vendor-offline-queue.test.mjs tests/vendor-retail-wiring.test.mjs tests/vendor-retail-purge.test.mjs tests/vendor-retail-workerd-qualification.test.mjs tests/subscription-period-gate.test.mjs tests/workspace-agent-private-service-binding.test.mjs
+        git diff --exit-code
+    - name: Resolve and seal with existing BF-07 toolchain
+      shell: bash
+      run: |
+        set -euo pipefail
+        bash scripts/resolve-bf07.sh
+        printf '%s  %s\n' "$QUALIFIED_PACKAGE_SHA" package.json "$QUALIFIED_LOCK_SHA" package-lock.json "$QUALIFIED_SBOM_SHA" sbom.cdx.json | sha256sum --check
+        mkdir -p _temp
+        audit_status=0
+        npm audit --package-lock-only --ignore-scripts --include=dev --audit-level=info --no-fund --json --registry=https://registry.npmjs.org/ > _temp/launch-batch-747-full-audit.json || audit_status=$?
+        node -e 'const a=require("./_temp/launch-batch-747-full-audit.json");console.log(JSON.stringify({vulnerabilities:a.metadata?.vulnerabilities,findings:Object.values(a.vulnerabilities||{}).map(v=>({name:v.name,severity:v.severity}))}))'
+        test "$audit_status" = 0
+    - name: Verify complete archive delta, rollback and BF-07 provenance
+      env:
+        GH_TOKEN: ${{ github.token }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+        test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$CANDIDATE_BRANCH" --jq .object.sha)" = "$CANDIDATE"
+        curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==746 and .sourceSha==$source' >/dev/null
+        python3 -I - <<'VERIFY'
+        import hashlib,io,json,os,stat,subprocess,zipfile
+        from pathlib import Path,PurePosixPath
+        e=os.environ
+        scope={p.split('\t',1)[1]:p.split('\t',1)[0] for p in json.loads(e['APPROVED_SCOPE'])}
+        def sha(b):return hashlib.sha256(b).hexdigest()
+        def files(z):
+            entries=[i for i in z.infolist() if not i.is_dir()]
+            assert z.testzip() is None and len({i.filename for i in entries})==len(entries)
+            for i in entries:
+                p=PurePosixPath(i.filename)
+                assert not p.is_absolute() and '..' not in p.parts and not stat.S_ISLNK(i.external_attr>>16) and '\\' not in i.filename
+            return {i.filename:z.read(i) for i in entries}
+        name='THEBE_DESK_V81_RECOVERY_R1_121101_RELEASE_SEALED.zip'
+        rollback=Path(e['RUNNER_TEMP'])/'launch-batch-747-rollback.zip'
+        assert sha(rollback.read_bytes())==e['ROLLBACK_OUTER']
+        with zipfile.ZipFile(rollback) as outer:
+            raw=outer.read('dist/'+name)
+            assert sha(raw)==e['ROLLBACK_INNER']
+            assert outer.read('dist/'+name+'.sha256').decode().split()==[e['ROLLBACK_INNER'],name]
+            oldproof=json.loads(outer.read('dist/bf07-verification/release-provenance.json'))
+            assert oldproof['exactArchiveVerified'] is True and oldproof['sealedArchiveSha256']==e['ROLLBACK_INNER'] and oldproof['source']['runId']=='52942399449'
+            oldreceipt=json.loads(outer.read('_temp/launch-batch-746-evidence.json'))
+            assert oldreceipt['releaseCandidate']==e['BASELINE'] and oldreceipt['sourceCandidate']==e['BASELINE_SOURCE'] and oldreceipt['qualificationRun']==52942399449
+            with zipfile.ZipFile(io.BytesIO(raw)) as inner:old=files(inner)
+        assert json.loads(old['release/production.json'])=={'schema':1,'release':'production','sequence':746,'sourceSha':e['BASELINE_SOURCE']}
+        archive=Path('dist')/name;raw=archive.read_bytes();sidecar=archive.with_suffix(archive.suffix+'.sha256').read_bytes()
+        assert sidecar.decode().split()==[sha(raw),name]
+        with zipfile.ZipFile(io.BytesIO(raw)) as inner:new=files(inner)
+        added={p for p,status in scope.items() if status=='A'}
+        modified={p for p,status in scope.items() if status=='M'}
+        assert not (added & old.keys()) and modified<=old.keys()
+        assert new.keys()==old.keys()|added,'unexpected archive additions or removals'
+        changed={p for p in old if old[p]!=new[p]}
+        assert modified<=changed<=modified|{'audit-report.json','bf07-evidence.json','bf07-provenance.json'},changed
+        for p in scope:
+            assert new[p]==subprocess.check_output(['git','show',e['CANDIDATE']+':'+p]),p
+        assert json.loads(new['release/production.json'])=={'schema':1,'release':'production','sequence':747,'sourceSha':e['SOURCE']}
+        assert sha(new['package.json'])==e['QUALIFIED_PACKAGE_SHA'] and sha(new['package-lock.json'])==e['QUALIFIED_LOCK_SHA'] and sha(new['sbom.cdx.json'])==e['QUALIFIED_SBOM_SHA']
+        assert sha(new['docs/ai-export-production-schema-candidate.sql'])==e['AI_SQL_SHA'] and sha(new['db/drafts/vendor-retail-phase0.sql'])==e['VENDOR_SQL_SHA']
+        early=(Path(e['RUNNER_TEMP'])/'launch-batch-747-early-audit.json').read_bytes()
+        full=Path('_temp/launch-batch-747-full-audit.json').read_bytes()
+        for b in [new['audit-report.json'],early,full]:
+            audit=json.loads(b);assert audit['auditReportVersion']==2 and audit['vulnerabilities']=={} and audit['metadata']['vulnerabilities']['total']==0
+        provenance=Path('dist/bf07-verification/release-provenance.json').read_bytes();proof=json.loads(provenance)
+        workflow={k:e[k] for k in ['GITHUB_REPOSITORY','GITHUB_SHA','GITHUB_RUN_ID','GITHUB_RUN_ATTEMPT']}
+        assert proof['exactArchiveVerified'] is True
+        assert proof['source']=={'repository':e['GITHUB_REPOSITORY'],'commit':e['GITHUB_SHA'],'ref':'refs/heads/main','runId':e['GITHUB_RUN_ID'],'runAttempt':'1'}
+        assert proof['evidenceSha256']==sha(new['bf07-evidence.json']) and proof['embeddedProvenanceSha256']==sha(new['bf07-provenance.json'])
+        assert proof['sealedArchiveSha256']==sha(raw) and proof['sealedSidecarSha256']==sha(sidecar)
+        receipt={'schema':1,'kind':'launch-batch-747-seal','scope':'consolidated-launch-blocker-batch','baseline':e['BASELINE'],'baselineSource':e['BASELINE_SOURCE'],'sourceCandidate':e['SOURCE'],'releaseCandidate':e['CANDIDATE'],'releaseTree':e['RELEASE_TREE'],'approvedSourceScope':sorted(scope),'files':[{'path':p,'status':scope[p],'sha256':sha(new[p])} for p in sorted(scope)],'baselineSealRun':52942399449,'baselineSealArtifact':18319972936,'preparationRun':53031931269,'preparationArtifact':18357149441,'preparationSha256':e['PREPARATION_SHA'],'sourceReviewComment':8266322782,'reviewPullRequests':[3467,3468,int(e['SEAL_GATE_PR'])],'sealGateHead':e['SEAL_GATE_HEAD'],'candidateQualificationRuns':[53044651452,53044651363,53044651444,53044651361,53044651374,53044651425,53044651404,53044651378],'qualificationRun':int(e['GITHUB_RUN_ID']),'liveProviderAcceptance':'not_run','hostedVisualAcceptance':'not_run','earlyAuditSha256':sha(early),'fullAuditSha256':sha(full),'bf07ReleaseProvenanceSha256':sha(provenance),'archive':{'sha256':sha(raw),'sidecarSha256':sha(sidecar),'name':name},'workflow':workflow}
+        Path('_temp/launch-batch-747-evidence.json').write_text(json.dumps(receipt,indent=2)+'\n')
+        print('Release747 scoped archive verified: 38 additions, 32 modifications, zero audit findings, exact retained rollback and BF-07 provenance.')
+        VERIFY
+    - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      with:
+        name: launch-batch-747-seal-d1cfc3dcc9b359cd89998620e508e38c61536dd0-${{ github.run_attempt }}
+        path: |-
+          dist/THEBE_DESK_V81_RECOVERY_R1_121101_RELEASE_SEALED.zip
+          dist/THEBE_DESK_V81_RECOVERY_R1_121101_RELEASE_SEALED.zip.sha256
+          dist/bf07-verification/release-provenance.json
+          _temp/launch-batch-747-evidence.json
+          _temp/launch-batch-747-full-audit.json
         if-no-files-found: error
