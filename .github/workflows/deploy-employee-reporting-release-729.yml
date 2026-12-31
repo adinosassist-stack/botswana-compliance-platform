@@ -61,7 +61,7 @@ jobs:
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$GITHUB_SHA" ]]
           path=.github/workflows/deploy-employee-reporting-release-729.yml
           gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$path")"
-          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Prepare protected Release 746 consolidated promotion")] | if length==1 then .[0].number else error("exact readback PR not uniquely merged") end')"
+          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Repair Release 746 pre-deployment baseline attestation")] | if length==1 then .[0].number else error("exact readback PR not uniquely merged") end')"
           gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
           [[ "$gate_head" =~ ^[0-9a-f]{40}$ ]]
           for path in .github/workflows/deploy-employee-reporting-release-729.yml scripts/verify-live-release-manifest.py tests/verify-live-release-manifest.test.py; do
@@ -107,7 +107,7 @@ jobs:
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$GITHUB_SHA" ]]
           gate_path=.github/workflows/deploy-employee-reporting-release-729.yml
           gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$gate_path")"
-          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Prepare protected Release 746 consolidated promotion")] | if length==1 then .[0].number else error("exact promotion PR not uniquely merged") end')"
+          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Repair Release 746 pre-deployment baseline attestation")] | if length==1 then .[0].number else error("exact promotion PR not uniquely merged") end')"
           gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
           [[ "$gate_head" =~ ^[0-9a-f]{40}$ ]]
           for path in "$gate_path" scripts/verify-release-746-promotion.py tests/verify-release-746-promotion.test.py scripts/verify-live-release-manifest.py tests/verify-live-release-manifest.test.py; do
@@ -262,6 +262,15 @@ jobs:
                           output.write_bytes(inner.read(entry))
                           if entry.external_attr >> 16 & stat.S_IXUSR:
                               output.chmod(0o755)
+          # The rollback artifact was digest- and Git-verified immediately above.
+          # Preserve its complete binding attestor and adjacent profile for pre-upload checks.
+          baseline_check = temp / "release-745-binding-check"
+          baseline_check.mkdir()
+          with zipfile.ZipFile(temp / "release-745-rollback.zip") as outer:
+              member = next(name for name in outer.namelist() if name.endswith("RELEASE_SEALED.zip"))
+              with zipfile.ZipFile(io.BytesIO(outer.read(member))) as inner:
+                  for filename in ("verify-live-core-only-bindings.mjs", "production-general-ai-profile.mjs"):
+                      (baseline_check / filename).write_bytes(inner.read("scripts/" + filename))
           PYTHON
 
       - name: Clean install from sealed lockfile
@@ -589,7 +598,7 @@ jobs:
           config = Path("cloudflare/wrangler.toml").read_text()
           assert config.count('THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED = "true"') == 1
           PY
-          node scripts/verify-live-core-only-bindings.mjs
+          node "$RUNNER_TEMP/release-745-binding-check/verify-live-core-only-bindings.mjs"
           echo "Exact Release 745 rollback Worker: $BASELINE_WORKER ($BASELINE_DEPLOYMENT_ID)" >> "$GITHUB_STEP_SUMMARY"
           node "$WRANGLER_JS" deploy --secrets-file "$SECRETS_FILE" --config "$PROD_CONFIG"
           # Prove the active postdeploy binding freeze while this approved secret-bearing step remains in scope.
