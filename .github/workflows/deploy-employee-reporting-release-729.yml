@@ -5,19 +5,20 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Deploy Release 746 or verify the sealed Release 746 package'
+        description: 'Verify/deploy sealed Release 746, or prepare the approved production stores with features off'
         type: choice
         options:
           - deploy-746
           - preflight-746
           - verify-live-746
+          - prepare-production-stores
         default: preflight-746
       expected_sha:
-        description: 'Exact sealed candidate SHA for the selected mode'
+        description: 'Exact sealed candidate SHA; for store preparation use the independently reviewed current main SHA'
         required: true
         type: string
       deployment_confirmation:
-        description: 'For deploy-746 only: AUTHORIZE_THEBE_RELEASE_746'
+        description: 'AUTHORIZE_THEBE_RELEASE_746 for deployment; PREPARE_PRODUCTION_STORES_FEATURES_OFF for the approved store preparation'
         required: false
         type: string
 
@@ -31,6 +32,75 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  prepare-stores-preflight:
+    name: Qualify the single production store preparation
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.mode == 'prepare-production-stores' &&
+      inputs.deployment_confirmation == 'PREPARE_PRODUCTION_STORES_FEATURES_OFF' &&
+      github.run_attempt == 1 && github.actor == 'adinosassist-stack' &&
+      github.triggering_actor == github.actor && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: '.nvmrc'
+          package-manager-cache: false
+      - name: Verify exact source, independent review and protected environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$EXPECTED_SHA" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          control=scripts/prepare-production-stores.mjs
+          change="$(git log -1 --format=%H "$GITHUB_SHA" -- "$control")"
+          pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$change/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Prepare one protected production store and schema operation")] | if length==1 then .[0].number else error("unique preparation PR required") end')"
+          head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .head.sha)"
+          for path in scripts/prepare-production-stores.mjs tests/production-store-preparation.test.mjs .github/workflows/deploy-employee-reporting-release-729.yml .github/workflows/audit-remediation-ci.yml .nvmrc docs/ai-export-production-schema-candidate.sql db/drafts/vendor-retail-phase0.sql; do
+            test "$(git rev-parse "$head:$path")" = "$(git rev-parse "$GITHUB_SHA:$path")"
+          done
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/reviews" --paginate | jq -s -e --arg head "$head" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$head&event=pull_request&per_page=100" | jq -e '.total_count>0 and .total_count<=100 and all(.workflow_runs[]; .status=="completed" and (.conclusion=="success" or .conclusion=="skipped")) and any(.workflow_runs[]; (.name|startswith("Recovery CI")) and .conclusion=="success") and any(.workflow_runs[]; (.name|startswith("Audit remediation CI")) and .conclusion=="success")' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/environments/production" | jq -e '.name=="production" and .can_admins_bypass==false and any(.protection_rules[]; .type=="required_reviewers" and .prevent_self_review==true and (.reviewers|length)==1 and .reviewers[0].type=="User" and .reviewers[0].reviewer.id==203964304)' >/dev/null
+      - run: node --test tests/production-store-preparation.test.mjs
+  prepare-production-stores:
+    name: Prepare production stores and schemas with activation off
+    needs: prepare-stores-preflight
+    if: inputs.mode == 'prepare-production-stores'
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: '.nvmrc'
+          package-manager-cache: false
+      - name: Execute the approved preparation and capture recovery receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          PRODUCTION_PREPARE_CONFIRMATION: ${{ inputs.deployment_confirmation }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/prepare-production-stores.mjs
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v4
+        if: always()
+        with:
+          name: production-store-preparation-${{ github.run_id }}
+          path: ${{ runner.temp }}/thebe-production-store-receipt.json
+          if-no-files-found: warn
+          retention-days: 7
   verify-live-746:
     name: Read-only verification of live Release 746
     if: >-
