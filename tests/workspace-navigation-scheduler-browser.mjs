@@ -53,4 +53,24 @@ try{
  console.log('INFO: synthetic navigation-to-render with 80ms main-thread work',workload);
  console.log('INFO: isolated Chromium frame responsiveness',JSON.stringify(responsiveness));
  console.log('PASS: real Chromium cancels stale navigation and renders latest destination');
+
+ // Real Chromium: repeated render activity must not hide visible cards or restart entry motion.
+ const motionStart=source.indexOf('const workspaceEntranceEpochByView=');
+ const motionEnd=source.indexOf('const workspaceNumberAnimations=',motionStart);
+ assert.ok(motionStart>=0&&motionEnd>motionStart);
+ const motion=await page.evaluate(code=>{
+   document.body.innerHTML='<section class="view active"><div class="card">Visible record</div></section>';
+   const card=document.querySelector('.card');
+   const original=card.animate.bind(card);let count=0;
+   card.animate=(...args)=>{count++;return original(...args)};
+   const run=new Function('document','prefersReducedMotion',`let workspaceViewNavigationEpoch=1;${code};return {run:animateViewItems,next:()=>++workspaceViewNavigationEpoch}`)(document,()=>false);
+   run.run();const immediate=getComputedStyle(card).opacity;
+   run.run();run.run();const afterRepeated=count;
+   run.next();run.run();
+   return {immediate,afterRepeated,afterNavigation:count};
+ },source.slice(motionStart,motionEnd));
+ assert.equal(motion.immediate,'1','navigation must not make existing records invisible');
+ assert.equal(motion.afterRepeated,1,'same-epoch refresh must not restart motion');
+ assert.equal(motion.afterNavigation,2,'new navigation may animate once');
+ console.log('PASS: visible entry motion and refresh deduplication');
 }finally{await browser.close()}

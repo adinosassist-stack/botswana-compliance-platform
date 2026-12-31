@@ -6614,18 +6614,19 @@ function escapeHtml(s){return BW.dom.escapeHtml(s)}
 function safeId(s){return BW.dom.safeId(s)}
 function safeExternalUrl(value){return BW.dom.safeExternalUrl(value)}
 function prefersReducedMotion(){return !!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)}
+// Navigation motion must not hide newly visible business records or restart on refresh.
+const workspaceEntranceEpochByView=new WeakMap();
 function animateViewItems(){
   if(prefersReducedMotion())return;
   const view=document.querySelector(".view.active");
-  if(!view)return;
-  const els=[...view.querySelectorAll(":scope > .hero,:scope > .grid > .card,:scope > .card,:scope > .copilot-shell > .card,.eventcard,.sourcebox,.notice,.callout")].slice(0,24);
-  els.forEach((el,i)=>{
-    el.getAnimations?.().forEach(animation=>animation.cancel());
-    el.style.setProperty("--motion-order",String(i));
-    el.animate(
-      [{opacity:.001,transform:"translateY(9px) scale(.995)"},{opacity:1,transform:"translateY(0) scale(1)"}],
-      {duration:300,delay:Math.min(i*28,252),easing:"cubic-bezier(.2,.8,.2,1)",fill:"both"}
-    );
+  if(!view||workspaceEntranceEpochByView.get(view)===workspaceViewNavigationEpoch)return;
+  workspaceEntranceEpochByView.set(view,workspaceViewNavigationEpoch);
+  const els=[...view.querySelectorAll(":scope > .hero,:scope > .grid > .card,:scope > .card,:scope > .copilot-shell > .card,.eventcard,.sourcebox,.notice,.callout")].slice(0,12);
+  els.forEach(el=>{
+    if(typeof el.animate!=="function")return;
+    // Never cancel unrelated animations or create an invisible entrance frame.
+    el.animate([{transform:"translateY(2px)"},{transform:"translateY(0)"}],
+      {duration:120,easing:"ease-out",fill:"none"});
   });
 }
 const workspaceNumberAnimations=new WeakMap();

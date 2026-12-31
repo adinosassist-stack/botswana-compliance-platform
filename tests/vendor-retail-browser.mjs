@@ -35,6 +35,8 @@ function database() {
     CREATE TABLE operating_locations(tenant_id TEXT,id TEXT,active INTEGER,name TEXT);
     CREATE TABLE finance_customers(tenant_id TEXT,id TEXT,status TEXT);
     CREATE TABLE finance_invoices(tenant_id TEXT,id TEXT,customer_id TEXT,total_minor INTEGER,currency TEXT,status TEXT);
+    CREATE TABLE subscriptions(tenant_id TEXT PRIMARY KEY,plan TEXT,status TEXT,trial_ends_at TEXT,current_period_ends_at TEXT);
+    INSERT INTO subscriptions VALUES('tenant-a','protect','trialing',datetime('now','+14 days'),NULL);
     INSERT INTO memberships VALUES('tenant-a','owner-a','owner','active');
     INSERT INTO operating_locations VALUES('tenant-a','market',1,'Market'),('tenant-a','second',1,'Second');
   `);
@@ -130,6 +132,16 @@ async function qualify(browser, mobile) {
       headers:{"x-vendor-tenant":"another-tenant","x-vendor-actor":"owner-a"},
     })).status);
     assert.equal(denied,409);
+    sql.exec("UPDATE subscriptions SET trial_ends_at=datetime('now','-1 day') WHERE tenant_id='tenant-a'");
+    await page.getByLabel("Location",{exact:true}).selectOption("market");
+    await page.getByText(/Your trial or subscription has ended/).waitFor();
+    assert.equal(await page.getByRole("heading",{name:"Quick sale",exact:true}).count(),0);
+    await page.getByRole("button",{name:"View receipt"}).click();
+    await page.getByRole("dialog").getByText(/Sale record; not a tax invoice/).waitFor();
+    await page.getByRole("dialog").getByRole("button",{name:"Close"}).click();
+    sql.exec("UPDATE subscriptions SET status='active',current_period_ends_at=datetime('now','+30 days') WHERE tenant_id='tenant-a'");
+    await page.getByRole("button",{name:"Refresh access after renewal"}).click();
+    await page.getByRole("heading",{name:"Quick sale",exact:true}).waitFor();
     assert.deepEqual(errors,[]);
   } finally {
     await context.close();

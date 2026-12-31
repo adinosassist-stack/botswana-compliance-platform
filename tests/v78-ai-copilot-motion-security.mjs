@@ -168,6 +168,9 @@ const historyRun=sqlite.prepare("SELECT * FROM ai_advisor_runs WHERE id=?").get(
 assert.doesNotMatch(JSON.stringify(historyRun),/Cedar Lantern 742/);
 const historyAudit=sqlite.prepare("SELECT event_data FROM audit_events WHERE event_type='AI_BUSINESS_ADVISOR_RUN' AND tenant_id='tenant-1'").all();
 assert.ok(historyAudit.every(row=>!row.event_data.includes("Cedar Lantern 742")));
+const motionStart=html.indexOf("const workspaceEntranceEpochByView="),motionEnd=html.indexOf("const workspaceNumberAnimations=",motionStart);
+const entryMotion=motionStart>=0&&motionEnd>motionStart?html.slice(motionStart,motionEnd):"";
+const boundedMotion=entryMotion.includes("slice(0,12)")&&entryMotion.includes("duration:120")&&entryMotion.includes('fill:"none"')&&entryMotion.includes("workspaceEntranceEpochByView.get(view)===workspaceViewNavigationEpoch")&&!/\bopacity\s*:|\bdelay\s*:|\bgetAnimations\s*\(/.test(entryMotion);
 const checks=[
   ["v78 release version",Number(pkg.version.split(".")[2]||0)>=3&&(workerSource.includes('version:"v78"')||workerSource.includes('const APP_RELEASE="v78.1.21.46"'))],
   ["tendering retained",schema.includes("CREATE TABLE IF NOT EXISTS tender_items")&&workerSource.includes('url.pathname==="/api/tenders"')&&html.includes('data-view="tender"')&&html.includes("Tender readiness")],
@@ -183,7 +186,7 @@ const checks=[
   ["safe UI rendering",html.includes("renderAiAdvisorResult")&&html.includes("replaceChildren")&&html.includes("textContent=String(text)")],
   ["accessible status",html.includes('aria-live="polite"')&&html.includes('aria-busy')&&html.includes('id="aiAdvisorQuestion" maxlength="1000"')],
   ["reduced motion",html.includes("prefers-reduced-motion:reduce")&&html.includes("prefersReducedMotion()")],
-  ["bounded motion",html.includes("slice(0,24)")&&html.includes("Math.min(i*28,252)")],
+  ["bounded motion",boundedMotion],
   ["preview truthfulness",previewApiSource.includes("Preview response only; no live Workers AI request was made.")&&previewApiSource.includes('generationMode:"structured_fallback"')],
   ["regression script wired",pkg.scripts["test:ai-v78"]?.includes("v78-ai-copilot-motion-security.mjs")&&pkg.scripts["test:release-regressions"].includes("node tests/v78-ai-copilot-motion-security.mjs")&&pkg.scripts["test:release-regressions"].includes("node tests/v78-workspace-simplification-static.mjs && node tests/v78-continued-adversarial.mjs")]
 ];

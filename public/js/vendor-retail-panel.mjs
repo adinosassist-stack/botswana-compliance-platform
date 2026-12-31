@@ -20,7 +20,9 @@ export async function mountVendorRetailPanel(root,{api,scope,isCurrent=()=>true,
  const locationSelect=select(locations,'Location',locationResult.items.map(i=>({value:i.id,label:i.name})));
  locationSelect.setAttribute('aria-label','Location');
  const base=()=>'/api/vendor/locations/'+encodeURIComponent(location)+'/';
- const showError=e=>{status.textContent=e?.message||'Could not complete this action.'};
+ const subscriptionMessage='Your trial or subscription has ended. Your saved Vendor records are available; renew in Settings to record new transactions.';
+ const subscriptionError=e=>/vendor_subscription_inactive/.test(String(e?.message||e?.error||''));
+ const showError=e=>{status.textContent=subscriptionError(e)?subscriptionMessage:e?.message||'Could not complete this action.'};
  async function refresh(){const version=++epoch;const data=await api(base()+'day');if(!current()||version!==epoch)return;
   day=data;
   if(stockWatch?.location===location){
@@ -31,7 +33,7 @@ export async function mountVendorRetailPanel(root,{api,scope,isCurrent=()=>true,
   }
   render()}
  const current=()=>active&&isCurrent();
- const queueError=e=>{if(current())status.textContent=({'offline_unlock_failed':'Incorrect recovery passphrase or damaged vault. Drafts were not deleted.','offline_queue_full':'20 offline drafts are stored. Synchronise some before adding more.','offline_unconfirmed':'The server did not confirm the sale. Draft retained.'}[e?.message]||e?.message||'Offline storage unavailable.')};
+ const queueError=e=>{if(current())status.textContent=subscriptionError(e)?subscriptionMessage+' Offline drafts retained.':({'offline_unlock_failed':'Incorrect recovery passphrase or damaged vault. Drafts were not deleted.','offline_queue_full':'20 offline drafts are stored. Synchronise some before adding more.','offline_unconfirmed':'The server did not confirm the sale. Draft retained.'}[e?.message]||e?.message||'Offline storage unavailable.')};
  async function drawOffline(){
   if(!current())return;offlineHost.replaceChildren(node('h3','Offline cash sales'));
   if(!scope){offlineHost.append(node('p','Offline recovery is unavailable in this session.'));return}
@@ -51,7 +53,7 @@ export async function mountVendorRetailPanel(root,{api,scope,isCurrent=()=>true,
   }
  }
  async function saveOffline(request){
-  if(!current()||!passphrase||!offlineQueue||queueBusy||busy||pending)return;
+  if(!current()||!passphrase||!offlineQueue||queueBusy||busy||pending||day?.canRecord===false)return;
   queueBusy=true;const phrase=passphrase;
   try{await offlineQueue.enqueue({passphrase:phrase,locationId:location,request:{...request,requestKey:crypto.randomUUID()}});if(current()){status.textContent='Cash sale saved as an encrypted draft. Stock and cash are not posted until synchronised.';render()}}catch(e){queueError(e)}
   finally{queueBusy=false;if(current()){await drawOffline().catch(queueError);render()}}
@@ -63,11 +65,11 @@ export async function mountVendorRetailPanel(root,{api,scope,isCurrent=()=>true,
   if(Date.now()>=draft.expiresAt){voicePreview=null;voiceHost.append(node('p','Naledi sale preview expired. Ask again.'));return}
   voiceHost.append(node('h3','Review Naledi cash sale'),node('p',draft.locationName+' · '+draft.productName+' × '+draft.quantityMilli/1000+' '+draft.unit+' · '+money(draft.amountMinor)),node('p','Nothing has been saved. Confirm only after receiving this exact cash amount.'));
   const confirm=button('Confirm cash received and record sale',async()=>{
-   if(!current()||busy||queueBusy||pending||voicePreview!==draft)return;
+   if(!current()||busy||queueBusy||pending||voicePreview!==draft||day?.canRecord===false)return;
    if(Date.now()>=draft.expiresAt){drawVoice();return}
    pending={location:draft.locationId,request:draft.request};voicePreview=null;drawVoice();await send();
   });
-  confirm.disabled=busy||queueBusy||!!pending;
+  confirm.disabled=busy||queueBusy||!!pending||day?.canRecord===false;
   voiceHost.append(confirm,button('Discard preview',()=>{voicePreview=null;drawVoice()}));
  }
  function reviewVoiceSale(draft){
@@ -76,7 +78,7 @@ export async function mountVendorRetailPanel(root,{api,scope,isCurrent=()=>true,
   voicePreview=draft;drawVoice();return true;
  }
  async function commit(request){
-  if(busy||pending||queueBusy||!current())return;
+  if(busy||pending||queueBusy||!current()||day?.canRecord===false)return;
   pending={location,request:{...request,requestKey:crypto.randomUUID()}};await send();
  }
  async function send(){
@@ -85,17 +87,26 @@ export async function mountVendorRetailPanel(root,{api,scope,isCurrent=()=>true,
   try{const result=await api('/api/vendor/locations/'+encodeURIComponent(draft.location)+'/events',{method:'POST',body:JSON.stringify(draft.request)});
    if(!active)return;if(!result?.recorded)throw Error('No confirmed record. Retry with the same request.');
    pending=null;status.textContent=result.snapshot.kind==='sale'?'Sale recorded. Reference '+result.eventId:'Record saved.';await refresh();
-  }catch(e){if(active)status.textContent=(e?.message||'Unable to confirm record')+(pending?' — retry the same request.':' — refresh to see the saved record.');}
+  }catch(e){if(active){if(subscriptionError(e)){status.textContent=subscriptionMessage+' Unsaved request retained.';await refresh().catch(()=>{});}else status.textContent=(e?.message||'Unable to confirm record')+(pending?' — retry the same request.':' — refresh to see the saved record.');}}
   finally{busy=false;if(active)render()}
  }
  const tender=['cash','mobile_money','bank_transfer'];
  function form(title,onSubmit){const f=node('form');const h=node('h3',title);const submit=node('button','Save');submit.type='submit';f.append(h);f.addEventListener('submit',event=>{event.preventDefault();try{onSubmit()}catch(e){showError(e)}});return {f,finish(){f.append(submit);content.append(f)}}}
+ function drawHistory(){
+  const history=node('section');history.append(node('h3','Recent records'));for(const e of day.events){let line=e.snapshot.kind+' · '+e.eventId;if(e.snapshot.kind==='sale'){line+=' · '+money(e.snapshot.totals.revenueMinor);const receipt=node('div');receipt.append(node('p',line));receipt.append(button('View receipt',()=>{const dialog=node('dialog');const receiptText=['Sale receipt', 'Reference: '+e.eventId,'Date: '+day.businessDate,...e.snapshot.lines.map(l=>l.name+' × '+l.quantityMilli/1000+' — '+money(l.revenueMinor)), 'Total: '+money(e.snapshot.totals.revenueMinor), 'Cash recorded: '+money(e.snapshot.totals.cashRecordedMinor), 'External payment pending: '+money(e.snapshot.totals.externalPendingMinor),'Credit linked: '+money(e.snapshot.totals.creditMinor), 'Sale record; not a tax invoice.'].join('\n');const pre=node('pre',receiptText);dialog.append(node('h3','Receipt'),pre,button('Close',()=>dialog.close()));if(typeof navigator.share==='function')dialog.append(button('Share receipt',()=>navigator.share({title:'Sale receipt',text:receiptText}).catch(showError)));dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal()}));history.append(receipt);}else history.append(node('p',line))}content.append(history);
+ }
  function render(){
   drawVoice();
   if(!active||!day)return;
-  content.replaceChildren();locationSelect.disabled=!!pending||busy||queueBusy;
+  content.replaceChildren();locationSelect.disabled=(!!pending&&day.canRecord!==false)||busy||queueBusy;
   const figures=node('section');figures.className='vendor-retail-figures';for(const [label,key] of [['Sales','salesMinor'],['Gross profit','grossProfitMinor'],['Estimated operating profit','estimatedOperatingProfitMinor'],['Cash in','cashInMinor'],['Cash out','cashOutMinor'],['Pending external receipts','externalPendingInMinor'],['Credit sales linked to invoices','creditSalesMinor']])figures.append(add(node('p'),node('strong',label+': '),node('span',money(day.totals[key]))));
   content.append(figures);
+  if(day.canRecord===false){
+   content.append(node('p',subscriptionMessage),button('Refresh access after renewal',()=>{if(current())refresh().catch(showError)}));
+   if(pending)content.append(node('p','Unsaved request retained. After renewal you can retry the same request.'));
+   const stock=node('ul');for(const item of day.products)stock.append(node('li',item.name+' · '+item.availableMilli/1000+' '+item.unit+' · '+money(item.unitPriceMinor)+(item.lowStock?' · Low stock':'')));content.append(stock);
+   drawHistory();return;
+  }
   if(pending){content.append(node('p','Pending confirmation. Do not create the same transaction again.'),button(busy?'Saving…':'Retry same transaction',send));return}
   if(busy)return;
   {let sku,name,unit,price;const x=form('Add stock product',()=>commit({kind:'product',sku:sku.value.trim(),name:name.value.trim(),unit:unit.value,unitPriceMinor:minor(price.value)}));sku=field(x.f,'SKU');name=field(x.f,'Product');unit=select(x.f,'Unit',['each','pack','kg','litre','metre']);price=field(x.f,'Selling price (BWP)');x.finish()}
@@ -151,10 +162,10 @@ export async function mountVendorRetailPanel(root,{api,scope,isCurrent=()=>true,
   {let amount,method,reason;const x=form('Record expense',()=>commit({kind:'expense',amountMinor:minor(amount.value),method:method.value,reason:reason.value.trim()}));amount=field(x.f,'Amount (BWP)');method=select(x.f,'Payment',tender);reason=field(x.f,'Reason');x.finish()}
   {let opening,counted,reason;const x=form('Count and close cash',()=>{const request={kind:'cash_close',openingMinor:minor(opening.value),countedMinor:minor(counted.value)};if(reason.value.trim())request.reason=reason.value.trim();commit(request)});opening=field(x.f,'Opening cash (BWP)');counted=field(x.f,'Cash counted now (BWP)');reason=field(x.f,'Reason for any difference');reason.required=false;const expected=node('output');const calc=()=>{try{expected.textContent='Expected cash: '+money(minor(opening.value)+day.totals.netCashMovementMinor)}catch{expected.textContent='Enter opening cash'}};opening.addEventListener('input',calc);calc();if(day.cashClose)x.f.append(node('p',(day.cashClose.stale?'Previous count is outdated. ':'Latest cash count. ')+'Variance: '+money(day.cashClose.varianceMinor)));x.f.append(expected);x.finish()}
   {let source,reason;const x=form('Record full cash refund and returned stock',()=>{if(!source.value)throw Error('Enter the original receipt reference.');commit({kind:'return',originalEventId:source.value.trim(),reason:reason.value.trim()})});source=field(x.f,'Original sale reference');reason=field(x.f,'Reason and confirmation of cash refund');x.f.append(node('p','Only full cash sales with all items returned in saleable condition. Record this after handing back the cash.'));x.finish()}
-  const history=node('section');history.append(node('h3','Recent records'));for(const e of day.events){let line=e.snapshot.kind+' · '+e.eventId;if(e.snapshot.kind==='sale'){line+=' · '+money(e.snapshot.totals.revenueMinor);const receipt=node('div');receipt.append(node('p',line));receipt.append(button('View receipt',()=>{const dialog=node('dialog');const receiptText=['Sale receipt', 'Reference: '+e.eventId,'Date: '+day.businessDate,...e.snapshot.lines.map(l=>l.name+' × '+l.quantityMilli/1000+' — '+money(l.revenueMinor)), 'Total: '+money(e.snapshot.totals.revenueMinor), 'Cash recorded: '+money(e.snapshot.totals.cashRecordedMinor), 'External payment pending: '+money(e.snapshot.totals.externalPendingMinor),'Credit linked: '+money(e.snapshot.totals.creditMinor), 'Sale record; not a tax invoice.'].join('\n');const pre=node('pre',receiptText);dialog.append(node('h3','Receipt'),pre,button('Close',()=>dialog.close()));if(typeof navigator.share==='function')dialog.append(button('Share receipt',()=>navigator.share({title:'Sale receipt',text:receiptText}).catch(showError)));dialog.addEventListener('close',()=>dialog.remove(),{once:true});root.append(dialog);dialog.showModal()}));history.append(receipt);}else history.append(node('p',line))}content.append(history);
+  drawHistory();
   content.append(node('p','Mobile money and bank transfers are pending until reconciled. Credit sales link an existing issued Finance invoice; no new invoice is issued here.'));
  }
- locationSelect.addEventListener('change',()=>{if(pending||busy||queueBusy)return;stockWatch=null;location=locationSelect.value;day=null;content.replaceChildren();refresh().catch(showError)});
+ locationSelect.addEventListener('change',()=>{if((pending&&day?.canRecord!==false)||busy||queueBusy)return;stockWatch=null;location=locationSelect.value;day=null;content.replaceChildren();refresh().catch(showError)});
  await drawOffline().catch(queueError);if(locationResult.items.length){location=locationSelect.value;await refresh()}else status.textContent='Create an operating location first.';
  const dispose=()=>{active=false;epoch++;pending=null;voicePreview=null;passphrase=null;offlineStore?.close();root.classList.remove('vendor-retail-panel');root.replaceChildren()};
  dispose.reviewVoiceSale=reviewVoiceSale;return dispose;

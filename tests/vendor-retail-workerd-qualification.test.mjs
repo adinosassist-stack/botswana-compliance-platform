@@ -34,6 +34,8 @@ test("Vendor draft schema and checkout rollback on disposable workerd D1", {
       CREATE TABLE operating_locations(tenant_id TEXT,id TEXT,active INTEGER,name TEXT);
       CREATE TABLE finance_customers(tenant_id TEXT,id TEXT,status TEXT);
       CREATE TABLE finance_invoices(tenant_id TEXT,id TEXT,customer_id TEXT,total_minor INTEGER,currency TEXT,status TEXT);
+      CREATE TABLE subscriptions(tenant_id TEXT PRIMARY KEY,plan TEXT,status TEXT,trial_ends_at TEXT,current_period_ends_at TEXT);
+      INSERT INTO subscriptions VALUES('tenant','protect','trialing',datetime('now','+14 days'),NULL);
       INSERT INTO memberships VALUES('tenant','owner','owner','active');
       INSERT INTO operating_locations VALUES('tenant','market',1,'Market');
     `);
@@ -81,6 +83,11 @@ test("Vendor draft schema and checkout rollback on disposable workerd D1", {
     const stock = () => db.prepare("SELECT available_milli,revision FROM vendor_retail_products" + row)
       .bind(...key).first();
     const before = await stock();
+    await db.prepare("UPDATE subscriptions SET status='paused' WHERE tenant_id='tenant'").run();
+    await assert.rejects(event({...sale,requestKey:'expired-sale-00001'}),/vendor_subscription_inactive/);
+    assert.deepEqual(await stock(),before);
+    assert.equal((await event(sale)).replayed,true);
+    await db.prepare("UPDATE subscriptions SET status='active',current_period_ends_at=datetime('now','+30 days') WHERE tenant_id='tenant'").run();
     await assert.rejects(db.batch([
       db.prepare("UPDATE vendor_retail_products SET available_milli=0" + row).bind(...key),
       db.prepare("UPDATE vendor_retail_products SET revision=0" + row).bind(...key),

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
+import {vendorSubscriptionCurrent} from '../server/vendor-retail-store.mjs';
 const worker=readFileSync(new URL('../cloudflare/src/worker.js',import.meta.url),'utf8');
 const start=worker.indexOf('async function tenantPlan('),end=worker.indexOf('async function usageValue(',start);
 assert.ok(start>=0&&end>start);
@@ -25,6 +26,7 @@ for(const [label,status,trialKey,paidKey,allowed] of [
  const p=paidKey==='malformed'?'not-a-date':f.dates[paidKey]??null;
  f.sub('a',status,t,p);const result=await functions.requireEntitlement(f.env,'a','core_compliance');
  assert.equal(result.ok,allowed);
+ assert.equal(await vendorSubscriptionCurrent(f.env.DB,'a'),allowed,'Vendor must share the canonical subscription-period boundary');
  const view=functions.billingStatusView(await functions.tenantPlan(f.env,'a'));
  assert.equal(view.status,!allowed&&['active','trialing'].includes(status)?'expired':status);
  assert.equal(view.recorded_status,status);

@@ -50,12 +50,14 @@ test('the exact Vendor schema permits atomic erasure with foreign keys enabled',
       CREATE TABLE operating_locations(tenant_id TEXT,id TEXT,active INTEGER,name TEXT);
       CREATE TABLE finance_customers(tenant_id TEXT,id TEXT,status TEXT);
       CREATE TABLE finance_invoices(tenant_id TEXT,id TEXT,customer_id TEXT,total_minor INTEGER,currency TEXT,status TEXT);
+      CREATE TABLE subscriptions(tenant_id TEXT PRIMARY KEY,plan TEXT,status TEXT,trial_ends_at TEXT,current_period_ends_at TEXT);
+      INSERT INTO subscriptions VALUES('target','protect','trialing',datetime('now','+14 days'),NULL),('other','protect','active',NULL,datetime('now','+30 days'));
       INSERT INTO memberships VALUES('target','u','owner','active'),('other','u','owner','active');
       INSERT INTO operating_locations VALUES('target','market',1,'Market'),('other','market',1,'Other');`);
     sql.exec(readFileSync(new URL('../db/drafts/vendor-retail-phase0.sql',import.meta.url),'utf8'));
     const db={prepare(query){return {all:async()=>({results:sql.prepare(query).all()}),bind(...args){return {
       first:async()=>sql.prepare(query).get(...args),all:async()=>({results:sql.prepare(query).all(...args)}),run:()=>sql.prepare(query).run(...args)
-    }}}},async batch(statements){sql.exec('BEGIN');try{for(const statement of statements)statement.run();sql.exec('COMMIT')}catch(error){sql.exec('ROLLBACK');throw error}}};
+    }}}},async batch(statements){sql.exec('BEGIN');try{const result=statements.map(statement=>{statement.run();return {success:true}});sql.exec('COMMIT');return result}catch(error){sql.exec('ROLLBACK');throw error}}};
     let id=0;
     for(const tenantId of ['target','other']){
       const scope={tenantId,locationId:'market',actorId:'u',role:'owner'};

@@ -6,6 +6,7 @@ import {recordVendorEvent,readVendorDay} from '../server/vendor-retail-store.mjs
 function fixture(){
  const sql=new DatabaseSync(':memory:');sql.exec('PRAGMA foreign_keys=ON; CREATE TABLE memberships(tenant_id TEXT,user_id TEXT,role TEXT,status TEXT); CREATE TABLE operating_locations(tenant_id TEXT,id TEXT,active INTEGER,name TEXT); INSERT INTO memberships VALUES (\'t\',\'u\',\'owner\',\'active\'),(\'other\',\'v\',\'owner\',\'active\'); INSERT INTO operating_locations VALUES (\'t\',\'market\',1,\'Market\'),(\'other\',\'market\',1,\'Other\');');
  sql.exec("CREATE TABLE finance_customers(tenant_id TEXT,id TEXT,status TEXT); CREATE TABLE finance_invoices(tenant_id TEXT,id TEXT,customer_id TEXT,total_minor INTEGER,currency TEXT,status TEXT); INSERT INTO finance_customers VALUES ('t','debtor','active'),('other','debtor','active'); INSERT INTO finance_invoices VALUES ('t','invoice-1','debtor',1000,'BWP','issued'),('other','invoice-2','debtor',1000,'BWP','issued');");
+ sql.exec("CREATE TABLE subscriptions(tenant_id TEXT PRIMARY KEY,plan TEXT,status TEXT,trial_ends_at TEXT,current_period_ends_at TEXT); INSERT INTO subscriptions VALUES ('t','protect','trialing',datetime('now','+14 days'),NULL),('other','protect','active',NULL,datetime('now','+30 days'));");
  sql.exec(readFileSync(new URL('../db/drafts/vendor-retail-phase0.sql',import.meta.url),'utf8'));
  let beforeBatch=null;
  const db={prepare(query){return {bind(...args){return {first:async()=>sql.prepare(query).get(...args),all:async()=>({results:sql.prepare(query).all(...args)}),run:()=>sql.prepare(query).run(...args)}}}},async batch(stmts){if(beforeBatch){const f=beforeBatch;beforeBatch=null;await f();}sql.exec('BEGIN');try{const results=stmts.map(s=>{s.run();return {success:true}});sql.exec('COMMIT');return results;}catch(e){sql.exec('ROLLBACK');throw e;}}};
@@ -179,4 +180,38 @@ test('governed live voice route authenticates, checks CSRF/session/kill switch a
  assert.equal(a.ok,true);assert.equal(a.authority.recordSaved,false);assert.equal(a.authority.executionPerformed,false);assert.equal(a.toolOutput.vendorPreview,undefined);assert.equal(a.vendorPreview.request.requestKey,b.vendorPreview.request.requestKey);
  assert.equal((await f.day()).totals.salesMinor,0);
  await f.event(a.vendorPreview.request);assert.equal((await f.day()).totals.salesMinor,1000);
+});
+
+
+test('Vendor expiry keeps history and exact replay readable but denies every new event until renewal',async()=>{
+ const {handleVendorRetailRequest}=await import('../cloudflare/src/vendor-retail-http.js');
+ const f=fixture(), auth={tenant_id:'t',user_id:'u',role:'owner'},env={DB:f.db,THEBE_VENDOR_MODE_ENABLED:'true'};
+ const call=(path,body)=>handleVendorRetailRequest({request:new Request('https://example.test'+path,{method:body?'POST':'GET',headers:{'x-vendor-tenant':'t','x-vendor-actor':'u'},...(body?{body:JSON.stringify(body)}:{})}),env,auth,readJson:r=>r.json(),mutationAllowed:()=>true});
+ const path='/api/vendor/locations/market/events',dayPath='/api/vendor/locations/market/day';
+ const product={kind:'product',requestKey:'expiry-product-0001',sku:'existing',name:'Existing stock',unit:'each',unitPriceMinor:200};
+ assert.equal((await call(path,product)).status,201);
+ await f.event({kind:'receive',requestKey:'expiry-receive-0001',sku:'existing',quantityMilli:10000,costMinor:1000,method:'cash'});
+ const count=()=>f.sql.prepare("SELECT count(*) n FROM vendor_retail_events WHERE tenant_id='t'").get().n;
+ const sale={kind:'sale',requestKey:'expiry-sale-0000001',lines:[{sku:'existing',quantityMilli:1000}],tenders:[{method:'cash',amountMinor:200}]};
+ const initial=count(); const renew=(status,trial,paid)=>f.sql.prepare('INSERT OR REPLACE INTO subscriptions VALUES (?,?,?,?,?)').run('t','protect',status,trial,paid);
+ const date=f.sql.prepare("SELECT datetime('now','-1 day') past,datetime('now','+1 day') future,datetime('now') boundary").get();
+ for(const [status,trial,paid] of [['trialing',date.past,null],['active',null,date.past],['paused',null,date.future],['cancelled',date.future,date.future],['trialing',date.boundary,null],['trialing','invalid',null],['active',null,null]]){
+  renew(status,trial,paid);
+  const read=await call(dayPath);assert.equal(read.status,200);const data=await read.json();assert.equal(data.canRecord,false);assert.equal(data.products[0].availableMilli,10000);
+  const response=await call(path,sale);assert.equal(response.status,402);assert.equal((await response.json()).error,'vendor_subscription_inactive');assert.equal(count(),initial);
+  assert.equal((await call(path,product)).status,200,'exact prior record may be recovered without posting again');
+ }
+ f.sql.exec("DELETE FROM subscriptions WHERE tenant_id='t'");assert.equal((await call(path,sale)).status,402);assert.equal(count(),initial);
+ renew('active',null,date.future);assert.equal((await (await call(dayPath)).json()).canRecord,true);
+ assert.equal((await call(path,sale)).status,201);assert.equal(count(),initial+1);assert.equal((await f.day()).products[0].availableMilli,9000);
+ assert.equal((await call(path,sale)).status,200);assert.equal(count(),initial+1);
+});
+test('Vendor subscription pause between preparation and commit rolls back product, sale and expense',async()=>{
+ const f=fixture();await f.p();await f.receive();
+ const count=()=>f.sql.prepare("SELECT count(*) n FROM vendor_retail_events WHERE tenant_id='t'").get().n;
+ const before=count();for(const request of [{kind:'product',requestKey:'race-new-product-01',sku:'new',name:'New',unit:'each',unitPriceMinor:100},{kind:'sale',requestKey:'race-expiry-sale-01',lines:[{sku:'tomato',quantityMilli:5000}],tenders:[{method:'cash',amountMinor:1000}]},{kind:'expense',requestKey:'race-expiry-expense',amountMinor:100,method:'cash',reason:'Fee'}]){
+  f.sql.exec("UPDATE subscriptions SET status='trialing',trial_ends_at=datetime('now','+1 day') WHERE tenant_id='t'");
+  f.before(()=>f.sql.exec("UPDATE subscriptions SET status='paused' WHERE tenant_id='t'"));
+  await assert.rejects(f.event(request),/vendor_subscription_inactive/);assert.equal(count(),before);assert.equal((await f.day()).products.length,1);assert.equal((await f.day()).products[0].availableMilli,100000);
+ }
 });

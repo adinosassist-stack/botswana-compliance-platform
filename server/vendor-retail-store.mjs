@@ -11,6 +11,12 @@ const sum=(a,b)=>{const n=BigInt(a)+BigInt(b);check(n<=BigInt(MAX)&&n>=-BigInt(M
 const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
 const first=async(db,sql,...args)=>db.prepare(sql).bind(...args).first();
 const all=async(db,sql,...args)=>(await db.prepare(sql).bind(...args).all()).results||[];
+// Use the same status and UTC database-time boundary as tenantPlan in worker.js.
+const CURRENT_SUBSCRIPTION="EXISTS (SELECT 1 FROM subscriptions WHERE tenant_id=? AND ((status='trialing' AND datetime(trial_ends_at)>datetime('now')) OR (status='active' AND datetime(current_period_ends_at)>datetime('now'))))";
+export async function vendorSubscriptionCurrent(db,tenantId){
+ const row=await first(db,`SELECT ${CURRENT_SUBSCRIPTION} AS period_current`,tenantId);
+ return Number(row?.period_current)===1;
+}
 const dateNow=(now)=>new Date(now.getTime()+2*3600000).toISOString().slice(0,10);
 const projection='tenant_id tenantId,location_id locationId,sku,name,unit,unit_price_minor unitPriceMinor,available_milli availableMilli,carrying_cost_minor carryingCostMinor,reorder_milli reorderMilli,revision';
 async function authority(db,s){
@@ -41,6 +47,8 @@ export async function recordVendorEvent({db,scope,request,now=new Date(),newId=(
  check(exact(request,['kind','requestKey','sku','name','unit','unitPriceMinor','quantityMilli','costMinor','method','amountMinor','reason','lines','tenders','customerId','invoiceId','originalEventId','reorderMilli','openingMinor','countedMinor','offlineCapturedAt'])&&keyOk(request.requestKey),'invalid_event');
  const encoded=JSON.stringify(canonical(request));check(encoded.length<=24000,'invalid_event');
  const prior=await existing(db,scope,request.requestKey);if(prior)return replay(prior,scope,encoded);
+ // Prior exact replays recover a committed receipt; all new records need a current period.
+ check(await vendorSubscriptionCurrent(db,scope.tenantId),'vendor_subscription_inactive');
  const s=scope,kind=request.kind,k=request.requestKey;
  const products=await getProducts(db,s);check(products.length<=1000,'catalogue_limit');
  const row=products.find(x=>x.sku===request.sku);let snapshot,lines=[],create=null,invoiceId=null,reversalOf=null;
@@ -99,11 +107,14 @@ export async function recordVendorEvent({db,scope,request,now=new Date(),newId=(
  default:throw Object.assign(new Error('invalid_event_kind'),{code:'invalid_event_kind'});
  }
  const eventId=newId(),businessDate=dateNow(now);
- const statements=[db.prepare('INSERT INTO vendor_retail_events(tenant_id,location_id,request_key,event_id,actor_id,kind,business_date,invoice_id,reversal_of,request_json,snapshot_json) VALUES(?,?,?,?,?,?,?,?,?,?,?)').bind(s.tenantId,s.locationId,k,eventId,s.actorId,kind,businessDate,invoiceId,reversalOf,encoded,JSON.stringify(snapshot))];
+ // Recheck inside the first statement of the atomic batch: an inactive period makes
+ // event_id NULL (NOT NULL), aborting the event AND every product/stock/cash change.
+ const statements=[db.prepare(`INSERT INTO vendor_retail_events(tenant_id,location_id,request_key,event_id,actor_id,kind,business_date,invoice_id,reversal_of,request_json,snapshot_json) VALUES(?,?,?,CASE WHEN ${CURRENT_SUBSCRIPTION} THEN ? ELSE NULL END,?,?,?,?,?,?,?)`).bind(s.tenantId,s.locationId,k,s.tenantId,eventId,s.actorId,kind,businessDate,invoiceId,reversalOf,encoded,JSON.stringify(snapshot))];
  if(create)statements.push(db.prepare('INSERT INTO vendor_retail_products(tenant_id,location_id,sku,name,unit,unit_price_minor,carrying_cost_minor) VALUES(?,?,?,?,?,?,0)').bind(s.tenantId,s.locationId,create.sku,create.name,create.unit,create.unitPriceMinor));
  for(const m of lines)statements.push(db.prepare('INSERT INTO vendor_retail_lines(tenant_id,location_id,request_key,sku,expected_revision,quantity_after_milli,carrying_cost_after_minor) VALUES(?,?,?,?,?,?,?)').bind(s.tenantId,s.locationId,k,m.sku,m.expectedRevision,m.quantityAfterMilli,m.carryingCostAfterMinor));
  try{const out=await db.batch(statements);check(out.every(x=>x.success===true),'vendor_commit_failed');}
  catch(error){const again=await existing(db,s,k);if(again)return replay(again,s,encoded);
+  if(/NOT NULL constraint failed: vendor_retail_events\.event_id/i.test(String(error))&&!await vendorSubscriptionCurrent(db,s.tenantId))check(false,'vendor_subscription_inactive');
   if(/vendor_stock_conflict|vendor_invoice_changed|vendor_return_changed|vendor_cash_changed|unique|constraint/i.test(String(error)))throw Object.assign(new Error('vendor_conflict_refresh'),{code:'vendor_conflict_refresh'});throw error;}
  return {eventId,replayed:false,recorded:true,businessDate,snapshot};
 }
