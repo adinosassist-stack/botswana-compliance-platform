@@ -31,7 +31,7 @@ async function site(t,{optIn=false,signedIn=false}={}){
   const path=new URL(req.url,'http://fixture').pathname;
   try{
    if(path==='/'){
-    res.setHeader('content-type','text/html');res.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/owner-command-centre.css"><style>body{margin:0;padding:12px;font:14px system-ui}main{min-width:0;max-width:1200px;margin:auto}</style><main></main><script type="module">
+    res.setHeader('content-type','text/html');res.end(`<!doctype html><meta name="thebe-owner-attention-enabled" content="true"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/assets/owner-command-centre.css"><style>body{margin:0;padding:12px;font:14px system-ui}main{min-width:0;max-width:1200px;margin:auto}</style><main></main><script type="module">
 import {mountOwnerProactiveAttention} from '/js/owner-proactive-attention.mjs';
 window.scope='owner-tenant-A';window.discuss=[];window.routes=[];
 window.api=async(path,options={})=>{const r=await fetch(path,{...options,headers:{...options.headers,'x-csrf-token':'owner-csrf'}}),b=await r.json();if(!r.ok){const e=Error(b.error);e.code=b.error;e.status=r.status;throw e;}return b;};

@@ -6,6 +6,10 @@ on:
       - 'public/assets/workspace-visual-consistency-v319.css'
       - 'public/js/owner-workspace-circular-v3.mjs'
       - 'public/js/owner-command-centre.js'
+      - 'public/js/owner-proactive-attention.mjs'
+      - 'cloudflare/src/production-entry.js'
+      - 'tests/owner-proactive-capability.test.mjs'
+      - 'tests/owner-proactive-browser.test.mjs'
       - 'tests/workspace-readability.test.mjs'
       - 'tests/workspace-readability-browser.mjs'
       - 'tests/workspace-scroll-containment-browser.mjs'
@@ -56,7 +60,7 @@ jobs:
       - name: Verify navigation and Property contracts
         run: |
           node --test tests/market-approved-landing-v1.test.mjs
-          node --test tests/workspace-readability.test.mjs
+          node --test tests/workspace-readability.test.mjs tests/owner-proactive-capability.test.mjs
           node tests/v251-workspace-visual-consistency-v319-static.mjs
           node tests/public-dock-fullscreen-geometry.test.mjs
           node --check public/js/thebe-live-voice.js

@@ -5,6 +5,11 @@ const dayNames=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Sat
 const stateName={open:'Needs attention',snoozed:'Snoozed',dismissed:'Dismissed',resolved:'Resolved',done:'Completed by owner',expired:'Reminder period ended'};
 export async function mountOwnerProactiveAttention(host,{request,askThebe,navigate,getScope=()=>''}={}){
  if(!host||typeof request!=='function')return false;
+ // Missing/disabled server capability is expected in default-off releases.
+ // Do not call the guarded API or turn its deliberate 404 into a global outage.
+ if(host.ownerDocument?.querySelector?.('meta[name="thebe-owner-attention-enabled"]')?.content!=='true'){
+  mounts.delete(host);host.replaceChildren();host.hidden=true;return false;
+ }
  const scope=getScope();
  const existing=mounts.get(host);if(existing?.scope===scope){await existing.refresh();return true;}if(existing){host.replaceChildren();mounts.delete(host);}
  let data;try{data=await request(BASE);}catch(e){if(e?.status===404||e?.code==='not_found'){host.hidden=true;return false;}host.textContent='Thebe suggestions are unavailable. Refresh to retry.';return false;}
