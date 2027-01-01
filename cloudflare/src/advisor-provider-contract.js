@@ -25,9 +25,9 @@ const RETRYABLE_PROVIDER_CODES=new Set(['aborterror','econnreset','econnrefused'
 export function advisorProviderErrorIsRetryable(error){
  const status=Number(error?.status??error?.statusCode??error?.response?.status??error?.cause?.status);
  if(status===429||(status>=500&&status<=599))return true;
- const code=String(error?.code??error?.name??'').toLowerCase();
- if(RETRYABLE_PROVIDER_CODES.has(code))return true;
+ const code=String(error?.code??'').toLowerCase();
  const message=String(error?.message??error??'').toLowerCase();
+ if(RETRYABLE_PROVIDER_CODES.has(code)||RETRYABLE_PROVIDER_CODES.has(message))return true;
  return /temporar(?:y|ily) unavailable|service unavailable|overloaded|rate.?limit|timed? ?out|network error|fetch failed|connection reset|upstream error/.test(message);
 }
 export async function runAdvisorProviderWithRetry(run,{sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
