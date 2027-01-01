@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {advisorProviderInput,advisorProviderOutput} from '../cloudflare/src/advisor-provider-contract.js';
+import {advisorProviderInput,advisorProviderOutput,advisorProviderErrorIsRetryable,runAdvisorProviderWithRetry} from '../cloudflare/src/advisor-provider-contract.js';
 test('GLM uses bounded chat completion and JSON object mode and explicit schema guidance without reasoning',()=>{
  const schema={type:'object'},r=advisorProviderInput('@cf/zai-org/glm-4.7-flash','workspace prompt',schema);
  assert.equal(r.messages.length,1);
@@ -30,7 +30,6 @@ test('legacy model input and response variants remain supported',()=>{
  const raw={answer:'legacy object'};assert.equal(advisorProviderOutput(raw),raw);
 });
 
-import {advisorProviderErrorIsRetryable,runAdvisorProviderWithRetry} from '../cloudflare/src/advisor-provider-contract.js';
 test('transient provider failures receive exactly one bounded retry',async()=>{
  let calls=0,delays=[];
  const value=await runAdvisorProviderWithRetry(async()=>{
