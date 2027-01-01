@@ -61,4 +61,6 @@ test('transient error classification is conservative',()=>{
  assert.equal(advisorProviderErrorIsRetryable(Object.assign(new Error('rate limit'),{status:429})),true);
  assert.equal(advisorProviderErrorIsRetryable(Object.assign(new Error('unauthorized'),{status:401})),false);
  assert.equal(advisorProviderErrorIsRetryable(new Error('ai_advisor_invalid_output')),false);
+ assert.equal(advisorProviderErrorIsRetryable(new Error('ai_advisor_incomplete_output')),true);
+ assert.equal(advisorProviderErrorIsRetryable(new Error('ai_advisor_invalid_json')),true);
 });
