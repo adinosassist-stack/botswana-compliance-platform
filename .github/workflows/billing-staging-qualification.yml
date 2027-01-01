@@ -27,6 +27,8 @@ on:
       - 'tests/billing-staging-acceptance.test.mjs'
       - 'tests/billing-staging-alpha-reset.test.mjs'
       - 'docs/billing-staging.md'
+      - 'tests/release-747-combined-customer-activation.mjs'
+      - 'docs/release-747-combined-customer-activation.md'
       - '.github/workflows/billing-staging-qualification.yml'
   workflow_dispatch:
 
@@ -67,3 +69,37 @@ jobs:
           node scripts/render-billing-staging-config.mjs > "$RUNNER_TEMP/billing-staging.json"
           node ./node_modules/wrangler/bin/wrangler.js deploy --dry-run --config "$RUNNER_TEMP/billing-staging.json" --outdir "$RUNNER_TEMP/billing-staging-bundle"
           echo 'Compilation only. No provider credentials, deployment, migrations, accounts or billing mutations.' >> "$GITHUB_STEP_SUMMARY"
+
+  exact-747-customer-activation-offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - name: Checkout test revision without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Checkout exact sealed candidate separately
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: d1cfc3dcc9b359cd89998620e508e38c61536dd0
+          path: release-747-exact
+          persist-credentials: false
+      - name: Set up candidate-pinned Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: release-747-exact/.nvmrc
+          package-manager-cache: false
+      - name: Install exact candidate lockfile dependencies
+        working-directory: release-747-exact
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run combined synthetic acceptance against sealed Worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp tests/release-747-combined-customer-activation.mjs release-747-exact/tests/
+          cd release-747-exact
+          node --test tests/release-747-combined-customer-activation.mjs
+          echo 'Offline exact candidate acceptance only. No hosted signup, actual transfer, provider calls, deployment, or production changes.' >> "$GITHUB_STEP_SUMMARY"
