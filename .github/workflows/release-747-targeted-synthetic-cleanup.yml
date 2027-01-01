@@ -1,5 +1,11 @@
 name: Release 747 exact synthetic cleanup only
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/release-747-targeted-synthetic-cleanup.yml'
+      - 'cloudflare/src/release-747-bound-cleanup.js'
+      - 'scripts/run-release-747-bound-cleanup.mjs'
+      - 'tests/release-747-bound-cleanup.test.mjs'
   workflow_dispatch:
     inputs:
       expected_main_sha:
@@ -7,7 +13,7 @@ on:
         required: true
         type: string
       authorization:
-        description: AUTHORIZE_RELEASE_747_TARGETED_SYNTHETIC_CLEANUP_ONLY
+        description: AUTHORIZE_RELEASE_747_BOUND_WORKER_CLEANUP_ONCE
         required: true
         type: string
 permissions:
@@ -15,13 +21,26 @@ permissions:
   actions: read
   deployments: read
 concurrency:
-  group: dock-hosted-staging-bootstrap
+  group: ${{ github.event_name == 'workflow_dispatch' && 'dock-hosted-staging-bootstrap' || format('release-747-bound-cleanup-pr-{0}', github.ref) }}
   cancel-in-progress: false
 jobs:
-  cleanup:
-    if: github.repository == 'adinosassist-stack/botswana-compliance-platform' && github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == github.actor && github.run_attempt == '1' && inputs.authorization == 'AUTHORIZE_RELEASE_747_TARGETED_SYNTHETIC_CLEANUP_ONLY'
+  offline:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.2'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node --test tests/release-747-bound-cleanup.test.mjs
+  cleanup:
+    needs: offline
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'adinosassist-stack/botswana-compliance-platform' && github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == github.actor && github.run_attempt == '1' && inputs.authorization == 'AUTHORIZE_RELEASE_747_BOUND_WORKER_CLEANUP_ONCE'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment: general-ai-private-staging
     concurrency:
       group: ai-export-staging-schema-apply
@@ -32,7 +51,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '22.23.2'
       - name: Recheck owner-selected main and independent protection
         env:
           GH_TOKEN: ${{ github.token }}
@@ -54,69 +73,34 @@ jobs:
             .total_count==1 and (.branch_policies|length==1) and .branch_policies[0].name=="main" and .branch_policies[0].type=="branch"' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/53170188118" | jq -e '
             .status=="completed" and .conclusion=="failure" and .head_sha=="278eb0425be3fc2187cba86e784d0911658ed359" and .run_attempt==1' >/dev/null
-      - name: Clean only the exact revoked run 53170188118 fixture
+      - name: Bound cleanup of exact revoked run 53170188118 fixture
         env:
+          CLEANUP_VERSION_PATH: ${{ runner.temp }}/release-747-bound-cleanup-version.json
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.expected_main_sha }}
+          AUTHORIZATION: ${{ inputs.authorization }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GENERAL_AI_STAGING_CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.DOCK_STAGING_PROVISION_CLOUDFLARE_TOKEN }}
-        run: |
-          node --input-type=module <<'NODE'
-          import {client, verifyCurrentDeployment} from './scripts/dock-provision-inert-resources.mjs';
-          const account='ddd23cab31928a4bb3d4998df9b26d1d',db='c63255cf-c589-4f6b-99c7-2d2e437566b5';
-          const t='dock-fixture-daa70d8f4aacc90e014df1fe7843c30b-tenant',u=t.replace(/-tenant$/,'-user'),e=t.replace(/-tenant$/,'@dock.invalid'),p=t.replace(/-tenant$/,'-session');
-          const need=(condition,code)=>{if(!condition)throw Error(code)};
-          need(process.env.CLOUDFLARE_ACCOUNT_ID===account&&process.env.CLOUDFLARE_API_TOKEN,'exact_staging_account_required');
-          need(Date.now()>Date.parse('2027-01-01T17:14:53.721Z')+45000,'window_drain_required');
-          const api=client(process.env.CLOUDFLARE_API_TOKEN),root='/accounts/'+account;
-          const endpoint=root+'/d1/database/'+db+'/query';
-          const one=async(sql,params=[])=>{
-            const out=await api('POST',endpoint,{sql,params});
-            need(out.result?.length===1&&out.result[0].success===true&&out.result[0].results?.length===1,'readback_unverified');
-            return out.result[0].results[0];
-          };
-          const pins=[['bw-dock-research-workspace-staging','505956c3-5bb1-4094-9031-b8f716774601'],['bw-dock-private-ai-staging','ddb3ecaa-6eeb-408c-8a6d-2f3d0fa36a9c']];
-          const verifyPins=async()=>{for(const [name,pin] of pins){const path=root+'/workers/scripts/'+name;verifyCurrentDeployment((await api('GET',path+'/deployments')).result,pin);const sub=(await api('GET',path+'/subdomain')).result;need(sub?.enabled===false&&sub?.previews_enabled===false,'direct_ingress_present')}};
-          const scope=()=>one(`SELECT
-            (SELECT count(*) FROM tenants WHERE id=?) AS tenants,
-            (SELECT count(*) FROM users WHERE id=? OR email=?) AS users,
-            (SELECT count(*) FROM memberships WHERE user_id=? OR tenant_id=?) AS memberships,
-            (SELECT count(*) FROM sessions WHERE user_id=? OR tenant_id=? OR public_id=?) AS sessions,
-            (SELECT count(*) FROM app_state WHERE tenant_id=?) AS state,
-            (SELECT count(*) FROM ai_monthly_budget WHERE tenant_id=?) AS budgets,
-            (SELECT count(*) FROM ai_budget_reservation WHERE tenant_id=?) AS reservations,
-            (SELECT count(*) FROM ai_usage_journal WHERE tenant_id=?) AS usage`,[t,u,e,u,t,u,t,p,t,t,t,t]);
-          const expected={tenants:1,users:1,memberships:1,sessions:0,state:1,budgets:1,reservations:2,usage:2};
-          await verifyPins();
-          const marker=await one('SELECT database_id,environment FROM dock_staging_identity WHERE id=1');
-          need(marker.database_id===db&&marker.environment==='dock-hosted-staging','database_identity_mismatch');
-          const before=await scope();
-          need(Object.entries(expected).every(([k,n])=>before[k]===n),'exact_nine_records_required');
-          const identities=await one(`SELECT
-            (SELECT count(*) FROM tenants WHERE id=? AND name='Synthetic document window') AS tenant,
-            (SELECT count(*) FROM users WHERE id=? AND email=? AND display_name='Synthetic document tester') AS user,
-            (SELECT count(*) FROM memberships WHERE tenant_id=? AND user_id=? AND role='owner' AND status='active') AS membership,
-            (SELECT count(*) FROM ai_usage_journal WHERE tenant_id=? AND provider='openai' AND usage_known=1) AS known,
-            (SELECT sum(amount_micro_usd) FROM ai_budget_reservation WHERE tenant_id=?) AS reserved`,[t,u,e,t,u,t,t]);
-          need(identities.tenant===1&&identities.user===1&&identities.membership===1&&identities.known===2&&identities.reserved===200000,'exact_fixture_identity_required');
-          const bookmark=(await api('GET',root+'/d1/database/'+db+'/time_travel/bookmark')).result?.bookmark;
-          need(typeof bookmark==='string'&&bookmark.length>0,'recovery_bookmark_required');
-          const tables=['tenants','users','memberships','sessions','app_state','ai_monthly_budget','ai_budget_reservation','ai_usage_journal'];
-          const totals=async()=>Object.fromEntries(await Promise.all(tables.map(async table=>[table,(await one('SELECT count(*) AS n FROM '+table)).n])));
-          const baseline=await totals();
-          const batch=[
-            {sql:'DELETE FROM ai_usage_journal WHERE tenant_id=?',params:[t]},
-            {sql:'DELETE FROM ai_budget_reservation WHERE tenant_id=?',params:[t]},
-            {sql:'DELETE FROM ai_monthly_budget WHERE tenant_id=?',params:[t]},
-            {sql:'DELETE FROM app_state WHERE tenant_id=?',params:[t]},
-            {sql:"DELETE FROM memberships WHERE tenant_id=? AND user_id=? AND role='owner' AND status='active'",params:[t,u]},
-            {sql:"DELETE FROM users WHERE id=? AND email=? AND display_name='Synthetic document tester'",params:[u,e]},
-            {sql:"DELETE FROM tenants WHERE id=? AND name='Synthetic document window'",params:[t]}
-          ];
-          const response=await api('POST',endpoint,{batch});
-          const changes=[2,2,1,1,1,1,1];
-          need(response.result?.length===changes.length&&response.result.every((r,i)=>r.success===true&&r.meta?.changes===changes[i]),'exact_cleanup_result_required');
-          need(Object.values(await scope()).every(n=>n===0),'synthetic_residue_remaining');
-          const after=await totals(),removed=[1,1,1,0,1,1,2,2];
-          need(tables.every((table,i)=>baseline[table]-after[table]===removed[i]),'unrelated_inventory_changed');
-          await verifyPins();
-          console.log(JSON.stringify({run:53170188118,removed:9,residual:0,stagingRollbackVerified:true,providerRequests:0,workerDeployments:0}));
-          NODE
+          DOCK_WORKER_WRITE_TOKEN: ${{ secrets.DOCK_STAGING_BOOTSTRAP_CLOUDFLARE_TOKEN }}
+          DOCK_STAGING_TESTER_EMAILS: ${{ secrets.DOCK_STAGING_TESTER_EMAILS }}
+          DOCK_ACCESS_TEAM_ORIGIN: ${{ vars.DOCK_STAGING_ACCESS_TEAM_ORIGIN }}
+          DOCK_RESEARCH_SERVICE_TOKEN_ID: ${{ vars.DOCK_STAGING_RESEARCH_SERVICE_TOKEN_ID }}
+          DOCK_RESEARCH_SERVICE_CLIENT_ID: ${{ secrets.DOCK_STAGING_RESEARCH_SERVICE_CLIENT_ID }}
+          DOCK_RESEARCH_SERVICE_CLIENT_SECRET: ${{ secrets.DOCK_STAGING_RESEARCH_SERVICE_CLIENT_SECRET }}
+        run: node scripts/run-release-747-bound-cleanup.mjs
+      - name: Always restore recorded workspace version; never repeat cleanup
+        if: always()
+        env:
+          CLEANUP_VERSION_PATH: ${{ runner.temp }}/release-747-bound-cleanup-version.json
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.expected_main_sha }}
+          AUTHORIZATION: ${{ inputs.authorization }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GENERAL_AI_STAGING_CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.DOCK_STAGING_PROVISION_CLOUDFLARE_TOKEN }}
+          DOCK_WORKER_WRITE_TOKEN: ${{ secrets.DOCK_STAGING_BOOTSTRAP_CLOUDFLARE_TOKEN }}
+          DOCK_STAGING_TESTER_EMAILS: ${{ secrets.DOCK_STAGING_TESTER_EMAILS }}
+          DOCK_ACCESS_TEAM_ORIGIN: ${{ vars.DOCK_STAGING_ACCESS_TEAM_ORIGIN }}
+          DOCK_RESEARCH_SERVICE_TOKEN_ID: ${{ vars.DOCK_STAGING_RESEARCH_SERVICE_TOKEN_ID }}
+          DOCK_RESEARCH_SERVICE_CLIENT_ID: ${{ secrets.DOCK_STAGING_RESEARCH_SERVICE_CLIENT_ID }}
+          DOCK_RESEARCH_SERVICE_CLIENT_SECRET: ${{ secrets.DOCK_STAGING_RESEARCH_SERVICE_CLIENT_SECRET }}
+        run: node scripts/run-release-747-bound-cleanup.mjs --restore-only
