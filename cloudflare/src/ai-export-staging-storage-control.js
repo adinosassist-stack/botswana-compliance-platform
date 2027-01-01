@@ -1,6 +1,5 @@
 /** Fixed-purpose, Access-gated storage control for the isolated hosted PDF staging window. */
 import {createAccessProtectedGateway} from "../../server/quotation-commercial-staging-gateway.mjs";
-import {hostedDocumentWindowOpen} from "./general-ai-dock-staging-relay.js";
 export const AI_EXPORT_STORAGE_CONTROL_PATH="/dock-staging/export-storage-control";
 const backendOrigin="https://ai-staging.thebedesk.com";
 const databaseId="f962cc50-9cdb-4a20-a6ad-1b378c39f6ad";
@@ -9,6 +8,15 @@ const tables=Object.freeze(["ai_document_export_jobs","ai_document_export_quota"
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const hex=v=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
 const deny=(status=404)=>new Response(null,{status,headers:{"cache-control":"private, no-store","x-content-type-options":"nosniff"}});
+// Keep the storage-control overlay self-contained: the pinned Release 747 seal
+// predates the newer relay export, and sealed source files must remain intact.
+function hostedDocumentWindowOpen(env,now=Date.now()){
+ const raw=env?.DOCK_DOCUMENT_WINDOW_DEADLINE;
+ if(env?.APP_ENV!=="staging"||env?.DOCK_STAGING_PROVIDER!=="openai-document"||
+    typeof raw!=="string"||!/^\\d{13}$/.test(raw)||!Number.isSafeInteger(now))return false;
+ const deadline=Number(raw);
+ return deadline>now&&deadline-now<=10*60*1000;
+}
 const need=(ok,code)=>{if(!ok)throw Error(code)};
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
 function scope(env,now){
