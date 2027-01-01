@@ -39,7 +39,7 @@ test("requires verified Access, rejects arbitrary actions and nonempty request b
 test("cleanup refuses pre-deadline calls, unsafe keys and truncated inventories",async()=>{
  const {env,control,deadline}=setup(),auth=access(),request=()=>new Request(origin+AI_EXPORT_STORAGE_CONTROL_PATH,{method:"POST",headers:{origin,
   "x-dock-rehearsal-action":"export_cleanup","x-dock-rehearsal-control":control,"cf-access-jwt-assertion":auth.token}});
- assert.equal((await handleAiExportStagingStorageControl(request(),env,{fetchImpl:auth.fetchImpl,now:()=>deadline-1})).status,404);
+ assert.equal((await handleAiExportStagingStorageControl(request(),env,{fetchImpl:auth.fetchImpl,now:()=>deadline-1})).status,409);
  env.DOCK_DOCUMENT_WINDOW_DEADLINE=String(deadline-1);
  env.EXPORTS={async list(){return {objects:[{key:"ai-exports/"+env.DOCK_RESEARCH_FIXTURE_TENANT_ID+"/../other"}],truncated:false}},async delete(){assert.fail("unsafe key deleted")}};
  assert.equal((await handleAiExportStagingStorageControl(request(),env,{fetchImpl:auth.fetchImpl,now:()=>deadline+1000})).status,409);
