@@ -5,7 +5,7 @@ import {handleAiExportStagingStorageControl,AI_EXPORT_STORAGE_CONTROL_PATH} from
 const origin="https://ai-staging.thebedesk.com",database="f962cc50-9cdb-4a20-a6ad-1b378c39f6ad",bucket="bw-ai-exports-production-compatible-staging";
 function setup(){
  const base="dock-fixture-"+"a".repeat(32),tenant=base+"-tenant",actor=base+"-user",calls=[];
- const db={prepare(sql){return {bind(...args){return {async first(){calls.push({sql,args});return {n:0}},async run(){calls.push({sql,args});return {success:true,meta:{changes:0}}}}}},async batch(items){calls.push({batch:items.length});return items.map(()=>({success:true}))}};
+ const db={prepare(sql){return {bind(...args){return {async first(){calls.push({sql,args});return {n:0}},async run(){calls.push({sql,args});return {success:true,meta:{changes:0}}}}}}},async batch(items){calls.push({batch:items.length});return items.map(()=>({success:true}))}};
  const EXPORTS={async list(){return {objects:[],truncated:false}},async delete(key){calls.push({delete:key})}};
  const deadline=Date.now()+300000,control="c".repeat(64);
  const env={APP_ENV:"staging",DOCK_STAGING_PROVIDER:"openai-document",THEBE_AI_COMPATIBLE_STAGING_PDF_ENABLED:"true",DOCK_STAGING_ADMISSION_ENABLED:"true",
