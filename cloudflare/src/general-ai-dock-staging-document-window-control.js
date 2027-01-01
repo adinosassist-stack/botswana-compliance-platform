@@ -4,6 +4,9 @@
 import {createAccessProtectedGateway} from "../../server/quotation-commercial-staging-gateway.mjs";
 import {hostedDocumentWindowOpen} from "./general-ai-dock-staging-relay.js";
 export const DOCUMENT_WINDOW_CONTROL_PATH="/dock-staging/document-window-control";
+const EXPORT_STORAGE_CONTROL_PATH="/dock-staging/export-storage-control";
+const EXPORT_BACKEND_ORIGIN="https://ai-staging.thebedesk.com";
+const exportActions=new Set(["export_inventory","export_evidence","export_cleanup","export_qualify"]);
 const origin="https://dock-staging.thebedesk.com";
 const database="c63255cf-c589-4f6b-99c7-2d2e437566b5";
 const hex=v=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
@@ -107,7 +110,7 @@ async function emptyControlBody(request){
  catch{return false}
  finally{void reader.cancel().catch(()=>{});reader.releaseLock()}
 }
-const mutationCodes=new Set(["window_batch_unverified","window_counts_unverified","window_database_identity","window_identity_conflict","window_scope","window_create_denied","window_create_unverified","window_revocation_unverified","window_cleanup_not_revoked","window_cleanup_unverified"]);
+const mutationCodes=new Set(["window_batch_unverified","window_counts_unverified","window_database_identity","window_identity_conflict","window_scope","window_create_denied","window_create_unverified","window_revocation_unverified","window_cleanup_not_revoked","window_cleanup_unverified","window_export_relay_unavailable","window_export_access_assertion_missing","window_export_relay_rejected","window_export_relay_response_too_large","window_export_relay_unverified"]);
 export async function handleDocumentWindowControl(request,env,{fetchImpl=fetch,report=event=>console.info(JSON.stringify(event))}={}){
  const action=request.headers.get("x-dock-rehearsal-action");
  // No raw diagnostics or response markings until the exact short-lived
@@ -115,7 +118,7 @@ export async function handleDocumentWindowControl(request,env,{fetchImpl=fetch,r
  if(env?.APP_ENV!=="staging"||env.DOCK_STAGING_PROVIDER!=="openai-document"||
     request.url!==origin+DOCUMENT_WINDOW_CONTROL_PATH||request.method!=="POST"||
     request.headers.get("origin")!==origin||
-    !["create","status","revoke","cleanup"].includes(action)||
+    !["create","status","revoke","cleanup",...exportActions].includes(action)||
     !same(request.headers.get("x-dock-rehearsal-control"),env.DOCK_DOCUMENT_WINDOW_CONTROL))return deny();
  const rawRay=request.headers.get("cf-ray")??"";
  const ray=/^[a-f0-9]{16,32}(?:-[A-Z]{3})?$/.test(rawRay)?rawRay:undefined;
@@ -129,7 +132,21 @@ export async function handleDocumentWindowControl(request,env,{fetchImpl=fetch,r
     // assertion before even examining an empty transport body.
     if(!await emptyControlBody(verified)){emit("body_rejected");return deny(404,"body_rejected")}
     try{
-     const result=await mutateDocumentWindow(env,action);
+     let result;
+     if(exportActions.has(action)){
+      if(typeof env.STAGING_AI?.fetch!=="function")throw Error("window_export_relay_unavailable");
+      const assertion=verified.headers.get("cf-access-jwt-assertion");
+      if(typeof assertion!=="string"||assertion.length>16384)throw Error("window_export_access_assertion_missing");
+      const relayed=await env.STAGING_AI.fetch(new Request(EXPORT_BACKEND_ORIGIN+EXPORT_STORAGE_CONTROL_PATH,{
+       method:"POST",headers:{origin:EXPORT_BACKEND_ORIGIN,"cf-access-jwt-assertion":assertion,
+        "x-dock-rehearsal-action":action,"x-dock-rehearsal-control":env.DOCK_DOCUMENT_WINDOW_CONTROL}
+      }));
+      if(!relayed.ok)throw Error("window_export_relay_rejected");
+      const text=await relayed.text();
+      if(text.length>8192)throw Error("window_export_relay_response_too_large");
+      result=JSON.parse(text);
+      if(result?.ok!==true)throw Error("window_export_relay_unverified");
+     }else result=await mutateDocumentWindow(env,action);
      emit("ok");return Response.json(result,{headers:{"cache-control":"private, no-store",[resultHeader]:"ok"}});
     }catch(error){
      const code=mutationCodes.has(error?.message)?error.message:"window_mutation_error";

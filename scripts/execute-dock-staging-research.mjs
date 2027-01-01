@@ -100,13 +100,15 @@ async function main() {
   if(hostedDocument){
     if(!serviceAuth)invalidCredentials.push('DOCK_STAGING_RESEARCH_SERVICE_TOKEN_ID');
     selectDocumentWindowTester(emails,env.DOCK_DOCUMENT_TESTER_SLOT);
-    if(!documentProxyToken?.trim())invalidCredentials.push(compatibleDocument?'AI_EXPORT_COMPATIBLE_STAGING_REMOTE_PROXY_TOKEN':'AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN');
-    if(!env.AI_EXPORT_STAGING_D1_READ_TOKEN?.trim()||env.AI_EXPORT_STAGING_D1_READ_TOKEN===documentProxyToken)invalidCredentials.push('separate AI_EXPORT_STAGING_D1_READ_TOKEN');
+    if(!release747&&!documentProxyToken?.trim())invalidCredentials.push(compatibleDocument?'AI_EXPORT_COMPATIBLE_STAGING_REMOTE_PROXY_TOKEN':'AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN');
+    if(!env.AI_EXPORT_STAGING_D1_READ_TOKEN?.trim()||(!release747&&env.AI_EXPORT_STAGING_D1_READ_TOKEN===documentProxyToken))invalidCredentials.push('separate AI_EXPORT_STAGING_D1_READ_TOKEN');
     if(compatibleDocument){
       if(!env.AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN?.trim())invalidCredentials.push('AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN');
-      if(new Set([documentProxyToken,env.AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN,env.AI_EXPORT_STAGING_D1_READ_TOKEN,
-        env.AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN,env.CLOUDFLARE_API_TOKEN,env.DOCK_WORKER_WRITE_TOKEN]).size!==6)
-        invalidCredentials.push('distinct compatible storage credentials');
+      const distinct=release747
+        ?new Set([env.AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN,env.AI_EXPORT_STAGING_D1_READ_TOKEN,env.CLOUDFLARE_API_TOKEN,env.DOCK_WORKER_WRITE_TOKEN]).size===4
+        :new Set([documentProxyToken,env.AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN,env.AI_EXPORT_STAGING_D1_READ_TOKEN,
+          env.AI_EXPORT_STAGING_REMOTE_PROXY_TOKEN,env.CLOUDFLARE_API_TOKEN,env.DOCK_WORKER_WRITE_TOKEN]).size===6;
+      if(!distinct)invalidCredentials.push('distinct compatible storage credentials');
     }
   }
   if (invalidCredentials.length) {
@@ -227,6 +229,7 @@ async function main() {
         DOCK_NATIVE_REUSE_SESSION_HASH:nativeReuse.hash,
         DOCK_NATIVE_REUSE_CSRF:nativeReuse.csrf,
       });
+      if(documentWindow&&role==='backend'&&release747)secrets.DOCK_DOCUMENT_WINDOW_CONTROL=documentWindow.control;
       if(documentWindow&&role==='workspace')Object.assign(secrets,{
         DOCK_DOCUMENT_WINDOW_INVITATION:documentWindow.invitation,
         DOCK_DOCUMENT_WINDOW_TESTER_EMAIL:documentWindow.testerEmail,

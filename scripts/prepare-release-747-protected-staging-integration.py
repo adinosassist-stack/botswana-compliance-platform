@@ -17,11 +17,13 @@ import {readDockResearchFixture} from "./general-ai-staging-entry.js";
 import {stagingReady,stagingOwner,STAGE_ORIGIN,STAGE_PDF_PATH} from "./release-747-isolated-staging-profile.js";
 import {handleGeneralAiRoute} from "./release-747-isolated-staging-route.js";
 import {handleIsolatedStagingDraftPdf} from "../../server/release-747-isolated-staging-download.js";
+import {handleAiExportStagingStorageControl,AI_EXPORT_STORAGE_CONTROL_PATH} from "./ai-export-staging-storage-control.js";
 const deny=status=>new Response(null,{status,headers:{"cache-control":"no-store"}});
 export default {
  async fetch(request,env){
-  if(!stagingReady(env))return deny(404);
   const url=new URL(request.url);
+  if(url.pathname===AI_EXPORT_STORAGE_CONTROL_PATH)return handleAiExportStagingStorageControl(request,env);
+  if(!stagingReady(env))return deny(404);
   if(url.origin!==STAGE_ORIGIN||url.search||url.hash||
     !["/api/ai/general",STAGE_PDF_PATH].includes(url.pathname))return deny(404);
   if(request.method!=="POST")return deny(405);
@@ -73,6 +75,12 @@ def build(seal_path, root):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
     adapter.seal.require(not (root / ENTRY).exists(), "backend entry collision")
+    storage_control_source = HERE.parent / "cloudflare/src/ai-export-staging-storage-control.js"
+    storage_control_target = root / "cloudflare/src/ai-export-staging-storage-control.js"
+    adapter.seal.require(storage_control_source.is_file(), "storage control source missing")
+    adapter.seal.require(not storage_control_target.exists(), "storage control overlay collision")
+    storage_control_target.parent.mkdir(parents=True, exist_ok=True)
+    storage_control_target.write_bytes(storage_control_source.read_bytes())
     (root / ENTRY).write_text(BACKEND)
     # The candidate's existing headless browser case is reused verbatim except
     # staging origin, capability, route, and derived asset paths.

@@ -225,7 +225,7 @@ export async function runDocumentWindowLifecycle({deadline,assertMain,activate,r
 const controlOutcomes=new Set(["ok","body_rejected","window_batch_unverified","window_counts_unverified","window_database_identity","window_identity_conflict","window_scope","window_create_denied","window_create_unverified","window_revocation_unverified","window_cleanup_not_revoked","window_cleanup_unverified","window_mutation_error"]);
 export function createDocumentWindowControlClient({serviceAuth,controlToken,fetchImpl=fetch,report=()=>{}}){
  return async action=>{
-  need(["create","status","revoke","cleanup"].includes(action),"document_window_control_action_invalid");
+  need(["create","status","revoke","cleanup","export_inventory","export_evidence","export_cleanup","export_qualify"].includes(action),"document_window_control_action_invalid");
   let response;
   try{
    response=await fetchImpl(origin+"/dock-staging/document-window-control",{method:"POST",headers:{
@@ -244,6 +244,29 @@ export function createDocumentWindowControlClient({serviceAuth,controlToken,fetc
   need(data?.ok===true,"document_window_control_unverified");return data;
  };
 }
+
+export function createDocumentWindowStorageControlClient({control}={}){
+ need(typeof control==="function","document_window_storage_control_required");
+ const zero=async()=>{
+  const result=await control("export_inventory");
+  need(result?.ok===true&&result.erasureFences===0&&result.objects===0&&Object.values(result.counts??{}).length===3&&Object.values(result.counts).every(n=>n===0),"document_window_remote_inventory_not_empty");
+ };
+ return Object.freeze({
+  async verifyEmpty(){await zero();},
+  async evidence(){
+   const result=await control("export_evidence");
+   need(result?.ok===true&&Number.isSafeInteger(result.drafts)&&Number.isSafeInteger(result.linkedRevisions),"document_window_remote_evidence_unverified");
+   return {drafts:result.drafts,linkedRevisions:result.linkedRevisions};
+  },
+  async qualifyWrites(){await zero();const result=await control("export_qualify");need(result?.ok===true,"document_window_remote_write_qualification_failed");},
+  async cleanup(){
+   const result=await control("export_cleanup");
+   need(result?.ok===true&&result.remaining?.erasureFences===0&&result.remaining?.objects===0&&Object.values(result.remaining?.counts??{}).length===3&&Object.values(result.remaining.counts).every(n=>n===0),"document_window_remote_cleanup_unverified");
+   return result;
+  }
+ });
+}
+
 // Wrangler may fail before lifecycle/rollback begins. Never echo its message,
 // stack, request, response body, headers or arbitrary error attributes.
 export async function openDocumentWindowStorage(openStorage,report){
@@ -311,11 +334,17 @@ export async function runDockDocumentBrowserWindow({api,readApi,storageApi,openS
  const documentWindow={deadline:Date.now()+600000,invitation:ticket,testerEmail,control:randomBytes(32).toString("hex"),
   hash:createHmac("sha256",sessionSecret).update(ticket).digest("hex"),csrf:randomBytes(32).toString("hex")};
  console.log(JSON.stringify({phase:"document_window_recovery_scope",syntheticTenant:tenant,syntheticActor:actor,rollbackVersions:baseline.rollbackVersions,deadline:new Date(documentWindow.deadline).toISOString()}));
- const proxy=await openDocumentWindowStorage(()=>openStorage({tenant,actor}),result=>console.log(JSON.stringify(result)));
+ const control=createDocumentWindowControlClient({serviceAuth,controlToken:documentWindow.control,fetchImpl,
+  report:result=>console.log(JSON.stringify(result))});
+ let proxy=null;
+ let storage;
+ if(compatible){
+  storage=createDocumentWindowStorageControlClient({control});
+ }else{
+  proxy=await openDocumentWindowStorage(()=>openStorage({tenant,actor}),result=>console.log(JSON.stringify(result)));
+  storage=createDocumentWindowStorage({readApi,storageApi,db:proxy.env.AI_EXPORT_DB,bucket:proxy.env.EXPORTS,tenant,actor,profile});
+ }
  try{
-  const storage=createDocumentWindowStorage({readApi,storageApi,db:proxy.env.AI_EXPORT_DB,bucket:proxy.env.EXPORTS,tenant,actor,profile});
-  const control=createDocumentWindowControlClient({serviceAuth,controlToken:documentWindow.control,fetchImpl,
-   report:result=>console.log(JSON.stringify(result))});
   const checked=async pins=>{
    const result=await verifyActivationReadiness({...readiness,expectedVersion:pins.workspace,expectedBackendVersion:pins.backend});
    need(result.rollbackVersions.workspace===pins.workspace&&result.rollbackVersions.backend===pins.backend,"document_window_version_readback");
@@ -333,7 +362,7 @@ export async function runDockDocumentBrowserWindow({api,readApi,storageApi,openS
    ]),"compatible_document_backend_binding_readback");
   };
   return await runDocumentWindowLifecycle({deadline:documentWindow.deadline,assertMain,storage,control,
-   qualifyStorageWrites:proxy.qualifyWrites?()=>proxy.qualifyWrites():undefined,
+   qualifyStorageWrites:compatible?()=>storage.qualifyWrites():(proxy?.qualifyWrites?()=>proxy.qualifyWrites():undefined),
    activate:()=>activate({suffix,accessAudience:baseline.accessAudience,documentWindow}),
    restore:roles=>restore(baseline.rollbackVersions,roles),verifyActive,verifyRestored:()=>checked(baseline.rollbackVersions),
    verifyAuthCleanup:async()=>{
@@ -350,5 +379,5 @@ export async function runDockDocumentBrowserWindow({api,readApi,storageApi,openS
     need(counts?.n===0,"document_window_auth_fixture_remains");
    },
    report:result=>console.log(JSON.stringify(result))});
- }finally{await proxy.dispose()}
+ }finally{await proxy?.dispose()}
 }
