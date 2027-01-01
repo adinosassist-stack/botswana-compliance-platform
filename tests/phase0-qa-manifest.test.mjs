@@ -49,3 +49,10 @@ test("747 hosted rehearsal manifest is separately authorized, exact-pinned and c
  assert.throws(()=>buildDockQaManifest({...i,enablePrivateVoice:true}),/document_browser_mode_flags_invalid/);
  assert.throws(()=>buildDockQaManifest({...i,authorization:"AUTHORIZE_RELEASE_747_PROTECTED_STAGING_INTEGRATION_NO_DEPLOY"}),/dock_mode_authorization_mismatch/);
 });
+
+
+test("747 recovery bookmark diagnostic is separate, read-only, exact-pinned and protected",()=>{
+ const i={...source,mode:"diagnose-release-747-bookmarks",authorization:"DIAGNOSE_RELEASE_747_DOCK_RECOVERY_BOOKMARKS_READ_ONLY",workspacePin:workspace,backendPin:backend,documentTesterSlot:"none"};
+ const m=buildDockQaManifest(i);assert.equal(m.independentApprovalRequired,true);assert.equal(m.operationRiskClass,"A");assert.equal(m.providerCallsExpected,false);assert.equal(m.fixtureCleanupRequired,false);assert.equal(m.productionChanges,false);assert.equal(m.customerDataWrites,false);
+ for(const patch of [{authorization:"PREFLIGHT_DOCK_STAGING_ACTIVATION"},{mode:"rehearse-hosted-document-browser"},{documentTesterSlot:"1"},{enablePrivateVoice:true},{chatOnly:true},{backendPin:"11111111-1111-4111-8111-111111111111"}])assert.throws(()=>buildDockQaManifest({...i,...patch}));
+});
