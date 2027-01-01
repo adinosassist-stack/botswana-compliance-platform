@@ -39,3 +39,27 @@ test("public route refuses document mode before quota or provider even with misl
  assert.equal(result.status,value===true?404:400);assert.equal((await result.json()).error,value===true?"documents_disabled":"invalid_document_mode");
  }
 });
+
+test("Luna document revision preserves sealed 747 structured authoring and exact metered profile",async()=>{
+ let calls=0;const usage=[];
+ const prior={...doc,recipient:"Original customer"},updated={...prior,recipient:"New customer"};
+ const provider=createGeneralAiModelProvider({apiKey:"synthetic-only",model:"gpt-6-luna",onUsage:u=>usage.push(u),
+  fetchImpl:async(url,options)=>{
+   calls++;assert.equal(url,"https://api.openai.com/v1/chat/completions");assert.equal(options.redirect,"manual");
+   const payload=JSON.parse(options.body);
+   assert.equal(payload.model,"gpt-6-luna");assert.equal(payload.max_completion_tokens,1200);
+   assert.equal(payload.reasoning_effort,"none");assert.equal(payload.service_tier,"default");
+   assert.equal(payload.store,false);assert.equal(payload.temperature,undefined);assert.equal(payload.max_tokens,undefined);
+   assert.equal(payload.response_format.json_schema.strict,true);
+   assert.deepEqual(JSON.parse(payload.messages.at(-1).content).previousDocument,prior);
+   assert.match(payload.messages[0].content,/Never claim a task was completed/);
+   return Response.json({model:"gpt-6-luna",service_tier:"default",
+    choices:[{finish_reason:"stop",message:{content:modelOutput(updated)}}],
+    usage:{prompt_tokens:2000,completion_tokens:500}});
+  }});
+ const result=await answerGeneralQuestion({question:"Change recipient to New customer",documentMode:true,
+  previousDocument:prior,model:provider});
+ assert.equal(result.ok,true);assert.deepEqual(result.document,updated);
+ assert.equal(calls,1);assert.equal(usage.length,1);assert.equal(usage[0].model,"gpt-6-luna");
+ assert.equal(usage[0].usageKnown,true);
+});

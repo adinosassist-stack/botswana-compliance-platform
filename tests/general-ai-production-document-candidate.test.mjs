@@ -384,3 +384,46 @@ test("actual worker erasure guard preserves claim state, retry budget, legal hol
   assert.equal(core.prepare("SELECT attempts FROM deletion_requests WHERE id='foreign'").get().attempts,4);
  }finally{core.close();f.sql.close()}
 });
+
+test("Luna mounted 747 authoring keeps actual isolated shared ledger, draft linkage and fail-closed admission",async t=>{
+ const {handleGeneralAiRoute}=await import("../cloudflare/src/general-ai-route.js");
+ const {Miniflare,convertV4MiniflareOptions}=await import("miniflare");
+ const {splitSqliteMigrationStatements}=await import("../scripts/sqlite-migration-statements.mjs");
+ const f=fixture();const mf=new Miniflare(convertV4MiniflareOptions({modules:true,
+  script:"export default {fetch(){return new Response('isolated')}}",compatibilityDate:"2026-09-03",d1Databases:{DB:"luna-offline-pdf-ledger"}}));
+ t.after(()=>mf.dispose());
+ const DB=await mf.getD1Database("DB");
+ for(const name of ["general-ai-shared-budget.sql","general-ai-shared-budget-settlement.sql"]){
+  const sql=readFileSync(new URL("../cloudflare/schema/"+name,import.meta.url),"utf8");
+  await DB.batch(splitSqliteMigrationStatements(sql).map(s=>DB.prepare(s)));
+ }
+ f.env.DB=DB;f.env.THEBE_GENERAL_AI_MODEL="gpt-6-luna";f.env.THEBE_GENERAL_AI_LUNA_PROFILE_ENABLED="true";
+ t.mock.method(Date,"now",()=>Date.parse("2027-01-01T12:00:00Z"));
+ let calls=0;const count=table=>DB.prepare("SELECT count(*) AS n FROM "+table).first();
+ t.mock.method(globalThis,"fetch",async(url,opts)=>{
+  calls++;assert.equal(url,"https://api.openai.com/v1/chat/completions");
+  const body=JSON.parse(opts.body);assert.equal(body.model,"gpt-6-luna");
+  assert.equal(body.reasoning_effort,"none");assert.equal(body.response_format.json_schema.strict,true);
+  const reservations=await count("general_ai_global_luna_reservation");assert.equal(reservations.n,calls);
+  const context=JSON.parse(body.messages.at(-1).content);
+  const document=context.previousDocument?{...model,title:"Revised Luna letter"}:model;
+  return Response.json({model:"gpt-6-luna",service_tier:"default",choices:[{finish_reason:"stop",message:{content:JSON.stringify({answer:"Synthetic draft",document})}}],usage:{prompt_tokens:2000,completion_tokens:500}});
+ });
+ const call=body=>handleGeneralAiRoute({request:new Request(PRODUCTION_PDF_ORIGIN+"/api/ai/general",{method:"POST",headers:{origin:PRODUCTION_PDF_ORIGIN,"x-csrf-token":owner.csrf_token,"content-type":"application/json"},body:JSON.stringify({documentMode:true,...body})}),path:"/api/ai/general",env:f.env,auth:owner,readCurrentAuth:f.readCurrentAuth});
+ try{
+  const denied=await call({question:"Draft a letter to a supplier."});
+  assert.equal(denied.status,503);assert.equal((await denied.json()).error,"ai_shared_budget_unavailable");
+  assert.equal(calls,0);assert.equal((await count("general_ai_global_reservation")).n,0);
+  const luna=readFileSync(new URL("../cloudflare/schema/general-ai-luna-settlement.sql",import.meta.url),"utf8");
+  await DB.batch(splitSqliteMigrationStatements(luna).map(s=>DB.prepare(s)));
+  const first=await call({question:"Draft a letter to a supplier."});assert.equal(first.status,200);const draft=await first.json();
+  const second=await call({question:"Revise the letter.",previousDraft:draft.draftRef});assert.equal(second.status,200);const revised=await second.json();
+  assert.equal(revised.document.title,"Revised Luna letter");
+  assert.equal(revised.draftRef.conversationId,draft.draftRef.conversationId);
+  assert.equal(f.count("ai_document_drafts"),2);
+  assert.equal(calls,2);assert.equal((await count("general_ai_global_luna_reservation")).n,2);
+  assert.equal((await count("general_ai_global_luna_settlement")).n,2);
+  assert.equal((await DB.prepare("SELECT sum(charged_micro_usd) AS n FROM general_ai_global_luna_settlement").first()).n,900);
+  f.setAuth(null);assert.equal((await call({question:"Draft a letter."})).status,403);assert.equal(calls,2);
+ }finally{f.sql.close()}
+});
