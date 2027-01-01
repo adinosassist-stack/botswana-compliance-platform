@@ -4,7 +4,7 @@ import {planGeneralAiRequest} from "./general-ai-research-policy.js";
 import {createGeneralAiModelProvider,createOpenAiResearchProvider,generalAiResearchProviderReady} from "./general-ai-model-provider.js";
 import {createGeneralAiSearchProvider} from "./general-ai-search-provider.js";
 import {reserveAiBudget} from "./ai-budget-reservation.js";
-import {requiresGeneralAiSharedBudget,generalAiBudgetProfileReady,reserveGeneralAiSharedBudget,settleGeneralAiSharedBudget} from "./general-ai-shared-budget.js";
+import {requiresGeneralAiSharedBudget,generalAiBudgetProfileReady,generalAiLunaSettlementReady,GENERAL_AI_LUNA_MODEL,reserveGeneralAiSharedBudget,settleGeneralAiSharedBudget} from "./general-ai-shared-budget.js";
 import {recordAiUsage} from "./ai-usage-journal.js";
 import {prepareProductionDocumentAuthoring,productionDocumentProfileReady} from "./ai-export-production-draft-source.js";
 
@@ -69,6 +69,11 @@ export async function handleGeneralAiRoute({request,path,env,auth,readCurrentAut
   const amount=Number(env.THEBE_AI_BUDGET_RESERVATION_MICRO_USD);
   if(guarded&&(!env.AI_BUDGET_DB?.prepare||!Number.isSafeInteger(amount)||amount<=0))
     return reply({error:"ai_budget_unavailable"},503);
+  const sharedBudget=requiresGeneralAiSharedBudget(env,allowedOrigin);
+  const luna=env.THEBE_GENERAL_AI_MODEL===GENERAL_AI_LUNA_MODEL;
+  // Require the exact additive ledger before either budget is touched for Luna.
+  if(luna&&(!generalAiBudgetProfileReady(env)||!await generalAiLunaSettlementReady(env)))
+    return reply({error:"ai_shared_budget_unavailable"},503);
   let model,nativeResearch,sharedUsage=null,sharedUsageEvents=0;
   const options={
     apiKey:env.OPENAI_API_KEY,model:env.THEBE_GENERAL_AI_MODEL,
@@ -96,14 +101,13 @@ export async function handleGeneralAiRoute({request,path,env,auth,readCurrentAut
       });
     }catch{return reply({error:"ai_budget_denied"},429)}
   }
-  const sharedBudget=requiresGeneralAiSharedBudget(env,allowedOrigin);
-  if(sharedBudget&&!generalAiBudgetProfileReady(env))return reply({error:"ai_shared_budget_unavailable"},503);
+  if(sharedBudget&&!luna&&!generalAiBudgetProfileReady(env))return reply({error:"ai_shared_budget_unavailable"},503);
   const sharedRequestId=sharedBudget?crypto.randomUUID():null;
   const sharedKind=planned.researchRequested?"research":"chat";
   if(sharedBudget){
     try{
       await reserveGeneralAiSharedBudget(env.DB,{
-        requestId:sharedRequestId,kind:sharedKind
+        requestId:sharedRequestId,kind:sharedKind,model:env.THEBE_GENERAL_AI_MODEL
       });
     }catch{return reply({error:"ai_shared_budget_denied",notice:"The shared monthly AI budget is unavailable or exhausted."},429)}
   }
