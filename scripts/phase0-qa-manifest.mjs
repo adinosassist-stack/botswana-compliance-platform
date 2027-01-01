@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {RELEASE_747_DOCUMENT_AUTH,RELEASE_747_CANDIDATE,RELEASE_747_PINS} from "./release-747-protected-staging-integration.mjs";
 import {VOICE_WINDOW_MS} from "./run-dock-voice-window.mjs";
 const ROOT=resolve(dirname(fileURLToPath(import.meta.url)),"..");
 const SHA=/^[a-f0-9]{40}$/, DIGEST=/^[a-f0-9]{64}$/, UUID=/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
@@ -19,7 +20,7 @@ function fileDigest(p){return createHash("sha256").update(readFileSync(resolve(R
 function checkedDigest(v,expected,code){match(v,DIGEST,code+"_format");if(v!==expected)throw new Error(code+"_mismatch");return v}
 export function buildDockQaManifest(i={}){
  const sourceSha=source(i),mode=String(i.mode||""),authorization=String(i.authorization||"");
- if(DOCK_AUTH[mode]!==authorization&&!(mode==="rehearse-hosted-document-browser"&&authorization===COMPATIBLE_DOCUMENT_AUTH))throw new Error("dock_mode_authorization_mismatch");
+ if(DOCK_AUTH[mode]!==authorization&&!(mode==="rehearse-hosted-document-browser"&&[COMPATIBLE_DOCUMENT_AUTH,RELEASE_747_DOCUMENT_AUTH].includes(authorization)))throw new Error("dock_mode_authorization_mismatch");
  if(mode==="rehearse-hosted-document-browser"&&(bool(i.enablePrivateVoice)||bool(i.chatOnly)))throw new Error("document_browser_mode_flags_invalid");
  if(mode==="rehearse-vendor"&&bool(i.chatOnly))throw new Error("vendor_mode_flags_invalid");
  const privateVoiceEnabled=bool(i.enablePrivateVoice),release735Voice=bool(i.release735Voice);
@@ -29,9 +30,10 @@ export function buildDockQaManifest(i={}){
  let workerPins=null;
  if(DOCK_PIN_REQUIRED.has(mode))workerPins={workspace:match(i.workspacePin,UUID,"workspace_rollback_pin_invalid"),backend:match(i.backendPin,UUID,"backend_rollback_pin_invalid")};
  else if(i.workspacePin||i.backendPin)workerPins={workspace:i.workspacePin?match(i.workspacePin,UUID,"workspace_rollback_pin_invalid"):null,backend:i.backendPin?match(i.backendPin,UUID,"backend_rollback_pin_invalid"):null};
+ if(authorization===RELEASE_747_DOCUMENT_AUTH&&(workerPins.workspace!==RELEASE_747_PINS.workspace||workerPins.backend!==RELEASE_747_PINS.backend))throw Error("release_747_rollback_pin_mismatch");
  const providerCallsExpected=new Set(["rehearse-research","rehearse-workers-ai","rehearse-workers-ai-reuse","deploy-private-dock","rehearse-hosted-document-browser"]).has(mode);
  const fixtureCleanupRequired=new Set(["rehearse-vendor","qualify-d1-fixture","rehearse-research","rehearse-workers-ai","rehearse-workers-ai-reuse","deploy-private-dock","rehearse-hosted-document-browser"]).has(mode);
- return Object.freeze({schemaVersion:1,workflow:"dock-protected-staging-bootstrap",sourceSha,mode,authorization,protectedEnvironment:"general-ai-private-staging",preflightRiskClass:"A",operationRiskClass:mode==="preflight"?"none":"B",independentApprovalRequired:mode!=="preflight",workerPins,providerCallsExpected,privateVoiceEnabled,...(mode==="rehearse-vendor"?{maximumWindowMinutes:5}:{}),...(privateVoiceEnabled?{maximumWindowMinutes:VOICE_WINDOW_MS/60000,physicalAndroidConfirmationRequired:true}:{}),...(release735Voice?{sealedCandidate:"efff98eaeaff7d517cfe2aac60ae974774663344",nativeFixtureControl:true}:{}),...(mode==="rehearse-hosted-document-browser"?{documentTesterSlot,documentStorage:authorization===COMPATIBLE_DOCUMENT_AUTH?"compatible":"legacy",maximumWindowMinutes:10,maxProviderRequests:2,budgetReservationMicroUsd:200000}:{}),syntheticDataOnly:true,fixtureCleanupRequired,productionChanges:false,customerDataWrites:false,externalMessages:false,credentialValuesIncluded:false});
+ return Object.freeze({schemaVersion:1,workflow:"dock-protected-staging-bootstrap",sourceSha,mode,authorization,protectedEnvironment:"general-ai-private-staging",preflightRiskClass:"A",operationRiskClass:mode==="preflight"?"none":"B",independentApprovalRequired:mode!=="preflight",workerPins,providerCallsExpected,privateVoiceEnabled,...(mode==="rehearse-vendor"?{maximumWindowMinutes:5}:{}),...(privateVoiceEnabled?{maximumWindowMinutes:VOICE_WINDOW_MS/60000,physicalAndroidConfirmationRequired:true}:{}),...(release735Voice?{sealedCandidate:"efff98eaeaff7d517cfe2aac60ae974774663344",nativeFixtureControl:true}:{}),...(mode==="rehearse-hosted-document-browser"?{documentTesterSlot,documentStorage:[COMPATIBLE_DOCUMENT_AUTH,RELEASE_747_DOCUMENT_AUTH].includes(authorization)?"compatible":"legacy",...(authorization===RELEASE_747_DOCUMENT_AUTH?{sealedCandidate:RELEASE_747_CANDIDATE,derivedStagingAdapter:true}:{}),maximumWindowMinutes:10,maxProviderRequests:2,budgetReservationMicroUsd:200000}:{}),syntheticDataOnly:true,fixtureCleanupRequired,productionChanges:false,customerDataWrites:false,externalMessages:false,credentialValuesIncluded:false});
 }
 export function buildEmployeeQaManifest(i={}){
  const sourceSha=source(i),authorization=String(i.authorization||"");
@@ -57,3 +59,4 @@ export function manifestFromEnvironment(kind,env=process.env){
 }
 function runCli(){const kind=process.argv[2],manifest=manifestFromEnvironment(kind),output=JSON.stringify(manifest,null,2);console.log(output);if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,"## Phase 0 "+kind+" staging manifest\n\n"+output+"\n")}
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){try{runCli()}catch(e){console.error("Phase 0 staging preflight rejected: "+(e?.message||"validation_failed"));process.exitCode=1}}
+
