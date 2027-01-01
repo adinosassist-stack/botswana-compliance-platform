@@ -36,7 +36,7 @@ jobs:
     env:
       CI: 'true'
       EXPECTED_SHA: ${{ inputs.expected_sha }}
-      MAX_RELEASE_LINEAGE_MERGES: '200'
+      MAX_RELEASE_LINEAGE_MERGES: '1500'
 
     steps:
       - name: Checkout exact revision
