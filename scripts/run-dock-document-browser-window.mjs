@@ -174,6 +174,37 @@ export function createDocumentWindowControlClient({serviceAuth,controlToken,fetc
   need(data?.ok===true,"document_window_control_unverified");return data;
  };
 }
+// Wrangler may fail before lifecycle/rollback begins. Never echo its message,
+// stack, request, response body, headers or arbitrary error attributes.
+export async function openDocumentWindowStorage(openStorage,report){
+ try{return await openStorage()}
+ catch(error){
+  const phase="document_window_remote_proxy_failed";
+  const transportCodes=new Set(["ETIMEDOUT","ECONNRESET","ECONNREFUSED","ENOTFOUND","EAI_AGAIN","UND_ERR_CONNECT_TIMEOUT"]);
+  const apiCodes=new Set([10000,10001,9109]);
+  let status,apiCode,transportCode;
+  try{
+   let current=error;
+   const seen=new Set();
+   for(let depth=0;depth<4&&current&&typeof current==="object"&&!seen.has(current);depth++){
+    seen.add(current);
+    for(const value of [current.status,current.statusCode,current.response?.status]){
+     if(status===undefined&&Number.isInteger(value)&&value>=400&&value<=599)status=value;
+    }
+    if(apiCode===undefined&&apiCodes.has(current.code))apiCode=current.code;
+    if(transportCode===undefined&&transportCodes.has(current.code))transportCode=current.code;
+    current=current.cause;
+   }
+  }catch{/* unexpected exception shape: retain only bounded fields already observed */}
+  const category=status===401||status===403?"http_denied":
+   status===404?"http_not_found":status===429?"http_rate_limited":
+   status>=500?"http_upstream":status!==undefined?"http_other":
+   apiCode!==undefined?"api_error":transportCode!==undefined?"transport":"unclassified";
+  report({phase,category,...(status!==undefined?{status}:{}),
+   ...(apiCode!==undefined?{apiCode}:{}),...(transportCode!==undefined?{transportCode}:{})});
+  throw Error(phase);
+ }
+}
 export async function runDockDocumentBrowserWindow({api,readApi,storageApi,openStorage,emails,testerSlot,expectedVersion,expectedBackendVersion,sessionSecret,serviceAuth,assertMain,activate,restore,fetchImpl=fetch,profile="legacy"}){
  need(profile==="legacy"||profile==="compatible","export_storage_profile_invalid");
  const compatible=profile==="compatible";
@@ -210,7 +241,7 @@ export async function runDockDocumentBrowserWindow({api,readApi,storageApi,openS
  const documentWindow={deadline:Date.now()+600000,invitation:ticket,testerEmail,control:randomBytes(32).toString("hex"),
   hash:createHmac("sha256",sessionSecret).update(ticket).digest("hex"),csrf:randomBytes(32).toString("hex")};
  console.log(JSON.stringify({phase:"document_window_recovery_scope",syntheticTenant:tenant,syntheticActor:actor,rollbackVersions:baseline.rollbackVersions,deadline:new Date(documentWindow.deadline).toISOString()}));
- const proxy=await openStorage();
+ const proxy=await openDocumentWindowStorage(openStorage,result=>console.log(JSON.stringify(result)));
  try{
   const storage=createDocumentWindowStorage({readApi,storageApi,db:proxy.env.AI_EXPORT_DB,bucket:proxy.env.EXPORTS,tenant,actor,profile});
   const control=createDocumentWindowControlClient({serviceAuth,controlToken:documentWindow.control,fetchImpl,
