@@ -2707,8 +2707,8 @@ async function runAiAdvisor(env,a,{mode,question,attachments=[],conversationHist
         bundle.referenceCatalog.push({ref:document.ref,type:"user_attachment",label:document.name,verificationStatus:"user_supplied"});
       }
       const providerInput=advisorProviderInput(model,aiAdvisorPrompt(mode,question,bundle,documents,conversationHistory),AI_ADVISOR_SCHEMA);
-      const raw=await timeStage("provider",()=>runAdvisorProviderWithRetry(()=>env.AI.run(model,providerInput)));
-      result=parseAiAdvisorResult(raw,bundle.allowedRefs);generationMode="workers_ai";status="completed";usedModel=model;
+      result=await timeStage("provider",()=>runAdvisorProviderWithRetry(async()=>parseAiAdvisorResult(await env.AI.run(model,providerInput),bundle.allowedRefs)));
+      generationMode="workers_ai";status="completed";usedModel=model;
     }catch(e){
       errorCode="workers_ai_failed";await timeStage("refund",()=>refundFailedAiCredit(env,a.tenant_id,"business_advisor",runId,e?.message||e,consumption));creditsUsed=0;
       if(attachments.length)return {attachmentError:{error:e?.code==="attachment_reader_unavailable"?e.code:"attachment_review_failed",message:"Thebe could not review the attached files. Try again or choose a readable text file."}};
