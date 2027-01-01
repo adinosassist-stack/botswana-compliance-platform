@@ -7,6 +7,9 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {DOCK_HOST,DOCK_WORKER,AI_WORKER,PRIVATE_DOCK_BACKEND,verifyDockIngress} from "./dock-hosted-ingress-guard.mjs";
 import {ACCOUNT,DATABASE_ID,qualifyDockStagingD1Fixture} from "./run-dock-staging-fixture.mjs";
+import {DATABASE as compatibleExportDatabase,LEGACY_DATABASE as legacyExportDatabase} from "./ai-export-compatible-staging-profile.mjs";
+import {RELEASE_747_PINS} from "./release-747-protected-staging-integration.mjs";
+export const BOOKMARK_DIAGNOSTIC_AUTH="DIAGNOSE_RELEASE_747_DOCK_RECOVERY_BOOKMARKS_READ_ONLY";
 export {ACCOUNT};
 export const DATABASE="bw-dock-hosted-synthetic-staging";
 const REPO="adinosassist-stack/botswana-compliance-platform";
@@ -24,12 +27,17 @@ export function safeD1MessageHint(value){
 export function validateInputs(env){
   need(env.GITHUB_REPOSITORY===REPO&&env.GITHUB_REF==="refs/heads/main"&&env.GITHUB_ACTOR==="adinosassist-stack","owner_main_required");
   need(/^[a-f0-9]{40}$/.test(env.EXPECTED_SHA||"")&&env.GITHUB_SHA===env.EXPECTED_SHA,"exact_sha_required");
-  need(["PROVISION_INERT_DOCK_STAGING","PREFLIGHT_DOCK_STAGING_ACTIVATION","QUALIFY_DOCK_STAGING_D1_WRITE","QUALIFY_DOCK_STAGING_D1_FIXTURE"].includes(env.AUTHORIZATION),"explicit_scope_required");
+  need(["PROVISION_INERT_DOCK_STAGING","PREFLIGHT_DOCK_STAGING_ACTIVATION","QUALIFY_DOCK_STAGING_D1_WRITE","QUALIFY_DOCK_STAGING_D1_FIXTURE",BOOKMARK_DIAGNOSTIC_AUTH].includes(env.AUTHORIZATION),"explicit_scope_required");
   need(env.CLOUDFLARE_ACCOUNT_ID===ACCOUNT&&!!env.CLOUDFLARE_API_TOKEN,"dedicated_account_credentials_required");
   if(env.AUTHORIZATION==="PROVISION_INERT_DOCK_STAGING"){
     need(UUID.test(env.DOCK_STAGING_BOOTSTRAP_VERSION_ID||""),"reviewed_inert_version_required");
   }else{
     need(UUID.test(env.DOCK_ROLLBACK_WORKSPACE_VERSION||"")&&UUID.test(env.DOCK_ROLLBACK_BACKEND_VERSION||""),"exact_active_worker_versions_required");
+  }
+  if(env.AUTHORIZATION===BOOKMARK_DIAGNOSTIC_AUTH){
+    need(env.GITHUB_TRIGGERING_ACTOR==="adinosassist-stack"&&env.GITHUB_RUN_ATTEMPT==="1","bookmark_diagnostic_owner_first_attempt_required");
+    need(env.DOCK_ROLLBACK_WORKSPACE_VERSION===RELEASE_747_PINS.workspace&&env.DOCK_ROLLBACK_BACKEND_VERSION===RELEASE_747_PINS.backend,"release_747_rollback_pin_mismatch");
+    need(!!env.AI_EXPORT_STAGING_D1_READ_TOKEN&&env.AI_EXPORT_STAGING_D1_READ_TOKEN!==env.CLOUDFLARE_API_TOKEN,"bookmark_diagnostic_distinct_export_read_credential_required");
   }
   const emails=(env.DOCK_STAGING_TESTER_EMAILS||"").split(",").map(s=>s.trim().toLowerCase()).filter(Boolean);
   need(emails.length>=1&&emails.length<=5&&new Set(emails).size===emails.length&&emails.every(e=>safeEmail.test(e)),"reviewed_tester_allowlist_required");
@@ -71,6 +79,9 @@ function dockReadEndpointCategory(path){
  if(new RegExp("^"+a+"/access/apps/[a-f0-9-]{36}/policies$").test(p))return "access_app_policies";
  if(p===a+"/workers/domains")return "worker_domains";
  if(p===a+"/d1/database")return "d1_inventory";
+ if(p===a+"/d1/database/"+DATABASE_ID+"/time_travel/bookmark")return "dock_auth_recovery_bookmark";
+ if(p===a+"/d1/database/"+compatibleExportDatabase+"/time_travel/bookmark")return "compatible_export_recovery_bookmark";
+ if(p===a+"/d1/database/"+legacyExportDatabase+"/time_travel/bookmark")return "legacy_export_recovery_bookmark";
  if(/^\/zones\/[a-f0-9]{32}\/access\/apps$/.test(p))return "zone_access_apps";
  if(/^\/zones\/[a-f0-9]{32}\/workers\/routes$/.test(p))return "zone_worker_routes";
  if(/^\/zones\/[a-f0-9]{32}\/dns_records$/.test(p))return "zone_dns_records";
@@ -255,6 +266,24 @@ export async function qualifyDockStagingD1Write({api,databaseId,assertMain}){
  return {singleWrite:"verified",batchWrite:"verified",rowsChanged:0};
 }
 
+// Only fixed, read-only GETs. Neither bookmark value nor raw error is emitted.
+export async function verifyRelease747RecoveryBookmarks({api,readApi,report=value=>console.log(JSON.stringify(value))}){
+ const root="/accounts/"+ACCOUNT+"/d1/database/";
+ const checks=[["dock_auth",api,DATABASE_ID],["compatible_export",readApi,compatibleExportDatabase]];
+ const results={};
+ for(const [role,credential,databaseId] of checks){
+  let outcome="request_failed";
+  try{
+   const value=(await credential("GET",root+databaseId+"/time_travel/bookmark")).result?.bookmark;
+   outcome=typeof value==="string"&&value.trim().length>0?"verified":"bookmark_missing";
+  }catch{/* client emits only fixed category, status and numeric codes */}
+  results[role]=outcome;
+  report({phase:"release_747_recovery_bookmark_diagnostic",role,outcome});
+ }
+ need(Object.values(results).every(value=>value==="verified"),"release_747_recovery_bookmarks_unverified");
+ return results;
+}
+
 async function main(){
  const env=process.env,emails=validateInputs(env);
  need(!!env.GH_TOKEN,"github_read_token_required");
@@ -270,7 +299,9 @@ async function main(){
    need(UUID.test(workspaceVersion||"")&&UUID.test(backendVersion||""),"exact_active_worker_versions_required");
    await assertMain();
    report=await verifyActivationReadiness({...options,expectedVersion:workspaceVersion,expectedBackendVersion:backendVersion,serviceTokenId:env.DOCK_RESEARCH_SERVICE_TOKEN_ID||undefined});
-   if(env.AUTHORIZATION==="QUALIFY_DOCK_STAGING_D1_WRITE"){
+   if(env.AUTHORIZATION===BOOKMARK_DIAGNOSTIC_AUTH){
+     report.recoveryBookmarks=await verifyRelease747RecoveryBookmarks({api:options.api,readApi:client(env.AI_EXPORT_STAGING_D1_READ_TOKEN)});
+   }else if(env.AUTHORIZATION==="QUALIFY_DOCK_STAGING_D1_WRITE"){
      report.d1WriteQualification=await qualifyDockStagingD1Write({api:options.api,databaseId:report.databaseId,assertMain});
    }else if(env.AUTHORIZATION==="QUALIFY_DOCK_STAGING_D1_FIXTURE"){
      report.d1FixtureQualification=await qualifyDockStagingD1Fixture({api:options.api,verifiedDatabaseId:report.databaseId,assertMain});

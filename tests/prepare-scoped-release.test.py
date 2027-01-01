@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts/prepare-scoped-release.py"
 SPEC = importlib.util.spec_from_file_location("prepare_release", SCRIPT)
@@ -167,6 +168,22 @@ class ReceiptTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unexpectedly changed"):
             release.early_registry_audit(self.repo, self.candidate, runner=runner)
 
+    def test_generic_merge_lineage_stays_blocked(self):
+        self.git("checkout", "-qb", "side", self.baseline)
+        self.write("src/side.js", "side")
+        side = self.commit("side")
+        self.git("checkout", "--detach", self.source)
+        self.git("merge", "--no-ff", "--no-edit", side)
+        merged = self.git("rev-parse", "HEAD")
+        candidate = self.authority(746, merged)
+        with self.assertRaisesRegex(ValueError, "merge"):
+            release.receipt(self.repo, self.baseline, candidate)
+
+    def test_fake_profile_cannot_override_exact_candidate(self):
+        with self.assertRaisesRegex(ValueError, "exact retained archive pair"):
+            release.receipt(self.repo, self.baseline, self.candidate,
+                            sealed_747_artifacts=self.repo)
+
 
 def report(high=0):
     return json.dumps({"auditReportVersion": 2, "vulnerabilities": {"ws": {}} if high else {},
@@ -246,6 +263,81 @@ class GitHubEvidenceTest(unittest.TestCase):
         self.runs["workflow_runs"][0]["head_sha"]="b"*40
         self.runs["workflow_runs"][1]["event"]="push"
         self.assertEqual(release.github_evidence(self.plan,3450,get=self.get)["observedSuccessfulFirstAttemptRunIds"],[])
+
+
+class SealedProfileTest(unittest.TestCase):
+    def setUp(self):
+        self.profile = release.sealed_747_context()
+        self.tmp = tempfile.TemporaryDirectory(prefix="thebe-sealed-profile-test-")
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+
+    def test_fixed_artifact_downloads_get_only_exact_ids(self):
+        calls = []
+        def runner(cmd, **kw):
+            calls.append(cmd)
+            kw["stdout"].write(b"fixture zip")
+            return subprocess.CompletedProcess(cmd, 0)
+        release.download_profile_archives(self.profile, self.dir, runner=runner)
+        ids = [self.profile.BASELINE_ARTIFACT, self.profile.seal.ARTIFACT, self.profile.STORE_ARTIFACT]
+        self.assertEqual(calls, [["gh","api","--method","GET",
+                                 f"/repos/{release.GITHUB_REPO}/actions/artifacts/{i}/zip"] for i in ids])
+        self.assertEqual({p.name for p in self.dir.iterdir()}, {f"{i}.zip" for i in ids})
+
+    def test_fixed_profile_requires_all_exact_archive_files(self):
+        self.assertFalse(any(self.dir.iterdir()))
+        # Avoid loading large immutable repo fixtures in the unit test; actual
+        # seal/rollback/prepared-store bytes exercise the real CLI separately.
+        with patch.object(self.profile, "source_files", return_value={}), \
+             patch.object(self.profile, "validate_source_pair", return_value={"added":38,"modified":32,"removed":0}), \
+             patch.object(release, "sealed_747_context", return_value=self.profile):
+            with self.assertRaisesRegex(ValueError, "Missing exact artifact"):
+                release.sealed_747_evidence(self.dir, self.profile.BASELINE, self.profile.seal.CANDIDATE, self.dir)
+
+    def test_archive_verifier_must_pass_before_profile_evidence_is_emitted(self):
+        ids = [self.profile.BASELINE_ARTIFACT, self.profile.seal.ARTIFACT, self.profile.STORE_ARTIFACT]
+        for i in ids:
+            (self.dir/f"{i}.zip").write_bytes(b"tampered")
+        with patch.object(self.profile, "source_files", return_value={}), \
+             patch.object(self.profile, "validate_source_pair", return_value={}), \
+             patch.object(release, "sealed_747_context", return_value=self.profile):
+            with self.assertRaisesRegex(ValueError, "rollback outer digest mismatch"):
+                release.sealed_747_evidence(self.dir, self.profile.BASELINE, self.profile.seal.CANDIDATE, self.dir)
+
+    def test_sealed_artifact_metadata_checks_exact_digest_run_and_expiry(self):
+        bindings = [{"artifact": 12, "run": 22, "digest": "sha256:"+"a"*64, "runHead":"b"*40}]
+        plan={"sealedEvidence":{"artifactBindings":bindings}}
+        artifact={"id":12,"expired":False,"digest":bindings[0]["digest"],"workflow_run":{"id":22}}
+        run={"id":22,"head_sha":"b"*40,"status":"completed","conclusion":"success","run_attempt":1}
+        def get(path):
+            return artifact if path.endswith("/artifacts/12") else run
+        self.assertEqual(release.refresh_sealed_metadata(plan,get=get)["status"],"matched")
+        for attr,val in [("expired",True),("digest","wrong"),("workflow_run",{"id":99})]:
+            saved=artifact[attr];artifact[attr]=val
+            with self.assertRaisesRegex(ValueError,"drift or expiry"):
+                release.refresh_sealed_metadata(plan,get=get)
+            artifact[attr]=saved
+        run["run_attempt"]=2
+        with self.assertRaises(ValueError):
+            release.refresh_sealed_metadata(plan,get=get)
+
+    def test_live_identity_and_operator_report_never_authorize_deploy(self):
+        plan = {"candidate":{"sequence":747}, "baseline":{"sequence":746,"source":"a"*40},
+                "changedPaths":[{}], "scopeComparison":"review_required",
+                "audit":{"status":"pass"}, "sealedEvidence":{"archivePairVerified":True,"historicalStoreReceiptVerified":True},
+                "githubEvidence":{"independentExactReviewObserved":True,"observedSuccessfulFirstAttemptRunIds":[1,2]}}
+        def run(cmd, **kwargs):
+            return subprocess.CompletedProcess(cmd, 0, ('LIVE_RELEASE_MANIFEST '+json.dumps(
+                {"matched":True,"sourceSha":"a"*40,"releaseSequence":746})+'\n').encode(),b"")
+        plan["liveBaseline"] = release.verify_live_baseline(plan, runner=run)
+        self.assertEqual(plan["liveBaseline"]["status"], "matched")
+        summary = release.operator_summary(plan)
+        self.assertEqual(summary["decision"], "HOLD_PROTECTED_OPERATIONAL_GATES")
+        self.assertFalse(summary["productionAuthorization"])
+        def bad(cmd, **kwargs):
+            return subprocess.CompletedProcess(cmd, 0, b'LIVE_RELEASE_MANIFEST {"matched":true,"sourceSha":"wrong","releaseSequence":746}\n',b"")
+        self.assertEqual(release.verify_live_baseline(plan, runner=bad)["status"],"blocked")
+
 
 
 if __name__ == "__main__":

@@ -1,12 +1,14 @@
 """Read-only preparation of a scoped release receipt; never authorizes deployment."""
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import tempfile
+import zipfile
 
 SHA = re.compile(r"[0-9a-f]{40}")
 MANIFEST = "release/production.json"
@@ -88,7 +90,59 @@ def validate_scope(actual, expected):
     require(sorted(map(key, actual)) == sorted(map(key, expected)), "Candidate scope differs from supplied review list")
 
 
-def receipt(repo, baseline, candidate, *, expected_scope=None):
+def load_sibling(name, filename):
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(filename))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def sealed_747_context():
+    # Existing independently reviewed archive-pair verifier is the authority for
+    # this one finite profile, never operator-supplied JSON or arbitrary SHA.
+    return load_sibling("promotion747", "verify-release-747-promotion.py")
+
+
+def sealed_747_evidence(repo, baseline, candidate, artifacts_dir):
+    profile = sealed_747_context()
+    require(baseline == profile.BASELINE and candidate == profile.seal.CANDIDATE,
+            "Sealed 747 profile accepts only its exact retained archive pair")
+    require(isinstance(artifacts_dir, Path) and artifacts_dir.is_dir(),
+            "Exact 747 artifact directory required")
+    def archive_path(identifier):
+        path = artifacts_dir / f"{identifier}.zip"
+        require(path.is_file() and not path.is_symlink(),
+                f"Missing exact artifact {identifier}.zip")
+        return path
+    old = profile.source_files(repo, profile.BASELINE, profile.BASELINE_TREE, 3625)
+    new = profile.source_files(repo, profile.seal.CANDIDATE, profile.seal.TREE, 3663)
+    scope = profile.validate_source_pair(old, new)
+    profile.validate_archive(old, profile.read_rollback(archive_path(profile.BASELINE_ARTIFACT)))
+    profile.validate_archive(new, profile.seal.read_seal(archive_path(profile.seal.ARTIFACT)))
+    profile.read_store_receipt(archive_path(profile.STORE_ARTIFACT))
+    with zipfile.ZipFile(archive_path(profile.seal.ARTIFACT)) as outer:
+        reviewed = outer.read("_temp/launch-batch-747-evidence.json")
+    require(sha256(reviewed) == profile.seal.RECEIPT, "Sealed receipt changed after validation")
+    reviewed = unique_json(reviewed)
+    return {"profile": "747", "scope": scope, "sourcePairVerified": True,
+            "archivePairVerified": True, "historicalStoreReceiptVerified": True,
+            "candidateArtifact": profile.seal.ARTIFACT, "rollbackArtifact": profile.BASELINE_ARTIFACT,
+            "storeArtifact": profile.STORE_ARTIFACT, "historicalSealAudit": "zero_findings_verified",
+            "requiredCandidateCiRuns": reviewed["candidateQualificationRuns"],
+            "reviewPullRequests": reviewed["reviewPullRequests"],
+            "artifactBindings": [
+                {"artifact": profile.BASELINE_ARTIFACT, "run": reviewed["baselineSealRun"],
+                 "digest": "sha256:"+profile.BASELINE_OUTER, "runHead": "559cab52091fe208b592e9c14ea4c49e3c2d6b5f"},
+                {"artifact": profile.seal.ARTIFACT, "run": profile.seal.RUN,
+                 "digest": "sha256:"+profile.seal.OUTER, "runHead": profile.seal.WORKFLOW},
+                {"artifact": profile.STORE_ARTIFACT, "run": reviewed["preparationRun"],
+                 "digest": "sha256:"+profile.STORE_OUTER, "runHead": profile.STORE_SOURCE}],
+            "sealedVendorEnabled": False,
+            "sealedAiExportsEnabled": False, "productionChanges": False,
+            "promotionAuthorized": False, "liveAcceptanceVerified": False}
+
+
+def receipt(repo, baseline, candidate, *, expected_scope=None, sealed_747_artifacts=None):
     baseline = exact_commit(repo, baseline)
     candidate = exact_commit(repo, candidate)
     old, new = manifest(repo, baseline), manifest(repo, candidate)
@@ -107,13 +161,20 @@ def receipt(repo, baseline, candidate, *, expected_scope=None):
                                "merge-base", "--is-ancestor", baseline, source],
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
     require(ancestry.returncode == 0, "Candidate source does not descend from retained baseline")
-    require(not git(repo, "rev-list", "--merges", f"{baseline}..{candidate}").strip(),
+    sealed = None
+    merges = git(repo, "rev-list", "--merges", f"{baseline}..{candidate}").decode().splitlines()
+    if sealed_747_artifacts is not None:
+        # Explicit fixed-profile validation, including all archive bytes and
+        # prepared-store receipt, is required before accepting this reviewed
+        # historical merge lineage. Generic preparation remains linear only.
+        sealed = sealed_747_evidence(repo, baseline, candidate, sealed_747_artifacts)
+    require(not merges or sealed is not None,
             "Scoped release has a merge in its candidate lineage; review manually")
     scope = changes(repo, baseline, candidate)
     if expected_scope is not None:
         validate_scope(scope, expected_scope)
     pins = {path: sha256(blob(repo, candidate, path)) for path in PIN_FILES}
-    return {
+    result = {
         "kind": "scoped-release-preparation-v1",
         "authority": "READ_ONLY_NOT_QUALIFIED_NOT_AUTHORIZED",
         "baseline": {"candidate": baseline, "sequence": old["sequence"], "source": old["sourceSha"],
@@ -121,6 +182,7 @@ def receipt(repo, baseline, candidate, *, expected_scope=None):
         "candidate": {"commit": candidate, "sequence": new["sequence"], "source": source,
                       "tree": git(repo, "rev-parse", candidate + "^{tree}").decode().strip()},
         "changedPaths": scope,
+        "lineage": {"mergeCount": len(merges), "mode": "exact_sealed_747_profile" if sealed else "linear"},
         "scopeComparison": "matches_supplied_list" if expected_scope is not None else "review_required",
         "sha256": pins,
         "audit": {"status": "not_run"},
@@ -129,6 +191,12 @@ def receipt(repo, baseline, candidate, *, expected_scope=None):
                            "protected_preflight", "explicit_owner_deployment_authorization",
                            "independent_production_environment_approval", "postdeploy_acceptance"],
     }
+    if sealed is not None:
+        result["sealedEvidence"] = sealed
+        result["remainingGates"] += ["resolve_private_synthetic_cleanup_or_record_separate_hold",
+                                     "verify_provider_continuity_and_authenticated_customer_acceptance",
+                                     "verify_paid_activation_and_privacy_disclosures"]
+    return result
 
 
 def audit_summary(raw, returncode):
@@ -257,30 +325,143 @@ def github_evidence(plan, pr_number, rollback_artifact=None, *, get=github_get):
     return evidence
 
 
+def download_profile_archives(profile, directory, *, runner=subprocess.run):
+    # Fixed IDs only, local temporary files. gh is a GET-only authenticated
+    # transport here. Existing verifier checks outer and inner archive digests.
+    for identifier in (profile.BASELINE_ARTIFACT, profile.seal.ARTIFACT, profile.STORE_ARTIFACT):
+        path = directory / f"{identifier}.zip"
+        with path.open("xb") as target:
+            outcome = runner(["gh", "api", "--method", "GET",
+                              f"/repos/{GITHUB_REPO}/actions/artifacts/{identifier}/zip"],
+                             stdout=target, stderr=subprocess.DEVNULL, timeout=90)
+        require(outcome.returncode == 0 and path.stat().st_size > 0,
+                f"Exact artifact {identifier} download unavailable")
+
+
+def refresh_sealed_metadata(plan, *, get=github_get):
+    """Read-only cross-check exact archived proof against current GitHub metadata."""
+    result = []
+    prefix = f"/repos/{GITHUB_REPO}"
+    for expected in plan["sealedEvidence"]["artifactBindings"]:
+        artifact = get(f"{prefix}/actions/artifacts/{expected['artifact']}")
+        run = get(f"{prefix}/actions/runs/{expected['run']}")
+        require(artifact.get("id") == expected["artifact"] and artifact.get("expired") is False
+                and artifact.get("digest") == expected["digest"]
+                and artifact.get("workflow_run", {}).get("id") == expected["run"]
+                and run.get("id") == expected["run"] and run.get("head_sha") == expected["runHead"]
+                and run.get("status") == "completed" and run.get("conclusion") == "success"
+                and run.get("run_attempt") == 1, "Sealed artifact metadata drift or expiry")
+        result.append({"artifact": expected["artifact"], "run": expected["run"], "matched": True})
+    return {"status": "matched", "artifacts": result,
+            "judgment": "READ_ONLY_NOT_PRODUCTION_AUTHORIZATION"}
+
+
+def verify_live_baseline(plan, *, runner=subprocess.run):
+    script = Path(__file__).with_name("verify-live-release-manifest.py")
+    baseline = plan["baseline"]
+    result = runner(["python3", str(script), "--source", baseline["source"],
+                     "--sequence", str(baseline["sequence"])],
+                    capture_output=True, timeout=60)
+    observed = []
+    for line in result.stdout.decode("utf-8", errors="replace").splitlines():
+        if line.startswith("LIVE_RELEASE_MANIFEST "):
+            observed.append(unique_json(line.split(" ", 1)[1]))
+    matched = bool(observed and observed[-1].get("matched") is True
+                   and observed[-1].get("releaseSequence") == baseline["sequence"]
+                   and observed[-1].get("sourceSha") == baseline["source"]
+                   and result.returncode == 0)
+    return {"status": "matched" if matched else "blocked",
+            "lastObservation": observed[-1] if observed else None}
+
+
+def operator_summary(plan):
+    gh = plan.get("githubEvidence", {})
+    sealed = plan.get("sealedEvidence", {})
+    live = plan.get("liveBaseline", {})
+    required = sealed.get("requiredCandidateCiRuns", [])
+    observed = gh.get("observedSuccessfulFirstAttemptRunIds", [])
+    exact_ci = bool(required and gh.get("ciListComplete") and set(required) <= set(observed))
+    # This is a compact handoff, not a promotion gate or authorization.
+    return {"release": plan["candidate"]["sequence"], "rollback": plan["baseline"]["sequence"],
+            "changedPaths": len(plan["changedPaths"]),
+            "sourceScope": "verified_exact_sealed" if sealed else plan["scopeComparison"],
+            "retainedArchiveBytes": "verified" if sealed.get("archivePairVerified") else "not_verified",
+            "preparedHistoricalStores": "verified_features_off" if sealed.get("historicalStoreReceiptVerified") else "not_verified",
+            "liveBaseline": live.get("status", "not_checked"),
+            "historicalSealAudit": sealed.get("historicalSealAudit", "not_verified"),
+            "earlyDependencyAudit": plan["audit"]["status"],
+            "githubMetadata": "observed" if gh else "not_checked",
+            "independentReviewObserved": gh.get("independentExactReviewObserved") is True,
+            "observedSuccessfulCiRuns": len(observed),
+            "requiredSealedCandidateCi": "observed_pass" if exact_ci else "not_verified",
+            "sealedArtifactMetadata": plan.get("sealedArtifactMetadata", {}).get("status", "not_checked"),
+            "decision": "HOLD_PROTECTED_OPERATIONAL_GATES",
+            "productionAuthorization": False,
+            "next": "Use exact preparation evidence in independently reviewed protected release gates; never dispatch from this receipt alone."}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
-    parser.add_argument("--baseline", required=True, help="Retained live candidate SHA, not arbitrary main")
-    parser.add_argument("--candidate", required=True, help="Next exact scoped candidate SHA")
+    parser.add_argument("--baseline", help="Retained live candidate SHA, not arbitrary main")
+    parser.add_argument("--candidate", help="Next exact scoped candidate SHA")
+    parser.add_argument("--sealed-profile", choices=["747"], help="Fixed previously sealed archive-pair profile")
+    parser.add_argument("--artifacts-dir", type=Path, help="Directory containing exact numeric artifact ZIPs")
+    parser.add_argument("--download-artifacts", action="store_true", help="Fetch only the fixed profile archives via authenticated GitHub GET")
+    parser.add_argument("--github", action="store_true", help="Read the profile's known qualification/rollback metadata")
+    parser.add_argument("--verify-live", action="store_true", help="Read the public exact production manifest")
     parser.add_argument("--scope", type=Path, help="Optional reviewed JSON status/path list")
     parser.add_argument("--audit", action="store_true", help="Run early full and production registry audits")
     parser.add_argument("--qualification-pr", type=int, help="Read exact candidate PR review and CI metadata via gh")
     parser.add_argument("--rollback-artifact", type=int, help="Read retained rollback artifact and workflow metadata")
     args = parser.parse_args()
     try:
+        require(not (args.artifacts_dir and args.download_artifacts), "Select local archives or download, not both")
+        if args.sealed_profile:
+            profile = sealed_747_context()
+            require(args.baseline in (None, profile.BASELINE) and
+                    args.candidate in (None, profile.seal.CANDIDATE),
+                    "Sealed profile cannot be overridden")
+            args.baseline, args.candidate = profile.BASELINE, profile.seal.CANDIDATE
+            require(args.artifacts_dir or args.download_artifacts,
+                    "Provide exact local archives or --download-artifacts")
+            if args.github:
+                require(args.qualification_pr in (None, 3468) and
+                        args.rollback_artifact in (None, profile.BASELINE_ARTIFACT),
+                        "Sealed profile metadata identity cannot be overridden")
+                args.qualification_pr, args.rollback_artifact = 3468, profile.BASELINE_ARTIFACT
+            else:
+                require(args.qualification_pr in (None, 3468) and
+                        args.rollback_artifact in (None, profile.BASELINE_ARTIFACT),
+                        "Sealed profile metadata identity mismatch")
+        else:
+            require(args.baseline and args.candidate, "Specify exact baseline and candidate or a sealed profile")
+            require(not (args.artifacts_dir or args.download_artifacts or args.github),
+                    "Profile-only options require an exact sealed profile")
         require(args.rollback_artifact is None or args.qualification_pr is not None,
                 "Use --qualification-pr with --rollback-artifact")
         expected = unique_json(args.scope.read_text()) if args.scope else None
         if args.scope:
             require(isinstance(expected, list), "Scope file must contain a status/path list")
-        result = receipt(args.repo, args.baseline, args.candidate, expected_scope=expected)
+        with tempfile.TemporaryDirectory(prefix="thebe-profile-evidence-") as temporary:
+            artifact_dir = args.artifacts_dir
+            if args.download_artifacts:
+                artifact_dir = Path(temporary)
+                download_profile_archives(profile, artifact_dir)
+            result = receipt(args.repo, args.baseline, args.candidate, expected_scope=expected,
+                             sealed_747_artifacts=artifact_dir)
         if args.qualification_pr is not None:
             result["githubEvidence"] = github_evidence(result, args.qualification_pr, args.rollback_artifact)
+            if args.sealed_profile:
+                result["sealedArtifactMetadata"] = refresh_sealed_metadata(result)
         if args.audit:
             result["audit"] = early_registry_audit(args.repo, args.candidate)
+        if args.verify_live:
+            result["liveBaseline"] = verify_live_baseline(result)
+        result["operatorSummary"] = operator_summary(result)
         print(json.dumps(result, indent=2, sort_keys=True))
-        return 2 if result["audit"]["status"] == "blocked" else 0
-    except (ValueError, KeyError, TypeError, AttributeError, OSError, subprocess.SubprocessError) as exc:
+        return 2 if result["audit"]["status"] == "blocked" or result.get("liveBaseline", {}).get("status") == "blocked" else 0
+    except (ValueError, KeyError, TypeError, AttributeError, OSError, subprocess.SubprocessError, zipfile.BadZipFile) as exc:
         parser.exit(2, f"Release preparation blocked: {exc}\n")
 
 

@@ -1,0 +1,103 @@
+"""Prepare a disposable, protected Release 747 staging tree, never deploy it."""
+import importlib.util
+from pathlib import Path
+import hashlib
+import json
+import sys
+
+HERE = Path(__file__).resolve().parent
+spec = importlib.util.spec_from_file_location("adapter747", HERE / "prepare-release-747-isolated-staging-adapter.py")
+adapter = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(adapter)
+
+ENTRY = "cloudflare/src/release-747-protected-staging-backend.js"
+ASSETS = "release-747-staging-public"
+BACKEND = """
+import {readDockResearchFixture} from "./general-ai-staging-entry.js";
+import {stagingReady,stagingOwner,STAGE_ORIGIN,STAGE_PDF_PATH} from "./release-747-isolated-staging-profile.js";
+import {handleGeneralAiRoute} from "./release-747-isolated-staging-route.js";
+import {handleIsolatedStagingDraftPdf} from "../../server/release-747-isolated-staging-download.js";
+const deny=status=>new Response(null,{status,headers:{"cache-control":"no-store"}});
+export default {
+ async fetch(request,env){
+  if(!stagingReady(env))return deny(404);
+  const url=new URL(request.url);
+  if(url.origin!==STAGE_ORIGIN||url.search||url.hash||
+    !["/api/ai/general",STAGE_PDF_PATH].includes(url.pathname))return deny(404);
+  if(request.method!=="POST")return deny(405);
+  if(request.headers.get("origin")!==STAGE_ORIGIN)return deny(403);
+  const current=()=>readDockResearchFixture(request,env).catch(()=>null);
+  const auth=await current();
+  if(!stagingOwner(env,auth)||!auth.csrf_token||request.headers.get("x-csrf-token")!==auth.csrf_token)return deny(403);
+  if(!stagingReady(env))return deny(404);
+  const response=url.pathname===STAGE_PDF_PATH
+    ?await handleIsolatedStagingDraftPdf({request,env,authenticate:current})
+    :await handleGeneralAiRoute({request,path:url.pathname,env,auth,readCurrentAuth:current});
+  if(!stagingReady(env)){
+    await response.body?.cancel().catch(()=>{});
+    return deny(404);
+  }
+  return response;
+ }
+};
+"""
+
+def build(seal_path, root):
+    root = Path(root)
+    files = adapter.seal.read_seal(seal_path)
+    hashes = adapter.build(files, root)
+    staged = {n[7:]: d for n, d in files.items() if n.startswith("public/")}
+    # Only the browser's explicit staging UI gate, PDF path and transport are
+    # derived. Never represent the staging origin or storage as production.
+    voice = staged["js/thebe-live-voice.js"].decode()
+    voice = adapter.replace_once(voice,
+        'shellVisible()&&global.location.origin==="https://thebedesk.com"&&commandCentreRole()==="owner"',
+        'shellVisible()&&global.location.origin==="https://dock-staging.thebedesk.com"&&commandCentreRole()==="owner"')
+    voice = adapter.replace_once(voice, 'meta[name="thebe-ai-production-pdf-download-enabled"]',
+        'meta[name="thebe-ai-staging-pdf-download-enabled"]')
+    voice = adapter.replace_once(voice, 'client.requestRaw("/api/ai/exports/pdf",',
+        'client.requestRaw("/api/ai/exports/staging-pdf",')
+    staged["js/thebe-live-voice.js"] = voice.encode()
+    api = staged["js/api-client.js"].decode()
+    api = adapter.replace_once(api, 'function transportApiUrl(logicalTarget,transport="root"){',
+        'function transportApiUrl(logicalTarget,transport="root"){\n'
+        '      if(global.location.origin==="https://dock-staging.thebedesk.com"&&'
+        '["/api/ai/general","/api/ai/exports/staging-pdf"].includes(new URL(logicalTarget).pathname))return logicalTarget;')
+    staged["js/api-client.js"] = api.encode()
+    html = staged["index.html"].decode()
+    html = adapter.replace_once(html, '<meta name="bw-runtime-mode" content="production" />',
+                                '<meta name="bw-runtime-mode" content="staging" />')
+    staged["index.html"] = html.encode()
+    for name, data in staged.items():
+        target = root / ASSETS / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+    adapter.seal.require(not (root / ENTRY).exists(), "backend entry collision")
+    (root / ENTRY).write_text(BACKEND)
+    # The candidate's existing headless browser case is reused verbatim except
+    # staging origin, capability, route, and derived asset paths.
+    browser = files["tests/consolidated-naledi-pdf-workspace-browser.mjs"].decode()
+    for old, new in [("https://thebedesk.com", "https://dock-staging.thebedesk.com"),
+                     ("thebe-ai-production-pdf-download-enabled", "thebe-ai-staging-pdf-download-enabled"),
+                     ("/api/ai/exports/pdf", "/api/ai/exports/staging-pdf"),
+                     ("public/js/thebe-live-voice.js", ASSETS+"/js/thebe-live-voice.js"),
+                     ("public/assets/thebe-ai-dock.css", ASSETS+"/assets/thebe-ai-dock.css")]:
+        adapter.seal.require(old in browser, "sealed browser test seam missing")
+        browser = browser.replace(old, new)
+    test_path = root / "tests/release-747-derived-browser.mjs"
+    adapter.seal.require(not test_path.exists(), "browser evidence collision")
+    test_path.write_text(browser)
+    adapter.seal.require(all((root / n).read_bytes() == d for n, d in files.items()), "sealed originals changed")
+    changed = sorted(n for n,d in staged.items() if d != files["public/"+n])
+    adapter.seal.require(changed == ["index.html","js/api-client.js","js/thebe-live-voice.js"],"unexpected browser derivation")
+    hashes[ENTRY] = hashlib.sha256(BACKEND.encode()).hexdigest()
+    return {"releaseCandidate":adapter.seal.CANDIDATE,"sealArtifact":adapter.seal.ARTIFACT,
+        "overlaySha256":hashes,"stagingPublicSha256":hashlib.sha256(json.dumps(
+            {n:hashlib.sha256(d).hexdigest() for n,d in staged.items()},sort_keys=True,separators=(",",":")).encode()).hexdigest(),
+        "changedStagingAssets":changed,"sealedFilesUnchanged":len(files),"hostedAcceptance":False,"productionChanges":False}
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        raise SystemExit("usage: prepare-release-747-protected-staging-integration.py seal.zip empty-directory")
+    print(json.dumps(build(sys.argv[1],sys.argv[2]),sort_keys=True))

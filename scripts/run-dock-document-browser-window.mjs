@@ -1,7 +1,7 @@
 /** Protected hosted document browser lifecycle. Live activation is exclusively
  * supplied by the existing owner-dispatched, independently approved runner.
  */
-import {createHmac,randomBytes} from "node:crypto";
+import {createHash,createHmac,randomBytes,randomUUID} from "node:crypto";
 import {setTimeout as sleep} from "node:timers/promises";
 import {ACCOUNT,verifyActivationReadiness} from "./dock-provision-inert-resources.mjs";
 import {PRIVATE_DOCK_BACKEND} from "./dock-hosted-ingress-guard.mjs";
@@ -19,6 +19,71 @@ export function selectDocumentWindowTester(emails,slot){
  need(Array.isArray(emails)&&emails.length>=1&&emails.length<=5&&new Set(emails).size===emails.length&&emails.every(e=>typeof e==="string"&&e===e.trim().toLowerCase()&&/^[^@\s*]+@[^@\s*]+\.[^@\s*]+$/.test(e)),"document_window_tester_allowlist_invalid");
  need(typeof slot==="string"&&/^[1-5]$/.test(slot)&&Number(slot)<=emails.length,"document_window_tester_slot_invalid");
  return [...emails].sort()[Number(slot)-1];
+}
+// Release 747 uses existing D1 REST and bucket-scoped R2 S3 credentials, not a
+// Wrangler remote preview session. Only these exact synthetic cleanup operations
+// are available to the adapter; no generic write/query or storage destination.
+async function createRelease747S3(credentials){
+ const {S3Client,ListObjectsV2Command,DeleteObjectCommand}=await import("@aws-sdk/client-s3");
+ const s3=new S3Client({region:"auto",endpoint:"https://"+ACCOUNT+".r2.cloudflarestorage.com",
+  forcePathStyle:true,credentials,maxAttempts:1});
+ return {
+  list:input=>s3.send(new ListObjectsV2Command(input),{abortSignal:AbortSignal.timeout(15000)}),
+  delete:input=>s3.send(new DeleteObjectCommand(input),{abortSignal:AbortSignal.timeout(15000)}),
+  dispose:()=>s3.destroy()
+ };
+}
+export async function createRelease747DirectStorage({writeApi,token,tenant,actor,makeS3=createRelease747S3}){
+ need(scopePattern.test(tenant)&&actor===tenant.replace(/-tenant$/,"-user"),"export_cleanup_scope");
+ need(typeof token==="string"&&token.length>0,"export_direct_token_required");
+ const verified=await writeApi("GET",root+"/tokens/verify");
+ const tokenId=verified.result?.id;
+ need(verified.result?.status==="active"&&typeof tokenId==="string"&&/^[a-f0-9]{32}$/.test(tokenId),"export_direct_token_unverified");
+ // Cloudflare documents token ID + SHA-256(token value) as the S3 credentials.
+ const s3=await makeS3({accessKeyId:tokenId,secretAccessKey:createHash("sha256").update(token).digest("hex")});
+ const databasePath=root+"/d1/database/"+compatibleDatabase+"/query",prefix="ai-exports/"+tenant+"/";
+ const tables=["ai_document_export_jobs","ai_document_export_quota","ai_document_drafts"];
+ const queries=new Set(tables.map(table=>"DELETE FROM "+table+" WHERE tenant_id=? AND actor_id=?"));
+ const db={prepare(sql){
+  need(queries.has(sql),"export_direct_sql_scope");
+  return {bind(...params){
+   need(params.length===2&&params[0]===tenant&&params[1]===actor,"export_cleanup_scope");
+   return {async run(){
+    const result=(await writeApi("POST",databasePath,{sql,params})).result;
+    need(Array.isArray(result)&&result.length===1&&result[0]?.success===true&&
+     Number.isSafeInteger(result[0].meta?.changes)&&result[0].meta.changes>=0,"export_direct_delete_unverified");
+    return result[0];
+   }};
+  }};
+ }};
+ const bucket={
+  async list({limit,prefix:requested}){
+   need(limit===100&&(requested===undefined||requested===prefix),"export_direct_list_scope");
+   const result=await s3.list({Bucket:compatibleBucket,MaxKeys:100,...(requested?{Prefix:requested}:{})});
+   const rows=result.Contents??[];
+   need(result.IsTruncated===false&&!result.NextContinuationToken&&Array.isArray(rows)&&
+    Number.isSafeInteger(result.KeyCount)&&result.KeyCount===rows.length&&rows.length<100&&
+    rows.every(row=>typeof row.Key==="string"),"export_object_inventory_unverified");
+   return {objects:rows.map(row=>({key:row.Key})),truncated:false};
+  },
+  async delete(key){
+   need(typeof key==="string"&&key.startsWith(prefix)&&uuid.test(key.slice(prefix.length)),"export_object_scope_conflict");
+   const result=await s3.delete({Bucket:compatibleBucket,Key:key});
+   need(result?.$metadata?.httpStatusCode===204,"export_direct_object_delete_unverified");
+  }
+ };
+ return {env:{AI_EXPORT_DB:db,EXPORTS:bucket},dispose:()=>s3.dispose(),
+  // Called only after full independent empty-storage verification and exact main
+  // assertion. These no-op deletions prove the existing cleanup permissions
+  // before activation; neither can target real data or create a resource.
+  async qualifyWrites(){
+   for(const table of tables){
+    const result=await db.prepare("DELETE FROM "+table+" WHERE tenant_id=? AND actor_id=?").bind(tenant,actor).run();
+    need(result.meta.changes===0,"export_direct_nonempty_qualification");
+   }
+   await bucket.delete(prefix+randomUUID());
+  }
+ };
 }
 export function createDocumentWindowStorage({readApi,storageApi,db,bucket,tenant,actor,profile="legacy"}){
  need(scopePattern.test(tenant)&&actor===tenant.replace(/-tenant$/,"-user"),"export_cleanup_scope");
@@ -95,13 +160,18 @@ export function createDocumentWindowStorage({readApi,storageApi,db,bucket,tenant
 }
 // Dependency-injected lifecycle: deterministic failure/rollback tests invoke this
 // seam without network, timers, provider calls or production bindings.
-export async function runDocumentWindowLifecycle({deadline,assertMain,activate,restore,verifyActive,verifyRestored,verifyAuthCleanup=async()=>{},control,storage,now=Date.now,wait=sleep,report=()=>{}}){
+export async function runDocumentWindowLifecycle({deadline,assertMain,activate,restore,verifyActive,verifyRestored,verifyAuthCleanup=async()=>{},control,storage,qualifyStorageWrites,now=Date.now,wait=sleep,report=()=>{}}){
  let seeded=false,activated=false,primary=null,evidence=null,stage="storage_preflight";
  const failures=[];
  const attempt=async(label,fn)=>{try{return await fn()}catch{failures.push(label);report({phase:"document_window_recovery_step_failed",step:label});return null}};
  try{
   await storage.verifyEmpty();
   stage="main_before_activation";await assertMain();
+  if(qualifyStorageWrites){
+   stage="storage_write_qualification";await qualifyStorageWrites();await storage.verifyEmpty();
+   report({phase:"document_window_direct_storage_qualified"});
+   stage="main_before_activation";await assertMain();
+  }
   stage="activation";const versions=await activate();
   activated=true;
   stage="active_readback";await verifyActive(versions);
@@ -174,6 +244,37 @@ export function createDocumentWindowControlClient({serviceAuth,controlToken,fetc
   need(data?.ok===true,"document_window_control_unverified");return data;
  };
 }
+// Wrangler may fail before lifecycle/rollback begins. Never echo its message,
+// stack, request, response body, headers or arbitrary error attributes.
+export async function openDocumentWindowStorage(openStorage,report){
+ try{return await openStorage()}
+ catch(error){
+  const phase="document_window_remote_proxy_failed";
+  const transportCodes=new Set(["ETIMEDOUT","ECONNRESET","ECONNREFUSED","ENOTFOUND","EAI_AGAIN","UND_ERR_CONNECT_TIMEOUT"]);
+  const apiCodes=new Set([10000,10001,9109]);
+  let status,apiCode,transportCode;
+  try{
+   let current=error;
+   const seen=new Set();
+   for(let depth=0;depth<4&&current&&typeof current==="object"&&!seen.has(current);depth++){
+    seen.add(current);
+    for(const value of [current.status,current.statusCode,current.response?.status]){
+     if(status===undefined&&Number.isInteger(value)&&value>=400&&value<=599)status=value;
+    }
+    if(apiCode===undefined&&apiCodes.has(current.code))apiCode=current.code;
+    if(transportCode===undefined&&transportCodes.has(current.code))transportCode=current.code;
+    current=current.cause;
+   }
+  }catch{/* unexpected exception shape: retain only bounded fields already observed */}
+  const category=status===401||status===403?"http_denied":
+   status===404?"http_not_found":status===429?"http_rate_limited":
+   status>=500?"http_upstream":status!==undefined?"http_other":
+   apiCode!==undefined?"api_error":transportCode!==undefined?"transport":"unclassified";
+  report({phase,category,...(status!==undefined?{status}:{}),
+   ...(apiCode!==undefined?{apiCode}:{}),...(transportCode!==undefined?{transportCode}:{})});
+  throw Error(phase);
+ }
+}
 export async function runDockDocumentBrowserWindow({api,readApi,storageApi,openStorage,emails,testerSlot,expectedVersion,expectedBackendVersion,sessionSecret,serviceAuth,assertMain,activate,restore,fetchImpl=fetch,profile="legacy"}){
  need(profile==="legacy"||profile==="compatible","export_storage_profile_invalid");
  const compatible=profile==="compatible";
@@ -210,7 +311,7 @@ export async function runDockDocumentBrowserWindow({api,readApi,storageApi,openS
  const documentWindow={deadline:Date.now()+600000,invitation:ticket,testerEmail,control:randomBytes(32).toString("hex"),
   hash:createHmac("sha256",sessionSecret).update(ticket).digest("hex"),csrf:randomBytes(32).toString("hex")};
  console.log(JSON.stringify({phase:"document_window_recovery_scope",syntheticTenant:tenant,syntheticActor:actor,rollbackVersions:baseline.rollbackVersions,deadline:new Date(documentWindow.deadline).toISOString()}));
- const proxy=await openStorage();
+ const proxy=await openDocumentWindowStorage(()=>openStorage({tenant,actor}),result=>console.log(JSON.stringify(result)));
  try{
   const storage=createDocumentWindowStorage({readApi,storageApi,db:proxy.env.AI_EXPORT_DB,bucket:proxy.env.EXPORTS,tenant,actor,profile});
   const control=createDocumentWindowControlClient({serviceAuth,controlToken:documentWindow.control,fetchImpl,
@@ -232,6 +333,7 @@ export async function runDockDocumentBrowserWindow({api,readApi,storageApi,openS
    ]),"compatible_document_backend_binding_readback");
   };
   return await runDocumentWindowLifecycle({deadline:documentWindow.deadline,assertMain,storage,control,
+   qualifyStorageWrites:proxy.qualifyWrites?()=>proxy.qualifyWrites():undefined,
    activate:()=>activate({suffix,accessAudience:baseline.accessAudience,documentWindow}),
    restore:roles=>restore(baseline.rollbackVersions,roles),verifyActive,verifyRestored:()=>checked(baseline.rollbackVersions),
    verifyAuthCleanup:async()=>{

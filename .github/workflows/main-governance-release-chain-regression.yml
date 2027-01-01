@@ -12,6 +12,9 @@ on:
       - 'scripts/main-governance-release-chain-regression.mjs'
       - 'scripts/bf07-deployed-baseline-regression.mjs'
       - 'scripts/prepare-scoped-release.py'
+      - 'scripts/verify-release-747-promotion.py'
+      - 'scripts/qualify-release-747-hosted-acceptance.py'
+      - 'scripts/verify-live-release-manifest.py'
       - 'tests/prepare-scoped-release.test.py'
   push:
     branches: [main]
@@ -23,6 +26,9 @@ on:
       - 'scripts/main-governance-release-chain-regression.mjs'
       - 'scripts/bf07-deployed-baseline-regression.mjs'
       - 'scripts/prepare-scoped-release.py'
+      - 'scripts/verify-release-747-promotion.py'
+      - 'scripts/qualify-release-747-hosted-acceptance.py'
+      - 'scripts/verify-live-release-manifest.py'
       - 'tests/prepare-scoped-release.test.py'
   workflow_dispatch:
 

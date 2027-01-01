@@ -21,6 +21,15 @@ on:
       - 'scripts/qualify-release-735-staging-assets.py'
       - 'scripts/prepare-workspace-layout-staging-assets.py'
       - 'tests/release-735-sealed-assets.test.py'
+      - 'scripts/qualify-release-747-hosted-acceptance.py'
+      - 'tests/release-747-seal-verifier.test.py'
+      - 'tests/release-747-hosted-boundary.test.mjs'
+      - 'scripts/prepare-release-747-isolated-staging-adapter.py'
+      - 'tests/release-747-isolated-staging-adapter.test.mjs'
+      - 'scripts/prepare-release-747-protected-staging-integration.py'
+      - 'scripts/release-747-protected-staging-integration.mjs'
+      - 'tests/release-747-protected-staging-integration.test.mjs'
+      - 'scripts/phase0-qa-manifest.mjs'
       - 'tests/ai-export-hosted-document-window-runner.test.mjs'
       - 'tests/dock-hosted-document-activation.test.mjs'
       - 'cloudflare/src/ai-export-staging-*.js'
@@ -42,6 +51,11 @@ on:
     inputs:
       release_735_confirmation:
         description: Optional QUALIFY_RELEASE_735_BROWSER_OFFLINE or QUALIFY_RELEASE_735_STAGING_ASSETS_OFFLINE (no hosted staging activation)
+        required: false
+        type: string
+        default: ''
+      release_747_confirmation:
+        description: Optional QUALIFY_RELEASE_747_HOSTED_PREPARATION_OFFLINE (no hosted rehearsal or deployment)
         required: false
         type: string
         default: ''
@@ -410,3 +424,112 @@ jobs:
       - name: Record scope
         if: always()
         run: echo 'Synthetic offline workspace qualification only. Signed-in hosted visual acceptance and physical Android remain outstanding.' >> "$GITHUB_STEP_SUMMARY"
+
+  # A credential-free predecessor to hosted acceptance, not an activation job.
+  release-747-sealed-hosted-preparation:
+    if: >-
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.base_ref == 'main' &&
+       (github.head_ref == 'release/consolidated-launch-747-hosted-preparation' ||
+        github.head_ref == 'release/consolidated-launch-747-isolated-staging-adapter' ||
+        github.head_ref == 'release/consolidated-launch-747-protected-staging-integration')) ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main' &&
+       github.actor == 'adinosassist-stack' &&
+       github.triggering_actor == 'adinosassist-stack' &&
+       github.run_attempt == '1' &&
+       inputs.release_747_confirmation == 'QUALIFY_RELEASE_747_HOSTED_PREPARATION_OFFLINE')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+    env:
+      RELEASE_747: d1cfc3dcc9b359cd89998620e508e38c61536dd0
+      SEAL_RUN: '53047882424'
+      SEAL_ARTIFACT: '18363859014'
+      SEAL_WORKFLOW_SHA: 38f118e2ecfead90fd3fb06e94ab173c693f291d
+      SEAL_OUTER_SHA: dd836b4ea5761a54aedf1623a0923f9c557fc14c20d0bd5a24260045c6bd21a3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: d1cfc3dcc9b359cd89998620e508e38c61536dd0
+          path: release-747-candidate
+          persist-credentials: false
+      - name: Retrieve exact previously sealed artifact (read-only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = adinosassist-stack/botswana-compliance-platform
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SEAL_RUN" | jq -e --arg sha "$SEAL_WORKFLOW_SHA" '.id==53047882424 and .head_sha==$sha and .head_branch=="main" and .status=="completed" and .conclusion=="success" and .event=="workflow_dispatch" and .run_attempt==1 and .actor.login=="adinosassist-stack" and .triggering_actor.login=="adinosassist-stack"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SEAL_ARTIFACT" | jq -e --arg sha "$SEAL_OUTER_SHA" --arg workflow "$SEAL_WORKFLOW_SHA" '.id==18363859014 and .expired==false and .name=="launch-batch-747-seal-d1cfc3dcc9b359cd89998620e508e38c61536dd0-1" and .digest=="sha256:"+$sha and .workflow_run.id==53047882424 and .workflow_run.head_sha==$workflow' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$SEAL_ARTIFACT/zip" > "$RUNNER_TEMP/release747-seal.zip"
+          printf '%s  %s\n' "$SEAL_OUTER_SHA" "$RUNNER_TEMP/release747-seal.zip" | sha256sum -c -
+      - name: Verify artifact, source, public tree and adversarial archive fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          export THEBE_RELEASE_747_SEAL="$RUNNER_TEMP/release747-seal.zip" PYTHONDONTWRITEBYTECODE=1
+          python3 scripts/qualify-release-747-hosted-acceptance.py "$THEBE_RELEASE_747_SEAL" --candidate release-747-candidate
+          python3 tests/release-747-seal-verifier.test.py
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version-file: release-747-candidate/.nvmrc
+          package-manager-cache: false
+      - name: Prove exact sealed production storage refuses isolated staging (no network)
+        env:
+          THEBE_RELEASE_747_CANDIDATE: ${{ github.workspace }}/release-747-candidate
+        run: node --test tests/release-747-hosted-boundary.test.mjs
+      - name: Exercise disposable isolated staging adapter (offline only)
+        run: python3 scripts/prepare-release-747-isolated-staging-adapter.py "$RUNNER_TEMP/release747-seal.zip"
+      - name: Qualify staged entrypoint, asset derivation and binding attestation (offline only)
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          python3 scripts/prepare-release-747-protected-staging-integration.py "$RUNNER_TEMP/release747-seal.zip" "$tmp"
+          THEBE_747_INTEGRATION_ROOT="$tmp" node --test tests/release-747-protected-staging-integration.test.mjs
+      - name: Install exact candidate lock and pinned synthetic browser driver
+        working-directory: release-747-candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/release747-browser" --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.56.1
+          chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -x "$chrome"
+          printf 'CHROMIUM_EXECUTABLE_PATH=%s\nCODEX_PRIMARY_RUNTIME_NODE_MODULES=%s/node_modules\n' "$chrome" "$RUNNER_TEMP/release747-browser" >> "$GITHUB_ENV"
+      - name: Install reviewed harness lock for offline mounted bundles
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Qualify separately authorized dispatch manifest (offline)
+        run: node --test tests/phase0-qa-manifest.test.mjs
+      - name: Exercise derived staging browser with intercepted synthetic requests
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d "$PWD/release-747-candidate/.staging-overlay-XXXXXX")"
+          trap 'rm -rf "$tmp"' EXIT
+          python3 scripts/prepare-release-747-protected-staging-integration.py "$RUNNER_TEMP/release747-seal.zip" "$tmp"
+          node "$tmp/tests/release-747-derived-browser.mjs"
+          THEBE_747_INTEGRATION_ROOT="$tmp" node scripts/qualify-dock-hosted-document-bundles.mjs
+      - name: Requalify exact sealed synthetic workspace PDF and Vendor browser behavior
+        working-directory: release-747-candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/consolidated-naledi-pdf-workspace-browser.mjs
+          node tests/vendor-retail-browser.mjs
+          node tests/workspace-navigation-scheduler-browser.mjs
+          node --test tests/general-ai-production-document-candidate.test.mjs tests/consolidated-ai-document-lifecycle.test.mjs tests/general-ai-production-naledi-pdf-workspace.test.mjs tests/subscription-period-gate.test.mjs
+          git diff --exit-code HEAD
+      - name: Report the remaining hosted boundary
+        if: always()
+        shell: bash
+        run: |
+          printf '%s\n' 'Release 747 preparation is OFFLINE ONLY.' 'Hosted PDF acceptance: NOT RUN. The sealed production route still rejects staging identity; the separately generated staging adapter is not mounted or deployed. Do not weaken or spoof this gate.' 'Any future protected staging integration must independently attest actual isolated bindings, Access, bounded request/spend, deadlines, cleanup, and both rollback pins. The production release must remain unchanged.' 'Hosted desktop/physical Android and real provider acceptance: NOT RUN. No credential, Worker upload/deployment, binding change, schema application, or feature activation.' >> "$GITHUB_STEP_SUMMARY"
+

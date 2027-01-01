@@ -4,11 +4,13 @@ import {execFileSync} from "node:child_process";
 import {mkdtempSync, writeFileSync, readdirSync, rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join, resolve} from "node:path";
+import {bindRelease747Profile} from "./release-747-protected-staging-integration.mjs";
 import {dockActivationStep, hostedDocumentProfileArgs, readDockActivationFailure} from "./dock-hosted-document-activation.mjs";
 
 const directory = mkdtempSync(join(tmpdir(), "dock-document-offline-"));
 const env = {PATH: process.env.PATH, HOME: directory, CI: "true", WRANGLER_SEND_METRICS: "false"};
 const options = {env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 120000};
+const release747Overlay=process.env.THEBE_747_INTEGRATION_ROOT;
 const suffix = "0123456789abcdef0123456789abcdef";
 try {
   for (const role of ["backend", "workspace"]) {
@@ -17,13 +19,13 @@ try {
     const outdir = join(directory, role + "-bundle");
     const profile = await dockActivationStep(role, "profile_build", () =>
       execFileSync("python3", hostedDocumentProfileArgs(role, suffix, Date.now() + 600000,
-        "https://synthetic-offline.cloudflareaccess.com", "a".repeat(64)), options), {command: true});
+        "https://synthetic-offline.cloudflareaccess.com", "a".repeat(64),Boolean(release747Overlay)), options), {command: true});
     const secrets = role === "backend"
       ? {SESSION_SECRET: "offline-placeholder", OPENAI_API_KEY: "offline-placeholder"}
       : {SESSION_SECRET: "offline-placeholder", DOCK_DOCUMENT_WINDOW_INVITATION: "offline-placeholder",
         DOCK_DOCUMENT_WINDOW_TESTER_EMAIL: "offline@example.invalid", DOCK_DOCUMENT_WINDOW_CONTROL: "offline-placeholder",
         DOCK_DOCUMENT_WINDOW_SESSION_HASH: "offline-placeholder", DOCK_DOCUMENT_WINDOW_CSRF: "offline-placeholder"};
-    writeFileSync(config, profile, {mode: 0o600});
+    writeFileSync(config, release747Overlay?JSON.stringify(bindRelease747Profile(JSON.parse(profile),role,release747Overlay,"https://synthetic-offline.cloudflareaccess.com","a".repeat(64))):profile, {mode: 0o600});
     writeFileSync(secretFile, JSON.stringify(secrets), {mode: 0o600});
     const output = await dockActivationStep(role, "version_upload", () =>
       execFileSync(process.execPath, [resolve("node_modules/wrangler/bin/wrangler.js"),
@@ -45,3 +47,4 @@ try {
 } finally {
   rmSync(directory,{recursive:true,force:true});
 }
+

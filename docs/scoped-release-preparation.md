@@ -80,3 +80,47 @@ receipt JSON into a workflow with production secrets. Test the new path against
 the existing gates in a no-deploy comparison before using it for production.
 No changes to approval policy, protected environments or release authority are
 made by this helper.
+
+## One-command preparation for an already sealed release
+
+Release 747 is the first fixed, independently reviewed profile. Its integrated
+source history contains merges, so the ordinary linear receipt correctly
+refuses it. The sealed profile accepts **only** the exact 747 candidate and
+retained 746 rollback, and runs the existing independently reviewed
+`verify-release-747-promotion.py` checks against the original archive bytes
+and prepared-store receipt before allowing that specific historical lineage.
+The ordinary receipt still refuses arbitrary merge lineages.
+
+When authenticated GitHub CLI and the candidate's pinned npm are available:
+
+```sh
+python3 scripts/prepare-scoped-release.py --sealed-profile 747 \
+  --download-artifacts --github --audit --verify-live > release-preparation.json
+```
+
+No manually copied commit IDs, artifact IDs, review PR numbers, or source hashes
+are required. The three downloads are fixed authenticated GitHub GETs; the
+temporary directory is removed. For a disconnected checkout with the authorized
+archives already downloaded, name the files `18363859014.zip` (747 seal),
+`18319972936.zip` (746 rollback), and `18357149441.zip` (prepared-store
+receipt), then use:
+
+```sh
+python3 scripts/prepare-scoped-release.py --sealed-profile 747 \
+  --artifacts-dir /path/to/authorized-archives --verify-live > release-preparation.json
+```
+
+The operator summary separates verified archive/source bytes, historical seal
+audit, prepared-but-disabled features, current public baseline, fresh optional
+audit and observed review/CI evidence. Missing artifacts, drift, unqualified
+merge history or failed live identity stop preparation. On Release 747, a
+verified historical seal is not evidence that the unresolved private staging
+cleanup, live provider qualification, Android/customer acceptance, subscription
+activation or privacy disclosures passed. Those gates still require their
+separate evidence and genuine review.
+
+**HOLD** remains explicit: the packet does not authorize or dispatch any
+deployment, change a protected workflow, or reopen an approved release. Use it
+as input to the existing protected qualification and promotion process;
+authorization, independent environment approval, exact source and rollback
+preflight, and post-deployment acceptance remain authoritative.

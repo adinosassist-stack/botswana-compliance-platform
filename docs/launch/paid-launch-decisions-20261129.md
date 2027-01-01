@@ -86,3 +86,53 @@ This reply is a business-policy decision only. It does not supply legal review, 
 The Botswana Competition and Consumer Authority emphasises clear information, quality service, fair contract terms and complaint handling. Its six-month defective-goods example must not be repurposed into a universal software refund period. Source checked 29 November 2026: https://cca.co.bw/consumer-rights-under-consumer-protection-act . Applicability, mandatory rights and final wording require legal review of the actual service/customer arrangement.
 
 After decisions and final legal copy exist, prepare one source PR for the linked notices and consent-version changes, run relevant registration/legal-link/mobile tests, require exact-head independent review and use a separately authorised protected release. Until then keep #2413 and paid launch open. No public-page change, bank action, D1 write, customer activation, new feature activation or deployment is part of this packet.
+
+
+## Release 746 provider disclosure checkpoint — 31 December 2026
+
+**Internal review update; not approved for publication.** This section updates technical evidence, not the established operator identity, existing consent records, legal version/effective date, or previously approved business policies. Historical release/version statements above describe their original checkpoints.
+
+### Current technical evidence
+
+- Protected release run [52975898845](https://github.com/adinosassist-stack/botswana-compliance-platform/actions/runs/52975898845) succeeded after owner authorization and independent thusico production approval.
+- Live production is Release 746, source `9d056a76e3ac287df198aa7420ecc5adb79ea64e`, sealed candidate `f7744a0d7f95c0f25ff03cd698e29a6b4e8c020f`.
+- Immutable active Worker version `2af7ebaa-ba39-4fc4-8c4d-3e9906d3d2a5` serves 100% through deployment `70f0c264-55a0-4d86-8cb2-c9af63843573`. Release 745 rollback remains addressable.
+- Cloudflare operates the Worker application, D1 workspace database and R2 private object storage. These provider identities do not establish a contractual processing country or residency guarantee.
+- General AI, research and UI/automatic-routing flags are enabled. Two synthetic signed-in UI prompts succeeded: general knowledge and separate cited public web research. This proves those observed flows, not every AI feature or private-data workflow.
+- `cloudflare/src/general-ai-model-provider.js` sends `store:false` for general chat at `/v1/chat/completions` and cited research at `/v1/responses` with the web-search tool. This source setting does not establish project-level retention controls or supplier contractual terms.
+- The owner explicitly confirmed **Modified Abuse Monitoring** for Thebe's production OpenAI project on 31 December 2026. Record this as owner-confirmed; project settings/approval evidence and applicable feature exceptions have not been independently inspected in this task. Do not relabel it Zero Data Retention.
+- Voice-provider acceptance and physical Android acceptance remain separate and unverified here. No voice call was made.
+
+### Existing disclosure gap
+
+The Release 746 copies of `public/ai-data/index.html` and `public/subprocessors/index.html` still carry the 14 October 2026 disclosure text, withholding the production AI and hosting/storage provider identities. Their source hashes are respectively `df697d27079aaa4dfa4bf245dcd348692328dab5` and `524f3fd9c0cd3a67dac4b056c3e77f8d10654dd8`.
+
+The earlier proposed Cloudflare/OpenAI disclosure in this packet is now supported by live configuration and limited functional evidence. Public wording still requires reconciliation with project/account controls, processing agreements, roles, retention criteria and transfer safeguards. Do not silently publish this internal update.
+
+### Proposed review wording
+
+> Thebe Desk uses Cloudflare for its application infrastructure, workspace database and private file storage. Enabled general AI chat and cited web research use OpenAI processing. Information submitted to those features may be sent to OpenAI to produce the requested response or research. The general chat and research integrations request that responses are not stored through the API's `store` setting.
+>
+> The operator has confirmed Modified Abuse Monitoring for the production OpenAI project. This is distinct from Zero Data Retention. The final notice must explain the applicable feature-specific retention, processing and contractual terms after the project settings and supplier arrangements have been reviewed. No particular processing country or residency guarantee is asserted by this draft.
+
+The last paragraph is a review proposal, not permission to publish incomplete particulars or a blanket privacy guarantee.
+
+### Evidence still needed for final copy
+
+| Item | Current state | Required evidence/decision |
+| --- | --- | --- |
+| OpenAI abuse-monitoring control | Modified Abuse Monitoring, owner-confirmed | Privately confirm the exact production project, inherited/explicit setting, approval and feature scope; record a redacted result without keys or organization identifiers |
+| Model training/data sharing | API provider policy reviewed; project opt-in not independently inspected | Confirm production project's data-sharing setting; do not infer it from `store:false` or Modified Abuse Monitoring |
+| Endpoint/application state | Both adapters request `store:false` | Reconcile current endpoint and web-search limitations with applicable settings and agreement |
+| Cloudflare data location | Provider identities verified | Verify actual database/bucket jurisdiction and applicable runtime/transfer arrangements; location hints alone are not a contractual guarantee |
+| Retention/deletion | No project-specific contractual schedule independently established | Confirm application records, prompts/conversations, logs, backups and supplier retention criteria |
+| Supplier/legal terms | No fresh contract review | Confirm relevant DPAs, roles, transfers, exceptions and customer-request handling |
+| Review/publication | Internal source-only packet | Obtain designated thusico content review and any required qualified legal/privacy review, then prepare coordinated public copy/version/consent changes only if needed; separate protected publication authorization |
+
+### Provider documentation consulted
+
+- [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data), reviewed 31 December 2026: API training defaults, abuse monitoring, Modified Abuse Monitoring and endpoint-specific application state are separate questions. The page describes Modified Abuse Monitoring exclusions and feature exceptions; it does not confirm this customer's project settings.
+- [Cloudflare D1 data location](https://developers.cloudflare.com/d1/configuration/data-location/), reviewed 31 December 2026: distinguish actual jurisdiction from location hints and Worker access.
+- [Cloudflare R2 data location](https://developers.cloudflare.com/r2/reference/data-location/), reviewed 31 December 2026: location hints are best effort; jurisdiction controls require configuration evidence.
+
+Keep project-specific settings and contractual evidence private. Public issue comments should contain only the verified conclusion and review status.
