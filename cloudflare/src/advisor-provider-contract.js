@@ -20,3 +20,21 @@ export function advisorProviderOutput(result){
  }
  return result&&typeof result==='object'&&'response' in result?result.response:result;
 }
+
+const RETRYABLE_PROVIDER_CODES=new Set(['aborterror','econnreset','econnrefused','etimedout','eai_again','networkerror','fetcherror']);
+export function advisorProviderErrorIsRetryable(error){
+ const status=Number(error?.status??error?.statusCode??error?.response?.status??error?.cause?.status);
+ if(status===429||(status>=500&&status<=599))return true;
+ const code=String(error?.code??error?.name??'').toLowerCase();
+ if(RETRYABLE_PROVIDER_CODES.has(code))return true;
+ const message=String(error?.message??error??'').toLowerCase();
+ return /temporar(?:y|ily) unavailable|service unavailable|overloaded|rate.?limit|timed? ?out|network error|fetch failed|connection reset|upstream error/.test(message);
+}
+export async function runAdvisorProviderWithRetry(run,{sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+ if(typeof run!=='function')throw new TypeError('advisor_provider_runner_required');
+ try{return await run()}catch(error){
+  if(!advisorProviderErrorIsRetryable(error))throw error;
+  await sleep(150);
+  return run();
+ }
+}
