@@ -97,3 +97,27 @@ test("signed HTTP machine control accepts an empty POST stream, preserves Access
   assert.doesNotMatch(JSON.stringify(events),/test-machine|test-key|\.cloudflareaccess\.com|[a-f0-9]{64}/);
  }finally{sql.close()}
 });
+
+
+test("Access-verified export storage actions relay only fixed operations through STAGING_AI",async()=>{
+ const {sql,env}=setup(),issuer="https://test.cloudflareaccess.com",aud="a".repeat(64);
+ Object.assign(env,{DOCK_STAGING_ACCESS_TEAM_ORIGIN:issuer,DOCK_STAGING_ACCESS_AUD:aud});
+ const {privateKey,publicKey}=generateKeyPairSync("rsa",{modulusLength:2048}),jwk={...publicKey.export({format:"jwk"}),alg:"RS256",use:"sig",kid:"relay-key"};
+ const enc=v=>Buffer.from(JSON.stringify(v)).toString("base64url");
+ const payload=enc({alg:"RS256",kid:jwk.kid})+"."+enc({iss:issuer,aud:[aud],sub:"test-machine",exp:Math.floor(Date.now()/1000)+600});
+ const token=payload+"."+sign("RSA-SHA256",Buffer.from(payload),privateKey).toString("base64url");
+ let relayed;
+ env.STAGING_AI={async fetch(request){relayed=request;return Response.json({ok:true,objects:0,erasureFences:0,counts:{a:0,b:0,c:0}})}};
+ const fetchImpl=async url=>{assert.equal(url,issuer+"/cdn-cgi/access/certs");return Response.json({keys:[jwk]})};
+ const request=new Request(origin+DOCUMENT_WINDOW_CONTROL_PATH,{method:"POST",headers:{origin,
+  "x-dock-rehearsal-action":"export_inventory","x-dock-rehearsal-control":env.DOCK_DOCUMENT_WINDOW_CONTROL,
+  "cf-access-jwt-assertion":token}});
+ try{
+  const response=await handleDocumentWindowControl(request,env,{fetchImpl});
+  assert.equal(response.status,200);
+  assert.equal(relayed.url,"https://ai-staging.thebedesk.com/dock-staging/export-storage-control");
+  assert.equal(relayed.headers.get("x-dock-rehearsal-action"),"export_inventory");
+  assert.equal(relayed.headers.get("cf-access-jwt-assertion"),token);
+  assert.equal(await relayed.text(),"");
+ }finally{sql.close()}
+});

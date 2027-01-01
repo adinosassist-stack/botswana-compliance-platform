@@ -27,7 +27,8 @@ export function bindRelease747Profile(profile,role,root,team,audience){
    profile.vars.THEBE_AI_BUDGET_ENFORCEMENT_ENABLED==="true"&&profile.vars.THEBE_AI_BUDGET_RESERVATION_MICRO_USD==="100000"&&
    same(profile.r2_buckets,[{binding:"EXPORTS",bucket_name:bucket}])&&!profile.services&&!profile.assets,"release_747_backend_profile_mismatch");
   profile.main=resolve(root,"cloudflare/src/release-747-protected-staging-backend.js");
-  Object.assign(profile.vars,{DOCK_STAGING_WORKSPACE_ORIGIN:"https://dock-staging.thebedesk.com",
+  Object.assign(profile.vars,{AI_EXPORT_STAGING_DATABASE_ID:exportsDb,AI_EXPORT_STAGING_BUCKET:bucket,
+    DOCK_STAGING_WORKSPACE_ORIGIN:"https://dock-staging.thebedesk.com",
     DOCK_STAGING_ADMISSION_ENABLED:"true",DOCK_STAGING_ACCESS_TEAM_ORIGIN:team,DOCK_STAGING_ACCESS_AUD:audience});
  }
  return profile;
