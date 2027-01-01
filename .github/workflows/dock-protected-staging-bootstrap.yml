@@ -39,7 +39,7 @@ on:
         default: 'none'
         options: ['none', '1', '2', '3', '4', '5']
       authorization:
-        description: PREFLIGHT_ONLY, BOOTSTRAP_INERT_DOCK_STAGING, PROVISION_INERT_DOCK_STAGING or BOOTSTRAP_PRIVATE_DOCK_BACKEND or PREFLIGHT_DOCK_STAGING_ACTIVATION or QUALIFY_DOCK_STAGING_D1_WRITE or REHEARSE_DOCK_STAGING_RESEARCH or REHEARSE_DOCK_WORKERS_AI or REHEARSE_DOCK_WORKERS_AI_REUSE or REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY or REHEARSE_PRIVATE_HOSTED_COMPATIBLE_DOCUMENT_BROWSER_STAGING_ONLY or DEPLOY_DOCK_PRIVATE_STAGING or REHEARSE_PRIVATE_VENDOR_STAGING_ONLY
+        description: PREFLIGHT_ONLY, BOOTSTRAP_INERT_DOCK_STAGING, PROVISION_INERT_DOCK_STAGING or BOOTSTRAP_PRIVATE_DOCK_BACKEND or PREFLIGHT_DOCK_STAGING_ACTIVATION or QUALIFY_DOCK_STAGING_D1_WRITE or REHEARSE_DOCK_STAGING_RESEARCH or REHEARSE_DOCK_WORKERS_AI or REHEARSE_DOCK_WORKERS_AI_REUSE or REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY or REHEARSE_PRIVATE_HOSTED_COMPATIBLE_DOCUMENT_BROWSER_STAGING_ONLY or REHEARSE_RELEASE_747_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY or DEPLOY_DOCK_PRIVATE_STAGING or REHEARSE_PRIVATE_VENDOR_STAGING_ONLY
         required: true
         type: string
 permissions:
@@ -66,7 +66,7 @@ jobs:
           [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{40}$ ]]
           test "$GITHUB_SHA" = "$EXPECTED_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$EXPECTED_SHA"
-          [[ "$MODE:$AUTHORIZATION" == "rehearse-vendor:REHEARSE_PRIVATE_VENDOR_STAGING_ONLY" || "$MODE:$AUTHORIZATION" == "preflight:PREFLIGHT_ONLY" || "$MODE:$AUTHORIZATION" == "bootstrap-inert:BOOTSTRAP_INERT_DOCK_STAGING" || "$MODE:$AUTHORIZATION" == "provision-inert-resources:PROVISION_INERT_DOCK_STAGING" || "$MODE:$AUTHORIZATION" == "bootstrap-private-backend:BOOTSTRAP_PRIVATE_DOCK_BACKEND" || "$MODE:$AUTHORIZATION" == "activation-preflight:PREFLIGHT_DOCK_STAGING_ACTIVATION" || "$MODE:$AUTHORIZATION" == "qualify-d1-write:QUALIFY_DOCK_STAGING_D1_WRITE" || "$MODE:$AUTHORIZATION" == "qualify-d1-fixture:QUALIFY_DOCK_STAGING_D1_FIXTURE" || "$MODE:$AUTHORIZATION" == "rehearse-research:REHEARSE_DOCK_STAGING_RESEARCH" || "$MODE:$AUTHORIZATION" == "rehearse-workers-ai:REHEARSE_DOCK_WORKERS_AI" || "$MODE:$AUTHORIZATION" == "rehearse-workers-ai-reuse:REHEARSE_DOCK_WORKERS_AI_REUSE" || "$MODE:$AUTHORIZATION" == "deploy-private-dock:DEPLOY_DOCK_PRIVATE_STAGING" || "$MODE:$AUTHORIZATION" == "rehearse-hosted-document-browser:REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY" || "$MODE:$AUTHORIZATION" == "rehearse-hosted-document-browser:REHEARSE_PRIVATE_HOSTED_COMPATIBLE_DOCUMENT_BROWSER_STAGING_ONLY" ]]
+          [[ "$MODE:$AUTHORIZATION" == "rehearse-vendor:REHEARSE_PRIVATE_VENDOR_STAGING_ONLY" || "$MODE:$AUTHORIZATION" == "preflight:PREFLIGHT_ONLY" || "$MODE:$AUTHORIZATION" == "bootstrap-inert:BOOTSTRAP_INERT_DOCK_STAGING" || "$MODE:$AUTHORIZATION" == "provision-inert-resources:PROVISION_INERT_DOCK_STAGING" || "$MODE:$AUTHORIZATION" == "bootstrap-private-backend:BOOTSTRAP_PRIVATE_DOCK_BACKEND" || "$MODE:$AUTHORIZATION" == "activation-preflight:PREFLIGHT_DOCK_STAGING_ACTIVATION" || "$MODE:$AUTHORIZATION" == "qualify-d1-write:QUALIFY_DOCK_STAGING_D1_WRITE" || "$MODE:$AUTHORIZATION" == "qualify-d1-fixture:QUALIFY_DOCK_STAGING_D1_FIXTURE" || "$MODE:$AUTHORIZATION" == "rehearse-research:REHEARSE_DOCK_STAGING_RESEARCH" || "$MODE:$AUTHORIZATION" == "rehearse-workers-ai:REHEARSE_DOCK_WORKERS_AI" || "$MODE:$AUTHORIZATION" == "rehearse-workers-ai-reuse:REHEARSE_DOCK_WORKERS_AI_REUSE" || "$MODE:$AUTHORIZATION" == "deploy-private-dock:DEPLOY_DOCK_PRIVATE_STAGING" || "$MODE:$AUTHORIZATION" == "rehearse-hosted-document-browser:REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY" || "$MODE:$AUTHORIZATION" == "rehearse-hosted-document-browser:REHEARSE_PRIVATE_HOSTED_COMPATIBLE_DOCUMENT_BROWSER_STAGING_ONLY" || "$MODE:$AUTHORIZATION" == "rehearse-hosted-document-browser:REHEARSE_RELEASE_747_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY" ]]
           api="repos/$GITHUB_REPOSITORY/environments/general-ai-private-staging"
           reviewer="$(gh api users/thusico --jq .id)"
           gh api "$api" | jq -e --argjson reviewer "$reviewer" '
@@ -389,7 +389,8 @@ jobs:
       inputs.expected_main_sha == github.sha &&
       inputs.mode == 'rehearse-hosted-document-browser' &&
       (inputs.authorization == 'REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY' ||
-      inputs.authorization == 'REHEARSE_PRIVATE_HOSTED_COMPATIBLE_DOCUMENT_BROWSER_STAGING_ONLY') &&
+      inputs.authorization == 'REHEARSE_PRIVATE_HOSTED_COMPATIBLE_DOCUMENT_BROWSER_STAGING_ONLY' ||
+       inputs.authorization == 'REHEARSE_RELEASE_747_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY') &&
       !inputs.enable_private_voice && !inputs.chat_only
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -398,6 +399,9 @@ jobs:
       group: ai-export-staging-schema-apply
       cancel-in-progress: false
     environment: general-ai-private-staging
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -426,11 +430,26 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Qualify disposable browser window controls offline
         run: node --test tests/general-ai-dock-staging-document-window-control.test.mjs tests/ai-export-hosted-document-window-runner.test.mjs
+      - name: Retrieve and verify the exact Release 747 seal (read-only)
+        if: inputs.authorization == 'REHEARSE_RELEASE_747_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53047882424" | jq -e '.head_sha=="38f118e2ecfead90fd3fb06e94ab173c693f291d" and .head_branch=="main" and .status=="completed" and .conclusion=="success" and .run_attempt==1 and .actor.login=="adinosassist-stack" and .triggering_actor.login=="adinosassist-stack"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18363859014" | jq -e '.expired==false and .workflow_run.id==53047882424 and .digest=="sha256:dd836b4ea5761a54aedf1623a0923f9c557fc14c20d0bd5a24260045c6bd21a3"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18363859014/zip" > "$RUNNER_TEMP/release747-seal.zip"
+          printf '%s  %s\n' dd836b4ea5761a54aedf1623a0923f9c557fc14c20d0bd5a24260045c6bd21a3 "$RUNNER_TEMP/release747-seal.zip" | sha256sum -c -
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          python3 scripts/prepare-release-747-protected-staging-integration.py "$RUNNER_TEMP/release747-seal.zip" "$tmp"
+          THEBE_747_INTEGRATION_ROOT="$tmp" node --test tests/release-747-protected-staging-integration.test.mjs
       - name: Open one bounded synthetic browser window, revoke, restore and reconcile
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_SHA: ${{ inputs.expected_main_sha }}
           AUTHORIZATION: ${{ inputs.authorization }}
+          DOCK_RELEASE_747_SEAL_PATH: ${{ runner.temp }}/release747-seal.zip
           CLOUDFLARE_API_TOKEN: ${{ secrets.DOCK_STAGING_PROVISION_CLOUDFLARE_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GENERAL_AI_STAGING_CLOUDFLARE_ACCOUNT_ID }}
           DOCK_STAGING_TESTER_EMAILS: ${{ secrets.DOCK_STAGING_TESTER_EMAILS }}
@@ -449,3 +468,4 @@ jobs:
           AI_EXPORT_STAGING_D1_READ_TOKEN: ${{ secrets.AI_EXPORT_STAGING_D1_READ_TOKEN }}
           WRANGLER_SEND_METRICS: "false"
         run: node scripts/execute-dock-staging-research.mjs
+

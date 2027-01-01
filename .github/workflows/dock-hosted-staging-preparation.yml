@@ -26,6 +26,10 @@ on:
       - 'tests/release-747-hosted-boundary.test.mjs'
       - 'scripts/prepare-release-747-isolated-staging-adapter.py'
       - 'tests/release-747-isolated-staging-adapter.test.mjs'
+      - 'scripts/prepare-release-747-protected-staging-integration.py'
+      - 'scripts/release-747-protected-staging-integration.mjs'
+      - 'tests/release-747-protected-staging-integration.test.mjs'
+      - 'scripts/phase0-qa-manifest.mjs'
       - 'tests/ai-export-hosted-document-window-runner.test.mjs'
       - 'tests/dock-hosted-document-activation.test.mjs'
       - 'cloudflare/src/ai-export-staging-*.js'
@@ -428,7 +432,8 @@ jobs:
        github.event.pull_request.head.repo.full_name == github.repository &&
        github.base_ref == 'main' &&
        (github.head_ref == 'release/consolidated-launch-747-hosted-preparation' ||
-        github.head_ref == 'release/consolidated-launch-747-isolated-staging-adapter')) ||
+        github.head_ref == 'release/consolidated-launch-747-isolated-staging-adapter' ||
+        github.head_ref == 'release/consolidated-launch-747-protected-staging-integration')) ||
       (github.event_name == 'workflow_dispatch' &&
        github.ref == 'refs/heads/main' &&
        github.actor == 'adinosassist-stack' &&
@@ -483,6 +488,13 @@ jobs:
         run: node --test tests/release-747-hosted-boundary.test.mjs
       - name: Exercise disposable isolated staging adapter (offline only)
         run: python3 scripts/prepare-release-747-isolated-staging-adapter.py "$RUNNER_TEMP/release747-seal.zip"
+      - name: Qualify staged entrypoint, asset derivation and binding attestation (offline only)
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          python3 scripts/prepare-release-747-protected-staging-integration.py "$RUNNER_TEMP/release747-seal.zip" "$tmp"
+          THEBE_747_INTEGRATION_ROOT="$tmp" node --test tests/release-747-protected-staging-integration.test.mjs
       - name: Install exact candidate lock and pinned synthetic browser driver
         working-directory: release-747-candidate
         shell: bash
@@ -493,6 +505,18 @@ jobs:
           chrome="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
           test -x "$chrome"
           printf 'CHROMIUM_EXECUTABLE_PATH=%s\nCODEX_PRIMARY_RUNTIME_NODE_MODULES=%s/node_modules\n' "$chrome" "$RUNNER_TEMP/release747-browser" >> "$GITHUB_ENV"
+      - name: Install reviewed harness lock for offline mounted bundles
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Qualify separately authorized dispatch manifest (offline)
+        run: node --test tests/phase0-qa-manifest.test.mjs
+      - name: Exercise derived staging browser with intercepted synthetic requests
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d "$PWD/release-747-candidate/.staging-overlay-XXXXXX")"
+          trap 'rm -rf "$tmp"' EXIT
+          python3 scripts/prepare-release-747-protected-staging-integration.py "$RUNNER_TEMP/release747-seal.zip" "$tmp"
+          node "$tmp/tests/release-747-derived-browser.mjs"
+          THEBE_747_INTEGRATION_ROOT="$tmp" node scripts/qualify-dock-hosted-document-bundles.mjs
       - name: Requalify exact sealed synthetic workspace PDF and Vendor browser behavior
         working-directory: release-747-candidate
         shell: bash
@@ -508,3 +532,4 @@ jobs:
         shell: bash
         run: |
           printf '%s\n' 'Release 747 preparation is OFFLINE ONLY.' 'Hosted PDF acceptance: NOT RUN. The sealed production route still rejects staging identity; the separately generated staging adapter is not mounted or deployed. Do not weaken or spoof this gate.' 'Any future protected staging integration must independently attest actual isolated bindings, Access, bounded request/spend, deadlines, cleanup, and both rollback pins. The production release must remain unchanged.' 'Hosted desktop/physical Android and real provider acceptance: NOT RUN. No credential, Worker upload/deployment, binding change, schema application, or feature activation.' >> "$GITHUB_STEP_SUMMARY"
+
