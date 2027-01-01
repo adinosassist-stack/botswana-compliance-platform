@@ -21,7 +21,7 @@ export function advisorProviderOutput(result){
  return result&&typeof result==='object'&&'response' in result?result.response:result;
 }
 
-const RETRYABLE_PROVIDER_CODES=new Set(['aborterror','econnreset','econnrefused','etimedout','eai_again','networkerror','fetcherror']);
+const RETRYABLE_PROVIDER_CODES=new Set(['aborterror','econnreset','econnrefused','etimedout','eai_again','networkerror','fetcherror','ai_advisor_incomplete_output','ai_advisor_answer_missing','ai_advisor_invalid_json']);
 export function advisorProviderErrorIsRetryable(error){
  const status=Number(error?.status??error?.statusCode??error?.response?.status??error?.cause?.status);
  if(status===429||(status>=500&&status<=599))return true;
