@@ -10,7 +10,7 @@ import {createManagerAccessAdminHttp} from './manager-invitations-admin-http.js'
 import {createManagerInvitationD1Service} from './manager-invitations-d1-service.js';
 import {createManagerInvitationsHttp} from './manager-invitations-http.js';
 import {createManagerAccessRequestsHttp} from './manager-access-requests-http.js';
-import {advisorProviderInput,advisorProviderOutput} from "./advisor-provider-contract.js";
+import {advisorProviderInput,advisorProviderOutput,runAdvisorProviderWithRetry} from "./advisor-provider-contract.js";
 import {handlePopHttp} from "./payment-pop-http.js";
 import {handleCorporateAssets} from "./corporate-assets.js";
 import {handleVendorRetailRequest} from "./vendor-retail-http.js";
@@ -2706,8 +2706,9 @@ async function runAiAdvisor(env,a,{mode,question,attachments=[],conversationHist
         bundle.allowedRefs.add(document.ref);
         bundle.referenceCatalog.push({ref:document.ref,type:"user_attachment",label:document.name,verificationStatus:"user_supplied"});
       }
-      const raw=await timeStage("provider",()=>env.AI.run(model,advisorProviderInput(model,aiAdvisorPrompt(mode,question,bundle,documents,conversationHistory),AI_ADVISOR_SCHEMA)));
-      result=parseAiAdvisorResult(raw,bundle.allowedRefs);generationMode="workers_ai";status="completed";usedModel=model;
+      const providerInput=advisorProviderInput(model,aiAdvisorPrompt(mode,question,bundle,documents,conversationHistory),AI_ADVISOR_SCHEMA);
+      result=await timeStage("provider",()=>runAdvisorProviderWithRetry(async()=>parseAiAdvisorResult(await env.AI.run(model,providerInput),bundle.allowedRefs)));
+      generationMode="workers_ai";status="completed";usedModel=model;
     }catch(e){
       errorCode="workers_ai_failed";await timeStage("refund",()=>refundFailedAiCredit(env,a.tenant_id,"business_advisor",runId,e?.message||e,consumption));creditsUsed=0;
       if(attachments.length)return {attachmentError:{error:e?.code==="attachment_reader_unavailable"?e.code:"attachment_review_failed",message:"Thebe could not review the attached files. Try again or choose a readable text file."}};

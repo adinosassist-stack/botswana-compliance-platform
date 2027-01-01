@@ -20,3 +20,21 @@ export function advisorProviderOutput(result){
  }
  return result&&typeof result==='object'&&'response' in result?result.response:result;
 }
+
+const RETRYABLE_PROVIDER_CODES=new Set(['aborterror','econnreset','econnrefused','etimedout','eai_again','networkerror','fetcherror','ai_advisor_incomplete_output','ai_advisor_answer_missing','ai_advisor_invalid_json']);
+export function advisorProviderErrorIsRetryable(error){
+ const status=Number(error?.status??error?.statusCode??error?.response?.status??error?.cause?.status);
+ if(status===429||(status>=500&&status<=599))return true;
+ const code=String(error?.code??'').toLowerCase();
+ const message=String(error?.message??error??'').toLowerCase();
+ if(RETRYABLE_PROVIDER_CODES.has(code)||RETRYABLE_PROVIDER_CODES.has(message))return true;
+ return /temporar(?:y|ily) unavailable|service unavailable|overloaded|rate.?limit|timed? ?out|network error|fetch failed|connection reset|upstream error/.test(message);
+}
+export async function runAdvisorProviderWithRetry(run,{sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+ if(typeof run!=='function')throw new TypeError('advisor_provider_runner_required');
+ try{return await run()}catch(error){
+  if(!advisorProviderErrorIsRetryable(error))throw error;
+  await sleep(150);
+  return run();
+ }
+}
