@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {DATABASE as compatibleDatabase,BUCKET as compatibleBucket} from "../scripts/ai-export-compatible-staging-profile.mjs";
-import {createDocumentWindowStorage,runDocumentWindowLifecycle,selectDocumentWindowTester,createDocumentWindowControlClient} from "../scripts/run-dock-document-browser-window.mjs";
+import {createDocumentWindowStorage,runDocumentWindowLifecycle,selectDocumentWindowTester,createDocumentWindowControlClient,openDocumentWindowStorage} from "../scripts/run-dock-document-browser-window.mjs";
 const tenant="dock-fixture-"+"a".repeat(32)+"-tenant",actor=tenant.replace(/-tenant$/,"-user");
 const database="ee6ddc6b-9de7-43f5-97e8-39442f1d1135",bucketName="bw-ai-exports-staging";
 const key="ai-exports/"+tenant+"/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
@@ -174,4 +174,41 @@ test("primary control failure remains observable when revocation also fails and 
  for(const step of ["backend","workspace","verify-restored","verify-auth"])assert.ok(calls.includes(step),step);
  assert.equal(calls.includes("clean-export"),false);
  assert.equal(calls.includes("cleanup"),false);
+});
+
+test("remote proxy failure logs only fixed diagnostic fields, stops after one attempt and throws a sanitized error",async()=>{
+ const events=[];let attempts=0;
+ const secret="synthetic-secret-never-log";
+ const error=Object.assign(Error(secret,{cause:{response:{status:403,body:secret},code:10000}}),{stack:secret,headers:{authorization:secret}});
+ await assert.rejects(openDocumentWindowStorage(async()=>{attempts++;throw error},event=>events.push(event)),err=>{
+  assert.equal(err.message,"document_window_remote_proxy_failed");
+  assert.equal(err.cause,undefined);return true;
+ });
+ assert.equal(attempts,1);
+ assert.deepEqual(events,[{phase:"document_window_remote_proxy_failed",category:"http_denied",status:403,apiCode:10000}]);
+ assert.doesNotMatch(JSON.stringify(events),/synthetic-secret/);
+});
+test("remote proxy diagnostics classify bounded structured errors without trusting raw messages",async()=>{
+ for(const [error,expected] of [
+  [{statusCode:429},{category:"http_rate_limited",status:429}],
+  [{response:{status:503}},{category:"http_upstream",status:503}],
+  [{code:"ETIMEDOUT"},{category:"transport",transportCode:"ETIMEDOUT"}],
+  [{cause:{code:"ECONNRESET"}},{category:"transport",transportCode:"ECONNRESET"}],
+  [{code:10000},{category:"api_error",apiCode:10000}],
+  [Object.assign(Error("status 401 token secret"),{status:"401",code:"private-data"}),{category:"unclassified"}],
+  [{status:999,code:987654321},{category:"unclassified"}],
+  [null,{category:"unclassified"}]
+ ]){
+  const events=[];
+  await assert.rejects(openDocumentWindowStorage(async()=>{throw error},event=>events.push(event)),/document_window_remote_proxy_failed/);
+  assert.deepEqual(events,[{phase:"document_window_remote_proxy_failed",...expected}]);
+ }
+ const cyclic={};cyclic.cause=cyclic;
+ await assert.rejects(openDocumentWindowStorage(async()=>{throw cyclic},event=>assert.equal(event.category,"unclassified")),/document_window_remote_proxy_failed/);
+});
+test("successful remote proxy opening preserves the existing binding object without extra calls or diagnostic output",async()=>{
+ const proxy={env:{AI_EXPORT_DB:{},EXPORTS:{}},dispose:async()=>{}};
+ let attempts=0;
+ assert.equal(await openDocumentWindowStorage(async()=>{attempts++;return proxy},()=>assert.fail("unexpected failure evidence")),proxy);
+ assert.equal(attempts,1);
 });
