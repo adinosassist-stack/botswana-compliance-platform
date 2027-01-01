@@ -7,7 +7,7 @@ import {ACCOUNT, client, validateInputs, verifyActivationReadiness, verifyCurren
 import {verifyVoiceServiceAccess, verifyVoiceServiceLifetime, runNativeDockVoiceWindow, createNativeVoiceControlClient, verifyNativeVoiceBindings, VOICE_WINDOW_MS} from './run-dock-voice-window.mjs';
 import {runVendorPrivateCheckout,createVendorPrivateInvitation} from './vendor-private-checkout.mjs';
 import {DOCK_WORKER, PRIVATE_DOCK_BACKEND} from './dock-hosted-ingress-guard.mjs';
-import {runDockDocumentBrowserWindow,selectDocumentWindowTester} from "./run-dock-document-browser-window.mjs";
+import {runDockDocumentBrowserWindow,selectDocumentWindowTester,createRelease747DirectStorage} from "./run-dock-document-browser-window.mjs";
 import {RELEASE_747_DOCUMENT_AUTH,RELEASE_747_CANDIDATE,RELEASE_747_PINS,bindRelease747Profile,verifyRelease747Version} from "./release-747-protected-staging-integration.mjs";
 import {COMPATIBLE_DOCUMENT_AUTH} from "./phase0-qa-manifest.mjs";
 import {DATABASE as compatibleDatabase,BUCKET as compatibleBucket} from "./ai-export-compatible-staging-profile.mjs";
@@ -363,6 +363,18 @@ async function main() {
         runCommand("Release 747 locked backend dependencies","npm",["ci","--ignore-scripts","--no-audit","--no-fund"],
           {cwd:release747Overlay,env:{PATH:env.PATH,CI:"true"},encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:180000});
         console.log(JSON.stringify({phase:"release_747_staging_overlay",...receipt}));
+      }
+      if(release747){
+        // Use only the existing staging cleanup credential; D1 reads and bucket
+        // metadata still use their separate read-only credentials.
+        hostedPhase="direct_storage_browser_runner";
+        const evidence=await runDockDocumentBrowserWindow({api,readApi:client(env.AI_EXPORT_STAGING_D1_READ_TOKEN),
+          storageApi:client(env.AI_EXPORT_COMPATIBLE_STAGING_R2_METADATA_TOKEN),profile:"compatible",emails,
+          testerSlot:env.DOCK_DOCUMENT_TESTER_SLOT,expectedVersion:workspacePin,expectedBackendVersion:backendPin,
+          sessionSecret,serviceAuth,assertMain,activate,restore,
+          openStorage:scope=>createRelease747DirectStorage({writeApi:client(documentProxyToken),token:documentProxyToken,...scope})});
+        console.log(JSON.stringify({...evidence,releaseCandidate:RELEASE_747_CANDIDATE,derivedStagingAdapter:true}));
+        return;
       }
       // Reuse the reviewed remote binding configuration, with distinct existing
       // export credentials. Never send the Dock provisioning token to the proxy.

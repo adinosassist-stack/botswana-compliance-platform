@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {DATABASE as compatibleDatabase,BUCKET as compatibleBucket} from "../scripts/ai-export-compatible-staging-profile.mjs";
-import {createDocumentWindowStorage,runDocumentWindowLifecycle,selectDocumentWindowTester,createDocumentWindowControlClient,openDocumentWindowStorage} from "../scripts/run-dock-document-browser-window.mjs";
+import {createDocumentWindowStorage,runDocumentWindowLifecycle,selectDocumentWindowTester,createDocumentWindowControlClient,openDocumentWindowStorage,createRelease747DirectStorage} from "../scripts/run-dock-document-browser-window.mjs";
 const tenant="dock-fixture-"+"a".repeat(32)+"-tenant",actor=tenant.replace(/-tenant$/,"-user");
 const database="ee6ddc6b-9de7-43f5-97e8-39442f1d1135",bucketName="bw-ai-exports-staging";
 const key="ai-exports/"+tenant+"/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
@@ -211,4 +211,82 @@ test("successful remote proxy opening preserves the existing binding object with
  let attempts=0;
  assert.equal(await openDocumentWindowStorage(async()=>{attempts++;return proxy},()=>assert.fail("unexpected failure evidence")),proxy);
  assert.equal(attempts,1);
+});
+
+function directFixture({status="active",changes=0,truncated=false,deleteStatus=204}={}){
+ const calls=[],objects=new Set(),token="synthetic-test-token";
+ let credentials;
+ const writeApi=async(method,path,body)=>{
+  calls.push({method,path,body});
+  if(method==="GET")return {result:{status,id:"b".repeat(32)}};
+  assert.equal(method,"POST");
+  return {result:[{success:true,meta:{changes}}]};
+ };
+ const makeS3=async creds=>{
+  credentials=creds;
+  return {list:async input=>{
+   calls.push({list:input});
+   const Contents=[...objects].filter(key=>!input.Prefix||key.startsWith(input.Prefix)).map(Key=>({Key}));
+   return {Contents,KeyCount:Contents.length,IsTruncated:truncated,...(truncated?{NextContinuationToken:"next"}:{})};
+  },delete:async input=>{
+   calls.push({delete:input});objects.delete(input.Key);
+   return {$metadata:{httpStatusCode:deleteStatus}};
+  },dispose:()=>calls.push("dispose")};
+ };
+ return {calls,objects,getCredentials:()=>credentials,options:{writeApi,token,tenant,actor,makeS3}};
+}
+test("Release 747 direct storage uses exact compatible endpoints, derived credentials and scoped no-op qualification",async()=>{
+ const f=directFixture();
+ const proxy=await createRelease747DirectStorage(f.options);
+ assert.deepEqual(f.getCredentials(),{accessKeyId:"b".repeat(32),secretAccessKey:""+(await import("node:crypto")).createHash("sha256").update(f.options.token).digest("hex")});
+ assert.deepEqual(await proxy.env.EXPORTS.list({limit:100}),{objects:[],truncated:false});
+ await proxy.qualifyWrites();
+ assert.equal(f.calls.filter(c=>c.method==="POST").length,3);
+ for(const c of f.calls.filter(c=>c.method==="POST")){
+  assert.ok(c.path.endsWith("/d1/database/"+compatibleDatabase+"/query"));
+  assert.deepEqual(c.body.params,[tenant,actor]);
+  assert.match(c.body.sql,/^DELETE FROM ai_document_(export_jobs|export_quota|drafts) WHERE tenant_id=\? AND actor_id=\?$/);
+ }
+ const probe=f.calls.find(c=>c.delete).delete;
+ assert.equal(probe.Bucket,compatibleBucket);assert.match(probe.Key,new RegExp("^ai-exports/"+tenant+"/[a-f0-9-]{36}$"));
+ assert.equal(f.objects.size,0);
+ proxy.dispose();assert.equal(f.calls.at(-1),"dispose");
+});
+test("direct adapter refuses invalid token, cross-scope queries or keys, incomplete listings and unsuccessful cleanup",async()=>{
+ const invalid=directFixture({status:"expired"});
+ await assert.rejects(createRelease747DirectStorage(invalid.options),/export_direct_token_unverified/);
+ assert.equal(invalid.getCredentials(),undefined);
+ const f=directFixture(),p=await createRelease747DirectStorage(f.options),{AI_EXPORT_DB:db,EXPORTS:bucket}=p.env;
+ const before=f.calls.length;
+ assert.throws(()=>db.prepare("DELETE FROM ai_document_drafts"),/export_direct_sql_scope/);
+ assert.throws(()=>db.prepare("DELETE FROM ai_document_drafts WHERE tenant_id=? AND actor_id=?").bind("other",actor),/export_cleanup_scope/);
+ await assert.rejects(bucket.delete("other/key"),/export_object_scope_conflict/);
+ await assert.rejects(bucket.list({limit:100,prefix:"other"}),/export_direct_list_scope/);
+ assert.equal(f.calls.length,before);
+ const incomplete=directFixture({truncated:true});
+ await assert.rejects((await createRelease747DirectStorage(incomplete.options)).env.EXPORTS.list({limit:100}),/export_object_inventory_unverified/);
+ const nonempty=directFixture({changes:1});
+ await assert.rejects((await createRelease747DirectStorage(nonempty.options)).qualifyWrites(),/export_direct_nonempty_qualification/);
+ assert.equal(nonempty.calls.some(c=>c.delete),false);
+ const denied=directFixture({deleteStatus:403});
+ await assert.rejects((await createRelease747DirectStorage(denied.options)).qualifyWrites(),/export_direct_object_delete_unverified/);
+});
+test("direct write qualification occurs after empty verification and main assertion and fails closed before activation",async()=>{
+ const {calls,options}=lifecycle();
+ const events=[];options.report=e=>events.push(e);
+ options.qualifyStorageWrites=async()=>{calls.push("qualify");throw Error("write denial")};
+ await assert.rejects(runDocumentWindowLifecycle(options),/write denial/);
+ assert.deepEqual(calls.slice(0,3),["empty","main","qualify"]);
+ assert.equal(calls.includes("activate"),false);
+ assert.equal(calls.includes("create"),false);
+ assert.ok(calls.includes("verify-restored"));
+ assert.deepEqual(events,[{phase:"document_window_primary_failure",stage:"storage_write_qualification"}]);
+});
+test("successful direct write qualification rechecks inventory and main before activation",async()=>{
+ const {calls,options}=lifecycle();const events=[];
+ options.report=e=>events.push(e);options.qualifyStorageWrites=async()=>{calls.push("qualify")};
+ const result=await runDocumentWindowLifecycle(options);
+ assert.equal(result.ok,true);
+ assert.deepEqual(calls.slice(0,6),["empty","main","qualify","empty","main","activate"]);
+ assert.ok(events.some(e=>e.phase==="document_window_direct_storage_qualified"));
 });
