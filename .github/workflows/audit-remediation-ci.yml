@@ -42,6 +42,10 @@ jobs:
           node-version-file: '.nvmrc'
           package-manager-cache: false
 
+      - name: Qualify protected production store preparation
+        if: hashFiles('scripts/prepare-production-stores.mjs') != ''
+        run: node --test tests/production-store-preparation.test.mjs
+
       - name: Install exact dependencies
         shell: bash
         run: npm ci --ignore-scripts --no-audit --no-fund

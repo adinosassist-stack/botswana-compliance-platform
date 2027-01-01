@@ -1,22 +1,24 @@
-name: Thebe Desk Release 743 Promotion
+name: Thebe Desk Release 746 Promotion
 run-name: Thebe protected release ${{ inputs.mode }} ${{ inputs.expected_sha }}
 
 on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Deploy Release 743 or verify the sealed Release 743 package'
+        description: 'Verify/deploy sealed Release 746, or recover the already-created production stores with features off'
         type: choice
         options:
-          - deploy-743
-          - preflight-743
-        default: preflight-743
+          - deploy-746
+          - preflight-746
+          - verify-live-746
+          - recover-production-stores
+        default: preflight-746
       expected_sha:
-        description: 'Exact sealed candidate SHA for the selected mode'
+        description: 'Exact sealed candidate SHA; for store recovery use the independently reviewed current main SHA'
         required: true
         type: string
       deployment_confirmation:
-        description: 'For deploy-743 only: AUTHORIZE_THEBE_RELEASE_743'
+        description: 'AUTHORIZE_THEBE_RELEASE_746 for deployment; RECOVER_PRODUCTION_STORES_FEATURES_OFF for the reviewed store recovery'
         required: false
         type: string
 
@@ -30,11 +32,134 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  preflight-743:
-    name: Verify Release 743 seal and rollback archive
+  prepare-stores-preflight:
+    name: Qualify the single production store recovery
     if: >-
       github.event_name == 'workflow_dispatch' &&
-      (inputs.mode == 'preflight-743' || inputs.mode == 'deploy-743') &&
+      inputs.mode == 'recover-production-stores' &&
+      inputs.deployment_confirmation == 'RECOVER_PRODUCTION_STORES_FEATURES_OFF' &&
+      github.run_attempt == 1 && github.actor == 'adinosassist-stack' &&
+      github.triggering_actor == github.actor && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: '.nvmrc'
+          package-manager-cache: false
+      - name: Verify exact source, independent review and protected environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$EXPECTED_SHA" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          control=scripts/prepare-production-stores.mjs
+          change="$(git log -1 --format=%H "$GITHUB_SHA" -- "$control")"
+          pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$change/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Recover existing production stores after D1 system-table false positive")] | if length==1 then .[0].number else error("unique preparation PR required") end')"
+          head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .head.sha)"
+          for path in scripts/prepare-production-stores.mjs tests/production-store-preparation.test.mjs .github/workflows/deploy-employee-reporting-release-729.yml .github/workflows/audit-remediation-ci.yml .nvmrc docs/ai-export-production-schema-candidate.sql db/drafts/vendor-retail-phase0.sql; do
+            test "$(git rev-parse "$head:$path")" = "$(git rev-parse "$GITHUB_SHA:$path")"
+          done
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/reviews" --paginate | jq -s -e --arg head "$head" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$head&event=pull_request&per_page=100" | jq -e '.total_count>0 and .total_count<=100 and all(.workflow_runs[]; .status=="completed" and (.conclusion=="success" or .conclusion=="skipped")) and any(.workflow_runs[]; (.name|startswith("Recovery CI")) and .conclusion=="success") and any(.workflow_runs[]; (.name|startswith("Audit remediation CI")) and .conclusion=="success")' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/environments/production" | jq -e '.name=="production" and .can_admins_bypass==false and any(.protection_rules[]; .type=="required_reviewers" and .prevent_self_review==true and (.reviewers|length)==1 and .reviewers[0].type=="User" and .reviewers[0].reviewer.id==203964304)' >/dev/null
+      - run: node --test tests/production-store-preparation.test.mjs
+  recover-production-stores:
+    name: Recover existing production stores and schemas with activation off
+    needs: prepare-stores-preflight
+    if: inputs.mode == 'recover-production-stores'
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version-file: '.nvmrc'
+          package-manager-cache: false
+      - name: Verify original failed-run receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53029690571" | jq -e '.conclusion=="failure" and .head_sha=="3329640b0de277bef13939ddd459e02135cd5d61" and .run_attempt==1 and .event=="workflow_dispatch" and .head_branch=="main" and .actor.login=="adinosassist-stack" and .workflow_id==456931146' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18357350296/zip" > "$RUNNER_TEMP/thebe-prior-receipt.zip"
+          printf '%s  %s\n' cbc343065ba11f9bfdc030974072e46cc9803bf654d91e46c1772687e3075365 "$RUNNER_TEMP/thebe-prior-receipt.zip" | sha256sum -c -
+          unzip -p "$RUNNER_TEMP/thebe-prior-receipt.zip" thebe-production-store-receipt.json > "$RUNNER_TEMP/thebe-prior-production-store-receipt.json"
+      - name: Execute the approved recovery and capture recovery receipts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          PRODUCTION_PREPARE_CONFIRMATION: ${{ inputs.deployment_confirmation }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/prepare-production-stores.mjs
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v4
+        if: always()
+        with:
+          name: production-store-preparation-${{ github.run_id }}
+          path: ${{ runner.temp }}/thebe-production-store-receipt.json
+          if-no-files-found: warn
+          retention-days: 7
+  verify-live-746:
+    name: Read-only verification of live Release 746
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.mode == 'verify-live-746' &&
+      github.run_attempt == 1 &&
+      github.actor == 'adinosassist-stack' &&
+      github.triggering_actor == 'adinosassist-stack' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify independent review and exact current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SHA" == f7744a0d7f95c0f25ff03cd698e29a6b4e8c020f ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$GITHUB_SHA" ]]
+          path=.github/workflows/deploy-employee-reporting-release-729.yml
+          gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$path")"
+          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Repair Release 746 pre-deployment baseline attestation")] | if length==1 then .[0].number else error("exact readback PR not uniquely merged") end')"
+          gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
+          [[ "$gate_head" =~ ^[0-9a-f]{40}$ ]]
+          for path in .github/workflows/deploy-employee-reporting-release-729.yml scripts/verify-live-release-manifest.py tests/verify-live-release-manifest.test.py; do
+            [[ "$(git rev-parse "$gate_head:$path")" == "$(git rev-parse "$GITHUB_SHA:$path")" ]]
+          done
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr/reviews" --paginate | jq -s -e --arg head "$gate_head" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
+      - name: Test manifest transport and verify exact live identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/verify-live-release-manifest.test.py
+          python3 scripts/verify-live-release-manifest.py --sequence 746 --source 9d056a76e3ac287df198aa7420ecc5adb79ea64e
+
+  preflight-746:
+    name: Verify Release 746 seal and rollback archive
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      (inputs.mode == 'preflight-746' || inputs.mode == 'deploy-746') &&
       github.run_attempt == 1 &&
       github.actor == 'adinosassist-stack' &&
       github.triggering_actor == 'adinosassist-stack' &&
@@ -56,39 +181,40 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          candidate=ceb95c4d410a45cae1fe4bbc8955358f996f2260
-          baseline=66ec7bff4f97ab01922a8f734431c74e544dcc66
+          candidate=f7744a0d7f95c0f25ff03cd698e29a6b4e8c020f
+          baseline=dd8d13309beb94b16e3e7acffd7d4444db93f036
           [[ "$EXPECTED_SHA" == "$candidate" ]]
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$GITHUB_SHA" ]]
           gate_path=.github/workflows/deploy-employee-reporting-release-729.yml
           gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$gate_path")"
-          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Prepare protected Release 743 Naledi identity promotion")] | if length==1 then .[0].number else error("exact promotion PR not uniquely merged") end')"
+          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Repair Release 746 pre-deployment baseline attestation")] | if length==1 then .[0].number else error("exact promotion PR not uniquely merged") end')"
           gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
           [[ "$gate_head" =~ ^[0-9a-f]{40}$ ]]
-          for path in "$gate_path" scripts/verify-release-743-promotion.py tests/verify-release-743-promotion.test.py; do
+          for path in "$gate_path" scripts/verify-release-746-promotion.py tests/verify-release-746-promotion.test.py scripts/verify-live-release-manifest.py tests/verify-live-release-manifest.test.py; do
             [[ "$(git rev-parse "$gate_head:$path")" == "$(git rev-parse "$GITHUB_SHA:$path")" ]]
           done
           gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr/reviews" --paginate | jq -s -e --arg head "$gate_head" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
           curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version \
-            | jq -e '.ok == true and .release == "production" and .releaseSequence == 742 and .sourceSha == "6403b2fe1c011ba4a01585fcf8ffba455c160514"' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52830590397" \
-            | jq -e '.conclusion == "success" and .head_branch == "main" and .event == "workflow_dispatch" and .run_attempt == 1 and .head_sha == "494c81438ce15e015eef394d9b7e970791b95414" and .path == ".github/workflows/website-735-seal.yml"' >/dev/null
+            | jq -e '.ok == true and .release == "production" and .releaseSequence == 745 and .sourceSha == "5db629ec309fb3c1754e463a21c9238c4f6a02f5"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52942399449" \
+            | jq -e '.conclusion == "success" and .head_branch == "main" and .event == "workflow_dispatch" and .run_attempt == 1 and .head_sha == "559cab52091fe208b592e9c14ea4c49e3c2d6b5f" and .path == ".github/workflows/website-735-seal.yml"' >/dev/null
           git fetch --no-tags origin "$candidate" "$baseline"
-          [[ "$(git rev-parse "$candidate^{tree}")" == 69e6edf88699729b5194e6c0e67d85da3c29b5cc ]]
-          [[ "$(git rev-parse "$candidate^")" == 08c3c9587bcfc2dee5fff9606aac3bc1c3f41038 ]]
-          [[ "$(git rev-parse "$baseline^{tree}")" == 63453dcddcab034846ed168e71194a2cb435ff53 ]]
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18249728455/zip" > "$RUNNER_TEMP/release-742-rollback.zip"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18274575719/zip" > "$RUNNER_TEMP/release-743-seal.zip"
-          THEBE_ARCHIVE_DIR="$RUNNER_TEMP" python3 tests/verify-release-743-promotion.test.py
-          python3 scripts/verify-release-743-promotion.py "$RUNNER_TEMP/release-742-rollback.zip" "$RUNNER_TEMP/release-743-seal.zip"
+          [[ "$(git rev-parse "$candidate^{tree}")" == 6fb76e23e2fe0468ae2ae78ff59a4de86b402062 ]]
+          [[ "$(git rev-parse "$candidate^")" == 9d056a76e3ac287df198aa7420ecc5adb79ea64e ]]
+          [[ "$(git rev-parse "$baseline^{tree}")" == 3c662a27af9b51603ef7f30ad0d82180595e4b7f ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18293814290/zip" > "$RUNNER_TEMP/release-745-rollback.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18319972936/zip" > "$RUNNER_TEMP/release-746-seal.zip"
+          python3 tests/verify-live-release-manifest.test.py
+          THEBE_ARCHIVE_DIR="$RUNNER_TEMP" python3 tests/verify-release-746-promotion.test.py
+          python3 scripts/verify-release-746-promotion.py "$RUNNER_TEMP/release-745-rollback.zip" "$RUNNER_TEMP/release-746-seal.zip"
 
   deploy:
-    needs: preflight-743
+    needs: preflight-746
     name: Deploy exact qualified SHA to Cloudflare
     if: >-
       github.event_name == 'workflow_dispatch' &&
-      inputs.mode == 'deploy-743' &&
-      inputs.deployment_confirmation == 'AUTHORIZE_THEBE_RELEASE_743' &&
+      inputs.mode == 'deploy-746' &&
+      inputs.deployment_confirmation == 'AUTHORIZE_THEBE_RELEASE_746' &&
       github.actor == 'adinosassist-stack' &&
       github.triggering_actor == 'adinosassist-stack' &&
       github.run_attempt == 1 &&
@@ -97,11 +223,11 @@ jobs:
     timeout-minutes: 30
     environment: production
     env:
-      TARGET_SHA: ceb95c4d410a45cae1fe4bbc8955358f996f2260
-      SOURCE_CANDIDATE: 08c3c9587bcfc2dee5fff9606aac3bc1c3f41038
-      BASELINE: 6403b2fe1c011ba4a01585fcf8ffba455c160514
-      BASELINE_WORKER: b1d2a7df-eefe-4d36-b156-659d2ce260ea
-      BASELINE_DEPLOYMENT_ID: cf0cc0c0-32e1-46bf-a128-3e8fd21591c1
+      TARGET_SHA: f7744a0d7f95c0f25ff03cd698e29a6b4e8c020f
+      SOURCE_CANDIDATE: 9d056a76e3ac287df198aa7420ecc5adb79ea64e
+      BASELINE: 5db629ec309fb3c1754e463a21c9238c4f6a02f5
+      BASELINE_WORKER: 3295a1b5-bb21-466c-b2a9-1013f7845c69
+      BASELINE_DEPLOYMENT_ID: 95307b3b-abd9-420f-a78b-434d3fdea9e8
       APPROVED_TARGET: ${{ inputs.expected_sha }}
       DEPLOYMENT_CONFIRMATION: ${{ inputs.deployment_confirmation }}
       CI: 'true'
@@ -133,8 +259,8 @@ jobs:
           set -euo pipefail
           [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' ]] || { echo 'production deployment requires manual dispatch' >&2; exit 1; }
           [[ "$GITHUB_ACTOR" == 'adinosassist-stack' && "$GITHUB_TRIGGERING_ACTOR" == 'adinosassist-stack' ]] || { echo 'production deployment requires owner initiation and owner rerun authority' >&2; exit 1; }
-          [[ "$APPROVED_TARGET" == "$TARGET_SHA" ]] || { echo "Only the exact sealed Release 743 candidate is supported" >&2; exit 1; }
-          [[ "$DEPLOYMENT_CONFIRMATION" == 'AUTHORIZE_THEBE_RELEASE_743' ]] || { echo 'Exact owner deployment confirmation is required' >&2; exit 1; }
+          [[ "$APPROVED_TARGET" == "$TARGET_SHA" ]] || { echo "Only the exact sealed Release 746 candidate is supported" >&2; exit 1; }
+          [[ "$DEPLOYMENT_CONFIRMATION" == 'AUTHORIZE_THEBE_RELEASE_746' ]] || { echo 'Exact owner deployment confirmation is required' >&2; exit 1; }
           [[ "$GITHUB_REF" == 'refs/heads/main' ]] || { echo 'production deployment requires main' >&2; exit 1; }
 
       - name: Checkout exact candidate revision
@@ -180,19 +306,19 @@ jobs:
           actual="$(npm --version)"
           [[ "$actual" == "$expected" ]] || { echo "npm mismatch expected=$expected actual=$actual" >&2; exit 1; }
 
-      - name: Verify exact Release 743 seal, successful preflight and rollback archive
+      - name: Verify exact Release 746 seal, successful preflight and rollback archive
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52830590397"             | jq -e '.conclusion == "success" and .head_branch == "main" and .event == "workflow_dispatch" and .run_attempt == 1 and .head_sha == "494c81438ce15e015eef394d9b7e970791b95414" and .path == ".github/workflows/website-735-seal.yml"' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18249728455/zip" > "$RUNNER_TEMP/release-742-rollback.zip"
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18274575719/zip" > "$RUNNER_TEMP/release-743-seal.zip"
-          [[ "$(git rev-parse "$TARGET_SHA^{tree}")" == 69e6edf88699729b5194e6c0e67d85da3c29b5cc ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52942399449"             | jq -e '.conclusion == "success" and .head_branch == "main" and .event == "workflow_dispatch" and .run_attempt == 1 and .head_sha == "559cab52091fe208b592e9c14ea4c49e3c2d6b5f" and .path == ".github/workflows/website-735-seal.yml"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18293814290/zip" > "$RUNNER_TEMP/release-745-rollback.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18319972936/zip" > "$RUNNER_TEMP/release-746-seal.zip"
+          [[ "$(git rev-parse "$TARGET_SHA^{tree}")" == 6fb76e23e2fe0468ae2ae78ff59a4de86b402062 ]]
           [[ "$(git rev-parse "$TARGET_SHA^")" == "$SOURCE_CANDIDATE" ]]
-          git show "$GITHUB_SHA:scripts/verify-release-743-promotion.py" > "$RUNNER_TEMP/verify-release-743-promotion.py"
-          python3 "$RUNNER_TEMP/verify-release-743-promotion.py" "$RUNNER_TEMP/release-742-rollback.zip" "$RUNNER_TEMP/release-743-seal.zip"
+          git show "$GITHUB_SHA:scripts/verify-release-746-promotion.py" > "$RUNNER_TEMP/verify-release-746-promotion.py"
+          python3 "$RUNNER_TEMP/verify-release-746-promotion.py" "$RUNNER_TEMP/release-745-rollback.zip" "$RUNNER_TEMP/release-746-seal.zip"
           python3 - <<'PYTHON'
           import io
           import os
@@ -201,9 +327,9 @@ jobs:
           import zipfile
 
           temp = Path(os.environ["RUNNER_TEMP"])
-          destination = temp / "release-743-source"
+          destination = temp / "release-746-source"
           destination.mkdir()
-          with zipfile.ZipFile(temp / "release-743-seal.zip") as outer:
+          with zipfile.ZipFile(temp / "release-746-seal.zip") as outer:
               member = next(name for name in outer.namelist() if name.endswith("RELEASE_SEALED.zip"))
               with zipfile.ZipFile(io.BytesIO(outer.read(member))) as inner:
                   for entry in inner.infolist():
@@ -216,22 +342,31 @@ jobs:
                           output.write_bytes(inner.read(entry))
                           if entry.external_attr >> 16 & stat.S_IXUSR:
                               output.chmod(0o755)
+          # The rollback artifact was digest- and Git-verified immediately above.
+          # Preserve its complete binding attestor and adjacent profile for pre-upload checks.
+          baseline_check = temp / "release-745-binding-check"
+          baseline_check.mkdir()
+          with zipfile.ZipFile(temp / "release-745-rollback.zip") as outer:
+              member = next(name for name in outer.namelist() if name.endswith("RELEASE_SEALED.zip"))
+              with zipfile.ZipFile(io.BytesIO(outer.read(member))) as inner:
+                  for filename in ("verify-live-core-only-bindings.mjs", "production-general-ai-profile.mjs"):
+                      (baseline_check / filename).write_bytes(inner.read("scripts/" + filename))
           PYTHON
 
       - name: Clean install from sealed lockfile
-        working-directory: ${{ runner.temp }}/release-743-source
+        working-directory: ${{ runner.temp }}/release-746-source
         shell: bash
         run: |
           set -euo pipefail
           npm ci --ignore-scripts --no-audit --no-fund
 
       - name: Recheck deployment closure at candidate boundary
-        working-directory: ${{ runner.temp }}/release-743-source
+        working-directory: ${{ runner.temp }}/release-746-source
         env:
           BF07_EXPECTED_REPOSITORY: ${{ github.repository }}
-          BF07_EXPECTED_SHA: 494c81438ce15e015eef394d9b7e970791b95414
+          BF07_EXPECTED_SHA: 559cab52091fe208b592e9c14ea4c49e3c2d6b5f
           BF07_EXPECTED_REF: refs/heads/main
-          BF07_EXPECTED_RUN_ID: '52830590397'
+          BF07_EXPECTED_RUN_ID: '52942399449'
           BF07_EXPECTED_RUN_ATTEMPT: '1'
         shell: bash
         run: |
@@ -355,7 +490,7 @@ jobs:
 
       - name: Render, preflight and dry-run Cloudflare production candidate without real secrets
         id: candidate_config
-        working-directory: ${{ runner.temp }}/release-743-source
+        working-directory: ${{ runner.temp }}/release-746-source
         shell: bash
         run: |
           set -euo pipefail
@@ -416,7 +551,7 @@ jobs:
 
       - name: Deploy exact candidate to Cloudflare
         id: deploy_mutation
-        working-directory: ${{ runner.temp }}/release-743-source
+        working-directory: ${{ runner.temp }}/release-746-source
         env:
           GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -533,18 +668,18 @@ jobs:
           curl --fail --silent --show-error --max-time 20 --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$cloudflare_api/versions/$BASELINE_WORKER" \
             | jq -e --arg version "$BASELINE_WORKER" '.success == true and .result.id == $version and ([.result.resources.bindings[] | select(.name == "THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1)' >/dev/null
           curl --fail --silent --show-error --max-time 20 "$PUBLIC_ORIGIN/api/version" \
-            | jq -e --arg baseline "$BASELINE" '.ok == true and .release == "production" and .releaseSequence == 742 and .sourceSha == $baseline' >/dev/null
+            | jq -e --arg baseline "$BASELINE" '.ok == true and .release == "production" and .releaseSequence == 745 and .sourceSha == $baseline' >/dev/null
           python3 - <<'PY'
           import json
           from pathlib import Path
           manifest = json.loads(Path("release/production.json").read_text())
-          assert manifest == {"schema": 1, "release": "production", "sequence": 743,
-                              "sourceSha": "08c3c9587bcfc2dee5fff9606aac3bc1c3f41038"}
+          assert manifest == {"schema": 1, "release": "production", "sequence": 746,
+                              "sourceSha": "9d056a76e3ac287df198aa7420ecc5adb79ea64e"}
           config = Path("cloudflare/wrangler.toml").read_text()
           assert config.count('THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED = "true"') == 1
           PY
-          node scripts/verify-live-core-only-bindings.mjs
-          echo "Exact Release 742 rollback Worker: $BASELINE_WORKER ($BASELINE_DEPLOYMENT_ID)" >> "$GITHUB_STEP_SUMMARY"
+          node "$RUNNER_TEMP/release-745-binding-check/verify-live-core-only-bindings.mjs"
+          echo "Exact Release 745 rollback Worker: $BASELINE_WORKER ($BASELINE_DEPLOYMENT_ID)" >> "$GITHUB_STEP_SUMMARY"
           node "$WRANGLER_JS" deploy --secrets-file "$SECRETS_FILE" --config "$PROD_CONFIG"
           # Prove the active postdeploy binding freeze while this approved secret-bearing step remains in scope.
           node scripts/verify-live-core-only-bindings.mjs
@@ -640,12 +775,12 @@ jobs:
           console.log(`Production ready: version=${ready.version || 'unknown'} schema=${ready.expectedSchemaDelta || 'unknown'} registrationProof=thebe_proof oauth=${integrations}`);
           NODE
 
-      - name: Verify deployed Release 743 manifest
+      - name: Verify deployed Release 746 manifest
         shell: bash
         run: |
           set -euo pipefail
-          curl --fail --silent --show-error --retry 5 --max-time 20 "$PUBLIC_ORIGIN/api/version" \
-            | jq -e --arg source "$SOURCE_CANDIDATE" '.ok == true and .release == "production" and .releaseSequence == 743 and .sourceSha == $source' >/dev/null
+          git show "$GITHUB_SHA:scripts/verify-live-release-manifest.py" > "$RUNNER_TEMP/verify-live-release-manifest.py"
+          python3 "$RUNNER_TEMP/verify-live-release-manifest.py" --sequence 746 --source "$SOURCE_CANDIDATE"
 
       - name: Verify immutable active Employee Reporting binding
         env:
@@ -657,11 +792,11 @@ jobs:
           cloudflare_api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/bw-compliance-os"
           verify_active() {
             curl --fail --silent --show-error --max-time 20 --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-              "$cloudflare_api/deployments?per_page=1&page=1" > "$RUNNER_TEMP/release-743-active-deployment.json" || return 1
-            active_version="$(jq -er '.result.deployments[0] | select(.strategy == "percentage" and (.versions | length == 1) and .versions[0].percentage == 100) | .versions[0].version_id' "$RUNNER_TEMP/release-743-active-deployment.json")" || return 1
+              "$cloudflare_api/deployments?per_page=1&page=1" > "$RUNNER_TEMP/release-746-active-deployment.json" || return 1
+            active_version="$(jq -er '.result.deployments[0] | select(.strategy == "percentage" and (.versions | length == 1) and .versions[0].percentage == 100) | .versions[0].version_id' "$RUNNER_TEMP/release-746-active-deployment.json")" || return 1
             test "$active_version" != "$BASELINE_WORKER" || return 1
             curl --fail --silent --show-error --max-time 20 --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-              "$cloudflare_api/versions/$active_version" > "$RUNNER_TEMP/release-743-active-version.json" || return 1
+              "$cloudflare_api/versions/$active_version" > "$RUNNER_TEMP/release-746-active-version.json" || return 1
             jq -e --arg version "$active_version" \
               '.success == true and .result.id == $version and
                ([.result.resources.bindings[] | select(.name == "APP_ENV" and .type == "plain_text" and .text == "production")] | length == 1) and
@@ -670,10 +805,18 @@ jobs:
                ([.result.resources.bindings[] | select(.name == "THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and
                ([.result.resources.bindings[] | select(.name == "PAYMENT_PROVIDER" and .type == "plain_text" and .text == "none")] | length == 1) and
                ([.result.resources.bindings[] | select(.name == "POP_UPLOAD_STAGING_ENABLED" and .type == "plain_text" and .text == "false")] | length == 1) and
-               ([.result.resources.bindings[] | select(.name == "THEBE_AI_EXPORTS_ENABLED" and .type == "plain_text" and .text == "false")] | length == 1)' \
-              "$RUNNER_TEMP/release-743-active-version.json" >/dev/null || return 1
-            curl --fail --silent --show-error --max-time 20 "$PUBLIC_ORIGIN/api/version" \
-              | jq -e --arg source "$SOURCE_CANDIDATE" '.ok == true and .release == "production" and .releaseSequence == 743 and .sourceSha == $source' >/dev/null || return 1
+               ([.result.resources.bindings[] | select(.name == "THEBE_AI_EXPORTS_ENABLED" and .type == "plain_text" and .text == "false")] | length == 1) and
+               ([.result.resources.bindings[] | select(.name == "THEBE_GENERAL_AI_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and
+               ([.result.resources.bindings[] | select(.name == "THEBE_GENERAL_AI_RESEARCH_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and
+               ([.result.resources.bindings[] | select(.name == "THEBE_GENERAL_AI_UI_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and
+               ([.result.resources.bindings[] | select(.name == "THEBE_AI_AUTO_ROUTING_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and
+               ([.result.resources.bindings[] | select(.name == "THEBE_GENERAL_AI_SHARED_BUDGET_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and
+               ([.result.resources.bindings[] | select(.name == "THEBE_GENERAL_AI_MONTHLY_BUDGET_MICRO_USD" and .type == "plain_text" and .text == "10000000")] | length == 1) and
+               ([.result.resources.bindings[] | select(.name == "THEBE_GENERAL_AI_MODEL" and .type == "plain_text" and .text == "gpt-4.1-mini-2025-04-14")] | length == 1) and
+               ([.result.resources.bindings[] | select(.name == "THEBE_GENERAL_AI_RESEARCH_PROVIDER" and .type == "plain_text" and .text == "openai")] | length == 1) and
+               ([.result.resources.bindings[] | select(.name == "GENERAL_AI_RATE_LIMITER" and .type == "ratelimit" and (.namespace_id|tostring) == "78212735" and .simple.limit == 6 and .simple.period == 60)] | length == 1)' \
+              "$RUNNER_TEMP/release-746-active-version.json" >/dev/null || return 1
+            python3 "$RUNNER_TEMP/verify-live-release-manifest.py" --sequence 746 --source "$SOURCE_CANDIDATE" || return 1
           }
           verified=false
           for attempt in {1..12}; do
@@ -682,7 +825,7 @@ jobs:
             sleep 5
           done
           [[ "$verified" == true ]] || { echo "Immutable active binding verification failed; inspect deployment before any retry" >&2; exit 1; }
-          echo "Release 743 active version: $active_version (Employee Daily Reporting enabled)." >> "$GITHUB_STEP_SUMMARY"
+          echo "Release 746 active version: $active_version (Employee Daily Reporting enabled)." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Record deployed SHA
         shell: bash

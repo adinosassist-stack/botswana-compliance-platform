@@ -445,15 +445,21 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  actionRail.append(heading,mobileTotal);
  panel.append(css,row,status);summaryPanel.append(summaryTitle,amounts,scheduleSection,banking);layout.append(editorHost,summaryPanel);root.replaceChildren(actionRail,panel,layout);
  // The signed-in workspace can have its own sticky header above this editor.
- const shellHeader=root.closest('#mainContent')?.querySelector(':scope > .top');
+ let shellHeader=null,railObserver=null;
  function measureActionRail(){
+  // The host mounts into a detached stage before attaching an authorized editor.
+  const nextHeader=root.closest('#mainContent')?.querySelector(':scope > .top')||null;
+  if(nextHeader!==shellHeader){
+   if(shellHeader)railObserver?.unobserve(shellHeader);
+   shellHeader=nextHeader;
+   if(shellHeader)railObserver?.observe(shellHeader);
+  }
   const stickyHeader=shellHeader&&window.getComputedStyle(shellHeader).position==='sticky';
   const headerHeight=stickyHeader?Math.ceil(shellHeader.getBoundingClientRect().height):0;
   root.style.setProperty('--qc-shell-header-height',headerHeight+'px');
   root.style.setProperty('--qc-action-rail-height',Math.ceil(actionRail.getBoundingClientRect().height)+'px');
  }
- const railObserver=typeof ResizeObserver==='function'?new ResizeObserver(measureActionRail):null;
- if(shellHeader)railObserver?.observe(shellHeader);
+ railObserver=typeof ResizeObserver==='function'?new ResizeObserver(measureActionRail):null;
  railObserver?.observe(actionRail);
  measureActionRail();
  reviewTotal.addEventListener('click',()=>{

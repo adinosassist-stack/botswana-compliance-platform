@@ -37,3 +37,22 @@ test("compatible storage needs its separate hosted-document authorization",()=>{
  assert.equal(buildDockQaManifest({...input,authorization:"REHEARSE_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY"}).documentStorage,"legacy");
  assert.throws(()=>buildDockQaManifest({...input,mode:"rehearse-research"}),/dock_mode_authorization_mismatch/);
 });
+
+test("747 hosted rehearsal manifest is separately authorized, exact-pinned and capped",()=>{
+ const i={...source,mode:"rehearse-hosted-document-browser",authorization:"REHEARSE_RELEASE_747_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY",workspacePin:workspace,backendPin:backend,documentTesterSlot:"1"};
+ const m=buildDockQaManifest(i);
+ assert.equal(m.sealedCandidate,"d1cfc3dcc9b359cd89998620e508e38c61536dd0");
+ assert.equal(m.derivedStagingAdapter,true);assert.equal(m.documentStorage,"compatible");
+ assert.equal(m.budgetReservationMicroUsd,200000);assert.equal(m.maximumWindowMinutes,10);
+ assert.equal(m.independentApprovalRequired,true);assert.equal(m.fixtureCleanupRequired,true);assert.equal(m.productionChanges,false);
+ assert.throws(()=>buildDockQaManifest({...i,backendPin:"11111111-1111-1111-1111-111111111111"}),/release_747_rollback_pin_mismatch/);
+ assert.throws(()=>buildDockQaManifest({...i,enablePrivateVoice:true}),/document_browser_mode_flags_invalid/);
+ assert.throws(()=>buildDockQaManifest({...i,authorization:"AUTHORIZE_RELEASE_747_PROTECTED_STAGING_INTEGRATION_NO_DEPLOY"}),/dock_mode_authorization_mismatch/);
+});
+
+
+test("747 recovery bookmark diagnostic is separate, read-only, exact-pinned and protected",()=>{
+ const i={...source,mode:"diagnose-release-747-bookmarks",authorization:"DIAGNOSE_RELEASE_747_DOCK_RECOVERY_BOOKMARKS_READ_ONLY",workspacePin:workspace,backendPin:backend,documentTesterSlot:"none"};
+ const m=buildDockQaManifest(i);assert.equal(m.independentApprovalRequired,true);assert.equal(m.operationRiskClass,"A");assert.equal(m.providerCallsExpected,false);assert.equal(m.fixtureCleanupRequired,false);assert.equal(m.productionChanges,false);assert.equal(m.customerDataWrites,false);
+ for(const patch of [{authorization:"PREFLIGHT_DOCK_STAGING_ACTIVATION"},{mode:"rehearse-hosted-document-browser"},{documentTesterSlot:"1"},{enablePrivateVoice:true},{chatOnly:true},{backendPin:"11111111-1111-4111-8111-111111111111"}])assert.throws(()=>buildDockQaManifest({...i,...patch}));
+});

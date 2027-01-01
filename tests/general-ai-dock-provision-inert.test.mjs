@@ -2,7 +2,7 @@ import {createHash} from "node:crypto";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {runDockStagingResearch} from "../scripts/run-dock-staging-research.mjs";
-import {ACCOUNT,DATABASE,client,safeD1MessageHint,validateInputs,verifyInitialInventory,verifyCurrentDeployment,provisionInertResources,verifyActivationReadiness} from "../scripts/dock-provision-inert-resources.mjs";
+import {ACCOUNT,DATABASE,client,safeD1MessageHint,validateInputs,verifyInitialInventory,verifyCurrentDeployment,provisionInertResources,verifyActivationReadiness,verifyRelease747RecoveryBookmarks,BOOKMARK_DIAGNOSTIC_AUTH} from "../scripts/dock-provision-inert-resources.mjs";
 import {DOCK_HOST,DOCK_WORKER,AI_WORKER,PRIVATE_DOCK_BACKEND} from "../scripts/dock-hosted-ingress-guard.mjs";
 const version="11111111-2222-4333-8444-555555555555", db="11111111-2222-4333-8444-666666666666", app="11111111-2222-4333-8444-777777777777", zone="a".repeat(32);
 const vars={APP_ENV:"staging",DOCK_STAGING_RESEARCH_ENABLED:"false",THEBE_GENERAL_AI_ENABLED:"false",THEBE_GENERAL_AI_RESEARCH_ENABLED:"false",AI_FEATURES_DEFAULT:"off",THEBE_INTERNAL_AUTONOMY_ENABLED:"false",AGENT_BOUNDED_TASK_EXECUTION_ENABLED:"0",THEBE_LIVE_VOICE_ENABLED:"false",THEBE_MARKETING_VOICE_ENABLED:"false",PAYMENT_PROVIDER:"none",REGISTRATION_MODE:"hold"};
@@ -212,6 +212,9 @@ test("read-only preflight failures report fixed endpoint categories and never ra
    [account+"/workers/scripts/"+DOCK_WORKER+"/settings","workspace_settings"],
    [account+"/workers/scripts/"+PRIVATE_DOCK_BACKEND+"/deployments","backend_deployments"],
    [account+"/workers/scripts/"+AI_WORKER+"/subdomain","ai_subdomain"],
+   ["/accounts/"+ACCOUNT+"/d1/database/c63255cf-c589-4f6b-99c7-2d2e437566b5/time_travel/bookmark","dock_auth_recovery_bookmark"],
+   ["/accounts/"+ACCOUNT+"/d1/database/f962cc50-9cdb-4a20-a6ad-1b378c39f6ad/time_travel/bookmark","compatible_export_recovery_bookmark"],
+   ["/accounts/"+ACCOUNT+"/d1/database/ee6ddc6b-9de7-43f5-97e8-39442f1d1135/time_travel/bookmark","legacy_export_recovery_bookmark"],
    ["/unknown/"+secret,"unclassified_get"],
   ];
   for(const [path,endpointCategory] of cases){
@@ -230,4 +233,30 @@ test("read-only preflight failures report fixed endpoint categories and never ra
   assert.deepEqual(await api("GET","/zones"),{success:true,result:[]});
   assert.equal(captures.length,before);
  }finally{console.error=old}
+});
+
+
+test("747 bookmark diagnostic checks both fixed GET endpoints with distinct credentials, never reports bookmark values",async()=>{
+ const calls=[],receipts=[];
+ const api=role=>async(method,path,body)=>{calls.push({role,method,path,body});return {result:{bookmark:"private-bookmark-"+role}}};
+ const options={api:api("dock"),readApi:api("export"),report:receipt=>receipts.push(receipt)};
+ assert.deepEqual(await verifyRelease747RecoveryBookmarks(options),{dock_auth:"verified",compatible_export:"verified"});
+ assert.deepEqual(calls,[{role:"dock",method:"GET",path:"/accounts/"+ACCOUNT+"/d1/database/c63255cf-c589-4f6b-99c7-2d2e437566b5/time_travel/bookmark",body:undefined},{role:"export",method:"GET",path:"/accounts/"+ACCOUNT+"/d1/database/f962cc50-9cdb-4a20-a6ad-1b378c39f6ad/time_travel/bookmark",body:undefined}]);
+ assert.equal(receipts.length,2);assert.doesNotMatch(JSON.stringify(receipts),/private-bookmark|c63255cf|f962cc50/);
+});
+test("747 bookmark diagnostic fails closed, distinguishes failed credential, and still checks the other GET",async()=>{
+ for(const failed of ["dock_auth","compatible_export"]){
+  for(const failure of ["request_failed","bookmark_missing"]){
+   const receipts=[],calls=[];
+   const api=role=>async()=>{calls.push(role);if(role===failed){if(failure==="request_failed")throw Error("secret raw path");return {result:{bookmark:" "}}}return {result:{bookmark:"private-bookmark"}}};
+   await assert.rejects(verifyRelease747RecoveryBookmarks({api:api("dock_auth"),readApi:api("compatible_export"),report:v=>receipts.push(v)}),/release_747_recovery_bookmarks_unverified/);
+   assert.deepEqual(calls,["dock_auth","compatible_export"]);assert.equal(receipts.find(v=>v.role===failed).outcome,failure);assert.doesNotMatch(JSON.stringify(receipts),/secret|private-bookmark/);
+  }
+ }
+});
+
+test("747 bookmark diagnostic requires exact pins, first owner attempt and distinct read credential",()=>{
+ const sha="a".repeat(40),env={GITHUB_REPOSITORY:"adinosassist-stack/botswana-compliance-platform",GITHUB_REF:"refs/heads/main",GITHUB_ACTOR:"adinosassist-stack",GITHUB_TRIGGERING_ACTOR:"adinosassist-stack",GITHUB_RUN_ATTEMPT:"1",EXPECTED_SHA:sha,GITHUB_SHA:sha,AUTHORIZATION:BOOKMARK_DIAGNOSTIC_AUTH,CLOUDFLARE_ACCOUNT_ID:ACCOUNT,CLOUDFLARE_API_TOKEN:"dock-read",AI_EXPORT_STAGING_D1_READ_TOKEN:"export-read",DOCK_ROLLBACK_WORKSPACE_VERSION:"505956c3-5bb1-4094-9031-b8f716774601",DOCK_ROLLBACK_BACKEND_VERSION:"ddb3ecaa-6eeb-408c-8a6d-2f3d0fa36a9c",DOCK_STAGING_TESTER_EMAILS:"test@example.invalid"};
+ assert.deepEqual(validateInputs(env),["test@example.invalid"]);
+ for(const patch of [{GITHUB_RUN_ATTEMPT:"2"},{GITHUB_TRIGGERING_ACTOR:"thusico"},{AI_EXPORT_STAGING_D1_READ_TOKEN:""},{AI_EXPORT_STAGING_D1_READ_TOKEN:"dock-read"},{DOCK_ROLLBACK_BACKEND_VERSION:"11111111-1111-4111-8111-111111111111"}])assert.throws(()=>validateInputs({...env,...patch}));
 });
