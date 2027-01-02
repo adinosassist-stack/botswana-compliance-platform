@@ -35,7 +35,7 @@ async function main() {
       (!versionPattern.test(workspacePin ?? '') || !versionPattern.test(backendPin ?? ''))) {
     throw new Error('Both exact rollback versions are required for a post-deployment rehearsal');
   }
-  if(release747&&(!env.DOCK_RELEASE_747_SEAL_PATH||workspacePin!==RELEASE_747_PINS.workspace||backendPin!==RELEASE_747_PINS.backend))throw Error("release_747_exact_seal_and_rollback_required");
+  if(release747&&(!env.DOCK_RELEASE_747_SEAL_PATH||!env.DOCK_RELEASE_747_CONSOLIDATED_SEAL_PATH||workspacePin!==RELEASE_747_PINS.workspace||backendPin!==RELEASE_747_PINS.backend))throw Error("release_747_exact_seal_and_rollback_required");
   const voiceDeployment = env.DOCK_ENABLE_PRIVATE_VOICE === 'true';
   const release735Voice = env.DOCK_RELEASE_735_VOICE === 'true';
   if (release735Voice && (!voiceDeployment || !deployOnly || !env.DOCK_RELEASE_735_SEAL_PATH)) {
@@ -360,8 +360,8 @@ async function main() {
         // Under repository root so the sealed modules resolve the existing locked dependencies.
         // The temporary overlay contains no credentials; protected configs/secrets remain in the runner temp directory.
         release747Overlay=mkdtempSync(resolve(".release747-staging-"));
-        const receipt=JSON.parse(runCommand("Release 747 verify and derive staging tree","python3",["scripts/prepare-release-747-protected-staging-integration.py",env.DOCK_RELEASE_747_SEAL_PATH,release747Overlay],{env:{PATH:env.PATH},encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:60000}));
-        if(receipt.releaseCandidate!==RELEASE_747_CANDIDATE||receipt.sealedFilesUnchanged!==3666||receipt.productionChanges!==false)throw Error("release_747_overlay_receipt_invalid");
+        const receipt=JSON.parse(runCommand("Release 747 verify and derive staging tree","python3",["scripts/prepare-release-747-protected-staging-integration.py",env.DOCK_RELEASE_747_SEAL_PATH,release747Overlay,"--consolidated",env.DOCK_RELEASE_747_CONSOLIDATED_SEAL_PATH],{env:{PATH:env.PATH},encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:60000}));
+        if(receipt.releaseCandidate!==RELEASE_747_CANDIDATE||receipt.sealArtifact!==18475828894||receipt.sealedFilesUnchanged!==3666||receipt.productionChanges!==false)throw Error("release_747_overlay_receipt_invalid");
         // Resolve the sealed backend against its own exact lock, not main's lock.
         runCommand("Release 747 locked backend dependencies","npm",["ci","--ignore-scripts","--no-audit","--no-fund"],
           {cwd:release747Overlay,env:{PATH:env.PATH,CI:"true"},encoding:"utf8",stdio:["ignore","pipe","pipe"],timeout:180000});
