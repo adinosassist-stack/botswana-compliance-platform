@@ -2238,7 +2238,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       return researchEnabled?"web_research":"research_unavailable";
     }
     if(!enabled)return "ask";
-    if(hasContext&&!/^(?:who (?:is|was)|what (?:is|was))\s+(?:the\s+)?[A-Z][A-Za-z-]+(?:\s+[A-Z][A-Za-z-]+)+[?!.]?$/.test(q))return "ask";
+    if(hasContext&&!/^(?:[Ww]ho (?:is|was)|[Ww]hat (?:is|was))\s+(?:the\s+)?[A-Z][A-Za-z-]+(?:\s+[A-Z][A-Za-z-]+)+[?!.]?$/.test(q))return "ask";
     if(hasContext&&/\b(?:it|this|that|these|those|they|he|she|previous|above|earlier|same)\b/i.test(q))return "ask";
     // Exact conversational prompts carry no workspace data; mixed requests still
     // pass through the private/action guard above.
