@@ -89,7 +89,7 @@ jobs:
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$GITHUB_SHA" ]]
           gate_path=.github/workflows/release-747-protected-promotion.yml
           gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$gate_path")"
-          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Bind corrected Release 747 PDF activation to existing protected promotion")] | if length==1 then .[0].number else error("exact promotion PR not uniquely merged") end')"
+          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Repair corrected Release 747 promotion cleanup log transport")] | if length==1 then .[0].number else error("exact promotion PR not uniquely merged") end')"
           gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
           [[ "$gate_head" =~ ^[0-9a-f]{40}$ ]]
           for path in "$gate_path" scripts/verify-release-747-acceptance.py scripts/verify-release-747-pdf-promotion.py tests/verify-release-747-acceptance.test.py scripts/prepare-scoped-release.py scripts/verify-release-747-promotion.py scripts/qualify-release-747-hosted-acceptance.py scripts/verify-live-release-manifest.py; do
@@ -123,7 +123,7 @@ jobs:
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/53196363629" | jq -e '.id==53196363629 and .conclusion=="success" and .head_sha=="56ab2c3e82c7336fe938db506c2499168a392050" and .head_branch=="main" and .event=="workflow_dispatch" and .run_attempt==1 and .actor.login=="adinosassist-stack" and .path==".github/workflows/release-747-targeted-synthetic-cleanup.yml"' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/53196363629/jobs?per_page=100" | jq -e 'any(.jobs[]; .id==164733329826 and .name=="cleanup" and .conclusion=="success")' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/164733329826/logs" > "$RUNNER_TEMP/cleanup-proof.log"
+          gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/164733329826/logs" > "$RUNNER_TEMP/cleanup-proof.log"
           grep -F '{"run":53170188118,"removed":9,"residual":0,"unrelatedUnchanged":true,"stagingRollbackVerified":true,"providerRequests":0,"temporaryWorkspaceVersion":true,"backendDeployments":0}' "$RUNNER_TEMP/cleanup-proof.log" >/dev/null
       - name: One read-only preparation command against original seals and prepared stores
         env:
