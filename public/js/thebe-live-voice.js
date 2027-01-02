@@ -2275,10 +2275,10 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     }
     if(requestScope!==null)lastWorkspaceScope=requestScope;
     const priorTurns=advisorPriorTurns();
-    const documentIntent=mode==="ask"&&!files.length&&!pendingFiles.length&&documentAuthoringAvailable()?
+    const documentIntent=mode==="ask"&&!files.length&&!pendingFiles.length?
       chooseDocumentIntent(q,!!activeDraftRef):null;
     const previousDraft=documentIntent==="revise"?activeDraftRef:null;
-    if(documentIntent){if(documentIntent==="create")activeDraftRef=null;mode="document";}
+    if(documentIntent){if(documentIntent==="create")activeDraftRef=null;mode=documentAuthoringAvailable()?"document":"document_unavailable";}
     else {activeDraftRef=null;if(mode==="ask")mode=chooseAutomaticAiRoute(q,{enabled:automaticAiAvailable(),researchEnabled:webResearchAvailable(),hasContext:!!(files.length||pendingFiles.length||priorTurns.length||lastAnswer||conversationHistory?.children.length)});}
     dock.dataset.conversation="true";
       dock.dataset.home="false";
@@ -2303,6 +2303,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     responseMessage(mode==="web_research"?"Searching the web…":files.length?"Reading the attached files…":"Thinking…","thinking");
     scrollResponseIntoView(true);
     try{
+      if(mode==="document_unavailable")throw new Error("PDF document generation is currently unavailable. No document or financial record was created. Please retry when document generation is enabled.");
       if(mode==="research_unavailable")throw new Error("Live research is not available; current information cannot be verified.");
       if(mode==="document"){
         const body={question:q,documentMode:true,...(previousDraft?{previousDraft}:{})};
