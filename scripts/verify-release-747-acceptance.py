@@ -4,8 +4,8 @@ import json
 import re
 from pathlib import Path
 
-CANDIDATE = "6ba708a70e81d2a0c205a5ddfd488a7172e4eac1"
-SOURCE = "7c2352250d24bebbf0cebdb50162b9b7b22416d5"
+CANDIDATE = "f521ac3d2707c34e490317c29a4de84957d17c29"
+SOURCE = "d803477dc5b14c2835840e4f6700ff4c53327de3"
 GATES = ("local_pdf_opening", "provider_continuity", "authenticated_customer_acceptance",
          "android_acceptance", "billing_and_paid_activation", "privacy_disclosures")
 EVIDENCE = re.compile(r"https://github\.com/adinosassist-stack/botswana-compliance-platform/(?:actions/runs/[1-9][0-9]*|issues/[1-9][0-9]*|pull/[1-9][0-9]*)(?:#[A-Za-z0-9_-]+)?\Z")
@@ -24,8 +24,8 @@ def validate(record):
     if (type(record["schema"]) is not int or record["schema"] != 1 or record["candidate"] != CANDIDATE
             or record["source"] != SOURCE or type(record["cleanupRun"]) is not int or record["cleanupRun"] != 53196363629
             or type(record["pdfRehearsalRun"]) is not int or record["pdfRehearsalRun"] != 53170188118
-            or type(record["sealRun"]) is not int or record["sealRun"] != 53283172162
-            or type(record["sealArtifact"]) is not int or record["sealArtifact"] != 18460116095):
+            or type(record["sealRun"]) is not int or record["sealRun"] != 53324545635
+            or type(record["sealArtifact"]) is not int or record["sealArtifact"] != 18475828894):
         raise ValueError("acceptance identity mismatch")
     gates = record["gates"]
     if not isinstance(gates, dict) or set(gates) != set(GATES):
