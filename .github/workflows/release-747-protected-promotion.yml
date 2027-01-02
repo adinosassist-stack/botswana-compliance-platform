@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/release-747-protected-promotion.yml'
       - 'scripts/verify-release-747-acceptance.py'
+      - 'scripts/verify-release-747-pdf-promotion.py'
       - 'tests/verify-release-747-acceptance.test.py'
       - 'release/747-acceptance.json'
   workflow_dispatch:
@@ -20,7 +21,7 @@ on:
         required: true
         type: string
       deployment_confirmation:
-        description: AUTHORIZE_THEBE_RELEASE_747 only after documented acceptance and owner approval
+        description: AUTHORIZE_THEBE_RELEASE_747_PDF_ACTIVATION_AND_DEPLOYMENT only after documented acceptance and owner approval
         required: false
         type: string
       acceptance_review_pr:
@@ -83,15 +84,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$EXPECTED_SHA" == "d1cfc3dcc9b359cd89998620e508e38c61536dd0" ]]
+          [[ "$EXPECTED_SHA" == "6ba708a70e81d2a0c205a5ddfd488a7172e4eac1" ]]
           [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$GITHUB_SHA" ]]
           gate_path=.github/workflows/release-747-protected-promotion.yml
           gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$gate_path")"
-          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Prepare exact Release 747 protected promotion control (NO DEPLOY)")] | if length==1 then .[0].number else error("exact promotion PR not uniquely merged") end')"
+          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Bind corrected Release 747 PDF activation to existing protected promotion")] | if length==1 then .[0].number else error("exact promotion PR not uniquely merged") end')"
           gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
           [[ "$gate_head" =~ ^[0-9a-f]{40}$ ]]
-          for path in "$gate_path" scripts/verify-release-747-acceptance.py tests/verify-release-747-acceptance.test.py scripts/prepare-scoped-release.py scripts/verify-release-747-promotion.py scripts/qualify-release-747-hosted-acceptance.py scripts/verify-live-release-manifest.py; do
+          for path in "$gate_path" scripts/verify-release-747-acceptance.py scripts/verify-release-747-pdf-promotion.py tests/verify-release-747-acceptance.test.py scripts/prepare-scoped-release.py scripts/verify-release-747-promotion.py scripts/qualify-release-747-hosted-acceptance.py scripts/verify-live-release-manifest.py; do
             [[ "$(git rev-parse "$gate_head:$path")" == "$(git rev-parse "$GITHUB_SHA:$path")" ]]
           done
           gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr/reviews" --paginate | jq -s -e --arg head "$gate_head" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
@@ -99,7 +100,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/environments/production" | jq -e '.name=="production" and .can_admins_bypass==false and any(.protection_rules[]; .type=="required_reviewers" and .prevent_self_review==true and (.reviewers|length)==1 and .reviewers[0].type=="User" and .reviewers[0].reviewer.id==203964304)' >/dev/null
           printf 'gate_pr=%s\ngate_head=%s\n' "$gate_pr" "$gate_head" >> "$GITHUB_OUTPUT"
           if [[ "$MODE" == "deploy-747" ]]; then
-            [[ "$DEPLOYMENT_CONFIRMATION" == "AUTHORIZE_THEBE_RELEASE_747" ]]
+            [[ "$DEPLOYMENT_CONFIRMATION" == "AUTHORIZE_THEBE_RELEASE_747_PDF_ACTIVATION_AND_DEPLOYMENT" ]]
             [[ "$ACCEPTANCE_PR" =~ ^[1-9][0-9]*$ ]]
             acceptance_path=release/747-acceptance.json
             acceptance_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$ACCEPTANCE_PR" | jq -er 'select(.merged==true and .base.ref=="main" and .user.login=="adinosassist-stack" and .changed_files==1)|.head.sha')"
@@ -136,14 +137,20 @@ jobs:
           python3 scripts/prepare-scoped-release.py --sealed-profile 747 --download-artifacts --github --audit --verify-live > "$RUNNER_TEMP/release-preparation.json"
           jq -e '.operatorSummary | .release==747 and .rollback==746 and .changedPaths==70 and .sourceScope=="verified_exact_sealed" and .retainedArchiveBytes=="verified" and .preparedHistoricalStores=="verified_features_off" and .liveBaseline=="matched" and .earlyDependencyAudit=="pass" and .independentReviewObserved==true and .requiredSealedCandidateCi=="observed_pass" and .sealedArtifactMetadata=="matched" and .decision=="HOLD_PROTECTED_OPERATIONAL_GATES" and .productionAuthorization==false' "$RUNNER_TEMP/release-preparation.json" >/dev/null
           jq '.operatorSummary' "$RUNNER_TEMP/release-preparation.json"
-          echo "Read-only preflight passed; no deployment authorization is created by this receipt." >> "$GITHUB_STEP_SUMMARY"
+          git fetch --no-tags origin 6ba708a70e81d2a0c205a5ddfd488a7172e4eac1
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53283172162" | jq -e '.id==53283172162 and .conclusion=="success" and .head_sha=="82a025fc552048ac58f63a2ad8fd73897dbd4b43" and .head_branch=="main" and .event=="workflow_dispatch" and .run_attempt==1 and .actor.login=="adinosassist-stack" and .path==".github/workflows/website-735-seal.yml"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18460116095" | jq -e '.expired==false and .workflow_run.id==53283172162 and .digest=="sha256:1da3c2e79559989b71bdf0f0d708bfc4ced738b7cceabb4b5f8072d5e23c4603"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18460116095/zip" > "$RUNNER_TEMP/release-747-pdf-seal.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18363859014/zip" > "$RUNNER_TEMP/release-747-original-seal.zip"
+          python3 scripts/verify-release-747-pdf-promotion.py verify-seal --original "$RUNNER_TEMP/release-747-original-seal.zip" --corrected "$RUNNER_TEMP/release-747-pdf-seal.zip"
+          echo "Corrected read-only preflight passed; no deployment authorization is created by this receipt." >> "$GITHUB_STEP_SUMMARY"
   deploy:
     needs: preflight-747
     name: Deploy exact qualified SHA to Cloudflare
     if: >-
       github.event_name == 'workflow_dispatch' && github.repository == 'adinosassist-stack/botswana-compliance-platform' &&
       inputs.mode == 'deploy-747' &&
-      inputs.deployment_confirmation == 'AUTHORIZE_THEBE_RELEASE_747' &&
+      inputs.deployment_confirmation == 'AUTHORIZE_THEBE_RELEASE_747_PDF_ACTIVATION_AND_DEPLOYMENT' &&
       github.actor == 'adinosassist-stack' &&
       github.triggering_actor == 'adinosassist-stack' &&
       github.run_attempt == 1 &&
@@ -152,8 +159,8 @@ jobs:
     timeout-minutes: 30
     environment: production
     env:
-      TARGET_SHA: d1cfc3dcc9b359cd89998620e508e38c61536dd0
-      SOURCE_CANDIDATE: 9bf87cbb89d86669ea7d3f636708022096cbba26
+      TARGET_SHA: 6ba708a70e81d2a0c205a5ddfd488a7172e4eac1
+      SOURCE_CANDIDATE: 7c2352250d24bebbf0cebdb50162b9b7b22416d5
       BASELINE: 9d056a76e3ac287df198aa7420ecc5adb79ea64e
       BASELINE_WORKER: 2af7ebaa-ba39-4fc4-8c4d-3e9906d3d2a5
       BASELINE_DEPLOYMENT_ID: 70f0c264-55a0-4d86-8cb2-c9af63843573
@@ -189,7 +196,7 @@ jobs:
           [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' ]] || { echo 'production deployment requires manual dispatch' >&2; exit 1; }
           [[ "$GITHUB_ACTOR" == 'adinosassist-stack' && "$GITHUB_TRIGGERING_ACTOR" == 'adinosassist-stack' ]] || { echo 'production deployment requires owner initiation and owner rerun authority' >&2; exit 1; }
           [[ "$APPROVED_TARGET" == "$TARGET_SHA" ]] || { echo "Only the exact sealed Release 747 candidate is supported" >&2; exit 1; }
-          [[ "$DEPLOYMENT_CONFIRMATION" == 'AUTHORIZE_THEBE_RELEASE_747' ]] || { echo 'Exact owner deployment confirmation is required' >&2; exit 1; }
+          [[ "$DEPLOYMENT_CONFIRMATION" == 'AUTHORIZE_THEBE_RELEASE_747_PDF_ACTIVATION_AND_DEPLOYMENT' ]] || { echo 'Exact owner deployment confirmation is required' >&2; exit 1; }
           [[ "$GITHUB_REF" == 'refs/heads/main' ]] || { echo 'production deployment requires main' >&2; exit 1; }
 
       - name: Reconfirm exact independent approvals after production environment gate
@@ -265,14 +272,19 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/53047882424"             | jq -e '.conclusion == "success" and .head_branch == "main" and .event == "workflow_dispatch" and .run_attempt == 1 and .head_sha == "38f118e2ecfead90fd3fb06e94ab173c693f291d" and .path == ".github/workflows/website-735-seal.yml"' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18319972936/zip" > "$RUNNER_TEMP/release-746-rollback.zip"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18363859014/zip" > "$RUNNER_TEMP/release-747-seal.zip"
-          [[ "$(git rev-parse "$TARGET_SHA^{tree}")" == e30880ba0317599b2c77591fe35445098dfd9c43 ]]
+          [[ "$(git rev-parse "$TARGET_SHA^{tree}")" == 65580d81df87150e3ae004caf820794640d6d670 ]]
           [[ "$(git rev-parse "$TARGET_SHA^")" == "$SOURCE_CANDIDATE" ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18357149441/zip" > "$RUNNER_TEMP/release-747-stores.zip"
           mkdir -p "$RUNNER_TEMP/release-747-verifiers"
-          for script in verify-release-747-promotion.py qualify-release-747-hosted-acceptance.py; do
+          for script in verify-release-747-promotion.py qualify-release-747-hosted-acceptance.py verify-release-747-pdf-promotion.py; do
             git show "$GITHUB_SHA:scripts/$script" > "$RUNNER_TEMP/release-747-verifiers/$script"
           done
           python3 "$RUNNER_TEMP/release-747-verifiers/verify-release-747-promotion.py" --rollback "$RUNNER_TEMP/release-746-rollback.zip" --candidate "$RUNNER_TEMP/release-747-seal.zip" --stores "$RUNNER_TEMP/release-747-stores.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53283172162" | jq -e '.id==53283172162 and .conclusion=="success" and .head_sha=="82a025fc552048ac58f63a2ad8fd73897dbd4b43" and .head_branch=="main" and .event=="workflow_dispatch" and .run_attempt==1 and .actor.login=="adinosassist-stack" and .path==".github/workflows/website-735-seal.yml"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18460116095" | jq -e '.expired==false and .workflow_run.id==53283172162 and .digest=="sha256:1da3c2e79559989b71bdf0f0d708bfc4ced738b7cceabb4b5f8072d5e23c4603"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18460116095/zip" > "$RUNNER_TEMP/release-747-pdf-seal.zip"
+          python3 "$RUNNER_TEMP/release-747-verifiers/verify-release-747-pdf-promotion.py" verify-seal --original "$RUNNER_TEMP/release-747-seal.zip" --corrected "$RUNNER_TEMP/release-747-pdf-seal.zip"
+          mv "$RUNNER_TEMP/release-747-pdf-seal.zip" "$RUNNER_TEMP/release-747-seal.zip"
           python3 - <<'PYTHON'
           import io
           import os
@@ -318,9 +330,9 @@ jobs:
         working-directory: ${{ runner.temp }}/release-747-source
         env:
           BF07_EXPECTED_REPOSITORY: ${{ github.repository }}
-          BF07_EXPECTED_SHA: 38f118e2ecfead90fd3fb06e94ab173c693f291d
+          BF07_EXPECTED_SHA: 82a025fc552048ac58f63a2ad8fd73897dbd4b43
           BF07_EXPECTED_REF: refs/heads/main
-          BF07_EXPECTED_RUN_ID: '53047882424'
+          BF07_EXPECTED_RUN_ID: '53283172162'
           BF07_EXPECTED_RUN_ATTEMPT: '1'
         shell: bash
         run: |
@@ -461,6 +473,10 @@ jobs:
           test "$(grep -Ec '^THEBE_AI_EXPORTS_ENABLED[[:space:]]*=[[:space:]]*"false"[[:space:]]*$' "$PROD_CONFIG")" = 1
           test "$(grep -Ec '^POP_UPLOAD_STAGING_ENABLED[[:space:]]*=[[:space:]]*"false"[[:space:]]*$' "$PROD_CONFIG")" = 1
           node scripts/qualify-core-only-release.mjs "$PROD_CONFIG"
+          cp "$PROD_CONFIG" "$RUNNER_TEMP/thebe-wrangler-core-render.toml"
+          chmod 600 "$RUNNER_TEMP/thebe-wrangler-core-render.toml"
+          python3 "$RUNNER_TEMP/release-747-verifiers/verify-release-747-pdf-promotion.py" render-profile "$RUNNER_TEMP/thebe-wrangler-core-render.toml" > "$PROD_CONFIG"
+          sh cloudflare/preflight-production.sh "$PROD_CONFIG"
           if grep -Eq '^[[:space:]]*\[build\]|^[[:space:]]*command[[:space:]]*=' "$PROD_CONFIG"; then
             echo 'Production Wrangler config must not contain candidate-controlled build commands.' >&2
             exit 1
@@ -529,7 +545,7 @@ jobs:
           PROD_CONFIG="$RUNNER_TEMP/thebe-wrangler-production.toml"
           SECRETS_FILE="$RUNNER_TEMP/thebe-worker-secrets.json"
           WRANGLER_JS="$RUNNER_TEMP/wrangler-cli/node_modules/wrangler/bin/wrangler.js"
-          cleanup(){ rm -f "$SECRETS_FILE" "$PROD_CONFIG"; }
+          cleanup(){ rm -f "$SECRETS_FILE" "$PROD_CONFIG" "$RUNNER_TEMP/thebe-wrangler-core-render.toml"; }
           trap cleanup EXIT
 
           required_secrets=(
@@ -601,8 +617,9 @@ jobs:
           }
           fs.writeFileSync(process.env.RUNNER_TEMP + '/thebe-worker-secrets.json', JSON.stringify(out), {mode: 0o600});
           NODE
-          # Revalidate the exact rendered candidate before the production mutation.
-          node scripts/qualify-core-only-release.mjs "$PROD_CONFIG"
+          # Revalidate the unchanged qualified core config and the deterministic PDF-only delta.
+          node scripts/qualify-core-only-release.mjs "$RUNNER_TEMP/thebe-wrangler-core-render.toml"
+          python3 "$RUNNER_TEMP/release-747-verifiers/verify-release-747-pdf-promotion.py" render-profile "$RUNNER_TEMP/thebe-wrangler-core-render.toml" | cmp -s - "$PROD_CONFIG"
           test -s "$SECRETS_FILE"
 
           live_main_sha="$(
@@ -629,15 +646,33 @@ jobs:
           from pathlib import Path
           manifest = json.loads(Path("release/production.json").read_text())
           assert manifest == {"schema": 1, "release": "production", "sequence": 747,
-                              "sourceSha": "9bf87cbb89d86669ea7d3f636708022096cbba26"}
+                              "sourceSha": "7c2352250d24bebbf0cebdb50162b9b7b22416d5"}
           config = Path("cloudflare/wrangler.toml").read_text()
           assert config.count('THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED = "true"') == 1
           PY
           node "$RUNNER_TEMP/release-746-binding-check/verify-live-core-only-bindings.mjs"
+          # Read-only re-attestation of the exact prepared export resources at the mutation boundary.
+          [[ "$CLOUDFLARE_ACCOUNT_ID" == ddd23cab31928a4bb3d4998df9b26d1d ]]
+          [[ "$D1_DATABASE_ID" == 8e6ae3fe-e7bc-4e98-a310-ce5dd85a3dce ]]
+          account_api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          ai_db=d0d6f2b3-6aec-4b72-8a56-dff8de90b9b5
+          export_bucket=bw-ai-exports-production
+          get_store() {
+            curl --fail --silent --show-error --max-time 20 --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$account_api/$1"
+          }
+          get_store "d1/database/$ai_db" | jq -e --arg id "$ai_db" --arg name "$export_bucket" '.success==true and .result.uuid==$id and .result.name==$name' >/dev/null
+          get_store "r2/buckets/$export_bucket" | jq -e --arg name "$export_bucket" '.success==true and .result.name==$name' >/dev/null
+          get_store "r2/buckets/$export_bucket/domains/managed" | jq -e '.success==true and .result.enabled==false' >/dev/null
+          get_store "r2/buckets/$export_bucket/domains/custom" | jq -e '.success==true and .result.domains==[]' >/dev/null
+          get_store "r2/buckets/$export_bucket/lifecycle" | jq -e '.result.rules[0] as $r | .success==true and (.result.rules|length)==1 and $r.id=="ai-export-orphan-backstop" and $r.enabled==true and $r.conditions.prefix=="ai-exports/" and $r.deleteObjectsTransition.condition=={type:"Age",maxAge:86400} and $r.abortMultipartUploadsTransition.condition=={type:"Age",maxAge:86400}' >/dev/null
+          curl --fail --silent --show-error --max-time 20 --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" --header 'content-type: application/json' --data '{"sql":"SELECT type,name,sql FROM sqlite_master WHERE name NOT GLOB '\''sqlite_*'\'' ORDER BY type,name","params":[]}' "$account_api/d1/database/$ai_db/query" > "$RUNNER_TEMP/release-747-ai-schema.json"
+          python3 "$RUNNER_TEMP/release-747-verifiers/verify-release-747-pdf-promotion.py" verify-schema "$RUNNER_TEMP/release-747-ai-schema.json" docs/ai-export-production-schema-candidate.sql
+          rm -f "$RUNNER_TEMP/release-747-ai-schema.json"
           echo "Exact Release 746 rollback Worker: $BASELINE_WORKER ($BASELINE_DEPLOYMENT_ID)" >> "$GITHUB_STEP_SUMMARY"
           node "$WRANGLER_JS" deploy --secrets-file "$SECRETS_FILE" --config "$PROD_CONFIG"
-          # Prove the active postdeploy binding freeze while this approved secret-bearing step remains in scope.
-          node scripts/verify-live-core-only-bindings.mjs
+          # Immutable active PDF bindings are checked below with the existing bounded stabilization loop.
+          # If any postdeploy check fails, hold and inspect; never blindly restore 746 after customer document writes.
+          echo "Rollback 746 retained; after PDF activation preserve export bindings and retention until all writes drain." >> "$GITHUB_STEP_SUMMARY"
           printf 'google_enabled=%s\nfacebook_enabled=%s\nemail_enabled=%s\n' "$google_enabled" "$facebook_enabled" "$email_enabled" >> "$GITHUB_OUTPUT"
           cleanup
           trap - EXIT
@@ -760,7 +795,7 @@ jobs:
                ([.result.resources.bindings[] | select(.name == "THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and
                ([.result.resources.bindings[] | select(.name == "PAYMENT_PROVIDER" and .type == "plain_text" and .text == "none")] | length == 1) and
                ([.result.resources.bindings[] | select(.name == "POP_UPLOAD_STAGING_ENABLED" and .type == "plain_text" and .text == "false")] | length == 1) and
-               ([.result.resources.bindings[] | select(.name == "THEBE_AI_EXPORTS_ENABLED" and .type == "plain_text" and .text == "false")] | length == 1) and
+               ([.result.resources.bindings[] | select(.name == "THEBE_AI_EXPORTS_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and
                ([.result.resources.bindings[] | select(.name == "THEBE_GENERAL_AI_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and
                ([.result.resources.bindings[] | select(.name == "THEBE_GENERAL_AI_RESEARCH_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and
                ([.result.resources.bindings[] | select(.name == "THEBE_GENERAL_AI_UI_ENABLED" and .type == "plain_text" and .text == "true")] | length == 1) and
@@ -771,6 +806,7 @@ jobs:
                ([.result.resources.bindings[] | select(.name == "THEBE_GENERAL_AI_RESEARCH_PROVIDER" and .type == "plain_text" and .text == "openai")] | length == 1) and
                ([.result.resources.bindings[] | select(.name == "GENERAL_AI_RATE_LIMITER" and .type == "ratelimit" and (.namespace_id|tostring) == "78212735" and .simple.limit == 6 and .simple.period == 60)] | length == 1)' \
               "$RUNNER_TEMP/release-747-active-version.json" >/dev/null || return 1
+            python3 "$RUNNER_TEMP/release-747-verifiers/verify-release-747-pdf-promotion.py" verify-live "$RUNNER_TEMP/release-747-active-version.json" || return 1
             python3 "$RUNNER_TEMP/verify-live-release-manifest.py" --sequence 747 --source "$SOURCE_CANDIDATE" || return 1
           }
           verified=false
@@ -780,7 +816,7 @@ jobs:
             sleep 5
           done
           [[ "$verified" == true ]] || { echo "Immutable active binding verification failed; inspect deployment before any retry" >&2; exit 1; }
-          echo "Release 747 active version: $active_version (Employee Daily Reporting enabled)." >> "$GITHUB_STEP_SUMMARY"
+          echo "Release 747 active version: $active_version (PDF and Employee Daily Reporting bindings verified)." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Record deployed SHA
         shell: bash
