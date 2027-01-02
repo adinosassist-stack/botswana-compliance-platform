@@ -13,7 +13,7 @@ const deny=(status=404)=>new Response(null,{status,headers:{"cache-control":"pri
 function hostedDocumentWindowOpen(env,now=Date.now()){
  const raw=env?.DOCK_DOCUMENT_WINDOW_DEADLINE;
  if(env?.APP_ENV!=="staging"||env?.DOCK_STAGING_PROVIDER!=="openai-document"||
-    typeof raw!=="string"||!/^\\d{13}$/.test(raw)||!Number.isSafeInteger(now))return false;
+    typeof raw!=="string"||!/^\d{13}$/.test(raw)||!Number.isSafeInteger(now))return false;
  const deadline=Number(raw);
  return deadline>now&&deadline-now<=10*60*1000;
 }
