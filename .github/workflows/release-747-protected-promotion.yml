@@ -84,12 +84,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$EXPECTED_SHA" == "6ba708a70e81d2a0c205a5ddfd488a7172e4eac1" ]]
+          [[ "$EXPECTED_SHA" == "f521ac3d2707c34e490317c29a4de84957d17c29" ]]
           [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$GITHUB_SHA" ]]
           gate_path=.github/workflows/release-747-protected-promotion.yml
           gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$gate_path")"
-          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Repair corrected Release 747 promotion cleanup log transport")] | if length==1 then .[0].number else error("exact promotion PR not uniquely merged") end')"
+          gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Bind protected Release 747 promotion to consolidated seal (NO DEPLOY)")] | if length==1 then .[0].number else error("exact promotion PR not uniquely merged") end')"
           gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
           [[ "$gate_head" =~ ^[0-9a-f]{40}$ ]]
           for path in "$gate_path" scripts/verify-release-747-acceptance.py scripts/verify-release-747-pdf-promotion.py tests/verify-release-747-acceptance.test.py scripts/prepare-scoped-release.py scripts/verify-release-747-promotion.py scripts/qualify-release-747-hosted-acceptance.py scripts/verify-live-release-manifest.py; do
@@ -137,10 +137,10 @@ jobs:
           python3 scripts/prepare-scoped-release.py --sealed-profile 747 --download-artifacts --github --audit --verify-live > "$RUNNER_TEMP/release-preparation.json"
           jq -e '.operatorSummary | .release==747 and .rollback==746 and .changedPaths==70 and .sourceScope=="verified_exact_sealed" and .retainedArchiveBytes=="verified" and .preparedHistoricalStores=="verified_features_off" and .liveBaseline=="matched" and .earlyDependencyAudit=="pass" and .independentReviewObserved==true and .requiredSealedCandidateCi=="observed_pass" and .sealedArtifactMetadata=="matched" and .decision=="HOLD_PROTECTED_OPERATIONAL_GATES" and .productionAuthorization==false' "$RUNNER_TEMP/release-preparation.json" >/dev/null
           jq '.operatorSummary' "$RUNNER_TEMP/release-preparation.json"
-          git fetch --no-tags origin 6ba708a70e81d2a0c205a5ddfd488a7172e4eac1
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53283172162" | jq -e '.id==53283172162 and .conclusion=="success" and .head_sha=="82a025fc552048ac58f63a2ad8fd73897dbd4b43" and .head_branch=="main" and .event=="workflow_dispatch" and .run_attempt==1 and .actor.login=="adinosassist-stack" and .path==".github/workflows/website-735-seal.yml"' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18460116095" | jq -e '.expired==false and .workflow_run.id==53283172162 and .digest=="sha256:1da3c2e79559989b71bdf0f0d708bfc4ced738b7cceabb4b5f8072d5e23c4603"' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18460116095/zip" > "$RUNNER_TEMP/release-747-pdf-seal.zip"
+          git fetch --no-tags origin f521ac3d2707c34e490317c29a4de84957d17c29
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53324545635" | jq -e '.id==53324545635 and .conclusion=="success" and .head_sha=="50d600c7c0fd638b9e02e387503a791b24a3dd86" and .head_branch=="main" and .event=="workflow_dispatch" and .run_attempt==1 and .actor.login=="adinosassist-stack" and .path==".github/workflows/website-735-seal.yml"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18475828894" | jq -e '.expired==false and .workflow_run.id==53324545635 and .digest=="sha256:4c2064d1d99653c597922fc3a2ad015483adb88ffb7c65291c946143fc24841f"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18475828894/zip" > "$RUNNER_TEMP/release-747-pdf-seal.zip"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18363859014/zip" > "$RUNNER_TEMP/release-747-original-seal.zip"
           python3 scripts/verify-release-747-pdf-promotion.py verify-seal --original "$RUNNER_TEMP/release-747-original-seal.zip" --corrected "$RUNNER_TEMP/release-747-pdf-seal.zip"
           echo "Corrected read-only preflight passed; no deployment authorization is created by this receipt." >> "$GITHUB_STEP_SUMMARY"
@@ -159,8 +159,8 @@ jobs:
     timeout-minutes: 30
     environment: production
     env:
-      TARGET_SHA: 6ba708a70e81d2a0c205a5ddfd488a7172e4eac1
-      SOURCE_CANDIDATE: 7c2352250d24bebbf0cebdb50162b9b7b22416d5
+      TARGET_SHA: f521ac3d2707c34e490317c29a4de84957d17c29
+      SOURCE_CANDIDATE: d803477dc5b14c2835840e4f6700ff4c53327de3
       BASELINE: 9d056a76e3ac287df198aa7420ecc5adb79ea64e
       BASELINE_WORKER: 2af7ebaa-ba39-4fc4-8c4d-3e9906d3d2a5
       BASELINE_DEPLOYMENT_ID: 70f0c264-55a0-4d86-8cb2-c9af63843573
@@ -272,7 +272,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/53047882424"             | jq -e '.conclusion == "success" and .head_branch == "main" and .event == "workflow_dispatch" and .run_attempt == 1 and .head_sha == "38f118e2ecfead90fd3fb06e94ab173c693f291d" and .path == ".github/workflows/website-735-seal.yml"' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18319972936/zip" > "$RUNNER_TEMP/release-746-rollback.zip"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18363859014/zip" > "$RUNNER_TEMP/release-747-seal.zip"
-          [[ "$(git rev-parse "$TARGET_SHA^{tree}")" == 65580d81df87150e3ae004caf820794640d6d670 ]]
+          [[ "$(git rev-parse "$TARGET_SHA^{tree}")" == 71535903f3211009ee8ef1d09744ba500f362341 ]]
           [[ "$(git rev-parse "$TARGET_SHA^")" == "$SOURCE_CANDIDATE" ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18357149441/zip" > "$RUNNER_TEMP/release-747-stores.zip"
           mkdir -p "$RUNNER_TEMP/release-747-verifiers"
@@ -280,9 +280,9 @@ jobs:
             git show "$GITHUB_SHA:scripts/$script" > "$RUNNER_TEMP/release-747-verifiers/$script"
           done
           python3 "$RUNNER_TEMP/release-747-verifiers/verify-release-747-promotion.py" --rollback "$RUNNER_TEMP/release-746-rollback.zip" --candidate "$RUNNER_TEMP/release-747-seal.zip" --stores "$RUNNER_TEMP/release-747-stores.zip"
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53283172162" | jq -e '.id==53283172162 and .conclusion=="success" and .head_sha=="82a025fc552048ac58f63a2ad8fd73897dbd4b43" and .head_branch=="main" and .event=="workflow_dispatch" and .run_attempt==1 and .actor.login=="adinosassist-stack" and .path==".github/workflows/website-735-seal.yml"' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18460116095" | jq -e '.expired==false and .workflow_run.id==53283172162 and .digest=="sha256:1da3c2e79559989b71bdf0f0d708bfc4ced738b7cceabb4b5f8072d5e23c4603"' >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18460116095/zip" > "$RUNNER_TEMP/release-747-pdf-seal.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53324545635" | jq -e '.id==53324545635 and .conclusion=="success" and .head_sha=="50d600c7c0fd638b9e02e387503a791b24a3dd86" and .head_branch=="main" and .event=="workflow_dispatch" and .run_attempt==1 and .actor.login=="adinosassist-stack" and .path==".github/workflows/website-735-seal.yml"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18475828894" | jq -e '.expired==false and .workflow_run.id==53324545635 and .digest=="sha256:4c2064d1d99653c597922fc3a2ad015483adb88ffb7c65291c946143fc24841f"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18475828894/zip" > "$RUNNER_TEMP/release-747-pdf-seal.zip"
           python3 "$RUNNER_TEMP/release-747-verifiers/verify-release-747-pdf-promotion.py" verify-seal --original "$RUNNER_TEMP/release-747-seal.zip" --corrected "$RUNNER_TEMP/release-747-pdf-seal.zip"
           mv "$RUNNER_TEMP/release-747-pdf-seal.zip" "$RUNNER_TEMP/release-747-seal.zip"
           python3 - <<'PYTHON'
@@ -330,9 +330,9 @@ jobs:
         working-directory: ${{ runner.temp }}/release-747-source
         env:
           BF07_EXPECTED_REPOSITORY: ${{ github.repository }}
-          BF07_EXPECTED_SHA: 82a025fc552048ac58f63a2ad8fd73897dbd4b43
+          BF07_EXPECTED_SHA: 50d600c7c0fd638b9e02e387503a791b24a3dd86
           BF07_EXPECTED_REF: refs/heads/main
-          BF07_EXPECTED_RUN_ID: '53283172162'
+          BF07_EXPECTED_RUN_ID: '53324545635'
           BF07_EXPECTED_RUN_ATTEMPT: '1'
         shell: bash
         run: |
@@ -646,7 +646,7 @@ jobs:
           from pathlib import Path
           manifest = json.loads(Path("release/production.json").read_text())
           assert manifest == {"schema": 1, "release": "production", "sequence": 747,
-                              "sourceSha": "7c2352250d24bebbf0cebdb50162b9b7b22416d5"}
+                              "sourceSha": "d803477dc5b14c2835840e4f6700ff4c53327de3"}
           config = Path("cloudflare/wrangler.toml").read_text()
           assert config.count('THEBE_EMPLOYEE_DAILY_REPORTS_ENABLED = "true"') == 1
           PY
