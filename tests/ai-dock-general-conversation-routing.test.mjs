@@ -40,6 +40,7 @@ test('successful ordinary answer is transmitted on the next same-workspace advis
  };
  const run=new Function('clean','chooseAutomaticAiRoute','api','currentWorkspaceScope',`
   ${source.slice(contextStart,contextEnd)}
+  ${source.slice(source.indexOf('  function chooseDocumentIntent('),to)}
   let textBusy=false,savedThreadBusy=false,lastWorkspaceScope=null,pendingFiles=[],lastAnswer='',textRunId=0,
    textAbortController=null,lastGoal='',lastAdvisorTrust='',autoFollowResponse=false;
   const MAX_QUESTION=1000, conversationHistory={children:[]},dock={dataset:{}},latestResponseButton=null,responseBox=null,
