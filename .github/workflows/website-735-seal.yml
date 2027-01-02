@@ -3312,7 +3312,7 @@ jobs:
         if-no-files-found: error
 
   seal-pdf-recovery-747:
-    name: Seal independently reviewed corrected Release 747 (no deploy)
+    name: Seal independently reviewed consolidated Release 747 (no deploy)
     if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1' && inputs.confirmation == 'SEAL_THEBE_PDF_RECOVERY_747_NO_DEPLOY'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -3322,10 +3322,13 @@ jobs:
     env:
       PUBLIC_ORIGIN: https://thebedesk.com
       ORIGINAL: d1cfc3dcc9b359cd89998620e508e38c61536dd0
-      SOURCE: 7c2352250d24bebbf0cebdb50162b9b7b22416d5
+      PDF_SOURCE: 7c2352250d24bebbf0cebdb50162b9b7b22416d5
+      SOURCE: 6fd5478d7abd057c57392832927f3c94df95fb04
+      FINAL_RUNTIME_HEAD: 9957ce2f911af56cc394482ccc99c61d5f1e0e62
       PDF_MERGE: 4de0b607f806da35759ea33d659eecce4727ec6f
       PREVIOUS_CANDIDATE: 50ffd6528cf4ee4a892919728c2a3ccc98179f95
-      CANDIDATE: 6ba708a70e81d2a0c205a5ddfd488a7172e4eac1
+      PDF_CANDIDATE: 6ba708a70e81d2a0c205a5ddfd488a7172e4eac1
+      CANDIDATE: 1d656744a6be36a18b67efbed12d09b3b6b4e850
       BASELINE_SOURCE: 9d056a76e3ac287df198aa7420ecc5adb79ea64e
       PDF_HEAD: c20107665ec2072811a080858b3e674fb45d801f
       GOVERNANCE_HEAD: 2d4ec26a315224604e1e9e298c4cb7d1d448486f
@@ -3344,18 +3347,23 @@ jobs:
         [[ "$GITHUB_REPOSITORY" == adinosassist-stack/botswana-compliance-platform ]]
         [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
         [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$GITHUB_SHA" ]]
-        CANDIDATE_MERGE="$(gh api "repos/$GITHUB_REPOSITORY/pulls/3493" | jq -er --arg head "$CANDIDATE" 'select(.merged==true and .head.sha==$head and .base.ref=="candidate/consolidated-launch-747")|.merge_commit_sha')"
-        [[ "$CANDIDATE_MERGE" =~ ^[0-9a-f]{40}$ ]]
+        CANDIDATE_MERGE="$(gh api "repos/$GITHUB_REPOSITORY/pulls/3501" | jq -er --arg head "$CANDIDATE" 'select(.merged==true and .head.sha==$head and .base.ref=="candidate/consolidated-launch-747")|.merge_commit_sha')"
+        [[ "$CANDIDATE_MERGE" == 13d72a458603472f8f430fb0a3247e47c2a1c1bd ]]
         [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/candidate/consolidated-launch-747" --jq .object.sha)" == "$CANDIDATE_MERGE" ]]
         [[ "$(git rev-parse "$CANDIDATE_MERGE^{tree}")" == "$(git rev-parse "$CANDIDATE^{tree}")" ]]
         [[ "$(git rev-list --parents -n 1 "$CANDIDATE")" == "$CANDIDATE $SOURCE" ]]
         git merge-base --is-ancestor "$ORIGINAL" "$PDF_MERGE"
-        [[ "$(git rev-list --parents -n 1 "$SOURCE")" == "$SOURCE $PREVIOUS_CANDIDATE" ]]
-        diff -u <(printf '%s\n' tests/ai-dock-general-conversation-routing.test.mjs) <(git diff --no-renames --name-only "$PREVIOUS_CANDIDATE" "$SOURCE")
+        [[ "$(git rev-list --parents -n 1 "$PDF_SOURCE")" == "$PDF_SOURCE $PREVIOUS_CANDIDATE" ]]
+        [[ "$(git rev-list --parents -n 1 "$PDF_CANDIDATE")" == "$PDF_CANDIDATE $PDF_SOURCE" ]]
+        git merge-base --is-ancestor "$PDF_CANDIDATE" "$SOURCE"
+        diff -u <(printf '%s\n' tests/ai-dock-general-conversation-routing.test.mjs) <(git diff --no-renames --name-only "$PREVIOUS_CANDIDATE" "$PDF_SOURCE")
+        diff -u <(printf '%s\n' public/index.html public/js/quotation-commercial-workspace.mjs public/js/quotation-customizable-page.mjs public/js/thebe-live-voice.js public/js/workspace-runtime-20261001b.js release/production.json tests/ai-dock-general-conversation-routing.test.mjs) <(git diff --no-renames --name-only "$PDF_CANDIDATE" "$CANDIDATE")
+        diff -u <(printf '%s\n' release/production.json) <(git diff --no-renames --name-only "$FINAL_RUNTIME_HEAD" "$SOURCE")
+        gh api "repos/$GITHUB_REPOSITORY/pulls/3500" | jq -e --arg head "$FINAL_RUNTIME_HEAD" --arg merge "$SOURCE" '.merged==true and .head.sha==$head and .merge_commit_sha==$merge and .base.ref=="candidate/consolidated-launch-747"' >/dev/null
         diff -u <(printf '%s\n' public/js/thebe-live-voice.js tests/general-ai-production-naledi-pdf-workspace.test.mjs) <(git diff --no-renames --name-only "$ORIGINAL" "$PDF_MERGE")
         diff -u <(printf '%s\n' release/production.json) <(git diff --no-renames --name-only "$SOURCE" "$CANDIDATE")
         for path in public/js/thebe-live-voice.js tests/general-ai-production-naledi-pdf-workspace.test.mjs; do
-          [[ "$(git rev-parse "$PDF_HEAD:$path")" == "$(git rev-parse "$CANDIDATE:$path")" ]]
+          [[ "$(git rev-parse "$PDF_HEAD:$path")" == "$(git rev-parse "$PDF_CANDIDATE:$path")" ]]
         done
         git show "$CANDIDATE:release/production.json" | jq -e --arg source "$SOURCE" '.=={schema:1,release:"production",sequence:747,sourceSha:$source}'
         review() {
@@ -3365,9 +3373,14 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$head&event=pull_request&per_page=100" | jq -e '.total_count>0 and .total_count<=100 and all(.workflow_runs[]; .status=="completed" and (.conclusion=="success" or .conclusion=="skipped")) and any(.workflow_runs[]; (.name|startswith("Recovery CI")) and .conclusion=="success")' >/dev/null
         }
         review 3491 "$PREVIOUS_CANDIDATE" candidate/consolidated-launch-747
-        review 3493 "$CANDIDATE" candidate/consolidated-launch-747
+        review 3493 "$PDF_CANDIDATE" candidate/consolidated-launch-747
+        review 3500 "$FINAL_RUNTIME_HEAD" candidate/consolidated-launch-747
+        review 3501 "$CANDIDATE" candidate/consolidated-launch-747
+        gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$FINAL_RUNTIME_HEAD&event=pull_request&per_page=100" | jq -e '.total_count==14 and all(.workflow_runs[]; .status=="completed" and .conclusion=="success")' >/dev/null
+        gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$CANDIDATE&event=pull_request&per_page=100" | jq -e '.total_count==8 and all(.workflow_runs[]; .status=="completed" and .conclusion=="success")' >/dev/null
         review 3492 9d3e2a295c1313cda9409a15ffe4d2e93c0a4203 main
         review 3494 1d5562903c643eab563f63c6f92ad2e698c86cb0 main
+        review 3495 3fde8ddaf9985b3c728a47d4da8b9ef2815d4729 main
         review 3489 "$GOVERNANCE_HEAD" main
         for path in .github/workflows/bf07-seal.yml tests/v82-release-provenance-governance.mjs; do
           [[ "$(git rev-parse "$GOVERNANCE_HEAD:$path")" == "$(git rev-parse "$GITHUB_SHA:$path")" ]]
@@ -3378,11 +3391,11 @@ jobs:
         gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$PDF_HEAD&event=pull_request&per_page=100" | jq -e '.total_count==13 and all(.workflow_runs[]; .status=="completed" and .conclusion=="success")' >/dev/null
         gate_path=.github/workflows/website-735-seal.yml
         gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$gate_path")"
-        gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Restore existing public preflight input for Release 747 PDF seal (NO DEPLOY)")]|if length==1 then .[0].number else error("exact seal gate PR not uniquely merged") end')"
+        gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Bind existing Release 747 seal to consolidated launch candidate (NO DEPLOY)")]|if length==1 then .[0].number else error("exact seal gate PR not uniquely merged") end')"
         gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
         review "$gate_pr" "$gate_head" main
         [[ "$(git rev-parse "$gate_head:$gate_path")" == "$(git rev-parse "$GITHUB_SHA:$gate_path")" ]]
-        for pair in 18319972936:52942399449 18363859014:53047882424 18357149441:53031931269; do
+        for pair in 18319972936:52942399449 18363859014:53047882424 18357149441:53031931269 18460116095:53283172162; do
           artifact=${pair%%:*}
           run=${pair#*:}
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.status=="completed" and .conclusion=="success" and .event=="workflow_dispatch" and .run_attempt==1' >/dev/null
@@ -3390,10 +3403,11 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/$artifact.zip"
         done
         mkdir -p "$RUNNER_TEMP/747-verifiers"
-        for path in verify-release-747-promotion.py qualify-release-747-hosted-acceptance.py; do
+        for path in verify-release-747-promotion.py qualify-release-747-hosted-acceptance.py verify-release-747-pdf-promotion.py; do
           git show "$GITHUB_SHA:scripts/$path" > "$RUNNER_TEMP/747-verifiers/$path"
         done
         python3 "$RUNNER_TEMP/747-verifiers/verify-release-747-promotion.py" --rollback "$RUNNER_TEMP/18319972936.zip" --candidate "$RUNNER_TEMP/18363859014.zip" --stores "$RUNNER_TEMP/18357149441.zip"
+        python3 "$RUNNER_TEMP/747-verifiers/verify-release-747-pdf-promotion.py" verify-seal --original "$RUNNER_TEMP/18363859014.zip" --corrected "$RUNNER_TEMP/18460116095.zip"
         curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==746 and .sourceSha==$source' >/dev/null
         curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/ready | jq -e '.ok==true and .schemaReady==true and .requiredConfigReady==true and .coreSchemaReady==true' >/dev/null
         git checkout --detach "$CANDIDATE"
@@ -3437,7 +3451,7 @@ jobs:
         raw=archive.read_bytes()
         assert side.decode().split()==[s.sha(raw),s.NAME]
         with zipfile.ZipFile(archive) as z: corrected=s.regular_files(z)
-        paths={'release/production.json','public/js/thebe-live-voice.js','tests/general-ai-production-naledi-pdf-workspace.test.mjs','tests/ai-dock-general-conversation-routing.test.mjs'}
+        paths={'release/production.json','public/js/thebe-live-voice.js','tests/general-ai-production-naledi-pdf-workspace.test.mjs','tests/ai-dock-general-conversation-routing.test.mjs','public/index.html','public/js/quotation-commercial-workspace.mjs','public/js/quotation-customizable-page.mjs','public/js/workspace-runtime-20261001b.js'}
         assert original.keys()==corrected.keys()
         delta={p for p in original if original[p]!=corrected[p]}
         assert paths<=delta<=paths|s.GENERATED,delta
@@ -3453,17 +3467,17 @@ jobs:
         assert proof['source']=={'repository':e['GITHUB_REPOSITORY'],'commit':e['GITHUB_SHA'],'ref':'refs/heads/main','runId':e['GITHUB_RUN_ID'],'runAttempt':'1'}
         assert proof['sealedArchiveSha256']==s.sha(raw) and proof['sealedSidecarSha256']==s.sha(side)
         assert proof['evidenceSha256']==s.sha(corrected['bf07-evidence.json']) and proof['embeddedProvenanceSha256']==s.sha(corrected['bf07-provenance.json'])
-        receipt={'schema':1,'kind':'release-747-pdf-recovery-seal','releaseCandidate':e['CANDIDATE'],'sourceCandidate':e['SOURCE'],'releaseTree':tree,'candidateMerge':e['CANDIDATE_MERGE'],'originalCandidate':e['ORIGINAL'],'originalSealArtifact':18363859014,'rollbackArtifact':18319972936,'storeArtifact':18357149441,'reviewPullRequests':[3489,3491,3492,3493,3494,int(e['SEAL_GATE_PR'])],'pdfReviewComment':8294748376,'sealGateHead':e['SEAL_GATE_HEAD'],'qualificationRun':int(e['GITHUB_RUN_ID']),'changedFiles':[{'path':p,'sha256':s.sha(corrected[p])} for p in sorted(paths)],'archiveSha256':s.sha(raw),'sidecarSha256':s.sha(side),'provenanceSha256':s.sha(proof_bytes),'liveProviderAcceptance':'not_run','productionAuthorization':False,'productionChanges':False}
+        receipt={'schema':1,'kind':'release-747-consolidated-seal','releaseCandidate':e['CANDIDATE'],'sourceCandidate':e['SOURCE'],'releaseTree':tree,'candidateMerge':e['CANDIDATE_MERGE'],'originalCandidate':e['ORIGINAL'],'originalSealArtifact':18363859014,'rollbackArtifact':18319972936,'storeArtifact':18357149441,'previousPdfSealArtifact':18460116095,'reviewPullRequests':[3489,3491,3492,3493,3494,3495,3500,3501,int(e['SEAL_GATE_PR'])],'pdfReviewComment':8294748376,'sealGateHead':e['SEAL_GATE_HEAD'],'qualificationRun':int(e['GITHUB_RUN_ID']),'changedFiles':[{'path':p,'sha256':s.sha(corrected[p])} for p in sorted(paths)],'archiveSha256':s.sha(raw),'sidecarSha256':s.sha(side),'provenanceSha256':s.sha(proof_bytes),'liveProviderAcceptance':'not_run','productionAuthorization':False,'productionChanges':False}
         Path('_temp').mkdir(exist_ok=True)
-        Path('_temp/release-747-pdf-recovery-seal.json').write_text(json.dumps(receipt,indent=2)+'\n')
+        Path('_temp/release-747-consolidated-seal.json').write_text(json.dumps(receipt,indent=2)+'\n')
         print(json.dumps(receipt,sort_keys=True))
         VERIFY
     - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
-        name: release-747-pdf-recovery-seal-6ba708a70e81d2a0c205a5ddfd488a7172e4eac1-${{ github.run_attempt }}
+        name: release-747-consolidated-seal-1d656744a6be36a18b67efbed12d09b3b6b4e850-${{ github.run_attempt }}
         path: |-
           dist/THEBE_DESK_V81_RECOVERY_R1_121101_RELEASE_SEALED.zip
           dist/THEBE_DESK_V81_RECOVERY_R1_121101_RELEASE_SEALED.zip.sha256
           dist/bf07-verification/release-provenance.json
-          _temp/release-747-pdf-recovery-seal.json
+          _temp/release-747-consolidated-seal.json
         if-no-files-found: error
