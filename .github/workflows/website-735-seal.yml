@@ -3323,12 +3323,15 @@ jobs:
       PUBLIC_ORIGIN: https://thebedesk.com
       ORIGINAL: d1cfc3dcc9b359cd89998620e508e38c61536dd0
       PDF_SOURCE: 7c2352250d24bebbf0cebdb50162b9b7b22416d5
-      SOURCE: 6fd5478d7abd057c57392832927f3c94df95fb04
+      CONSOLIDATED_SOURCE: 6fd5478d7abd057c57392832927f3c94df95fb04
+      SOURCE: d803477dc5b14c2835840e4f6700ff4c53327de3
       FINAL_RUNTIME_HEAD: 9957ce2f911af56cc394482ccc99c61d5f1e0e62
       PDF_MERGE: 4de0b607f806da35759ea33d659eecce4727ec6f
       PREVIOUS_CANDIDATE: 50ffd6528cf4ee4a892919728c2a3ccc98179f95
       PDF_CANDIDATE: 6ba708a70e81d2a0c205a5ddfd488a7172e4eac1
-      CANDIDATE: 1d656744a6be36a18b67efbed12d09b3b6b4e850
+      CONSOLIDATED_CANDIDATE: 1d656744a6be36a18b67efbed12d09b3b6b4e850
+      CONSOLIDATED_MERGE: 13d72a458603472f8f430fb0a3247e47c2a1c1bd
+      CANDIDATE: f521ac3d2707c34e490317c29a4de84957d17c29
       BASELINE_SOURCE: 9d056a76e3ac287df198aa7420ecc5adb79ea64e
       PDF_HEAD: c20107665ec2072811a080858b3e674fb45d801f
       GOVERNANCE_HEAD: 2d4ec26a315224604e1e9e298c4cb7d1d448486f
@@ -3347,19 +3350,23 @@ jobs:
         [[ "$GITHUB_REPOSITORY" == adinosassist-stack/botswana-compliance-platform ]]
         [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
         [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$GITHUB_SHA" ]]
-        CANDIDATE_MERGE="$(gh api "repos/$GITHUB_REPOSITORY/pulls/3501" | jq -er --arg head "$CANDIDATE" 'select(.merged==true and .head.sha==$head and .base.ref=="candidate/consolidated-launch-747")|.merge_commit_sha')"
-        [[ "$CANDIDATE_MERGE" == 13d72a458603472f8f430fb0a3247e47c2a1c1bd ]]
+        CANDIDATE_MERGE="$(gh api "repos/$GITHUB_REPOSITORY/pulls/3503" | jq -er --arg head "$CANDIDATE" 'select(.merged==true and .head.sha==$head and .base.ref=="candidate/consolidated-launch-747")|.merge_commit_sha')"
+        [[ "$CANDIDATE_MERGE" == 064e80bebf3f71e216df2fced5425f1989f4a6dd ]]
         [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/candidate/consolidated-launch-747" --jq .object.sha)" == "$CANDIDATE_MERGE" ]]
         [[ "$(git rev-parse "$CANDIDATE_MERGE^{tree}")" == "$(git rev-parse "$CANDIDATE^{tree}")" ]]
         [[ "$(git rev-list --parents -n 1 "$CANDIDATE")" == "$CANDIDATE $SOURCE" ]]
+        [[ "$(git rev-list --parents -n 1 "$SOURCE")" == "$SOURCE $CONSOLIDATED_MERGE" ]]
+        [[ "$(git rev-parse "$CONSOLIDATED_MERGE^{tree}")" == "$(git rev-parse "$CONSOLIDATED_CANDIDATE^{tree}")" ]]
+        gh api "repos/$GITHUB_REPOSITORY/pulls/3501" | jq -e --arg head "$CONSOLIDATED_CANDIDATE" --arg merge "$CONSOLIDATED_MERGE" '.merged==true and .head.sha==$head and .merge_commit_sha==$merge and .base.ref=="candidate/consolidated-launch-747"' >/dev/null
+        diff -u <(printf '%s\n' public/js/thebe-live-voice.js) <(git diff --no-renames --name-only "$CONSOLIDATED_MERGE" "$SOURCE")
         git merge-base --is-ancestor "$ORIGINAL" "$PDF_MERGE"
         [[ "$(git rev-list --parents -n 1 "$PDF_SOURCE")" == "$PDF_SOURCE $PREVIOUS_CANDIDATE" ]]
         [[ "$(git rev-list --parents -n 1 "$PDF_CANDIDATE")" == "$PDF_CANDIDATE $PDF_SOURCE" ]]
         git merge-base --is-ancestor "$PDF_CANDIDATE" "$SOURCE"
         diff -u <(printf '%s\n' tests/ai-dock-general-conversation-routing.test.mjs) <(git diff --no-renames --name-only "$PREVIOUS_CANDIDATE" "$PDF_SOURCE")
         diff -u <(printf '%s\n' public/index.html public/js/quotation-commercial-workspace.mjs public/js/quotation-customizable-page.mjs public/js/thebe-live-voice.js public/js/workspace-runtime-20261001b.js release/production.json tests/ai-dock-general-conversation-routing.test.mjs) <(git diff --no-renames --name-only "$PDF_CANDIDATE" "$CANDIDATE")
-        diff -u <(printf '%s\n' release/production.json) <(git diff --no-renames --name-only "$FINAL_RUNTIME_HEAD" "$SOURCE")
-        gh api "repos/$GITHUB_REPOSITORY/pulls/3500" | jq -e --arg head "$FINAL_RUNTIME_HEAD" --arg merge "$SOURCE" '.merged==true and .head.sha==$head and .merge_commit_sha==$merge and .base.ref=="candidate/consolidated-launch-747"' >/dev/null
+        diff -u <(printf '%s\n' release/production.json) <(git diff --no-renames --name-only "$FINAL_RUNTIME_HEAD" "$CONSOLIDATED_SOURCE")
+        gh api "repos/$GITHUB_REPOSITORY/pulls/3500" | jq -e --arg head "$FINAL_RUNTIME_HEAD" --arg merge "$CONSOLIDATED_SOURCE" '.merged==true and .head.sha==$head and .merge_commit_sha==$merge and .base.ref=="candidate/consolidated-launch-747"' >/dev/null
         diff -u <(printf '%s\n' public/js/thebe-live-voice.js tests/general-ai-production-naledi-pdf-workspace.test.mjs) <(git diff --no-renames --name-only "$ORIGINAL" "$PDF_MERGE")
         diff -u <(printf '%s\n' release/production.json) <(git diff --no-renames --name-only "$SOURCE" "$CANDIDATE")
         for path in public/js/thebe-live-voice.js tests/general-ai-production-naledi-pdf-workspace.test.mjs; do
@@ -3375,9 +3382,12 @@ jobs:
         review 3491 "$PREVIOUS_CANDIDATE" candidate/consolidated-launch-747
         review 3493 "$PDF_CANDIDATE" candidate/consolidated-launch-747
         review 3500 "$FINAL_RUNTIME_HEAD" candidate/consolidated-launch-747
-        review 3501 "$CANDIDATE" candidate/consolidated-launch-747
+        review 3501 "$CONSOLIDATED_CANDIDATE" candidate/consolidated-launch-747
+        review 3503 "$CANDIDATE" candidate/consolidated-launch-747
+        review 3502 fd035ac8c56c1bb6aaf598c66165896001ae1f76 main
         gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$FINAL_RUNTIME_HEAD&event=pull_request&per_page=100" | jq -e '.total_count==14 and all(.workflow_runs[]; .status=="completed" and .conclusion=="success")' >/dev/null
-        gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$CANDIDATE&event=pull_request&per_page=100" | jq -e '.total_count==8 and all(.workflow_runs[]; .status=="completed" and .conclusion=="success")' >/dev/null
+        gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$CONSOLIDATED_CANDIDATE&event=pull_request&per_page=100" | jq -e '.total_count==8 and all(.workflow_runs[]; .status=="completed" and .conclusion=="success")' >/dev/null
+        gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$CANDIDATE&event=pull_request&per_page=100" | jq -e '.total_count==11 and all(.workflow_runs[]; .status=="completed" and .conclusion=="success")' >/dev/null
         review 3492 9d3e2a295c1313cda9409a15ffe4d2e93c0a4203 main
         review 3494 1d5562903c643eab563f63c6f92ad2e698c86cb0 main
         review 3495 3fde8ddaf9985b3c728a47d4da8b9ef2815d4729 main
@@ -3391,7 +3401,7 @@ jobs:
         gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$PDF_HEAD&event=pull_request&per_page=100" | jq -e '.total_count==13 and all(.workflow_runs[]; .status=="completed" and .conclusion=="success")' >/dev/null
         gate_path=.github/workflows/website-735-seal.yml
         gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$gate_path")"
-        gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Bind existing Release 747 seal to consolidated launch candidate (NO DEPLOY)")]|if length==1 then .[0].number else error("exact seal gate PR not uniquely merged") end')"
+        gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Rebind protected Release 747 seal to reviewed routing repair (NO DEPLOY)")]|if length==1 then .[0].number else error("exact seal gate PR not uniquely merged") end')"
         gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
         review "$gate_pr" "$gate_head" main
         [[ "$(git rev-parse "$gate_head:$gate_path")" == "$(git rev-parse "$GITHUB_SHA:$gate_path")" ]]
@@ -3467,14 +3477,14 @@ jobs:
         assert proof['source']=={'repository':e['GITHUB_REPOSITORY'],'commit':e['GITHUB_SHA'],'ref':'refs/heads/main','runId':e['GITHUB_RUN_ID'],'runAttempt':'1'}
         assert proof['sealedArchiveSha256']==s.sha(raw) and proof['sealedSidecarSha256']==s.sha(side)
         assert proof['evidenceSha256']==s.sha(corrected['bf07-evidence.json']) and proof['embeddedProvenanceSha256']==s.sha(corrected['bf07-provenance.json'])
-        receipt={'schema':1,'kind':'release-747-consolidated-seal','releaseCandidate':e['CANDIDATE'],'sourceCandidate':e['SOURCE'],'releaseTree':tree,'candidateMerge':e['CANDIDATE_MERGE'],'originalCandidate':e['ORIGINAL'],'originalSealArtifact':18363859014,'rollbackArtifact':18319972936,'storeArtifact':18357149441,'previousPdfSealArtifact':18460116095,'reviewPullRequests':[3489,3491,3492,3493,3494,3495,3500,3501,int(e['SEAL_GATE_PR'])],'pdfReviewComment':8294748376,'sealGateHead':e['SEAL_GATE_HEAD'],'qualificationRun':int(e['GITHUB_RUN_ID']),'changedFiles':[{'path':p,'sha256':s.sha(corrected[p])} for p in sorted(paths)],'archiveSha256':s.sha(raw),'sidecarSha256':s.sha(side),'provenanceSha256':s.sha(proof_bytes),'liveProviderAcceptance':'not_run','productionAuthorization':False,'productionChanges':False}
+        receipt={'schema':1,'kind':'release-747-consolidated-seal','releaseCandidate':e['CANDIDATE'],'sourceCandidate':e['SOURCE'],'releaseTree':tree,'candidateMerge':e['CANDIDATE_MERGE'],'originalCandidate':e['ORIGINAL'],'originalSealArtifact':18363859014,'rollbackArtifact':18319972936,'storeArtifact':18357149441,'previousPdfSealArtifact':18460116095,'reviewPullRequests':[3489,3491,3492,3493,3494,3495,3500,3501,3502,3503,int(e['SEAL_GATE_PR'])],'pdfReviewComment':8294748376,'sealGateHead':e['SEAL_GATE_HEAD'],'qualificationRun':int(e['GITHUB_RUN_ID']),'changedFiles':[{'path':p,'sha256':s.sha(corrected[p])} for p in sorted(paths)],'archiveSha256':s.sha(raw),'sidecarSha256':s.sha(side),'provenanceSha256':s.sha(proof_bytes),'liveProviderAcceptance':'not_run','productionAuthorization':False,'productionChanges':False}
         Path('_temp').mkdir(exist_ok=True)
         Path('_temp/release-747-consolidated-seal.json').write_text(json.dumps(receipt,indent=2)+'\n')
         print(json.dumps(receipt,sort_keys=True))
         VERIFY
     - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
       with:
-        name: release-747-consolidated-seal-1d656744a6be36a18b67efbed12d09b3b6b4e850-${{ github.run_attempt }}
+        name: release-747-consolidated-seal-f521ac3d2707c34e490317c29a4de84957d17c29-${{ github.run_attempt }}
         path: |-
           dist/THEBE_DESK_V81_RECOVERY_R1_121101_RELEASE_SEALED.zip
           dist/THEBE_DESK_V81_RECOVERY_R1_121101_RELEASE_SEALED.zip.sha256
