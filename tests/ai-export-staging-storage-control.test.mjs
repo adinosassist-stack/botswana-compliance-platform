@@ -30,7 +30,9 @@ test("rejects production, missing, aliased and wrong-resource bindings before da
 test("requires verified Access, rejects arbitrary actions and nonempty request bodies",async()=>{
  const {env,control}=setup(),auth=access(),request=(action,body)=>new Request(origin+AI_EXPORT_STORAGE_CONTROL_PATH,{method:"POST",headers:{origin,
   "x-dock-rehearsal-action":action,"x-dock-rehearsal-control":control,"cf-access-jwt-assertion":auth.token},...(body===undefined?{}:{body})});
- assert.equal((await handleAiExportStagingStorageControl(request("export_inventory"),env)).status,404);
+ const noAssertion=request("export_inventory");noAssertion.headers.delete("cf-access-jwt-assertion");
+ assert.equal((await handleAiExportStagingStorageControl(noAssertion,env,{fetchImpl:async()=>assert.fail("missing assertion contacted Access")})).status,404);
+ assert.equal((await handleAiExportStagingStorageControl(request("export_inventory"),env,{fetchImpl:async()=>new Response(null,{status:503})})).status,404);
  assert.equal((await handleAiExportStagingStorageControl(request("arbitrary_sql"),env,{fetchImpl:auth.fetchImpl})).status,404);
  assert.equal((await handleAiExportStagingStorageControl(request("export_inventory","{}"),env,{fetchImpl:auth.fetchImpl})).status,404);
  const response=await handleAiExportStagingStorageControl(request("export_inventory"),env,{fetchImpl:auth.fetchImpl});
