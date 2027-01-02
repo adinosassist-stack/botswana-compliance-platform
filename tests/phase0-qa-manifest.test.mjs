@@ -41,7 +41,7 @@ test("compatible storage needs its separate hosted-document authorization",()=>{
 test("747 hosted rehearsal manifest is separately authorized, exact-pinned and capped",()=>{
  const i={...source,mode:"rehearse-hosted-document-browser",authorization:"REHEARSE_RELEASE_747_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY",workspacePin:workspace,backendPin:backend,documentTesterSlot:"1"};
  const m=buildDockQaManifest(i);
- assert.equal(m.sealedCandidate,"d1cfc3dcc9b359cd89998620e508e38c61536dd0");
+ assert.equal(m.sealedCandidate,"f521ac3d2707c34e490317c29a4de84957d17c29");
  assert.equal(m.derivedStagingAdapter,true);assert.equal(m.documentStorage,"compatible");
  assert.equal(m.budgetReservationMicroUsd,200000);assert.equal(m.maximumWindowMinutes,10);
  assert.equal(m.independentApprovalRequired,true);assert.equal(m.fixtureCleanupRequired,true);assert.equal(m.productionChanges,false);

@@ -451,7 +451,7 @@ jobs:
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Qualify disposable browser window controls offline
         run: node --test tests/general-ai-dock-staging-document-window-control.test.mjs tests/ai-export-hosted-document-window-runner.test.mjs
-      - name: Retrieve and verify the exact Release 747 seal (read-only)
+      - name: Retrieve and verify original and consolidated Release 747 seals (read-only)
         if: inputs.authorization == 'REHEARSE_RELEASE_747_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -461,9 +461,15 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18363859014" | jq -e '.expired==false and .workflow_run.id==53047882424 and .digest=="sha256:dd836b4ea5761a54aedf1623a0923f9c557fc14c20d0bd5a24260045c6bd21a3"' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18363859014/zip" > "$RUNNER_TEMP/release747-seal.zip"
           printf '%s  %s\n' dd836b4ea5761a54aedf1623a0923f9c557fc14c20d0bd5a24260045c6bd21a3 "$RUNNER_TEMP/release747-seal.zip" | sha256sum -c -
+          git fetch --no-tags origin f521ac3d2707c34e490317c29a4de84957d17c29
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53324545635" | jq -e '.id==53324545635 and .head_sha=="50d600c7c0fd638b9e02e387503a791b24a3dd86" and .head_branch=="main" and .status=="completed" and .conclusion=="success" and .event=="workflow_dispatch" and .run_attempt==1 and .actor.login=="adinosassist-stack" and .triggering_actor.login=="adinosassist-stack" and .path==".github/workflows/website-735-seal.yml"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18475828894" | jq -e '.id==18475828894 and .expired==false and .name=="release-747-consolidated-seal-f521ac3d2707c34e490317c29a4de84957d17c29-1" and .workflow_run.id==53324545635 and .workflow_run.head_sha=="50d600c7c0fd638b9e02e387503a791b24a3dd86" and .digest=="sha256:4c2064d1d99653c597922fc3a2ad015483adb88ffb7c65291c946143fc24841f"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18475828894/zip" > "$RUNNER_TEMP/release747-consolidated-seal.zip"
+          printf '%s  %s\n' 4c2064d1d99653c597922fc3a2ad015483adb88ffb7c65291c946143fc24841f "$RUNNER_TEMP/release747-consolidated-seal.zip" | sha256sum -c -
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
-          python3 scripts/prepare-release-747-protected-staging-integration.py "$RUNNER_TEMP/release747-seal.zip" "$tmp"
+          python3 scripts/prepare-release-747-protected-staging-integration.py "$RUNNER_TEMP/release747-seal.zip" "$tmp" --consolidated "$RUNNER_TEMP/release747-consolidated-seal.zip" | tee "$RUNNER_TEMP/release747-consolidated-staging.json"
+          jq -e '.releaseCandidate=="f521ac3d2707c34e490317c29a4de84957d17c29" and .sealArtifact==18475828894 and .sealedFilesUnchanged==3666 and .hostedAcceptance==false and .productionChanges==false' "$RUNNER_TEMP/release747-consolidated-staging.json" >/dev/null
           THEBE_747_INTEGRATION_ROOT="$tmp" node --test tests/release-747-protected-staging-integration.test.mjs
       - name: Open one bounded synthetic browser window, revoke, restore and reconcile
         env:
@@ -471,6 +477,7 @@ jobs:
           EXPECTED_SHA: ${{ inputs.expected_main_sha }}
           AUTHORIZATION: ${{ inputs.authorization }}
           DOCK_RELEASE_747_SEAL_PATH: ${{ runner.temp }}/release747-seal.zip
+          DOCK_RELEASE_747_CONSOLIDATED_SEAL_PATH: ${{ runner.temp }}/release747-consolidated-seal.zip
           CLOUDFLARE_API_TOKEN: ${{ secrets.DOCK_STAGING_PROVISION_CLOUDFLARE_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GENERAL_AI_STAGING_CLOUDFLARE_ACCOUNT_ID }}
           DOCK_STAGING_TESTER_EMAILS: ${{ secrets.DOCK_STAGING_TESTER_EMAILS }}

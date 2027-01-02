@@ -1,9 +1,11 @@
 """Prepare a disposable, protected Release 747 staging tree, never deploy it."""
 import importlib.util
+import argparse
+import io
+import zipfile
 from pathlib import Path
 import hashlib
 import json
-import sys
 
 HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("adapter747", HERE / "prepare-release-747-isolated-staging-adapter.py")
@@ -44,9 +46,28 @@ export default {
 };
 """
 
-def build(seal_path, root):
+def read_candidate(seal_path, consolidated_path=None, repo=Path.cwd()):
+    # Historical offline qualification remains available, but the protected
+    # Release 747 dispatch must supply both immutable artifacts.
+    if consolidated_path is None:
+        return adapter.seal.read_seal(seal_path), adapter.seal.CANDIDATE, adapter.seal.ARTIFACT
+    verifier_spec = importlib.util.spec_from_file_location(
+        "promotion747pdf", HERE / "verify-release-747-pdf-promotion.py")
+    verifier = importlib.util.module_from_spec(verifier_spec)
+    verifier_spec.loader.exec_module(verifier)
+    receipt = verifier.verify_archive(seal_path, consolidated_path, repo)
+    raw = Path(consolidated_path).read_bytes()
+    adapter.seal.require(adapter.seal.sha(raw) == verifier.OUTER, "consolidated archive bytes changed")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        outer = adapter.seal.regular_files(z)
+    with zipfile.ZipFile(io.BytesIO(outer["dist/" + adapter.seal.NAME])) as z:
+        files = adapter.seal.regular_files(z)
+    return files, receipt["candidate"], receipt["sealArtifact"]
+
+
+def build(seal_path, root, consolidated_path=None, repo=Path.cwd()):
     root = Path(root)
-    files = adapter.seal.read_seal(seal_path)
+    files, candidate, artifact = read_candidate(seal_path, consolidated_path, repo)
     hashes = adapter.build(files, root)
     staged = {n[7:]: d for n, d in files.items() if n.startswith("public/")}
     # Only the browser's explicit staging UI gate, PDF path and transport are
@@ -99,13 +120,17 @@ def build(seal_path, root):
     changed = sorted(n for n,d in staged.items() if d != files["public/"+n])
     adapter.seal.require(changed == ["index.html","js/api-client.js","js/thebe-live-voice.js"],"unexpected browser derivation")
     hashes[ENTRY] = hashlib.sha256(BACKEND.encode()).hexdigest()
-    return {"releaseCandidate":adapter.seal.CANDIDATE,"sealArtifact":adapter.seal.ARTIFACT,
+    return {"releaseCandidate":candidate,"sealArtifact":artifact,
         "overlaySha256":hashes,"stagingPublicSha256":hashlib.sha256(json.dumps(
             {n:hashlib.sha256(d).hexdigest() for n,d in staged.items()},sort_keys=True,separators=(",",":")).encode()).hexdigest(),
         "changedStagingAssets":changed,"sealedFilesUnchanged":len(files),"hostedAcceptance":False,"productionChanges":False}
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: prepare-release-747-protected-staging-integration.py seal.zip empty-directory")
-    print(json.dumps(build(sys.argv[1],sys.argv[2]),sort_keys=True))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("original", type=Path)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--consolidated", type=Path)
+    parser.add_argument("--repo", type=Path, default=Path.cwd())
+    args = parser.parse_args()
+    print(json.dumps(build(args.original, args.root, args.consolidated, args.repo), sort_keys=True))
