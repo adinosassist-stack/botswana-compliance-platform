@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type SEAL_THEBE_LAUNCH_BATCH_747_NO_DEPLOY for the independently reviewed default-off consolidated candidate or SEAL_THEBE_LAUNCH_BATCH_746_NO_DEPLOY for the reviewed workspace and logo repair batch or SEAL_THEBE_LAUNCH_BATCH_745_NO_DEPLOY for the consolidated launch repair batch or DIAGNOSE_THEBE_NALEDI_WORKSPACE_744_LOCK_NO_DEPLOY for an isolated dependency comparison or SEAL_THEBE_NALEDI_WORKSPACE_744_NO_DEPLOY for the reviewed owner workspace labels candidate or SEAL_THEBE_NALEDI_IDENTITY_743_NO_DEPLOY for the reviewed Naledi identity candidate or SEAL_THEBE_LAUNCH_RECOVERY_742_NO_DEPLOY for the reviewed launch recovery candidate or SEAL_THEBE_WORKSPACE_UI_741_NO_DEPLOY for the reviewed UI candidate or SEAL_THEBE_BRANDING_740_NO_DEPLOY for the branding-only candidate or DIAGNOSE_THEBE_CONTINUITY_739_LOCK_NO_DEPLOY for the read-only lock comparison or SEAL_THEBE_CONTINUITY_739_NO_DEPLOY for the continuity-only hotfix or SEAL_THEBE_WORKSPACE_738_NO_DEPLOY for the workspace and Dock polish release or SEAL_THEBE_735_CONSOLIDATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY
+        description: Type SEAL_THEBE_PDF_RECOVERY_747_NO_DEPLOY for the corrected PDF recovery seal or SEAL_THEBE_LAUNCH_BATCH_747_NO_DEPLOY for the independently reviewed default-off consolidated candidate or SEAL_THEBE_LAUNCH_BATCH_746_NO_DEPLOY for the reviewed workspace and logo repair batch or SEAL_THEBE_LAUNCH_BATCH_745_NO_DEPLOY for the consolidated launch repair batch or DIAGNOSE_THEBE_NALEDI_WORKSPACE_744_LOCK_NO_DEPLOY for an isolated dependency comparison or SEAL_THEBE_NALEDI_WORKSPACE_744_NO_DEPLOY for the reviewed owner workspace labels candidate or SEAL_THEBE_NALEDI_IDENTITY_743_NO_DEPLOY for the reviewed Naledi identity candidate or SEAL_THEBE_LAUNCH_RECOVERY_742_NO_DEPLOY for the reviewed launch recovery candidate or SEAL_THEBE_WORKSPACE_UI_741_NO_DEPLOY for the reviewed UI candidate or SEAL_THEBE_BRANDING_740_NO_DEPLOY for the branding-only candidate or DIAGNOSE_THEBE_CONTINUITY_739_LOCK_NO_DEPLOY for the read-only lock comparison or SEAL_THEBE_CONTINUITY_739_NO_DEPLOY for the continuity-only hotfix or SEAL_THEBE_WORKSPACE_738_NO_DEPLOY for the workspace and Dock polish release or SEAL_THEBE_735_CONSOLIDATED_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_DEPENDENCIES_NO_DEPLOY or VERIFY_THEBE_WEBSITE_735_PACKAGES_NO_DEPLOY or COMPARE_THEBE_WEBSITE_735_AUDITS_NO_DEPLOY or QUALIFY_THEBE_WEBSITE_735_DEV_TOOLCHAIN_NO_DEPLOY or DIAGNOSE_THEBE_WEBSITE_735_FRESH_LOCK_NO_DEPLOY
         required: true
         type: string
 
@@ -3309,4 +3309,152 @@ jobs:
           dist/bf07-verification/release-provenance.json
           _temp/launch-batch-747-evidence.json
           _temp/launch-batch-747-full-audit.json
+        if-no-files-found: error
+
+  seal-pdf-recovery-747:
+    name: Seal independently reviewed corrected Release 747 (no deploy)
+    if: github.ref == 'refs/heads/main' && github.actor == 'adinosassist-stack' && github.triggering_actor == 'adinosassist-stack' && github.run_attempt == '1' && inputs.confirmation == 'SEAL_THEBE_PDF_RECOVERY_747_NO_DEPLOY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    concurrency:
+      group: thebe-desk-production
+      cancel-in-progress: false
+    env:
+      ORIGINAL: d1cfc3dcc9b359cd89998620e508e38c61536dd0
+      SOURCE: 4de0b607f806da35759ea33d659eecce4727ec6f
+      CANDIDATE: 50ffd6528cf4ee4a892919728c2a3ccc98179f95
+      CANDIDATE_MERGE: dfcfc7f50ca3025d08f75ffdec1eeba69e4195e6
+      BASELINE_SOURCE: 9d056a76e3ac287df198aa7420ecc5adb79ea64e
+      PDF_HEAD: c20107665ec2072811a080858b3e674fb45d801f
+      GOVERNANCE_HEAD: 2d4ec26a315224604e1e9e298c4cb7d1d448486f
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Verify protected authority, original archive and exact corrected source
+      env:
+        GH_TOKEN: ${{ github.token }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        [[ "$GITHUB_REPOSITORY" == adinosassist-stack/botswana-compliance-platform ]]
+        [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+        [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$GITHUB_SHA" ]]
+        [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/candidate/consolidated-launch-747" --jq .object.sha)" == "$CANDIDATE_MERGE" ]]
+        [[ "$(git rev-parse "$CANDIDATE_MERGE^{tree}")" == "$(git rev-parse "$CANDIDATE^{tree}")" ]]
+        [[ "$(git rev-list --parents -n 1 "$CANDIDATE")" == "$CANDIDATE $SOURCE" ]]
+        git merge-base --is-ancestor "$ORIGINAL" "$SOURCE"
+        diff -u <(printf '%s\n' public/js/thebe-live-voice.js tests/general-ai-production-naledi-pdf-workspace.test.mjs) <(git diff --no-renames --name-only "$ORIGINAL" "$SOURCE")
+        diff -u <(printf '%s\n' release/production.json) <(git diff --no-renames --name-only "$SOURCE" "$CANDIDATE")
+        for path in public/js/thebe-live-voice.js tests/general-ai-production-naledi-pdf-workspace.test.mjs; do
+          [[ "$(git rev-parse "$PDF_HEAD:$path")" == "$(git rev-parse "$CANDIDATE:$path")" ]]
+        done
+        git show "$CANDIDATE:release/production.json" | jq -e --arg source "$SOURCE" '.=={schema:1,release:"production",sequence:747,sourceSha:$source}'
+        review() {
+          local pr="$1" head="$2" base="$3"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" | jq -e --arg head "$head" --arg base "$base" '.merged==true and .head.sha==$head and .base.ref==$base' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/reviews?per_page=100" --paginate | jq -s -e --arg head "$head" '([.[][]|select(.user.login=="thusico" and .user.id==203964304 and .commit_id==$head)]|last|.state)=="APPROVED"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$head&event=pull_request&per_page=100" | jq -e '.total_count>0 and .total_count<=100 and all(.workflow_runs[]; .status=="completed" and (.conclusion=="success" or .conclusion=="skipped")) and any(.workflow_runs[]; (.name|startswith("Recovery CI")) and .conclusion=="success")' >/dev/null
+        }
+        review 3491 "$CANDIDATE" candidate/consolidated-launch-747
+        review 3489 "$GOVERNANCE_HEAD" main
+        for path in .github/workflows/bf07-seal.yml tests/v82-release-provenance-governance.mjs; do
+          [[ "$(git rev-parse "$GOVERNANCE_HEAD:$path")" == "$(git rev-parse "$GITHUB_SHA:$path")" ]]
+        done
+        gh api "repos/$GITHUB_REPOSITORY/pulls/3490" | jq -e --arg head "$PDF_HEAD" --arg merge "$SOURCE" '.merged==true and .head.sha==$head and .merge_commit_sha==$merge and .base.ref=="candidate/consolidated-launch-747"' >/dev/null
+        gh api "repos/$GITHUB_REPOSITORY/issues/comments/8294748376" | jq -e --arg head "$PDF_HEAD" '.user.login=="thusico" and .user.id==203964304 and (.issue_url|endswith("/issues/3490"))' >/dev/null
+        gh api "repos/$GITHUB_REPOSITORY/issues/comments/8294748376" | jq -e --arg head "$PDF_HEAD" '.created_at==.updated_at and (.body|contains($head)) and (.body|contains("I approve the Dock PDF recovery repair for consolidated release integration")) and (.body|contains("owner deployment authorization"))' >/dev/null
+        gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$PDF_HEAD&event=pull_request&per_page=100" | jq -e '.total_count==13 and all(.workflow_runs[]; .status=="completed" and .conclusion=="success")' >/dev/null
+        gate_path=.github/workflows/website-735-seal.yml
+        gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$gate_path")"
+        gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Extend existing scoped seal for corrected Release 747 PDF recovery (NO DEPLOY)")]|if length==1 then .[0].number else error("exact seal gate PR not uniquely merged") end')"
+        gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
+        review "$gate_pr" "$gate_head" main
+        [[ "$(git rev-parse "$gate_head:$gate_path")" == "$(git rev-parse "$GITHUB_SHA:$gate_path")" ]]
+        for pair in 18319972936:52942399449 18363859014:53047882424 18357149441:53031931269; do
+          artifact=${pair%%:*}
+          run=${pair#*:}
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.status=="completed" and .conclusion=="success" and .event=="workflow_dispatch" and .run_attempt==1' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" | jq -e --argjson run "$run" '.expired==false and .workflow_run.id==$run' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > "$RUNNER_TEMP/$artifact.zip"
+        done
+        mkdir -p "$RUNNER_TEMP/747-verifiers"
+        for path in verify-release-747-promotion.py qualify-release-747-hosted-acceptance.py; do
+          git show "$GITHUB_SHA:scripts/$path" > "$RUNNER_TEMP/747-verifiers/$path"
+        done
+        python3 "$RUNNER_TEMP/747-verifiers/verify-release-747-promotion.py" --rollback "$RUNNER_TEMP/18319972936.zip" --candidate "$RUNNER_TEMP/18363859014.zip" --stores "$RUNNER_TEMP/18357149441.zip"
+        curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==746 and .sourceSha==$source' >/dev/null
+        curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/ready | jq -e '.ok==true and .schemaReady==true and .requiredConfigReady==true and .coreSchemaReady==true' >/dev/null
+        git checkout --detach "$CANDIDATE"
+        [[ -z "$(git status --porcelain --untracked-files=all)" ]]
+        printf 'SEAL_GATE_PR=%s\nSEAL_GATE_HEAD=%s\n' "$gate_pr" "$gate_head" >> "$GITHUB_ENV"
+    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      with:
+        node-version-file: .nvmrc
+        package-manager-cache: false
+    - name: Run affected regression and existing BF-07 resolver
+      shell: bash
+      run: |
+        set -euo pipefail
+        npm run check:bf07-toolchain
+        npm ci --ignore-scripts --no-audit --no-fund
+        node --test --test-concurrency=2 tests/general-ai-production-naledi-pdf-workspace.test.mjs tests/general-ai-production-document-candidate.test.mjs tests/consolidated-ai-document-lifecycle.test.mjs tests/consolidated-naledi-document-authoring.test.mjs tests/ai-dock-general-conversation-routing.test.mjs
+        git diff --exit-code HEAD
+        bash scripts/resolve-bf07.sh
+        git diff --exit-code HEAD -- package.json package-lock.json sbom.cdx.json
+    - name: Verify corrected archive against original sealed bytes and exact Git tree
+      env:
+        GH_TOKEN: ${{ github.token }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        [[ "$(git rev-parse HEAD)" == "$CANDIDATE" ]]
+        [[ "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" == "$GITHUB_SHA" ]]
+        [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/candidate/consolidated-launch-747" --jq .object.sha)" == "$CANDIDATE_MERGE" ]]
+        curl --fail --silent --show-error --max-time 30 https://thebedesk.com/api/version | jq -e --arg source "$BASELINE_SOURCE" '.ok==true and .release=="production" and .releaseSequence==746 and .sourceSha==$source' >/dev/null
+        python3 -I - <<'VERIFY'
+        import importlib.util,json,os,subprocess,zipfile
+        from pathlib import Path
+        e=os.environ
+        d=Path(e['RUNNER_TEMP'])/'747-verifiers'
+        spec=importlib.util.spec_from_file_location('promotion',d/'verify-release-747-promotion.py')
+        v=importlib.util.module_from_spec(spec);spec.loader.exec_module(v)
+        s=v.seal
+        original=s.read_seal(Path(e['RUNNER_TEMP'])/'18363859014.zip')
+        archive=Path('dist')/s.NAME
+        side=archive.with_suffix(archive.suffix+'.sha256').read_bytes()
+        raw=archive.read_bytes()
+        assert side.decode().split()==[s.sha(raw),s.NAME]
+        with zipfile.ZipFile(archive) as z: corrected=s.regular_files(z)
+        paths={'release/production.json','public/js/thebe-live-voice.js','tests/general-ai-production-naledi-pdf-workspace.test.mjs'}
+        assert original.keys()==corrected.keys()
+        delta={p for p in original if original[p]!=corrected[p]}
+        assert paths<=delta<=paths|s.GENERATED,delta
+        tree=subprocess.check_output(['git','rev-parse',e['CANDIDATE']+'^{tree}']).decode().strip()
+        source=v.source_files(Path.cwd(),e['CANDIDATE'],tree,3663)
+        v.validate_archive(source,corrected)
+        assert json.loads(corrected['release/production.json'])=={'schema':1,'release':'production','sequence':747,'sourceSha':e['SOURCE']}
+        audit=json.loads(corrected['audit-report.json'])
+        assert audit['vulnerabilities']=={} and audit['metadata']['vulnerabilities']['total']==0
+        proof_bytes=Path('dist/bf07-verification/release-provenance.json').read_bytes()
+        proof=json.loads(proof_bytes)
+        assert proof['exactArchiveVerified'] is True
+        assert proof['source']=={'repository':e['GITHUB_REPOSITORY'],'commit':e['GITHUB_SHA'],'ref':'refs/heads/main','runId':e['GITHUB_RUN_ID'],'runAttempt':'1'}
+        assert proof['sealedArchiveSha256']==s.sha(raw) and proof['sealedSidecarSha256']==s.sha(side)
+        assert proof['evidenceSha256']==s.sha(corrected['bf07-evidence.json']) and proof['embeddedProvenanceSha256']==s.sha(corrected['bf07-provenance.json'])
+        receipt={'schema':1,'kind':'release-747-pdf-recovery-seal','releaseCandidate':e['CANDIDATE'],'sourceCandidate':e['SOURCE'],'releaseTree':tree,'candidateMerge':e['CANDIDATE_MERGE'],'originalCandidate':e['ORIGINAL'],'originalSealArtifact':18363859014,'rollbackArtifact':18319972936,'storeArtifact':18357149441,'reviewPullRequests':[3489,3491,int(e['SEAL_GATE_PR'])],'pdfReviewComment':8294748376,'sealGateHead':e['SEAL_GATE_HEAD'],'qualificationRun':int(e['GITHUB_RUN_ID']),'changedFiles':[{'path':p,'sha256':s.sha(corrected[p])} for p in sorted(paths)],'archiveSha256':s.sha(raw),'sidecarSha256':s.sha(side),'provenanceSha256':s.sha(proof_bytes),'liveProviderAcceptance':'not_run','productionAuthorization':False,'productionChanges':False}
+        Path('_temp').mkdir(exist_ok=True)
+        Path('_temp/release-747-pdf-recovery-seal.json').write_text(json.dumps(receipt,indent=2)+'\n')
+        print(json.dumps(receipt,sort_keys=True))
+        VERIFY
+    - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+      with:
+        name: release-747-pdf-recovery-seal-50ffd6528cf4ee4a892919728c2a3ccc98179f95-${{ github.run_attempt }}
+        path: |-
+          dist/THEBE_DESK_V81_RECOVERY_R1_121101_RELEASE_SEALED.zip
+          dist/THEBE_DESK_V81_RECOVERY_R1_121101_RELEASE_SEALED.zip.sha256
+          dist/bf07-verification/release-provenance.json
+          _temp/release-747-pdf-recovery-seal.json
         if-no-files-found: error
