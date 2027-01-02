@@ -1,7 +1,7 @@
 import {resolve} from "node:path";
 
 export const RELEASE_747_DOCUMENT_AUTH="REHEARSE_RELEASE_747_PRIVATE_HOSTED_DOCUMENT_BROWSER_STAGING_ONLY";
-export const RELEASE_747_CANDIDATE="d1cfc3dcc9b359cd89998620e508e38c61536dd0";
+export const RELEASE_747_CANDIDATE="f521ac3d2707c34e490317c29a4de84957d17c29";
 export const RELEASE_747_PINS=Object.freeze({workspace:"505956c3-5bb1-4094-9031-b8f716774601",backend:"ddb3ecaa-6eeb-408c-8a6d-2f3d0fa36a9c"});
 const database="c63255cf-c589-4f6b-99c7-2d2e437566b5",exportsDb="f962cc50-9cdb-4a20-a6ad-1b378c39f6ad",bucket="bw-ai-exports-production-compatible-staging";
 const workers={workspace:"bw-dock-research-workspace-staging",backend:"bw-dock-private-ai-staging"};
