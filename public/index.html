@@ -6614,7 +6614,7 @@ function escapeHtml(s){return BW.dom.escapeHtml(s)}
 function safeId(s){return BW.dom.safeId(s)}
 function safeExternalUrl(value){return BW.dom.safeExternalUrl(value)}
 function prefersReducedMotion(){return !!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)}
-// Navigation motion must not hide newly visible business records or restart on refresh.
+// Preserve navigation visibility.
 const workspaceEntranceEpochByView=new WeakMap();
 function animateViewItems(){
   if(prefersReducedMotion())return;
@@ -8607,7 +8607,7 @@ async function loadBilling(){
 function renderBilling(){
  let b=billingInfo||{},status=b.status||"unknown",trial=b.trial_ends_at?new Date(b.trial_ends_at):null,renew=b.current_period_ends_at?new Date(b.current_period_ends_at):null,plan=b.plan||safeSessionGet("bwcos_selected_plan")||"business";
  let fmt=d=>d&&!isNaN(d)?d.toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}):"—";
- if(status==="active"&&(b.periodCurrent===false||(renew&&Number.isFinite(renew.getTime())&&renew.getTime()<=Date.now())))status="expired";
+ if(status==="active"&&(b.periodCurrent===false||renew&&renew<=Date.now()))status="expired";
  const statusEl=document.getElementById("billingStatus"),dateEl=document.getElementById("billingDate"),planEl=document.getElementById("billingPlanName");if(statusEl)statusEl.textContent=status.charAt(0).toUpperCase()+status.slice(1);if(dateEl)dateEl.textContent=fmt(status==="trialing"?trial:renew);if(planEl)planEl.textContent=planLabel(plan);
  document.querySelectorAll("[data-plan-card]").forEach(c=>c.classList.toggle("current",c.dataset.planCard===plan));
  let banner=document.getElementById("billingBanner");if(banner){let days=trial?Math.max(0,Math.ceil((trial-Date.now())/86400000)):null;if(status==="trialing"){banner.style.display="flex";banner.safeHTML=`<div><b>${days} day${days===1?"":"s"} left in your free trial</b><div class="muted small">Current selection: ${planLabel(plan)} · ${moneyPlan(plan)}/month after trial when billing is activated.</div></div><button class="btn soft" data-bw-onclick="showView('billing')">View plans</button>`}else if(status==="active"){banner.style.display="flex";banner.safeHTML=`<div><b>${planLabel(plan)} plan active</b><div class="muted small">Renewal ${fmt(renew)}</div></div><button class="btn soft" data-bw-onclick="showView('billing')">Manage plan</button>`}else{banner.style.display="none"}}
