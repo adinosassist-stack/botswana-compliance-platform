@@ -773,6 +773,23 @@ export function mountQuotationCustomizablePage(root,{capability,initial,issuerNa
  drawItemInputs();refresh();
  return Object.freeze({
   printDocument,
+  applyBankingDefaults(bank){
+   if(disposed||!commercialMode)throw Error("quotation_banking_unavailable");
+   if(!bank||typeof bank.accountNumber!=="string"||!/^[0-9]{1,34}$/.test(bank.accountNumber.trim()))throw Error("invalid_bank_account");
+   const mapping={bankName:"bankName",bankAccount:"accountNumber",bankBranch:"branch",bankAccountHolder:"accountHolder",bankBranchCode:"branchCode",bankPaymentReference:"paymentReference"};
+   const next={};
+   for(const [key,source] of Object.entries(mapping)){
+    const value=bank[source]??"";
+    if(typeof value!=="string"||value.length>120||/[\r\n\u0000-\u001f]/.test(value))throw Error("invalid_banking_details");
+    next[key]=value.trim();
+   }
+   Object.assign(state.copy,next);
+   copySection.content.querySelectorAll("input").forEach((input,i)=>{
+    const key=Object.keys(QUOTATION_CUSTOM_DEFAULT_COPY)[i];
+    if(Object.hasOwn(next,key))input.value=next[key];
+   });
+   refresh();
+  },
   getDraft(){if(disposed)throw Error("quotation_custom_preview_disposed");return JSON.parse(JSON.stringify(state));},
   destroy(){disposed=true;layoutObserver?.disconnect();window.removeEventListener("resize",syncLayout);shareRevision++;selectedPdf=null;logoRevision++;if(logoUrl)URL.revokeObjectURL(logoUrl);root.replaceChildren();}
  });

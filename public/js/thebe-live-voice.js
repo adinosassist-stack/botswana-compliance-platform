@@ -2234,10 +2234,12 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
     const q=question.trim();
     if(/\b(my|our|mine|ours|your|workspace|tenant|thebe|client|customer|employee|invoice|payroll|account|password|secret|contract|transfer|approve|activate|delete|send|file tax)\b/i.test(q)||/@|\b\d{6,}\b/.test(q))return "ask";
     // Explicit public research must never fall back to an ungrounded advisory answer.
-    if(/^(?:please\s+)?(?:search the (?:live )?web|look up online|browse the web)\b/i.test(q)){
-      return researchEnabled&&!hasContext?"web_research":"research_unavailable";
+    if(/^(?:please\s+)?(?:search the (?:live )?web|look up online|browse the web|research)\b/i.test(q)){
+      return researchEnabled?"web_research":"research_unavailable";
     }
-    if(!enabled||hasContext)return "ask";
+    if(!enabled)return "ask";
+    if(hasContext&&!/^(?:who (?:is|was)|what (?:is|was))\s+(?:the\s+)?[A-Z][A-Za-z-]+(?:\s+[A-Z][A-Za-z-]+)+[?!.]?$/.test(q))return "ask";
+    if(hasContext&&/\b(?:it|this|that|these|those|they|he|she|previous|above|earlier|same)\b/i.test(q))return "ask";
     // Exact conversational prompts carry no workspace data; mixed requests still
     // pass through the private/action guard above.
     if(/^(?:hi|hello|hey|good (?:morning|afternoon|evening)|what can you do|how can you help)[!?.,\s]*$/i.test(q))return "general";
@@ -2279,7 +2281,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
       chooseDocumentIntent(q,!!activeDraftRef):null;
     const previousDraft=documentIntent==="revise"?activeDraftRef:null;
     if(documentIntent){if(documentIntent==="create")activeDraftRef=null;mode=documentAuthoringAvailable()?"document":"document_unavailable";}
-    else {activeDraftRef=null;if(mode==="ask")mode=chooseAutomaticAiRoute(q,{enabled:automaticAiAvailable(),researchEnabled:webResearchAvailable(),hasContext:!!(files.length||pendingFiles.length||priorTurns.length||lastAnswer||conversationHistory?.children.length)});}
+    else {activeDraftRef=null;if(mode==="ask"&&!files.length&&!pendingFiles.length)mode=chooseAutomaticAiRoute(q,{enabled:automaticAiAvailable(),researchEnabled:webResearchAvailable(),hasContext:!!(files.length||pendingFiles.length||priorTurns.length||lastAnswer||conversationHistory?.children.length)});}
     dock.dataset.conversation="true";
       dock.dataset.home="false";
     archiveCurrentAnswer();

@@ -439,7 +439,13 @@ export async function mountQuotationCommercialWorkspace(root,{capability,fetchIm
  const show=node('button','Show / hide account number');show.type='button';show.addEventListener('click',()=>{fields.accountNumber.type=fields.accountNumber.type==='password'?'text':'password'});
  const saveBank=node('button','Save company banking details');saveBank.type='button';saveBank.addEventListener('click',()=>run(async()=>{
   saveBank.disabled=true;try{const result=await request('banking','PUT',{revision:bankingRevision,banking:Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value]))});bankingRevision=result.revision;notice('Company banking details saved. They will fill new documents automatically. The open document keeps its current details.')}finally{saveBank.disabled=false}
- }));bankForm.append(show,saveBank);banking.append(bankForm);
+ }));const applyBank=node('button','Apply saved banking details to open draft');applyBank.type='button';applyBank.addEventListener('click',()=>run(async()=>{
+  if(!editor||current?.status==='issued')throw Error('Issued documents are locked. Open an editable draft.');
+  const target=editor;const result=await request('banking');
+  if(disposed||editor!==target||current?.status==='issued')return;
+  if(!hasBankingDefaults(result.banking))throw Error('Save complete company banking details first.');
+  target.applyBankingDefaults(result.banking);clearPdf();paint();notice('Saved banking details applied to this draft. Review and save before issuing.');
+ }));bankForm.append(show,saveBank,applyBank);banking.append(bankForm);
  const library=node('details'),libraryFields=node('div');library.className='qc-library';libraryFields.className='qc-library-fields';
  libraryFields.append(documentType,search,selected,openSavedButton,retryListButton,documentCount,savedBrowser);library.append(node('summary','Find saved documents'),libraryFields);documents.replaceChildren(newButton,library);
  actionRail.append(heading,mobileTotal);
