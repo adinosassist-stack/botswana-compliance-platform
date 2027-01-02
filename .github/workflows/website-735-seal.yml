@@ -3320,6 +3320,7 @@ jobs:
       group: thebe-desk-production
       cancel-in-progress: false
     env:
+      PUBLIC_ORIGIN: https://thebedesk.com
       ORIGINAL: d1cfc3dcc9b359cd89998620e508e38c61536dd0
       SOURCE: 7c2352250d24bebbf0cebdb50162b9b7b22416d5
       PDF_MERGE: 4de0b607f806da35759ea33d659eecce4727ec6f
@@ -3366,6 +3367,7 @@ jobs:
         review 3491 "$PREVIOUS_CANDIDATE" candidate/consolidated-launch-747
         review 3493 "$CANDIDATE" candidate/consolidated-launch-747
         review 3492 9d3e2a295c1313cda9409a15ffe4d2e93c0a4203 main
+        review 3494 1d5562903c643eab563f63c6f92ad2e698c86cb0 main
         review 3489 "$GOVERNANCE_HEAD" main
         for path in .github/workflows/bf07-seal.yml tests/v82-release-provenance-governance.mjs; do
           [[ "$(git rev-parse "$GOVERNANCE_HEAD:$path")" == "$(git rev-parse "$GITHUB_SHA:$path")" ]]
@@ -3376,7 +3378,7 @@ jobs:
         gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$PDF_HEAD&event=pull_request&per_page=100" | jq -e '.total_count==13 and all(.workflow_runs[]; .status=="completed" and .conclusion=="success")' >/dev/null
         gate_path=.github/workflows/website-735-seal.yml
         gate_commit="$(git log -1 --format=%H "$GITHUB_SHA" -- "$gate_path")"
-        gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Rebind scoped Release 747 seal to regression-harness repair (NO DEPLOY)")]|if length==1 then .[0].number else error("exact seal gate PR not uniquely merged") end')"
+        gate_pr="$(gh api "repos/$GITHUB_REPOSITORY/commits/$gate_commit/pulls" --paginate | jq -s -er '[.[][]|select(.merged_at!=null and .base.ref=="main" and .title=="Restore existing public preflight input for Release 747 PDF seal (NO DEPLOY)")]|if length==1 then .[0].number else error("exact seal gate PR not uniquely merged") end')"
         gate_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$gate_pr" --jq .head.sha)"
         review "$gate_pr" "$gate_head" main
         [[ "$(git rev-parse "$gate_head:$gate_path")" == "$(git rev-parse "$GITHUB_SHA:$gate_path")" ]]
@@ -3451,7 +3453,7 @@ jobs:
         assert proof['source']=={'repository':e['GITHUB_REPOSITORY'],'commit':e['GITHUB_SHA'],'ref':'refs/heads/main','runId':e['GITHUB_RUN_ID'],'runAttempt':'1'}
         assert proof['sealedArchiveSha256']==s.sha(raw) and proof['sealedSidecarSha256']==s.sha(side)
         assert proof['evidenceSha256']==s.sha(corrected['bf07-evidence.json']) and proof['embeddedProvenanceSha256']==s.sha(corrected['bf07-provenance.json'])
-        receipt={'schema':1,'kind':'release-747-pdf-recovery-seal','releaseCandidate':e['CANDIDATE'],'sourceCandidate':e['SOURCE'],'releaseTree':tree,'candidateMerge':e['CANDIDATE_MERGE'],'originalCandidate':e['ORIGINAL'],'originalSealArtifact':18363859014,'rollbackArtifact':18319972936,'storeArtifact':18357149441,'reviewPullRequests':[3489,3491,3492,3493,int(e['SEAL_GATE_PR'])],'pdfReviewComment':8294748376,'sealGateHead':e['SEAL_GATE_HEAD'],'qualificationRun':int(e['GITHUB_RUN_ID']),'changedFiles':[{'path':p,'sha256':s.sha(corrected[p])} for p in sorted(paths)],'archiveSha256':s.sha(raw),'sidecarSha256':s.sha(side),'provenanceSha256':s.sha(proof_bytes),'liveProviderAcceptance':'not_run','productionAuthorization':False,'productionChanges':False}
+        receipt={'schema':1,'kind':'release-747-pdf-recovery-seal','releaseCandidate':e['CANDIDATE'],'sourceCandidate':e['SOURCE'],'releaseTree':tree,'candidateMerge':e['CANDIDATE_MERGE'],'originalCandidate':e['ORIGINAL'],'originalSealArtifact':18363859014,'rollbackArtifact':18319972936,'storeArtifact':18357149441,'reviewPullRequests':[3489,3491,3492,3493,3494,int(e['SEAL_GATE_PR'])],'pdfReviewComment':8294748376,'sealGateHead':e['SEAL_GATE_HEAD'],'qualificationRun':int(e['GITHUB_RUN_ID']),'changedFiles':[{'path':p,'sha256':s.sha(corrected[p])} for p in sorted(paths)],'archiveSha256':s.sha(raw),'sidecarSha256':s.sha(side),'provenanceSha256':s.sha(proof_bytes),'liveProviderAcceptance':'not_run','productionAuthorization':False,'productionChanges':False}
         Path('_temp').mkdir(exist_ok=True)
         Path('_temp/release-747-pdf-recovery-seal.json').write_text(json.dumps(receipt,indent=2)+'\n')
         print(json.dumps(receipt,sort_keys=True))
