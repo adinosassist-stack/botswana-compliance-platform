@@ -68,3 +68,12 @@ test('successful ordinary answer is transmitted on the next same-workspace advis
  await run('ask','What is my next task?');
  assert.deepEqual(calls[2],{path:'/api/ai/advisor',body:{mode:'ask',question:'What is my next task?'}});
 });
+
+test('explicit public research and named public questions do not inherit prior advisor context',()=>{
+ const context={...enabled,hasContext:true};
+ assert.equal(choose('research okavango delta.provide sources',context),'web_research');
+ assert.equal(choose('Who is Duma Boko?',context),'web_research');
+ assert.equal(choose('research my customer',context),'ask');
+ assert.equal(choose('research okavango delta',{...context,researchEnabled:false}),'research_unavailable');
+ assert.equal(choose('What is that?',context),'ask');
+});
