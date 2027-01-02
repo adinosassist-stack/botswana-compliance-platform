@@ -2254,7 +2254,7 @@ html body dialog#thebeVoiceScreen .thebe-voice-screen-controls button{
   }
   function chooseDocumentIntent(question,hasDraft){
     const q=String(question||"").trim();
-    if(/^(?:please\s+)?(?:write|draft|create|prepare|compose|generate)\b.{0,80}\b(?:letter|proposal|report|business plan|memo|notice|document)\b/i.test(q))return "create";
+    if(/^(?:please\s+)?(?:write|draft|create|prepare|compose|generate)\b.{0,80}\b(?:letter|proposal|report|business plan|memo|notice|document|pdf|quote|quotation|qoute|invoice)\b/i.test(q))return "create";
     if(hasDraft&&/^(?:please\s+)?(?:revise|rewrite|update|edit|change|add|remove|replace|correct|shorten|expand|improve|polish|professionalise|professionalize|reformat|include|insert)\b/i.test(q))return "revise";
     return null;
   }
