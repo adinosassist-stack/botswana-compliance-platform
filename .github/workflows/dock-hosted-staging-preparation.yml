@@ -433,7 +433,8 @@ jobs:
        github.base_ref == 'main' &&
        (github.head_ref == 'release/consolidated-launch-747-hosted-preparation' ||
         github.head_ref == 'release/consolidated-launch-747-isolated-staging-adapter' ||
-        github.head_ref == 'release/consolidated-launch-747-protected-staging-integration')) ||
+        github.head_ref == 'release/consolidated-launch-747-protected-staging-integration' ||
+        github.head_ref == 'release/747-consolidated-staging-qualification')) ||
       (github.event_name == 'workflow_dispatch' &&
        github.ref == 'refs/heads/main' &&
        github.actor == 'adinosassist-stack' &&
@@ -517,6 +518,32 @@ jobs:
           python3 scripts/prepare-release-747-protected-staging-integration.py "$RUNNER_TEMP/release747-seal.zip" "$tmp"
           node "$tmp/tests/release-747-derived-browser.mjs"
           THEBE_747_INTEGRATION_ROOT="$tmp" node scripts/qualify-dock-hosted-document-bundles.mjs
+      - name: Qualify consolidated sealed staging overlay (offline only)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin f521ac3d2707c34e490317c29a4de84957d17c29
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53324545635" | jq -e '.id==53324545635 and .head_sha=="50d600c7c0fd638b9e02e387503a791b24a3dd86" and .head_branch=="main" and .status=="completed" and .conclusion=="success" and .event=="workflow_dispatch" and .run_attempt==1 and .actor.login=="adinosassist-stack" and .triggering_actor.login=="adinosassist-stack" and .path==".github/workflows/website-735-seal.yml"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18475828894" | jq -e '.id==18475828894 and .expired==false and .name=="release-747-consolidated-seal-f521ac3d2707c34e490317c29a4de84957d17c29-1" and .workflow_run.id==53324545635 and .workflow_run.head_sha=="50d600c7c0fd638b9e02e387503a791b24a3dd86" and .digest=="sha256:4c2064d1d99653c597922fc3a2ad015483adb88ffb7c65291c946143fc24841f"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18475828894/zip" > "$RUNNER_TEMP/release747-consolidated-seal.zip"
+          printf '%s  %s\n' 4c2064d1d99653c597922fc3a2ad015483adb88ffb7c65291c946143fc24841f "$RUNNER_TEMP/release747-consolidated-seal.zip" | sha256sum -c -
+          tmp="$(mktemp -d "$PWD/release-747-candidate/.consolidated-stage-XXXXXX")"
+          trap 'rm -rf "$tmp"' EXIT
+          python3 scripts/prepare-release-747-protected-staging-integration.py "$RUNNER_TEMP/release747-seal.zip" "$tmp" --consolidated "$RUNNER_TEMP/release747-consolidated-seal.zip" | tee "$RUNNER_TEMP/release747-consolidated-staging.json"
+          jq -e '.releaseCandidate=="f521ac3d2707c34e490317c29a4de84957d17c29" and .sealArtifact==18475828894 and .sealedFilesUnchanged==3666 and .hostedAcceptance==false and .productionChanges==false' "$RUNNER_TEMP/release747-consolidated-staging.json" >/dev/null
+          THEBE_747_INTEGRATION_ROOT="$tmp" node --test tests/release-747-protected-staging-integration.test.mjs
+          node "$tmp/tests/release-747-derived-browser.mjs"
+          THEBE_747_INTEGRATION_ROOT="$tmp" node scripts/qualify-dock-hosted-document-bundles.mjs
+          # Negative artifact substitution must fail before deriving any staging files.
+          bad="$(mktemp -d)"
+          if python3 scripts/prepare-release-747-protected-staging-integration.py "$RUNNER_TEMP/release747-seal.zip" "$bad" --consolidated "$RUNNER_TEMP/release747-seal.zip"; then
+            rmdir "$bad" || true
+            echo "superseded seal accepted" >&2
+            exit 1
+          fi
+          rmdir "$bad"
       - name: Requalify exact sealed synthetic workspace PDF and Vendor browser behavior
         working-directory: release-747-candidate
         shell: bash
