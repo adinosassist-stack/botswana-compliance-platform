@@ -53,4 +53,8 @@ test("document route is explicit, owner-only, and preserves normal routing",()=>
  assert.equal(choose("Draft a proposal for a delivery.",false),"create");assert.equal(choose("Revise it to be shorter.",true),"revise");
  assert.equal(choose("Revise it to be shorter.",false),null);assert.equal(choose("What is the latest invoice?",true),null);
  assert.equal(choose("Send a company report",true),null);
+ for(const q of ["Generate a PDF","Generate a quotation PDF for a tombstone","generate qoute pdf for a tombstone price 14000 adress it to naledi","Draft an invoice PDF"])assert.equal(choose(q,false),"create",q);
+ assert.equal(choose("Change the quotation amount to P15,000",true),"revise");
+ assert.equal(choose("Issue an invoice",false),null);
+ assert.equal(choose("Pay an invoice",false),null);
 });
