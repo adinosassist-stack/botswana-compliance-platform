@@ -12,7 +12,7 @@ spec.loader.exec_module(a)
 class TestAcceptance(unittest.TestCase):
     def setUp(self):
         self.record = {"schema":1,"candidate":a.CANDIDATE,"source":a.SOURCE,"cleanupRun":53196363629,
-            "pdfRehearsalRun":53170188118,"sealRun":53283172162,"sealArtifact":18460116095,"gates":{key:{"status":"passed",
+            "pdfRehearsalRun":53170188118,"sealRun":53324545635,"sealArtifact":18475828894,"gates":{key:{"status":"passed",
             "evidence":["https://github.com/adinosassist-stack/botswana-compliance-platform/issues/2735"],
             "summary":"Synthetic offline acceptance validator fixture."} for key in a.GATES}}
     def test_complete_shape_is_not_authority(self):
@@ -32,7 +32,7 @@ class TestAcceptance(unittest.TestCase):
         self.record["gates"]["android_acceptance"]["evidence"] = ["https://github.com/other/repo/issues/1"]
         with self.assertRaises(ValueError): a.validate(self.record)
     def test_wrong_candidate_or_runs(self):
-        for name,value in (("candidate","0"*40),("candidate","d1cfc3dcc9b359cd89998620e508e38c61536dd0"),("sealRun",53047882424),("sealArtifact",18363859014),("cleanupRun",53173944101),("pdfRehearsalRun",53167053787)):
+        for name,value in (("candidate","0"*40),("candidate","6ba708a70e81d2a0c205a5ddfd488a7172e4eac1"),("source","7c2352250d24bebbf0cebdb50162b9b7b22416d5"),("sealRun",53283172162),("sealArtifact",18460116095),("candidate","d1cfc3dcc9b359cd89998620e508e38c61536dd0"),("sealRun",53047882424),("sealArtifact",18363859014),("cleanupRun",53173944101),("pdfRehearsalRun",53167053787)):
             with self.subTest(name=name):
                 r = copy.deepcopy(self.record); r[name] = value
                 with self.assertRaises(ValueError): a.validate(r)

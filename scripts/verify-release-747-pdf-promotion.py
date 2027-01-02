@@ -18,20 +18,24 @@ _spec.loader.exec_module(promotion)
 seal = promotion.seal
 require, sha = seal.require, seal.sha
 
-CANDIDATE = "6ba708a70e81d2a0c205a5ddfd488a7172e4eac1"
-SOURCE = "7c2352250d24bebbf0cebdb50162b9b7b22416d5"
-TREE = "65580d81df87150e3ae004caf820794640d6d670"
-WORKFLOW = "82a025fc552048ac58f63a2ad8fd73897dbd4b43"
-RUN = 53283172162
-ARTIFACT = 18460116095
-OUTER = "1da3c2e79559989b71bdf0f0d708bfc4ced738b7cceabb4b5f8072d5e23c4603"
-INNER = "1ae5044372fa4444d19b3ba36a2cca78145b02303a08286218954249cf5bc562"
-SIDECAR = "f9572326fe97d136f44af6f1c692daa6ae4410a5a7fb7ab3426686806592b522"
-PROOF = "335d78fee7e9d48f997dfaf5214563f3374b9bc774689616e480d7ac5e501a8d"
+CANDIDATE = "f521ac3d2707c34e490317c29a4de84957d17c29"
+SOURCE = "d803477dc5b14c2835840e4f6700ff4c53327de3"
+TREE = "71535903f3211009ee8ef1d09744ba500f362341"
+WORKFLOW = "50d600c7c0fd638b9e02e387503a791b24a3dd86"
+RUN = 53324545635
+ARTIFACT = 18475828894
+OUTER = "4c2064d1d99653c597922fc3a2ad015483adb88ffb7c65291c946143fc24841f"
+INNER = "36f1f5ebd2f53435cbb4127773ca12e9aea5d03fce7b3c4aa55acca285f50336"
+SIDECAR = "236b0a5869f3e95ca2795a1ad5de25b93c28cb40a11c024fc42b466efde5f5b4"
+PROOF = "275550113a7794d9b7ded47d0bcf73a22d60cffc90e9a44a2bc613e552a67f04"
 CHANGED = {
-    "public/js/thebe-live-voice.js": "d7c7c85c69b0ab39f4af219a97fd83acdd1e98d4c198411796ab41354a482ec6",
-    "release/production.json": "d75c5f5852fe643151035524099f99887faa4ec34020302e610199d2139bcd48",
-    "tests/ai-dock-general-conversation-routing.test.mjs": "538572ce1224e867acce6b3bd11b2f94ee193743924f7d08a01487f3b750f74f",
+    "public/index.html": "cbae8b5c7aea8a4d558eacc746eb87d58e18559c472cb3afa08536806a6012f5",
+    "public/js/quotation-commercial-workspace.mjs": "9bca7f086300b6061f7793dd2c9048819268a4974f74c9e20f28b08e8dafbd3b",
+    "public/js/quotation-customizable-page.mjs": "44b3609af038ac0e8e2857b22b9279b82ff0b00581dff847e7e6dcb80e98109f",
+    "public/js/thebe-live-voice.js": "6a85dc55dc45de12fbe79345b30595694f0381706fa9074b6ad8cc8ec3af4785",
+    "public/js/workspace-runtime-20261001b.js": "2f467fdb28d55160e5e91caa3361403f228bbdf8b09457bb8ddc15df09dd89c6",
+    "release/production.json": "fc0107f25924226ee0900b22f9b883eb52d52716387265e71314218d5f264ba0",
+    "tests/ai-dock-general-conversation-routing.test.mjs": "7fcfb1ee4f7fb28e3eff46f63f1d93e0c5f8beb516ea3b03f3332d876128b5e7",
     "tests/general-ai-production-naledi-pdf-workspace.test.mjs": "b231b2d3fe071348586a22d770a22a4b0ddb2526e972d223c5d4b7c314140e85",
 }
 CORE = "8e6ae3fe-e7bc-4e98-a310-ce5dd85a3dce"
@@ -56,17 +60,22 @@ def verify_archive(original_path, corrected_path, repo):
         outer = seal.regular_files(z)
     name = "dist/" + seal.NAME
     proof_name = "dist/bf07-verification/release-provenance.json"
-    receipt_name = "_temp/release-747-pdf-recovery-seal.json"
+    receipt_name = "_temp/release-747-consolidated-seal.json"
     require(set(outer) == {name, name+".sha256", proof_name, receipt_name}, "corrected artifact inventory mismatch")
     inner, side, proof = outer[name], outer[name+".sha256"], outer[proof_name]
     require(sha(inner)==INNER and sha(side)==SIDECAR and sha(proof)==PROOF
             and side.decode().split()==[INNER,seal.NAME], "corrected inner digest mismatch")
     receipt = json.loads(outer[receipt_name])
-    require(receipt["releaseCandidate"]==CANDIDATE and receipt["sourceCandidate"]==SOURCE
+    require(type(receipt["schema"]) is int and receipt["schema"]==1
+            and receipt["kind"]=="release-747-consolidated-seal"
+            and receipt["candidateMerge"]=="064e80bebf3f71e216df2fced5425f1989f4a6dd"
+            and receipt["previousPdfSealArtifact"]==18460116095
+            and receipt["sealGateHead"]=="b3ed78e5bfacb25d906f2c475689f44550fa144a"
+            and receipt["releaseCandidate"]==CANDIDATE and receipt["sourceCandidate"]==SOURCE
             and receipt["releaseTree"]==TREE and receipt["qualificationRun"]==RUN
             and receipt["originalCandidate"]==seal.CANDIDATE and receipt["originalSealArtifact"]==seal.ARTIFACT
             and receipt["rollbackArtifact"]==promotion.BASELINE_ARTIFACT and receipt["storeArtifact"]==promotion.STORE_ARTIFACT
-            and receipt["reviewPullRequests"]==[3489,3491,3492,3493,3494,3495]
+            and receipt["reviewPullRequests"]==[3489,3491,3492,3493,3494,3495,3500,3501,3502,3503,3504]
             and receipt["pdfReviewComment"]==8294748376 and receipt["productionChanges"] is False
             and receipt["productionAuthorization"] is False and receipt["liveProviderAcceptance"]=="not_run"
             and receipt["archiveSha256"]==INNER and receipt["sidecarSha256"]==SIDECAR
